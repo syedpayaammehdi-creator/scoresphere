@@ -332,42 +332,153 @@ function updateParticles(dt){
     if (p.life<=0){ scene.remove(p.mesh); p.mesh.material.dispose(); particles.splice(i,1); }
   }
 }
-// ── Soft-body-style crumple: push body-mesh vertices near the impact point
-// inward along the hit normal, clamped so they can't collapse past a limit.
+// ══════════════════════════════════════════════════════════════════════════
+//  SOFT-BODY CHASSIS — an invisible node-and-beam skeleton inside each car.
+//  The visible body panel is not deformed directly; it's skinned to this
+//  frame (each panel vertex follows a blend of its 2 nearest chassis nodes),
+//  so a crumple actually propagates through connected structure the way a
+//  real unibody does, instead of every vertex reacting independently to
+//  whatever's nearest the impact point.
+// ══════════════════════════════════════════════════════════════════════════
+var CHASSIS_STATIONS_Z = [-2.3,-1.15,0,1.15,2.3]; // rear -> front
+var CHASSIS_RAILS_X = [-0.95, 0.95];               // left / right
+var CHASSIS_LEVELS_Y = [-0.275, 0.275];             // sill / beltline
+function chassisNodeIndex(si,ri,li){ return si*4 + ri*2 + li; }
+
+var CHASSIS_TEMPLATE = (function(){
+  var nodes = [];
+  for (var si=0; si<5; si++)
+    for (var ri=0; ri<2; ri++)
+      for (var li=0; li<2; li++)
+        nodes.push({ x: CHASSIS_RAILS_X[ri], y: CHASSIS_LEVELS_Y[li], z: CHASSIS_STATIONS_Z[si] });
+  var beamPairs = [];
+  function pair(i,j){ beamPairs.push([i,j]); }
+  for (var ri=0; ri<2; ri++) for (var li=0; li<2; li++)               // longitudinal rails
+    for (var si=0; si<4; si++) pair(chassisNodeIndex(si,ri,li), chassisNodeIndex(si+1,ri,li));
+  for (var si=0; si<5; si++) for (var li=0; li<2; li++)               // lateral cross-members
+    pair(chassisNodeIndex(si,0,li), chassisNodeIndex(si,1,li));
+  for (var si=0; si<5; si++) for (var ri=0; ri<2; ri++)               // vertical pillars
+    pair(chassisNodeIndex(si,ri,0), chassisNodeIndex(si,ri,1));
+  for (var ri=0; ri<2; ri++) for (var si=0; si<4; si++){              // side diagonal bracing (shear/torsion)
+    pair(chassisNodeIndex(si,ri,0), chassisNodeIndex(si+1,ri,1));
+    pair(chassisNodeIndex(si,ri,1), chassisNodeIndex(si+1,ri,0));
+  }
+  var beams = beamPairs.map(function(p){
+    var a=nodes[p[0]], b=nodes[p[1]];
+    var rest = Math.hypot(a.x-b.x, a.y-b.y, a.z-b.z);
+    return { a:p[0], b:p[1], rest:rest };
+  });
+  return { nodes: nodes, beams: beams };
+})();
+
+function buildChassis(){
+  var nodes = CHASSIS_TEMPLATE.nodes.map(function(n){
+    return { rx:n.x, ry:n.y, rz:n.z, x:n.x, y:n.y, z:n.z, vx:0, vy:0, vz:0 };
+  });
+  var beams = CHASSIS_TEMPLATE.beams.map(function(b){ return { a:b.a, b:b.b, rest:b.rest, plasticRest:b.rest }; });
+  return { nodes: nodes, beams: beams, dirty: false, settleTimer: 0 };
+}
+
+// Which 2 chassis nodes (and blend weight) each body-mesh vertex follows — purely a
+// function of REST positions, so every car's identical body geometry shares one binding.
+var BODY_CHASSIS_BINDING = null;
+function computeBodyChassisBinding(origPosArray, vertCount){
+  var nodes = CHASSIS_TEMPLATE.nodes;
+  var n1 = new Int16Array(vertCount), n2 = new Int16Array(vertCount);
+  var w1 = new Float32Array(vertCount), w2 = new Float32Array(vertCount);
+  for (var i=0;i<vertCount;i++){
+    var vx=origPosArray[i*3], vy=origPosArray[i*3+1], vz=origPosArray[i*3+2];
+    var bestD=Infinity, bestI=0, secondD=Infinity, secondI=0;
+    for (var k=0;k<nodes.length;k++){
+      var nd=nodes[k], dx=vx-nd.x, dy=vy-nd.y, dz=vz-nd.z, d=dx*dx+dy*dy+dz*dz;
+      if (d<bestD){ secondD=bestD; secondI=bestI; bestD=d; bestI=k; }
+      else if (d<secondD){ secondD=d; secondI=k; }
+    }
+    var d1=Math.sqrt(bestD)+0.02, d2=Math.sqrt(secondD)+0.02;
+    var iw1=1/d1, iw2=1/d2, sum=iw1+iw2;
+    n1[i]=bestI; n2[i]=secondI; w1[i]=iw1/sum; w2[i]=iw2/sum;
+  }
+  return { n1:n1, n2:n2, w1:w1, w2:w2 };
+}
+
+function updateChassis(car, dt){
+  var ch = car.chassis;
+  if (!ch || !ch.dirty) return;
+  var nodes=ch.nodes, beams=ch.beams, k=140, plasticThreshold=0.05, plasticRate=0.22;
+  for (var i=0;i<beams.length;i++){
+    var bm=beams[i], a=nodes[bm.a], b=nodes[bm.b];
+    var dx=b.x-a.x, dy=b.y-a.y, dz=b.z-a.z, len=Math.sqrt(dx*dx+dy*dy+dz*dz)||0.0001;
+    var diff = len - bm.plasticRest;
+    var fx=(dx/len)*diff*k, fy=(dy/len)*diff*k, fz=(dz/len)*diff*k;
+    a.vx+=fx*dt; a.vy+=fy*dt; a.vz+=fz*dt;
+    b.vx-=fx*dt; b.vy-=fy*dt; b.vz-=fz*dt;
+    // Permanent set: once a beam is stressed past its elastic range, part of that
+    // stretch/compression becomes the new "rest" length — this is what makes a dent
+    // stay a dent instead of springing back to a pristine shape.
+    if (Math.abs(diff) > bm.rest*plasticThreshold) bm.plasticRest += (len-bm.plasticRest)*plasticRate;
+  }
+  var stillMoving=false;
+  for (var i=0;i<nodes.length;i++){
+    var n=nodes[i];
+    n.vx*=0.5; n.vy*=0.5; n.vz*=0.5;
+    n.x+=n.vx*dt; n.y+=n.vy*dt; n.z+=n.vz*dt;
+    var ox=n.x-n.rx, oy=n.y-n.ry, oz=n.z-n.rz, od=Math.sqrt(ox*ox+oy*oy+oz*oz), maxD=0.6;
+    if (od>maxD){ var s=maxD/od; n.x=n.rx+ox*s; n.y=n.ry+oy*s; n.z=n.rz+oz*s; n.vx*=0.3; n.vy*=0.3; n.vz*=0.3; }
+    if (Math.abs(n.vx)+Math.abs(n.vy)+Math.abs(n.vz) > 0.02) stillMoving=true;
+  }
+  syncBodyMeshToChassis(car);
+  ch.settleTimer -= dt;
+  if (!stillMoving && ch.settleTimer<=0) ch.dirty=false;
+}
+
+function syncBodyMeshToChassis(car){
+  var body = car.mesh.userData.body;
+  var geo = body.geometry, pos = geo.attributes.position, orig = geo.userData.origPos;
+  var bind = BODY_CHASSIS_BINDING, nodes = car.chassis.nodes;
+  for (var i=0;i<pos.count;i++){
+    var node1=nodes[bind.n1[i]], node2=nodes[bind.n2[i]], wgt1=bind.w1[i], wgt2=bind.w2[i];
+    var dx=(node1.x-node1.rx)*wgt1 + (node2.x-node2.rx)*wgt2;
+    var dy=(node1.y-node1.ry)*wgt1 + (node2.y-node2.ry)*wgt2;
+    var dz=(node1.z-node1.rz)*wgt1 + (node2.z-node2.rz)*wgt2;
+    pos.setXYZ(i, orig[i*3]+dx, orig[i*3+1]+dy, orig[i*3+2]+dz);
+  }
+  pos.needsUpdate = true;
+  geo.computeVertexNormals();
+}
+
+function applyChassisImpulse(car, localPt, localNormal, strength){
+  var ch = car.chassis, nodes = ch.nodes;
+  var radius = 0.85 + strength*0.95, push = 12 + strength*30;
+  for (var i=0;i<nodes.length;i++){
+    var n=nodes[i], dx=n.x-localPt.x, dy=n.y-localPt.y, dz=n.z-localPt.z;
+    var d=Math.sqrt(dx*dx+dy*dy+dz*dz);
+    if (d>radius) continue;
+    var t=1-d/radius, falloff=t*t*(3-2*t);
+    n.vx += localNormal.x*push*falloff;
+    n.vy += localNormal.y*push*falloff*0.5;
+    n.vz += localNormal.z*push*falloff;
+  }
+  ch.dirty = true; ch.settleTimer = Math.max(ch.settleTimer, 1.0);
+}
+
+// worldPt/worldNx/worldNz -> local car space, then apply an impulse to the nearby
+// chassis nodes (the frame does the deforming; the panel just follows it).
 var _dfM4 = new THREE.Matrix4(), _dfLocalPt = new THREE.Vector3(), _dfLocalN = new THREE.Vector3();
 function deformCarBody(car, worldPt, worldNx, worldNz, severity){
   var body = car.mesh.userData.body;
   car.mesh.updateMatrixWorld(true);
   _dfLocalPt.copy(worldPt);
   body.worldToLocal(_dfLocalPt);
+  // Collision detection treats the car as a circle sized to its LENGTH (radius 2.3) for
+  // simplicity, even though the body is only 0.95 half-width — so on a side or oblique
+  // hit, the reported contact point can land outside the car's real rectangular footprint
+  // entirely, which would put it out of reach of every chassis node. Clamp it back onto
+  // the actual body volume so the impulse always lands on real structure.
+  _dfLocalPt.x = THREE.MathUtils.clamp(_dfLocalPt.x, -0.95, 0.95);
+  _dfLocalPt.z = THREE.MathUtils.clamp(_dfLocalPt.z, -2.3, 2.3);
   _dfM4.extractRotation(body.matrixWorld).invert();
   _dfLocalN.set(worldNx,0,worldNz).applyMatrix4(_dfM4).normalize();
-
-  var geo = body.geometry, pos = geo.attributes.position, orig = geo.userData.origPos;
-  // BeamNG-style crumple magnitudes: a hard hit should visibly cave the nose/side in,
-  // not just dimple it. radius/push/maxDent are all deliberately large relative to the
-  // ~1.9 x 0.55 x 4.6 body so a serious impact reads immediately as real damage.
-  var radius = 0.75 + severity*0.75, push = 0.5 + severity*0.95, maxDent = 0.55;
-  for (var i=0;i<pos.count;i++){
-    var ox=orig[i*3], oy=orig[i*3+1], oz=orig[i*3+2];
-    var dx=ox-_dfLocalPt.x, dy=oy-_dfLocalPt.y, dz=oz-_dfLocalPt.z;
-    var d = Math.sqrt(dx*dx+dy*dy+dz*dz);
-    if (d>radius) continue;
-    var t = 1 - d/radius;
-    var falloff = t*t*(3-2*t); // smoothstep — rounded crumple instead of a sharp cone
-    // worldNx/worldNz point from the obstacle toward the car, so pushing ALONG that
-    // direction moves surface vertices further into the car's own body — that's the dent.
-    // (Subtracting here, as an earlier version did, pushed vertices back toward the
-    // obstacle instead — the surface would bulge outward rather than cave in.)
-    var cx=pos.getX(i), cy=pos.getY(i), cz=pos.getZ(i);
-    var nx=cx+_dfLocalN.x*push*falloff, ny=cy+_dfLocalN.y*push*falloff*0.6, nz=cz+_dfLocalN.z*push*falloff;
-    // clamp displacement from the pristine vertex so it can't invert through itself
-    var ddx=nx-ox, ddy=ny-oy, ddz=nz-oz, dd=Math.sqrt(ddx*ddx+ddy*ddy+ddz*ddz);
-    if (dd>maxDent){ var s=maxDent/dd; nx=ox+ddx*s; ny=oy+ddy*s; nz=oz+ddz*s; }
-    pos.setXYZ(i, nx, ny, nz);
-  }
-  pos.needsUpdate = true;
-  geo.computeVertexNormals();
+  applyChassisImpulse(car, _dfLocalPt, _dfLocalN, severity);
 }
 
 var smokeCooldownByCarId = new WeakMap();
@@ -413,6 +524,9 @@ function buildCarMesh(bodyColor, isCop){
   // one continuous soft-body mesh instead of a rigid bumper bolted onto a dentable box.
   var bodyGeo = new THREE.BoxGeometry(1.9,0.55,4.6, 7,4,16); // dense grid so dents look like real crumples
   bodyGeo.userData.origPos = bodyGeo.attributes.position.array.slice();
+  // Every car shares this exact body geometry, so the vertex->chassis-node binding
+  // (purely a function of rest positions) only needs computing once, ever.
+  if (!BODY_CHASSIS_BINDING) BODY_CHASSIS_BINDING = computeBodyChassisBinding(bodyGeo.userData.origPos, bodyGeo.attributes.position.count);
   var body = new THREE.Mesh(bodyGeo, bodyMat);
   body.position.y = 0.48; g.add(body); g.userData.body = body;
   var beltline = new THREE.Mesh(new THREE.BoxGeometry(1.96,0.16,3.2), bodyMat);
@@ -530,6 +644,7 @@ function Car(opts){
   this.hitFlash = 0;
   this.stunTimer = 0; // brief post-crash window where throttle/brake input is ignored, so the bounce-back can separate the car from what it hit
   this.busted = 0; // cop-chase capture meter
+  this.chassis = buildChassis(); // invisible node-and-beam skeleton driving crumple deformation
   // Per-car performance stats — default to the base tier, overridden for the player's
   // selected garage car so different cars actually feel different to drive.
   var tier = opts.tier || CAR_TIERS[0];
@@ -631,7 +746,7 @@ function closestPointOnSeg(px,pz,s){
   return { x: s.x1+dx*t, z: s.z1+dz*t };
 }
 
-function resolveCrash(car, nx, nz, penetration, impactSpeed){
+function resolveCrash(car, nx, nz, penetration, impactSpeed, contactX, contactZ){
   // Always resolve interpenetration geometrically, even for merely-resting contact
   // (no damage/bounce implied) — this alone must never be skipped or the car visibly clips.
   car.x += nx*(penetration+0.12); car.z += nz*(penetration+0.12);
@@ -656,11 +771,14 @@ function resolveCrash(car, nx, nz, penetration, impactSpeed){
     // angular kick — more spin on glancing hits, less on dead-on
     var cross = fwd.x*nz - fwd.z*nx;
     car.angularVel += (cross>=0?1:-1) * sev * (1.2 + (1-headOn)*3.5) * (0.6+Math.random()*0.6);
-    // nx/nz point FROM the obstacle TOWARD the car, so the actual contact point on the car's
-    // surface is car.center MINUS that direction (toward the obstacle) — using +nx here was
-    // placing both the spark burst and the deformation on the car's far side, away from the hit.
-    burst(new THREE.Vector3(car.x - nx*car.radius, 0.6, car.z - nz*car.radius), 0xffaa33, 10+sev*16, 6+sev*10);
-    if (sev>0.05) deformCarBody(car, new THREE.Vector3(car.x - nx*car.radius, 0.55, car.z - nz*car.radius), nx, nz, sev);
+    // Use the actual geometric contact point (the closest point on whatever was hit),
+    // not an approximation from car.center - normal*radius: car.radius is sized to the
+    // car's LENGTH (2.3), so projecting by it in an arbitrary hit direction way overshoots
+    // on anything but a dead-straight hit — on a side hit it lands far outside the car's
+    // 0.95-unit half-width, spreading the "dent" across the whole chassis instead of
+    // landing at the real strike location.
+    burst(new THREE.Vector3(contactX, 0.6, contactZ), 0xffaa33, 10+sev*16, 6+sev*10);
+    if (sev>0.05) deformCarBody(car, new THREE.Vector3(contactX, 0.55, contactZ), nx, nz, sev);
     if (car.isPlayer) shakeAmt = Math.max(shakeAmt, 0.15+sev*0.6);
     if (car.isPlayer && window.__RL_DEBUG) console.log('[world-crash] pen='+penetration.toFixed(3)+' sev='+sev.toFixed(3)+' dmg='+dmg.toFixed(2)+' newSpeed='+car.speed.toFixed(2)+' pos=('+car.x.toFixed(2)+','+car.z.toFixed(2)+')');
     // Brief control lockout on a real hit so the bounce-back can actually separate
@@ -671,16 +789,25 @@ function resolveCrash(car, nx, nz, penetration, impactSpeed){
 
 function collideCarWithWorld(car, dt){
   var hitThisFrame = false, avgNx = 0, avgNz = 0, hitCount = 0;
+  // At high speed the discrete per-frame check can catch a hit only after the car has
+  // already penetrated deep enough that its CENTER is nearly at the wall -- "closest
+  // point to car center" then lands near the car's middle even on a dead-straight nose
+  // hit. Anchoring the contact-point lookup to the car's actual nose position instead
+  // (used only for where the crumple lands, not for the separation physics below, which
+  // still correctly uses the center) keeps the dent where the car actually struck.
+  var fwdV = car.forwardVec();
+  var noseX = car.x + fwdV.x*car.radius*0.9, noseZ = car.z + fwdV.z*car.radius*0.9;
   for (var i=0;i<aabbColliders.length;i++){
     var b = aabbColliders[i];
     var cp = closestPointOnAABB(car.x,car.z,b);
     var dx=car.x-cp.x, dz=car.z-cp.z, dist=Math.sqrt(dx*dx+dz*dz);
     if (dist < car.radius){
+      var nosePt = closestPointOnAABB(noseX,noseZ,b);
       var nx,nz;
       if (dist>0.0001){ nx=dx/dist; nz=dz/dist; } else { nx=1; nz=0; }
       var pen = car.radius-dist;
       var speedAtHit = car.speed;
-      resolveCrash(car, nx, nz, pen, speedAtHit);
+      resolveCrash(car, nx, nz, pen, speedAtHit, nosePt.x, nosePt.z);
       hitThisFrame = true; avgNx += nx; avgNz += nz; hitCount++;
     }
   }
@@ -690,17 +817,19 @@ function collideCarWithWorld(car, dt){
     var dx=car.x-cp.x, dz=car.z-cp.z, dist=Math.sqrt(dx*dx+dz*dz);
     var minD = car.radius+s.r;
     if (dist < minD){
+      var nosePt = closestPointOnSeg(noseX,noseZ,s);
       var nx,nz;
       if (dist>0.0001){ nx=dx/dist; nz=dz/dist; } else { nx=1; nz=0; }
-      resolveCrash(car, nx, nz, minD-dist, car.speed);
+      resolveCrash(car, nx, nz, minD-dist, car.speed, nosePt.x, nosePt.z);
       hitThisFrame = true; avgNx += nx; avgNz += nz; hitCount++;
     }
   }
-  // world boundary
+  // world boundary — there's no discrete collider to take a closest-point from, so
+  // approximate the contact point as where the car's edge meets the boundary circle.
   var d = Math.sqrt(car.x*car.x+car.z*car.z);
   if (d > WORLD_R-20){
     var nx=-car.x/d, nz=-car.z/d;
-    resolveCrash(car, nx, nz, d-(WORLD_R-20), car.speed);
+    resolveCrash(car, nx, nz, d-(WORLD_R-20), car.speed, car.x-nx*car.radius, car.z-nz*car.radius);
     hitThisFrame = true; avgNx += nx; avgNz += nz; hitCount++;
   }
 
@@ -713,14 +842,14 @@ function collideCarWithWorld(car, dt){
   if (car._stuckCheckX==null){ car._stuckCheckX=car.x; car._stuckCheckZ=car.z; car._stuckCheckT=0; car._stuckDamaged=false; }
   car._stuckCheckT += dt||0;
   if (hitThisFrame) car._stuckDamaged = true;
-  if (car._stuckCheckT > 0.8){
+  if (car._stuckCheckT > 0.4){
     var moved = Math.hypot(car.x-car._stuckCheckX, car.z-car._stuckCheckZ);
-    if (moved < 2.0 && car._stuckDamaged){
+    if (moved < 1.2 && car._stuckDamaged){
       var mnx = hitCount>0 ? avgNx/hitCount : (car.x-car._stuckCheckX)||1;
       var mnz = hitCount>0 ? avgNz/hitCount : (car.z-car._stuckCheckZ)||0;
       var mlen = Math.hypot(mnx,mnz) || 1;
-      car.x += (mnx/mlen)*4.0; car.z += (mnz/mlen)*4.0;
-      car.speed = 0; car.driftSlip = 0; car.angularVel = 0; car.stunTimer = Math.max(car.stunTimer, 0.5);
+      car.x += (mnx/mlen)*6.5; car.z += (mnz/mlen)*6.5;
+      car.speed = 0; car.driftSlip = 0; car.angularVel = 0; car.stunTimer = Math.max(car.stunTimer, 0.6);
     }
     car._stuckCheckX = car.x; car._stuckCheckZ = car.z; car._stuckCheckT = 0; car._stuckDamaged = false;
   }
@@ -867,6 +996,7 @@ function updateTraffic(dt){
     if (d<8) c.wpIndex = (c.wpIndex+1)%c.waypoints.length;
     aiSteerToward(c, wp.x, wp.z, dt, false);
     collideCarWithWorld(c, dt);
+    updateChassis(c, dt);
   });
 }
 function updateRacers(dt){
@@ -876,12 +1006,14 @@ function updateRacers(dt){
     if (d<14){ c.nextCP=(c.nextCP+1)%checkpoints.length; if (c.nextCP===0) c.lap++; }
     aiSteerToward(c, cp.x, cp.z, dt, true);
     collideCarWithWorld(c, dt);
+    updateChassis(c, dt);
   });
 }
 function updateCops(dt){
   cops.forEach(function(c){
     aiSteerToward(c, player.x, player.z, dt, true);
     collideCarWithWorld(c, dt);
+    updateChassis(c, dt);
     var d = Math.hypot(player.x-c.x, player.z-c.z);
     if (d < 6){
       bustMeter += dt*38;
@@ -1253,6 +1385,7 @@ function animate(){
     player.updatePhysics(dt, input);
     collideCarWithWorld(player, dt);
     traffic.forEach(function(t){ collideCarCar(player,t); });
+    updateChassis(player, dt);
     emitSmoke(player);
 
     updateTraffic(dt);
