@@ -42,7 +42,7 @@ body{background:#08050c;color:#fff;font-family:'Barlow',Arial,sans-serif;overflo
 /* story screen */
 #story-canvas-wrap{width:100%;max-width:480px;aspect-ratio:16/10;background:#0d0714;border:1px solid rgba(124,58,237,0.25);
   border-radius:6px;overflow:hidden;margin-bottom:20px;position:relative;}
-#story-canvas{width:100%;height:100%;display:block;}
+#story-canvas,#end-canvas{width:100%;height:100%;display:block;}
 #story-text{max-width:520px;font-size:16px;line-height:1.6;color:#eee;text-align:center;margin-bottom:22px;padding:0 10px;}
 #choices{display:flex;flex-direction:column;gap:10px;width:100%;max-width:460px;}
 .choice-btn{padding:15px 20px;background:rgba(255,255,255,0.04);border:1px solid rgba(255,255,255,0.15);
@@ -401,53 +401,160 @@ function drawStick(ctx, x, y, s, color, mode, t, facing){
   ctx.restore();
 }
 
-function drawSceneBG(ctx, W, H, scene, accent){
-  ctx.fillStyle='#0d0714'; ctx.fillRect(0,0,W,H);
-  ctx.strokeStyle='rgba(255,255,255,0.08)'; ctx.lineWidth=1.5;
+// A soft contact shadow + small joint dots at the shoulders/hips — cheap detail that
+// keeps the figure from reading as a set of floating lines and grounds it in the scene.
+function drawStickGrounding(ctx, x, y, s){
+  ctx.save();
+  var g = ctx.createRadialGradient(x,y,0,x,y,22*s);
+  g.addColorStop(0,'rgba(0,0,0,0.45)'); g.addColorStop(1,'rgba(0,0,0,0)');
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.ellipse(x,y,22*s,6*s,0,0,Math.PI*2); ctx.fill();
+  ctx.restore();
+}
+
+// Ambient dust/light motes drifting through the scene — a cheap, reusable "the air in
+// this room has depth" effect. Deterministic per-scene seed so it doesn't reshuffle
+// every animation frame.
+function drawAmbientMotes(ctx, W, H, t, accent, count){
+  ctx.save();
+  ctx.fillStyle = accent;
+  for (var i=0;i<count;i++){
+    var seed = i*137.51;
+    var mx = ((Math.sin(seed)*0.5+0.5) * W*0.9 + W*0.05 + Math.sin(t*0.4+seed)*10);
+    var my = ((Math.cos(seed*1.7)*0.5+0.5) * H*0.55 + Math.sin(t*0.3+seed*2)*8);
+    var r = 1 + (i%3);
+    var flicker = 0.15 + 0.25*(Math.sin(t*1.3+seed)*0.5+0.5);
+    ctx.globalAlpha = flicker;
+    ctx.beginPath(); ctx.arc(mx,my,r,0,Math.PI*2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawSceneBG(ctx, W, H, scene, accent, t){
+  t = t||0;
   var floorY = H*0.78;
+
+  // Night sky gradient instead of a flat fill — every scene reads as a real room/place
+  // with depth rather than a color swatch behind the character.
+  var sky = ctx.createLinearGradient(0,0,0,floorY);
+  sky.addColorStop(0,'#050308'); sky.addColorStop(0.55,'#0d0714'); sky.addColorStop(1,'#140c1e');
+  ctx.fillStyle = sky; ctx.fillRect(0,0,W,floorY);
+
+  // Floor with its own gradient (darker at the horizon line, catching a hint of accent
+  // color near the front) instead of one flat plane.
+  var floor = ctx.createLinearGradient(0,floorY,0,H);
+  floor.addColorStop(0,'#0a0610'); floor.addColorStop(1,'#030204');
+  ctx.fillStyle = floor; ctx.fillRect(0,floorY,W,H-floorY);
+  ctx.strokeStyle='rgba(255,255,255,0.1)'; ctx.lineWidth=1.5;
   ctx.beginPath(); ctx.moveTo(0,floorY); ctx.lineTo(W,floorY); ctx.stroke();
 
-  ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.lineWidth=2;
+  // Overhead spotlight cone — the one recurring visual signature that ties every heist
+  // scene together, noir-interrogation-lamp style, tinted to the ending's accent color.
+  ctx.save();
+  var cone = ctx.createRadialGradient(W*0.5,-H*0.1,0, W*0.5,-H*0.1,H*0.95);
+  cone.addColorStop(0, accent+'26'); cone.addColorStop(0.5, accent+'0d'); cone.addColorStop(1,'transparent');
+  ctx.fillStyle = cone;
+  ctx.beginPath(); ctx.moveTo(W*0.5,-H*0.1); ctx.lineTo(W*0.18,floorY); ctx.lineTo(W*0.82,floorY); ctx.closePath(); ctx.fill();
+  ctx.restore();
+
+  ctx.save(); ctx.strokeStyle='rgba(255,255,255,0.22)'; ctx.lineWidth=2;
   if (scene==='vault' || scene==='wall'){
-    ctx.strokeRect(W*0.62,floorY-H*0.42,W*0.28,H*0.42);
-    ctx.beginPath(); ctx.arc(W*0.76,floorY-H*0.21,W*0.05,0,Math.PI*2); ctx.stroke();
+    var vx=W*0.6, vw=W*0.3, vh=H*0.46, vy=floorY-vh;
+    var vg = ctx.createLinearGradient(vx,vy,vx+vw,vy+vh);
+    vg.addColorStop(0,'#2a2c38'); vg.addColorStop(1,'#15161f');
+    ctx.fillStyle=vg; ctx.fillRect(vx,vy,vw,vh); ctx.strokeRect(vx,vy,vw,vh);
+    ctx.beginPath(); ctx.arc(vx+vw*0.55,vy+vh*0.5,W*0.055,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle='rgba(255,255,255,0.12)';
+    for (var i=0;i<8;i++){ var a=(i/8)*Math.PI*2; ctx.beginPath(); ctx.arc(vx+vw*0.55+Math.cos(a)*W*0.055,vy+vh*0.5+Math.sin(a)*W*0.055,1.6,0,Math.PI*2); ctx.fill(); }
+    ctx.fillRect(vx+vw*0.55-2,vy+vh*0.5-W*0.045,4,W*0.02); // dial handle
+    for (var i=0;i<5;i++){ ctx.fillStyle='rgba(255,255,255,0.08)'; ctx.fillRect(vx+8,vy+10+i*(vh-20)/5,vw-16,3); }
   } else if (scene==='cell'){
-    for (var i=0;i<6;i++){ ctx.beginPath(); ctx.moveTo(W*0.55+i*14,floorY-H*0.5); ctx.lineTo(W*0.55+i*14,floorY); ctx.stroke(); }
+    ctx.fillStyle='rgba(120,150,220,0.06)'; ctx.fillRect(W*0.53,floorY-H*0.5,W*0.16,H*0.5);
+    for (var i=0;i<6;i++){
+      var bx=W*0.55+i*14;
+      ctx.beginPath(); ctx.moveTo(bx,floorY-H*0.5); ctx.lineTo(bx,floorY); ctx.stroke();
+    }
+    ctx.fillStyle='rgba(255,255,255,0.05)'; ctx.fillRect(0,floorY-4,W,4);
   } else if (scene==='outside'){
-    ctx.beginPath(); ctx.arc(W*0.82,H*0.16,W*0.045,0,Math.PI*2); ctx.stroke();
-    ctx.strokeRect(W*0.1,floorY-H*0.28,W*0.16,H*0.28);
+    for (var i=0;i<40;i++){ var sx=(i*53.7)%W, sy=(i*31.3)%(H*0.4); ctx.fillStyle='rgba(255,255,255,'+(0.15+0.25*((i*17)%5)/5)+')'; ctx.fillRect(sx,sy,1.4,1.4); }
+    var moon = ctx.createRadialGradient(W*0.82,H*0.16,0,W*0.82,H*0.16,W*0.09);
+    moon.addColorStop(0,'rgba(255,255,240,0.9)'); moon.addColorStop(1,'rgba(255,255,240,0)');
+    ctx.fillStyle=moon; ctx.beginPath(); ctx.arc(W*0.82,H*0.16,W*0.09,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#e8e4d8'; ctx.beginPath(); ctx.arc(W*0.82,H*0.16,W*0.04,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='rgba(20,14,10,0.9)'; ctx.fillRect(W*0.08,floorY-H*0.3,W*0.18,H*0.3); ctx.strokeRect(W*0.08,floorY-H*0.3,W*0.18,H*0.3);
+    ctx.fillStyle='rgba(255,200,100,0.35)';
+    for (var wy=0;wy<4;wy++) for (var wx=0;wx<3;wx++) if ((wx+wy)%2===0) ctx.fillRect(W*0.08+8+wx*W*0.05,floorY-H*0.3+8+wy*H*0.065,W*0.03,H*0.03);
   } else if (scene==='gallery'){
-    ctx.strokeRect(W*0.6,floorY-H*0.4,W*0.18,H*0.28);
-    ctx.strokeRect(W*0.82,floorY-H*0.36,W*0.13,H*0.24);
+    [[0.58,0.72],[0.8,0.66]].forEach(function(fr){
+      var fx=W*fr[0], fw=W*0.16, fh=H*fr[1], fy=floorY-fh;
+      ctx.fillStyle='#1c1220'; ctx.fillRect(fx,fy,fw,fh); ctx.strokeRect(fx,fy,fw,fh);
+      ctx.strokeStyle='rgba(255,215,120,0.55)'; ctx.strokeRect(fx+6,fy+6,fw-12,fh-12);
+      ctx.fillStyle='rgba(200,170,255,0.18)'; ctx.fillRect(fx+10,fy+10,fw-20,fh-20);
+      ctx.strokeStyle='rgba(255,255,255,0.22)';
+    });
+    ctx.fillStyle='rgba(255,255,255,0.05)'; ctx.fillRect(0,floorY,W,H-floorY); // polished gallery floor
   } else if (scene==='mansion'){
-    ctx.beginPath(); ctx.moveTo(W*0.5,H*0.1); ctx.lineTo(W*0.44,H*0.22); ctx.lineTo(W*0.56,H*0.22); ctx.closePath(); ctx.stroke();
-    for (var i=0;i<5;i++){ ctx.beginPath(); ctx.moveTo(W*0.48+i*0.008*W, H*0.1+i*3); ctx.lineTo(W*0.48+i*0.008*W, H*0.22); ctx.stroke(); }
+    var cx=W*0.5, cy=H*0.14;
+    for (var i=0;i<5;i++){
+      var ang=(i/4-0.5)*0.7, lx=cx+Math.sin(ang)*W*0.1;
+      ctx.beginPath(); ctx.moveTo(cx,cy); ctx.lineTo(lx,cy+H*0.1); ctx.stroke();
+      ctx.fillStyle='rgba(255,225,150,0.8)'; ctx.beginPath(); ctx.arc(lx,cy+H*0.1,3,0,Math.PI*2); ctx.fill();
+    }
+    ctx.strokeStyle='rgba(255,225,150,0.3)'; ctx.beginPath(); ctx.arc(cx,cy,W*0.09,0,Math.PI*2); ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,0.08)';
+    for (var i=0;i<6;i++){ ctx.beginPath(); ctx.moveTo(i*W/6,floorY); ctx.lineTo(i*W/6+W*0.06,H); ctx.stroke(); }
   } else if (scene==='pool'){
-    ctx.fillStyle='rgba(56,189,248,0.18)'; ctx.fillRect(W*0.15,floorY-H*0.06,W*0.7,H*0.12);
-    ctx.strokeRect(W*0.15,floorY-H*0.06,W*0.7,H*0.12);
+    var wg = ctx.createLinearGradient(0,floorY-H*0.06,0,floorY+H*0.06);
+    wg.addColorStop(0,'rgba(56,189,248,0.28)'); wg.addColorStop(1,'rgba(20,90,140,0.32)');
+    ctx.fillStyle=wg; ctx.fillRect(W*0.12,floorY-H*0.06,W*0.76,H*0.12); ctx.strokeRect(W*0.12,floorY-H*0.06,W*0.76,H*0.12);
+    ctx.strokeStyle='rgba(255,255,255,0.35)';
+    for (var i=0;i<3;i++){ var ry=floorY-H*0.02+i*8+Math.sin(t*2+i)*2; ctx.beginPath(); ctx.moveTo(W*0.2,ry); for (var xx=0;xx<10;xx++) ctx.lineTo(W*0.2+xx*W*0.06,ry+Math.sin(t*2+xx+i)*3); ctx.stroke(); }
   } else if (scene==='skyline'){
-    for (var i=0;i<4;i++){ var bw=W*0.06, bx=W*0.55+i*bw*1.4, bh=H*0.2+((i*37)%3)*H*0.08;
-      ctx.strokeRect(bx,floorY-bh,bw,bh); }
+    for (var i=0;i<50;i++){ var sx=(i*53.7)%W, sy=(i*31.3)%(H*0.35); ctx.fillStyle='rgba(255,255,255,0.2)'; ctx.fillRect(sx,sy,1.2,1.2); }
+    for (var i=0;i<5;i++){ var bw=W*0.06, bx=W*0.5+i*bw*1.4, bh=H*0.2+((i*37)%3)*H*0.09, by=floorY-bh;
+      ctx.fillStyle='rgba(15,12,22,0.95)'; ctx.fillRect(bx,by,bw,bh); ctx.strokeRect(bx,by,bw,bh);
+      ctx.fillStyle='rgba(255,200,120,0.5)';
+      for (var wy=0;wy<Math.floor(bh/10);wy++) for (var wx=0;wx<2;wx++) if (((wx+wy+i)%3)!==0) ctx.fillRect(bx+4+wx*(bw-10),by+6+wy*10,3,4);
+    }
   } else if (scene==='truck'){
-    ctx.strokeRect(W*0.55,floorY-H*0.22,W*0.3,H*0.22);
-    ctx.beginPath(); ctx.arc(W*0.62,floorY,7,0,Math.PI*2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(W*0.78,floorY,7,0,Math.PI*2); ctx.stroke();
+    var tx=W*0.52, tw=W*0.34, th=H*0.24, ty=floorY-th;
+    ctx.fillStyle='#20222c'; ctx.fillRect(tx,ty,tw,th); ctx.strokeRect(tx,ty,tw,th);
+    ctx.fillStyle='rgba(255,220,150,0.6)'; ctx.beginPath(); ctx.arc(tx+tw-6,ty+th*0.4,4,0,Math.PI*2); ctx.fill();
+    ctx.fillStyle='#0a0a0c';
+    ctx.beginPath(); ctx.arc(tx+tw*0.2,floorY,8,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(tx+tw*0.75,floorY,8,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,0.15)'; ctx.setLineDash([10,10]);
+    ctx.beginPath(); ctx.moveTo(0,floorY+14); ctx.lineTo(W,floorY+14); ctx.stroke(); ctx.setLineDash([]);
   } else if (scene==='casino'){
-    ctx.beginPath(); ctx.arc(W*0.72,floorY-H*0.18,H*0.14,0,Math.PI*2); ctx.stroke();
-    for (var i=0;i<8;i++){ var a=(i/8)*Math.PI*2; ctx.beginPath(); ctx.moveTo(W*0.72,floorY-H*0.18); ctx.lineTo(W*0.72+Math.cos(a)*H*0.14,floorY-H*0.18+Math.sin(a)*H*0.14); ctx.stroke(); }
+    var wx=W*0.72, wy=floorY-H*0.18, wr=H*0.14;
+    for (var i=0;i<8;i++){ var a0=(i/8)*Math.PI*2, a1=((i+1)/8)*Math.PI*2;
+      ctx.fillStyle = i%2===0?'#7a1220':'#101116';
+      ctx.beginPath(); ctx.moveTo(wx,wy); ctx.arc(wx,wy,wr,a0,a1); ctx.closePath(); ctx.fill();
+    }
+    ctx.strokeStyle='rgba(255,215,120,0.5)'; ctx.beginPath(); ctx.arc(wx,wy,wr,0,Math.PI*2); ctx.stroke();
+    ctx.fillStyle='rgba(255,215,120,0.9)'; ctx.beginPath(); ctx.arc(wx,wy,3,0,Math.PI*2); ctx.fill();
+    [0,1,2].forEach(function(i){ ctx.fillStyle=['#c9302c','#2e7d32','#1565c0'][i]; ctx.fillRect(W*0.15+i*10,floorY-14-i*3,26,6+i*3); });
   } else if (scene==='sub'){
-    ctx.beginPath(); ctx.ellipse(W*0.7,floorY-H*0.12,W*0.22,H*0.1,0,0,Math.PI*2); ctx.stroke();
+    var sx=W*0.68, sy=floorY-H*0.14, sw=W*0.24, sh=H*0.11;
+    ctx.fillStyle='#161a20'; ctx.beginPath(); ctx.ellipse(sx,sy,sw,sh,0,0,Math.PI*2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle='rgba(150,220,255,0.5)';
+    [-0.5,0,0.5].forEach(function(o){ ctx.beginPath(); ctx.arc(sx+o*sw*0.7,sy,6,0,Math.PI*2); ctx.stroke(); });
+    ctx.strokeStyle='rgba(120,200,255,0.15)';
+    for (var i=0;i<4;i++){ var ry=floorY+10+i*10+Math.sin(t*1.5+i)*3; ctx.beginPath(); ctx.moveTo(0,ry); ctx.lineTo(W,ry); ctx.stroke(); }
   }
   ctx.restore();
 
-  // accent wash
-  var g = ctx.createRadialGradient(W*0.5,H*0.4,0,W*0.5,H*0.4,W*0.7);
-  g.addColorStop(0, accent+'22'); g.addColorStop(1, 'transparent');
-  ctx.fillStyle=g; ctx.fillRect(0,0,W,H);
+  drawAmbientMotes(ctx, W, H, t, accent, 22);
+
+  // Vignette — darkens the corners so the spotlit center (where the character always
+  // stands) reads as the clear focal point.
+  var vig = ctx.createRadialGradient(W*0.5,H*0.45,H*0.25, W*0.5,H*0.45,H*0.85);
+  vig.addColorStop(0,'transparent'); vig.addColorStop(1,'rgba(0,0,0,0.55)');
+  ctx.fillStyle=vig; ctx.fillRect(0,0,W,H);
 }
 
 function renderVignette(ctx, W, H, t, anim){
-  drawSceneBG(ctx, W, H, anim.scene, anim.accent);
+  drawSceneBG(ctx, W, H, anim.scene, anim.accent, t);
   var floorY = H*0.78;
   var travel = Math.min(1,t/2.4);
   var mode = anim.mode;
@@ -458,8 +565,10 @@ function renderVignette(ctx, W, H, t, anim){
   if (mode==='splash'){ px = W*0.45; }
 
   if (anim.secondary){
+    drawStickGrounding(ctx, px+40*s*8, floorY, s*0.95);
     drawStick(ctx, px+40*s*8, floorY, s*0.95, '#888', anim.mode==='dance'?'dance':'idle', t, -1);
   }
+  drawStickGrounding(ctx, px, floorY, s);
   drawStick(ctx, px, floorY, s, anim.accent, mode, t, facing);
 
   if (anim.mode==='alarm'){
