@@ -13,6 +13,8 @@ var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace || THREE.sRGBEncoding;
+renderer.toneMapping = THREE.ACESFilmicToneMapping || THREE.ReinhardToneMapping || 0;
+renderer.toneMappingExposure = 1.0;
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05060c);
@@ -28,11 +30,72 @@ window.addEventListener('resize', function(){
   if (bloomPass) bloomPass.setSize(window.innerWidth, window.innerHeight);
 });
 
-// ── Lighting ─────────────────────────────────────────────────────────────
-scene.add(new THREE.AmbientLight(0x2a2a44, 1.4));
-var moon = new THREE.DirectionalLight(0x6a7dff, 0.9);
-moon.position.set(-200, 300, -150);
-scene.add(moon);
+// ── Lighting / day-night cycle ──────────────────────────────────────────
+var ambientLight = new THREE.AmbientLight(0x2a2a44, 1.4);
+scene.add(ambientLight);
+var sun = new THREE.DirectionalLight(0x6a7dff, 0.9);
+sun.position.set(-200, 300, -150);
+scene.add(sun);
+
+// A full lap of the sky every DAY_CYCLE_SECONDS of real play. dayTime 0 = midnight,
+// 0.25 = dawn, 0.5 = noon, 0.75 = dusk. Everything below (sky, fog, sun, ambient,
+// window glow, streetlights) derives from this one value each frame.
+var DAY_CYCLE_SECONDS = 240;
+var dayTime = 0.88; // start a little before dawn -- the city's still lit up on arrival
+var windowMats = [];   // building side materials, so their glow can dim in daylight
+var streetlightBulbs = []; // {light, bulbMat} pairs so lamps can switch off by day
+
+function updateDayNight(dt){
+  dayTime = (dayTime + dt/DAY_CYCLE_SECONDS) % 1;
+  var sunAngle = dayTime*Math.PI*2;
+  var sunHeight = -Math.cos(sunAngle); // -1 midnight, 0 horizon, +1 noon
+  var dayFactor = THREE.MathUtils.clamp((sunHeight+0.12)/0.28, 0, 1); // 0 full night, 1 full day
+  var horizonGlow = 1 - Math.abs(THREE.MathUtils.clamp(sunHeight/0.35,-1,1)); // peaks right at sunrise/sunset
+
+  var nightSky = new THREE.Color(0x05060c), daySky = new THREE.Color(0x6fb8ec), duskSky = new THREE.Color(0xff8a4a);
+  var skyColor = nightSky.clone().lerp(daySky, dayFactor).lerp(duskSky, horizonGlow*0.55);
+  scene.background.copy(skyColor);
+  scene.fog.color.copy(skyColor);
+  scene.fog.density = 0.0028 - dayFactor*0.0009;
+
+  var nightAmb = new THREE.Color(0x2a2a44), dayAmb = new THREE.Color(0xcfe6ff);
+  ambientLight.color.copy(nightAmb.clone().lerp(dayAmb, dayFactor));
+  ambientLight.intensity = 1.0 + dayFactor*0.55;
+
+  var nightSun = new THREE.Color(0x6a7dff), daySun = new THREE.Color(0xfff6e0), duskSun = new THREE.Color(0xff7a3d);
+  sun.color.copy(nightSun.clone().lerp(daySun, dayFactor).lerp(duskSun, horizonGlow*0.7));
+  sun.intensity = 0.45 + Math.max(0,sunHeight)*1.15;
+  var sunDist = 400;
+  sun.position.set(Math.cos(sunAngle)*sunDist, Math.max(sunHeight,-0.15)*sunDist+40, -150);
+
+  // Building windows and streetlamps glow at night, fade out through the day.
+  var nightGlow = 1 - dayFactor*0.94;
+  for (var i=0;i<windowMats.length;i++) windowMats[i].emissiveIntensity = 0.55*nightGlow;
+  for (var i=0;i<streetlightBulbs.length;i++){
+    streetlightBulbs[i].light.intensity = 0.6*nightGlow;
+    streetlightBulbs[i].bulbMat.opacity = 0.3+0.7*nightGlow;
+  }
+
+  // Bloom's threshold/strength were tuned for a dark night scene where only neon and
+  // windows are bright. In full daylight, ordinary sunlit surfaces cross that same
+  // threshold too and the whole frame blooms out to white -- so bloom itself needs to
+  // fade with the sun, both to fix that and because heavy bloom reads as night-neon,
+  // not daylight, anyway.
+  if (bloomPass){
+    bloomPass.strength = 1.1 * (1 - dayFactor*0.8);
+    bloomPass.threshold = 0.18 + dayFactor*0.55;
+  }
+}
+
+var _daytimeEl=null, _daytimeIconEl=null;
+function updateDaytimeReadout(){
+  if (!_daytimeEl){ _daytimeEl=document.getElementById('daytime-val'); _daytimeIconEl=document.getElementById('daytime-icon'); }
+  if (!_daytimeEl) return;
+  var totalMin = Math.floor(dayTime*24*60);
+  var hh = Math.floor(totalMin/60), mm = totalMin%60;
+  _daytimeEl.textContent = (hh<10?'0':'')+hh+':'+(mm<10?'0':'')+mm;
+  _daytimeIconEl.innerHTML = (dayTime>0.23 && dayTime<0.77) ? '&#9728;' : '&#9789;'; // sun / moon
+}
 
 // ── Bloom / FXAA post ───────────────────────────────────────────────────────
 var composer=null, bloomPass=null, fxaaPass=null;
@@ -54,7 +117,7 @@ var WORLD_R = 900;
 function makeAsphaltTexture(){
   var c = document.createElement('canvas'); c.width=256; c.height=256;
   var ctx = c.getContext('2d');
-  ctx.fillStyle = '#0c0d16'; ctx.fillRect(0,0,256,256);
+  ctx.fillStyle = '#33343d'; ctx.fillRect(0,0,256,256);
   for (var i=0;i<2600;i++){
     var x=Math.random()*256, y=Math.random()*256, s=0.6+Math.random()*1.4;
     ctx.fillStyle = 'rgba(255,255,255,'+(Math.random()*0.05).toFixed(3)+')';
@@ -71,13 +134,13 @@ function makeAsphaltTexture(){
   tex.repeat.set(135,135);
   return tex;
 }
-var groundMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), color: 0x2a2a34, roughness: 1 });
+var groundMat = new THREE.MeshStandardMaterial({ map: makeAsphaltTexture(), color: 0xaaaab5, roughness: 1 });
 var ground = new THREE.Mesh(new THREE.PlaneGeometry(WORLD_R*2.4, WORLD_R*2.4, 1, 1), groundMat);
 ground.rotation.x = -Math.PI/2;
 scene.add(ground);
 
 // Road material (grid of streets drawn as flat dark strips above ground)
-var roadMat = new THREE.MeshStandardMaterial({ color: 0x1b1c24, roughness: 0.9 });
+var roadMat = new THREE.MeshStandardMaterial({ color: 0x55565f, roughness: 0.9 });
 var laneMat = new THREE.MeshBasicMaterial({ color: 0xffcc33 });
 
 function addRoadStrip(cx, cz, w, l, rotY){
@@ -134,6 +197,7 @@ function windowSideMat(w, h){
 // world-space Y of the block's own center (not its base), so callers stack these directly.
 function addTier(group, cx, cy, cz, w, h, d, roofMat){
   var sideMat = windowSideMat(w, h);
+  windowMats.push(sideMat);
   var m = new THREE.Mesh(new THREE.BoxGeometry(w,h,d), [sideMat, sideMat, roofMat, roofMat, sideMat, sideMat]);
   m.position.set(cx, cy, cz);
   group.add(m);
@@ -226,10 +290,12 @@ function addGuardrail(x1,z1,x2,z2){
 function addStreetlight(x,z){
   var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.08,5,6), new THREE.MeshStandardMaterial({color:0x333340}));
   pole.position.set(x,2.5,z); scene.add(pole);
-  var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3,8,8), new THREE.MeshBasicMaterial({color:0xffd97a}));
+  var bulbMat = new THREE.MeshBasicMaterial({color:0xffd97a, transparent:true, opacity:1});
+  var lamp = new THREE.Mesh(new THREE.SphereGeometry(0.3,8,8), bulbMat);
   lamp.position.set(x,5,z); scene.add(lamp);
   var pl = new THREE.PointLight(0xffcc66, 0.6, 16);
   pl.position.set(x,5,z); scene.add(pl);
+  streetlightBulbs.push({ light: pl, bulbMat: bulbMat });
   aabbColliders.push({ minX:x-0.3, maxX:x+0.3, minZ:z-0.3, maxZ:z+0.3, h:5 });
 }
 
@@ -241,8 +307,8 @@ for (var gx=0; gx<GRID_N; gx++){
   for (var gz=0; gz<GRID_N; gz++){
     var cx = -downtownHalf + gx*(BLOCK+STREET_W) + BLOCK/2 + STREET_W/2;
     var cz = -downtownHalf + gz*(BLOCK+STREET_W) + BLOCK/2 + STREET_W/2;
-    // leave a cross-shaped clearing in the middle for a plaza
-    if (Math.abs(gx-3)<=0 && Math.abs(gz-3)<=0) continue;
+    // the dead-center block becomes a real park instead of an empty lot
+    if (gx===3 && gz===3) { buildPark(cx,cz); continue; }
     var h = 10 + Math.random()*46;
     var col = [0x1c1e2a,0x201a26,0x161b28,0x241c1a][Math.floor(Math.random()*4)];
     addBuilding(cx, cz, BLOCK*0.82, BLOCK*0.82, h, col);
@@ -276,6 +342,73 @@ for (var s=0; s<HW_SEG; s++){
   addGuardrail(p0.x+nx*11, p0.z+nz*11, p1.x+nx*11, p1.z+nz*11);
   addGuardrail(p0.x-nx*11, p0.z-nz*11, p1.x-nx*11, p1.z-nz*11);
 }
+
+// ── Central park (fills the one deliberately-empty downtown block) ────────
+function addTree(x,z){
+  var trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.4,3,6), new THREE.MeshStandardMaterial({color:0x4a3524,roughness:0.9}));
+  trunk.position.set(x,1.5,z); scene.add(trunk);
+  var leaves = new THREE.Mesh(new THREE.SphereGeometry(2.4,8,6), new THREE.MeshStandardMaterial({color:0x1f4d2a,roughness:0.9}));
+  leaves.position.set(x,4.2,z); scene.add(leaves);
+  aabbColliders.push({minX:x-0.4,maxX:x+0.4,minZ:z-0.4,maxZ:z+0.4,h:3});
+}
+function buildPark(cx, cz){
+  var pr = BLOCK*0.44;
+  var grass = new THREE.Mesh(new THREE.CircleGeometry(pr,24), new THREE.MeshStandardMaterial({color:0x1a3a1f,roughness:1}));
+  grass.rotation.x=-Math.PI/2; grass.position.set(cx,0.03,cz); scene.add(grass);
+  var path = new THREE.Mesh(new THREE.RingGeometry(pr*0.55,pr*0.62,24), new THREE.MeshStandardMaterial({color:0x3a3226,roughness:1}));
+  path.rotation.x=-Math.PI/2; path.position.set(cx,0.04,cz); scene.add(path);
+  // fountain
+  var base = new THREE.Mesh(new THREE.CylinderGeometry(4,4.4,1,16), new THREE.MeshStandardMaterial({color:0x555560,roughness:0.6}));
+  base.position.set(cx,0.5,cz); scene.add(base);
+  var water = new THREE.Mesh(new THREE.CylinderGeometry(3.4,3.4,0.3,16), new THREE.MeshStandardMaterial({color:0x2a6ea0,emissive:0x0a2a40,emissiveIntensity:0.5,roughness:0.2}));
+  water.position.set(cx,1.05,cz); scene.add(water);
+  var fl = new THREE.PointLight(0x66ccff, 0.5, 20); fl.position.set(cx,3,cz); scene.add(fl);
+  aabbColliders.push({minX:cx-4.4,maxX:cx+4.4,minZ:cz-4.4,maxZ:cz+4.4,h:1});
+  for (var i=0;i<10;i++){
+    var a=Math.random()*Math.PI*2, r=pr*0.68+Math.random()*pr*0.28;
+    addTree(cx+Math.cos(a)*r, cz+Math.sin(a)*r);
+  }
+  for (var i=0;i<4;i++){
+    var a=(i/4)*Math.PI*2, bx=cx+Math.cos(a)*pr*0.58, bz=cz+Math.sin(a)*pr*0.58;
+    var bench=new THREE.Mesh(new THREE.BoxGeometry(2.4,0.5,0.8), new THREE.MeshStandardMaterial({color:0x5a4530,roughness:0.8}));
+    bench.position.set(bx,0.3,bz); bench.rotation.y=a; scene.add(bench);
+  }
+  for (var i=0;i<6;i++){
+    var a=(i/6)*Math.PI*2;
+    addStreetlight(cx+Math.cos(a)*pr*0.85, cz+Math.sin(a)*pr*0.85);
+  }
+}
+
+// ── River + waterfront district (west of downtown) ─────────────────────────
+var RIVER_X = -downtownHalf - 55, RIVER_W = 46, RIVER_LEN = downtownHalf*2+200, RIVER_GAP = STREET_W/2+4;
+var riverMat = new THREE.MeshStandardMaterial({ color:0x0e3a55, roughness:0.15, metalness:0.35, emissive:0x061c2c, emissiveIntensity:0.5 });
+var river = new THREE.Mesh(new THREE.PlaneGeometry(RIVER_W, RIVER_LEN), riverMat);
+river.rotation.x=-Math.PI/2; river.position.set(RIVER_X, 0.05, 0);
+scene.add(river);
+[[-RIVER_LEN/2,-RIVER_GAP],[RIVER_GAP,RIVER_LEN/2]].forEach(function(seg){
+  addGuardrail(RIVER_X-RIVER_W/2, seg[0], RIVER_X-RIVER_W/2, seg[1]);
+  addGuardrail(RIVER_X+RIVER_W/2, seg[0], RIVER_X+RIVER_W/2, seg[1]);
+});
+// promenade lamps along both banks
+for (var i=0;i<10;i++){
+  var pz = -RIVER_LEN/2 + (i+0.5)*(RIVER_LEN/10);
+  if (Math.abs(pz) < RIVER_GAP+6) continue;
+  addStreetlight(RIVER_X-RIVER_W/2-4, pz);
+  addStreetlight(RIVER_X+RIVER_W/2+4, pz);
+}
+// the bridge crossing it, lined up with downtown's central east-west street
+addRoadStrip(RIVER_X, 0, RIVER_W+30, STREET_W, Math.PI/2);
+addGuardrail(RIVER_X-RIVER_W/2-15, STREET_W/2, RIVER_X+RIVER_W/2+15, STREET_W/2);
+addGuardrail(RIVER_X-RIVER_W/2-15, -STREET_W/2, RIVER_X+RIVER_W/2+15, -STREET_W/2);
+// a small waterfront district on the far bank
+var waterfrontX = RIVER_X - RIVER_W/2 - 70;
+for (var i=0;i<8;i++){
+  var wx = waterfrontX + (Math.random()-0.5)*100;
+  var wz = (Math.random()-0.5)*(RIVER_LEN*0.65);
+  addBuilding(wx, wz, 26+Math.random()*20, 26+Math.random()*20, 10+Math.random()*24, [0x1c2430,0x24201c][Math.floor(Math.random()*2)]);
+}
+addRoadStrip(waterfrontX, 0, 40, RIVER_LEN*0.7, 0);
+addRoadStrip(RIVER_X-RIVER_W/2-20, 0, 40, STREET_W, Math.PI/2); // approach road connecting bridge to waterfront street
 
 // Industrial district (east of downtown, past the highway)
 var indX = HW_RX + 260;
@@ -1041,38 +1174,16 @@ window.addEventListener('keydown', function(e){
 });
 window.addEventListener('keyup', function(e){ keys[e.code]=false; });
 
-var touchSteerId=null, touchSteerBaseX=0, touchSteerOffsetX=0;
+// Conventional mobile-racer layout: left/right are simple hold buttons (same binary
+// on/off feel as the A/D keys on PC), not a drag-anywhere analog zone -- matches how
+// almost every simple arcade racer does touch steering.
+var touchLeft=false, touchRight=false;
 var touchGas=false, touchBrake=false, touchDrift=false, touchNitro=false;
 
 function initTouch(){
   if (!hasTouchScreen) return;
   document.getElementById('touch-controls').style.display='block';
   document.getElementById('touch-pause').style.display='flex';
-  var steerZone = document.getElementById('touch-steer-zone');
-  var jb = document.getElementById('touch-joystick-base'), jk = document.getElementById('touch-joystick-knob');
-  steerZone.addEventListener('touchstart', function(e){
-    e.preventDefault(); var t=e.changedTouches[0];
-    touchSteerId=t.identifier; touchSteerBaseX=t.clientX; touchSteerOffsetX=0;
-    jb.style.left=t.clientX+'px'; jb.style.top=t.clientY+'px'; jb.style.display='block';
-    jk.style.left=t.clientX+'px'; jk.style.top=t.clientY+'px'; jk.style.display='block';
-  }, {passive:false});
-  steerZone.addEventListener('touchmove', function(e){
-    e.preventDefault();
-    for (var i=0;i<e.changedTouches.length;i++){
-      var t=e.changedTouches[i]; if (t.identifier!==touchSteerId) continue;
-      var dx=t.clientX-touchSteerBaseX; var maxR=70;
-      touchSteerOffsetX = THREE.MathUtils.clamp(dx/maxR,-1,1);
-      var cdx = THREE.MathUtils.clamp(dx,-maxR,maxR);
-      jk.style.left=(touchSteerBaseX+cdx)+'px';
-    }
-  }, {passive:false});
-  function endSteer(e){
-    for (var i=0;i<e.changedTouches.length;i++) if (e.changedTouches[i].identifier===touchSteerId){
-      touchSteerId=null; touchSteerOffsetX=0; jb.style.display='none'; jk.style.display='none';
-    }
-  }
-  steerZone.addEventListener('touchend', endSteer, {passive:false});
-  steerZone.addEventListener('touchcancel', endSteer, {passive:false});
 
   function btn(id, on, off){
     var el=document.getElementById(id);
@@ -1080,6 +1191,8 @@ function initTouch(){
     el.addEventListener('touchend', function(e){ e.preventDefault(); off(); el.classList.remove('active'); }, {passive:false});
     el.addEventListener('touchcancel', function(e){ e.preventDefault(); off(); el.classList.remove('active'); }, {passive:false});
   }
+  btn('touch-left', function(){touchLeft=true;}, function(){touchLeft=false;});
+  btn('touch-right', function(){touchRight=true;}, function(){touchRight=false;});
   btn('touch-gas', function(){touchGas=true;}, function(){touchGas=false;});
   btn('touch-brake', function(){touchBrake=true;}, function(){touchBrake=false;});
   btn('touch-drift', function(){touchDrift=true;}, function(){touchDrift=false;});
@@ -1093,9 +1206,8 @@ initTouch();
 
 function readInput(){
   var steer = 0;
-  if (keys['ArrowLeft']||keys['KeyA']) steer -= 1;
-  if (keys['ArrowRight']||keys['KeyD']) steer += 1;
-  if (touchSteerId!==null) steer = touchSteerOffsetX;
+  if (keys['ArrowLeft']||keys['KeyA']||touchLeft) steer -= 1;
+  if (keys['ArrowRight']||keys['KeyD']||touchRight) steer += 1;
   var throttle = (keys['ArrowUp']||keys['KeyW']||touchGas) ? 1 : 0;
   var brake = (keys['ArrowDown']||keys['KeyS']||touchBrake) ? 1 : 0;
   var drift = !!(keys['Space']||touchDrift);
@@ -1375,6 +1487,7 @@ var clock = new THREE.Clock();
 function animate(){
   requestAnimationFrame(animate);
   var dt = Math.min(0.05, clock.getDelta());
+  updateDayNight(dt);
 
   if (gameState==='playing'){
     raceTime += dt;
@@ -1423,6 +1536,7 @@ function animate(){
 
     updateTriggerMarkers(raceTime);
     updateParticles(dt);
+    updateDaytimeReadout();
     drawMinimap();
     drawSpeedo(Math.abs(player.speed)*2.1);
     document.getElementById('gear-ind').textContent = player.speed<-0.2?'R':(player.speed>0.2?'D':'N');
@@ -1449,7 +1563,8 @@ function animate(){
 }
 camera.position.set(startPos.x, 8, startPos.z+14);
 camera.lookAt(startPos.x,0,startPos.z);
-if (window.__RL_DEBUG) window.__RL_SCENE = { scene:scene, camera:camera, renderer:renderer, player:function(){return player;} };
+if (window.__RL_DEBUG) window.__RL_SCENE = { scene:scene, camera:camera, renderer:renderer, player:function(){return player;},
+  setDayTime:function(v){ dayTime=v; updateDayNight(0); } };
 animate();
 
 })();
