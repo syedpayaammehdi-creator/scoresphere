@@ -18,7 +18,7 @@ renderer.toneMappingExposure = 1.0;
 
 var scene = new THREE.Scene();
 scene.background = new THREE.Color(0x05060c);
-scene.fog = new THREE.FogExp2(0x05060c, 0.0028);
+scene.fog = new THREE.FogExp2(0x05060c, 0.0017);
 
 var camera = new THREE.PerspectiveCamera(70, window.innerWidth/window.innerHeight, 0.1, 2000);
 
@@ -56,7 +56,7 @@ function updateDayNight(dt){
   var skyColor = nightSky.clone().lerp(daySky, dayFactor).lerp(duskSky, horizonGlow*0.55);
   scene.background.copy(skyColor);
   scene.fog.color.copy(skyColor);
-  scene.fog.density = 0.0028 - dayFactor*0.0009;
+  scene.fog.density = 0.0017 - dayFactor*0.0006;
 
   var nightAmb = new THREE.Color(0x2a2a44), dayAmb = new THREE.Color(0xcfe6ff);
   ambientLight.color.copy(nightAmb.clone().lerp(dayAmb, dayFactor));
@@ -113,7 +113,8 @@ try {
 } catch(e) { composer = null; }
 
 // ── Ground ───────────────────────────────────────────────────────────────
-var WORLD_R = 900;
+var WORLD_R = 1500; // bigger map -- the mountain ring further down closes off the edge
+var PLAYABLE_R = WORLD_R*0.78; // actual drivable boundary, safely inside the foothills (~WORLD_R*0.86+)
 function makeAsphaltTexture(){
   var c = document.createElement('canvas'); c.width=256; c.height=256;
   var ctx = c.getContext('2d');
@@ -436,6 +437,50 @@ var skyRing = new THREE.Mesh(new THREE.RingGeometry(WORLD_R*0.9, WORLD_R*1.4, 32
   new THREE.MeshBasicMaterial({ color:0x2a1440, transparent:true, opacity:0.25, side:THREE.DoubleSide }));
 skyRing.rotation.x = -Math.PI/2; skyRing.position.y = 0.01;
 scene.add(skyRing);
+
+// ── Mountain range — closes off the map instead of an empty horizon. These
+// are purely a backdrop (no per-peak collision); the actual drivable
+// boundary (PLAYABLE_R, used below) sits well inside the foothills so the
+// car is stopped by the invisible edge long before it could reach the
+// mountain geometry itself.
+function buildMountainRing(){
+  var rockMat = new THREE.MeshStandardMaterial({ color:0x33323e, roughness:1, flatShading:true });
+  var rockMat2 = new THREE.MeshStandardMaterial({ color:0x272632, roughness:1, flatShading:true });
+  var snowMat = new THREE.MeshStandardMaterial({ color:0xe4eaf4, roughness:0.85, flatShading:true });
+
+  var PEAKS = 90;
+  for (var i=0;i<PEAKS;i++){
+    var a = (i/PEAKS)*Math.PI*2 + (Math.random()-0.5)*0.06;
+    var r = WORLD_R*1.0 + Math.random()*WORLD_R*0.35;
+    var h = 150 + Math.random()*230;
+    var baseR = 95 + Math.random()*150;
+    var segs = 6 + Math.floor(Math.random()*3);
+    var px = Math.cos(a)*r, pz = Math.sin(a)*r;
+    var peak = new THREE.Mesh(new THREE.ConeGeometry(baseR, h, segs), Math.random()<0.5?rockMat:rockMat2);
+    peak.position.set(px, h/2-8, pz);
+    peak.rotation.y = Math.random()*Math.PI*2;
+    scene.add(peak);
+    if (h > 260){ // only the tallest peaks get a snow cap
+      var cap = new THREE.Mesh(new THREE.ConeGeometry(baseR*0.4, h*0.3, segs), snowMat);
+      cap.position.set(px, h*0.87-8, pz);
+      cap.rotation.y = peak.rotation.y;
+      scene.add(cap);
+    }
+  }
+  // closer, shorter foothill row for parallax depth in front of the main range
+  var FOOTHILLS = 60;
+  for (var i=0;i<FOOTHILLS;i++){
+    var a = (i/FOOTHILLS)*Math.PI*2 + (Math.random()-0.5)*0.1;
+    var r = WORLD_R*0.86 + Math.random()*WORLD_R*0.1;
+    var h = 55 + Math.random()*75;
+    var baseR = 55 + Math.random()*75;
+    var hill = new THREE.Mesh(new THREE.ConeGeometry(baseR, h, 6), rockMat2);
+    hill.position.set(Math.cos(a)*r, h/2-5, Math.sin(a)*r);
+    hill.rotation.y = Math.random()*Math.PI*2;
+    scene.add(hill);
+  }
+}
+buildMountainRing();
 
 // ── Particle pool (crash sparks/debris) ─────────────────────────────────────
 var particles = [];
@@ -957,12 +1002,15 @@ function collideCarWithWorld(car, dt){
       hitThisFrame = true; avgNx += nx; avgNz += nz; hitCount++;
     }
   }
-  // world boundary — there's no discrete collider to take a closest-point from, so
-  // approximate the contact point as where the car's edge meets the boundary circle.
+  // world boundary — kept well inside where the mountain foothills start (see
+  // buildMountainRing) so the car is stopped by this invisible wall long before it
+  // could reach the actual mountain geometry. There's no discrete collider to take
+  // a closest-point from, so approximate the contact point as where the car's edge
+  // meets the boundary circle.
   var d = Math.sqrt(car.x*car.x+car.z*car.z);
-  if (d > WORLD_R-20){
+  if (d > PLAYABLE_R){
     var nx=-car.x/d, nz=-car.z/d;
-    resolveCrash(car, nx, nz, d-(WORLD_R-20), car.speed, car.x-nx*car.radius, car.z-nz*car.radius);
+    resolveCrash(car, nx, nz, d-PLAYABLE_R, car.speed, car.x-nx*car.radius, car.z-nz*car.radius);
     hitThisFrame = true; avgNx += nx; avgNz += nz; hitCount++;
   }
 
