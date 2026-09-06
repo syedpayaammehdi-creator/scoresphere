@@ -1368,14 +1368,21 @@ function updateSkillHud(){
     skillPanel.style.display='none';
   }
 }
+// Pays out and clears whatever's in the chain right now -- used both by the normal
+// idle-timeout path and when a race/chase interrupts free roam, so an active chain
+// never gets silently lost (or left stuck on-screen overlapping the race/chase HUD).
+function bankSkillChain(){
+  if (skillPoints > 0){
+    var cash = Math.max(1, Math.round(skillPoints/8));
+    awardMoney(cash, 'SKILL CHAIN');
+  }
+  skillPoints = 0; skillMult = 1; skillTimer = 0;
+  updateSkillHud();
+}
 function updateSkillChain(dt){
   if (skillTimer > 0){
     skillTimer -= dt;
-    if (skillTimer <= 0 && skillPoints > 0){
-      var cash = Math.max(1, Math.round(skillPoints/8));
-      awardMoney(cash, 'SKILL CHAIN');
-      skillPoints = 0; skillMult = 1;
-    }
+    if (skillTimer <= 0 && skillPoints > 0) bankSkillChain();
   }
   updateSkillHud();
   if (!player || player.wrecked) return;
@@ -1516,6 +1523,7 @@ function showTrigger(text, color){
   setTimeout(function(){ triggerToast.classList.remove('show'); }, 1600);
 }
 function startCircuitRace(route){
+  bankSkillChain();
   mode = 'circuit';
   activeRoute = route;
   checkpoints = route.checkpoints;
@@ -1525,6 +1533,7 @@ function startCircuitRace(route){
   showTrigger(route.name+' — GO!', '#ffcc00');
 }
 function startCopChase(){
+  bankSkillChain();
   mode = 'copchase';
   spawnCops(2);
   bustMeter=0; raceTime=0;
