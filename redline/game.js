@@ -1085,39 +1085,59 @@ var player, traffic=[], cops=[], racers=[];
 var camMode = 'chase';
 var shakeAmt = 0;
 var raceTime=0, raceLaps=3, checkpoints=[], copTimer=0, bustMeter=0;
+var heatLevel=1, heatTimer=0, HEAT_MAX=5, HEAT_INTERVAL=9; // Unbound-style escalation: more cops join the longer you run
 var startPos = new THREE.Vector3(0, 0, downtownHalf+STREET_W*0.5+30);
 var playerMoney = loadMoney();
 var garage = loadGarage();
 
-// checkpoints: loop using highway points subsampled + a downtown leg
-function buildCheckpoints(){
-  checkpoints = [];
-  for (var i=0;i<HW_SEG;i+=6) checkpoints.push({x:highwayPts[i].x, z:highwayPts[i].z});
-}
-buildCheckpoints();
+// ── Multiple race routes + chase zones scattered across the map, Unbound-style,
+// instead of one lonely gate and one lonely cop zone. Each route keeps its own
+// checkpoint loop; whichever one you drive into gets loaded into `checkpoints`.
+var trafficLoopR = downtownHalf*0.7;
+var RACE_ROUTES = [
+  { id:'highway',   name:'HIGHWAY LOOP',    laps:3,
+    checkpoints:(function(){ var c=[]; for (var i=0;i<HW_SEG;i+=6) c.push({x:highwayPts[i].x,z:highwayPts[i].z}); return c; })() },
+  { id:'downtown',  name:'DOWNTOWN SPRINT', laps:2,
+    checkpoints:[{x:-trafficLoopR,z:-trafficLoopR},{x:trafficLoopR,z:-trafficLoopR},{x:trafficLoopR,z:trafficLoopR},{x:-trafficLoopR,z:trafficLoopR}] },
+  { id:'waterfront',name:'WATERFRONT DASH', laps:2,
+    checkpoints:[{x:RIVER_X-RIVER_W/2-15,z:0},{x:waterfrontX,z:RIVER_LEN*0.28},{x:RIVER_X+RIVER_W/2+15,z:0},{x:waterfrontX,z:-RIVER_LEN*0.28}] }
+];
+RACE_ROUTES[0].gateX = RACE_ROUTES[0].checkpoints[0].x; RACE_ROUTES[0].gateZ = RACE_ROUTES[0].checkpoints[0].z;
+RACE_ROUTES[1].gateX = -trafficLoopR; RACE_ROUTES[1].gateZ = -trafficLoopR;
+RACE_ROUTES[2].gateX = RIVER_X-RIVER_W/2-15; RACE_ROUTES[2].gateZ = 0;
 
-// ── World triggers: driving into these (while mode==='free') starts that activity ──
-var RACE_GATE = { x: checkpoints[0].x, z: checkpoints[0].z, r: 16 };
-var CHASE_ZONE = { x: downtownHalf*0.55, z: -downtownHalf*0.55, r: 20 };
-var gateRing, chaseRing;
+var CHASE_ZONES = [
+  { x: downtownHalf*0.55, z: -downtownHalf*0.55, r: 20 },
+  { x: indX, z: 0, r: 24 },
+  { x: waterfrontX, z: 0, r: 22 }
+];
+
+var activeRoute = null;
+var gateRings = [], chaseRings = [];
 (function buildTriggerMarkers(){
-  var gateGeo = new THREE.TorusGeometry(RACE_GATE.r*0.7, 0.6, 8, 24);
-  gateRing = new THREE.Mesh(gateGeo, new THREE.MeshBasicMaterial({ color:0xffcc00, transparent:true, opacity:0.75 }));
-  gateRing.position.set(RACE_GATE.x, 4, RACE_GATE.z);
-  gateRing.rotation.x = Math.PI/2;
-  scene.add(gateRing);
-  var gateLight = new THREE.PointLight(0xffcc00, 2, 40); gateLight.position.set(RACE_GATE.x, 3, RACE_GATE.z); scene.add(gateLight);
-
-  var chaseGeo = new THREE.RingGeometry(CHASE_ZONE.r*0.85, CHASE_ZONE.r, 32);
-  chaseRing = new THREE.Mesh(chaseGeo, new THREE.MeshBasicMaterial({ color:0xff2233, transparent:true, opacity:0.5, side:THREE.DoubleSide }));
-  chaseRing.position.set(CHASE_ZONE.x, 0.08, CHASE_ZONE.z);
-  chaseRing.rotation.x = -Math.PI/2;
-  scene.add(chaseRing);
-  var chaseLight = new THREE.PointLight(0xff2233, 1.6, 45); chaseLight.position.set(CHASE_ZONE.x, 3, CHASE_ZONE.z); scene.add(chaseLight);
+  RACE_ROUTES.forEach(function(route){
+    var r = 16;
+    var gateRing = new THREE.Mesh(new THREE.TorusGeometry(r*0.7, 0.6, 8, 24),
+      new THREE.MeshBasicMaterial({ color:0xffcc00, transparent:true, opacity:0.75 }));
+    gateRing.position.set(route.gateX, 4, route.gateZ);
+    gateRing.rotation.x = Math.PI/2;
+    scene.add(gateRing);
+    var gateLight = new THREE.PointLight(0xffcc00, 2, 40); gateLight.position.set(route.gateX, 3, route.gateZ); scene.add(gateLight);
+    gateRings.push({ mesh:gateRing, route:route, r:r });
+  });
+  CHASE_ZONES.forEach(function(zone){
+    var chaseRing = new THREE.Mesh(new THREE.RingGeometry(zone.r*0.85, zone.r, 32),
+      new THREE.MeshBasicMaterial({ color:0xff2233, transparent:true, opacity:0.5, side:THREE.DoubleSide }));
+    chaseRing.position.set(zone.x, 0.08, zone.z);
+    chaseRing.rotation.x = -Math.PI/2;
+    scene.add(chaseRing);
+    var chaseLight = new THREE.PointLight(0xff2233, 1.6, 45); chaseLight.position.set(zone.x, 3, zone.z); scene.add(chaseLight);
+    chaseRings.push({ mesh:chaseRing, zone:zone });
+  });
 })();
 function updateTriggerMarkers(t){
-  if (gateRing) gateRing.rotation.z = t*0.6;
-  if (chaseRing) chaseRing.material.opacity = 0.35 + Math.sin(t*3)*0.15;
+  gateRings.forEach(function(g){ g.mesh.rotation.z = t*0.6; });
+  chaseRings.forEach(function(c){ c.mesh.material.opacity = 0.35 + Math.sin(t*3)*0.15; });
 }
 
 function trafficWaypoints(){
@@ -1191,18 +1211,28 @@ function updateRacers(dt){
   });
 }
 function updateCops(dt){
+  // Heat escalates the longer you evade -- more cops join, and they lean on you
+  // harder -- until you either get busted or outlast HEAT_MAX and shake them.
+  heatTimer += dt;
+  if (heatTimer >= HEAT_INTERVAL && heatLevel < HEAT_MAX){
+    heatTimer = 0; heatLevel++;
+    spawnCops(1);
+    showTrigger('HEAT '+heatLevel, '#ff3355');
+  }
+  var heatBustMul = 1 + (heatLevel-1)*0.22;
   cops.forEach(function(c){
     aiSteerToward(c, player.x, player.z, dt, true);
     collideCarWithWorld(c, dt);
     updateChassis(c, dt);
     var d = Math.hypot(player.x-c.x, player.z-c.z);
     if (d < 6){
-      bustMeter += dt*38;
+      bustMeter += dt*38*heatBustMul;
       collideCarCar(player, c);
     } else {
       bustMeter = Math.max(0, bustMeter - dt*14);
     }
   });
+  updateHeatHud();
   if (bustMeter>=100 && gameState==='playing') doBusted();
   else if (raceTime>=CHASE_SURVIVE_TO_WIN && gameState==='playing') doChaseWon();
 }
@@ -1406,7 +1436,12 @@ function setHudForMode(){
   document.getElementById('lap-panel').style.display = mode==='circuit'?'block':'none';
   document.getElementById('pos-panel').style.display = mode==='circuit'?'block':'none';
   document.getElementById('timer-panel').style.display = (mode==='circuit'||mode==='copchase')?'block':'none';
-  document.getElementById('cam-hint').textContent = mode==='circuit' ? 'follow the compass to the next checkpoint' : (mode==='copchase' ? 'lose the cops — avoid getting boxed in' : 'yellow gate = race · red zone = cop chase');
+  document.getElementById('heat-panel').style.display = mode==='copchase'?'block':'none';
+  document.getElementById('cam-hint').textContent = mode==='circuit' ? (activeRoute?activeRoute.name+' — follow the compass':'follow the compass to the next checkpoint') : (mode==='copchase' ? 'lose the cops — avoid getting boxed in' : 'yellow gates = races · red zones = cop chase');
+}
+function updateHeatHud(){
+  var el = document.getElementById('heat-val');
+  if (el) el.textContent = '★'.repeat(heatLevel)+'☆'.repeat(HEAT_MAX-heatLevel);
 }
 function showTrigger(text, color){
   triggerToast.textContent = text;
@@ -1414,26 +1449,33 @@ function showTrigger(text, color){
   triggerToast.classList.add('show');
   setTimeout(function(){ triggerToast.classList.remove('show'); }, 1600);
 }
-function startCircuitRace(){
+function startCircuitRace(route){
   mode = 'circuit';
+  activeRoute = route;
+  checkpoints = route.checkpoints;
   spawnRacers(3);
-  player.lap=0; player.nextCP=0; raceLaps=3; raceTime=0;
+  player.lap=0; player.nextCP=0; raceLaps=route.laps; raceTime=0;
   setHudForMode();
-  showTrigger('CIRCUIT RACE — GO!', '#ffcc00');
+  showTrigger(route.name+' — GO!', '#ffcc00');
 }
 function startCopChase(){
   mode = 'copchase';
-  spawnCops(3);
+  spawnCops(2);
   bustMeter=0; raceTime=0;
+  heatLevel=1; heatTimer=0;
   setHudForMode();
   showTrigger('COPS! GO GO GO', '#ff3355');
 }
 function checkWorldTriggers(){
   if (mode!=='free') return;
-  var dg = Math.hypot(player.x-RACE_GATE.x, player.z-RACE_GATE.z);
-  if (dg < RACE_GATE.r) { startCircuitRace(); return; }
-  var dc = Math.hypot(player.x-CHASE_ZONE.x, player.z-CHASE_ZONE.z);
-  if (dc < CHASE_ZONE.r) { startCopChase(); return; }
+  for (var i=0;i<RACE_ROUTES.length;i++){
+    var route = RACE_ROUTES[i];
+    if (Math.hypot(player.x-route.gateX, player.z-route.gateZ) < 16) { startCircuitRace(route); return; }
+  }
+  for (var i=0;i<CHASE_ZONES.length;i++){
+    var zone = CHASE_ZONES[i];
+    if (Math.hypot(player.x-zone.x, player.z-zone.z) < zone.r) { startCopChase(); return; }
+  }
 }
 function pauseGame(){ if (gameState!=='playing') return; gameState='paused'; pauseScreen.style.display='flex'; }
 function resumeGame(){ if (gameState!=='paused') return; gameState='playing'; pauseScreen.style.display='none'; }
@@ -1465,10 +1507,11 @@ function doChaseWon(){
   gameState='results';
   hud.style.display='none';
   cops.forEach(function(c){ scene.remove(c.mesh); }); cops=[];
-  var payout = CHASE_WIN_PAYOUT + Math.round(raceTime*CHASE_WIN_BONUS_PER_SEC);
+  var payout = Math.round((CHASE_WIN_PAYOUT + raceTime*CHASE_WIN_BONUS_PER_SEC) * (1 + (heatLevel-1)*0.35));
   document.getElementById('results-title').textContent = 'COPS LOST YOU';
   document.getElementById('results-stats').innerHTML =
     '<div class="stat-row">EVADED FOR <span>'+fmtTime(raceTime)+'</span></div>' +
+    '<div class="stat-row">MAX HEAT <span>'+'★'.repeat(heatLevel)+'</span></div>' +
     '<div class="stat-row">PAYOUT <span style="color:#4ade80;">+$'+payout.toLocaleString()+'</span></div>';
   var best = loadBest();
   if (!best.copchase || raceTime>best.copchase){ best.copchase=raceTime; saveBest(best); }
@@ -1612,7 +1655,11 @@ function animate(){
 camera.position.set(startPos.x, 8, startPos.z+14);
 camera.lookAt(startPos.x,0,startPos.z);
 if (window.__RL_DEBUG) window.__RL_SCENE = { scene:scene, camera:camera, renderer:renderer, player:function(){return player;},
-  setDayTime:function(v){ dayTime=v; updateDayNight(0); } };
+  setDayTime:function(v){ dayTime=v; updateDayNight(0); },
+  routes:RACE_ROUTES, zones:CHASE_ZONES,
+  getMode:function(){ return mode; }, getHeat:function(){ return heatLevel; },
+  teleport:function(x,z){ player.x=x; player.z=z; player.speed=0; },
+  tickCops:function(dt,n){ for (var i=0;i<n;i++) updateCops(dt); } };
 animate();
 
 })();
