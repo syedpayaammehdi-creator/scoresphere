@@ -7,6 +7,60 @@
 
 var hasTouchScreen = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
+// ══════════════════════════════════════════════════════════════════════════
+//  AUDIO — synthesized procedurally (no sound files shipped with this game,
+//  matching everything else here being generated rather than asset-loaded).
+//  initAudio() must run from a real user gesture (autoplay policy), so it's
+//  called from the "Enter The City" click, not at script load.
+// ══════════════════════════════════════════════════════════════════════════
+var audioCtx=null, masterGain=null, engineOsc=null, engineOsc2=null, engineFilter=null, engineGain=null;
+function initAudio(){
+  if (audioCtx) { if (audioCtx.state==='suspended') audioCtx.resume(); return; }
+  try {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    masterGain = audioCtx.createGain(); masterGain.gain.value = 0.35; masterGain.connect(audioCtx.destination);
+
+    engineFilter = audioCtx.createBiquadFilter(); engineFilter.type='lowpass'; engineFilter.frequency.value=500;
+    engineGain = audioCtx.createGain(); engineGain.gain.value = 0;
+    engineFilter.connect(engineGain); engineGain.connect(masterGain);
+    engineOsc  = audioCtx.createOscillator(); engineOsc.type='sawtooth';  engineOsc.frequency.value=55;
+    engineOsc2 = audioCtx.createOscillator(); engineOsc2.type='sawtooth'; engineOsc2.frequency.value=55.6; // slight detune, thickens the tone
+    engineOsc.connect(engineFilter); engineOsc2.connect(engineFilter);
+    engineOsc.start(); engineOsc2.start();
+  } catch(e){ audioCtx=null; }
+}
+function updateEngineAudio(speedRatio, throttleOn){
+  if (!audioCtx) return;
+  var now = audioCtx.currentTime;
+  var freq = 50 + speedRatio*270;
+  engineOsc.frequency.setTargetAtTime(freq, now, 0.06);
+  engineOsc2.frequency.setTargetAtTime(freq*1.01, now, 0.06);
+  engineFilter.frequency.setTargetAtTime(350+speedRatio*2400, now, 0.1);
+  engineGain.gain.setTargetAtTime(0.05+speedRatio*0.16+(throttleOn?0.05:0), now, 0.1);
+}
+function playCrashSound(severity){
+  if (!audioCtx) return;
+  var dur = 0.16 + severity*0.28;
+  var n = Math.max(1, Math.floor(audioCtx.sampleRate*dur));
+  var buffer = audioCtx.createBuffer(1, n, audioCtx.sampleRate);
+  var data = buffer.getChannelData(0);
+  for (var i=0;i<n;i++) data[i] = (Math.random()*2-1) * Math.pow(1-i/n, 2);
+  var noise = audioCtx.createBufferSource(); noise.buffer = buffer;
+  var filter = audioCtx.createBiquadFilter(); filter.type='lowpass'; filter.frequency.value = 250+severity*1400;
+  var gain = audioCtx.createGain(); gain.gain.value = Math.min(1, 0.35+severity*0.65);
+  noise.connect(filter); filter.connect(gain); gain.connect(masterGain);
+  noise.start(audioCtx.currentTime);
+}
+function playUiTick(freq){
+  if (!audioCtx) return;
+  var osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+  osc.type='square'; osc.frequency.value = freq||880;
+  gain.gain.value = 0.06;
+  gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime+0.12);
+  osc.connect(gain); gain.connect(masterGain);
+  osc.start(); osc.stop(audioCtx.currentTime+0.12);
+}
+
 // ── Renderer / scene / camera ───────────────────────────────────────────────
 var canvas = document.getElementById('canvas');
 var renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: false });
@@ -957,7 +1011,7 @@ function resolveCrash(car, nx, nz, penetration, impactSpeed, contactX, contactZ)
     // landing at the real strike location.
     burst(new THREE.Vector3(contactX, 0.6, contactZ), 0xffaa33, 10+sev*16, 6+sev*10);
     if (sev>0.05) deformCarBody(car, new THREE.Vector3(contactX, 0.55, contactZ), nx, nz, sev);
-    if (car.isPlayer) shakeAmt = Math.max(shakeAmt, 0.15+sev*0.6);
+    if (car.isPlayer){ shakeAmt = Math.max(shakeAmt, 0.15+sev*0.6); playCrashSound(sev); }
     if (car.isPlayer && window.__RL_DEBUG) console.log('[world-crash] pen='+penetration.toFixed(3)+' sev='+sev.toFixed(3)+' dmg='+dmg.toFixed(2)+' newSpeed='+car.speed.toFixed(2)+' pos=('+car.x.toFixed(2)+','+car.z.toFixed(2)+')');
     // Brief control lockout on a real hit so the bounce-back can actually separate
     // the car from what it hit, instead of the player re-flooring straight back into it.
@@ -1063,7 +1117,7 @@ function collideCarCar(a,b){
       var midPt = new THREE.Vector3((a.x+b.x)/2, 0.55, (a.z+b.z)/2);
       deformCarBody(a, midPt, nx, nz, sev);
       deformCarBody(b, midPt, -nx, -nz, sev);
-      if (a.isPlayer||b.isPlayer) shakeAmt = Math.max(shakeAmt, 0.3+sev*0.5);
+      if (a.isPlayer||b.isPlayer){ shakeAmt = Math.max(shakeAmt, 0.3+sev*0.5); playCrashSound(sev); }
       if ((a.isPlayer||b.isPlayer) && window.__RL_DEBUG) console.log('[car-crash] closingSpeed='+closingSpeed.toFixed(2)+' sev='+sev.toFixed(3)+' dist='+dist.toFixed(3)+' minD='+minD.toFixed(2));
       var stun = 0.15+sev*0.5;
       a.stunTimer = Math.max(a.stunTimer, stun);
@@ -1336,6 +1390,7 @@ function awardMoney(amount, label){
   rewardToast.textContent = '+$'+amount.toLocaleString()+(label?' — '+label:'');
   rewardToast.classList.add('show');
   setTimeout(function(){ rewardToast.classList.remove('show'); }, 2200);
+  playUiTick(1200);
 }
 
 // ══════════════════════════════════════════════════════════════════════════
@@ -1483,6 +1538,7 @@ pauseBtnHud.addEventListener('click', function(){ if (gameState==='playing') pau
 pauseBtnHud.style.display = hasTouchScreen ? 'none' : 'block';
 
 function enterCity(){
+  initAudio();
   mode = 'free';
   resetWorldEntities();
   player = new Car({ x:startPos.x, z:startPos.z, heading:Math.PI, isPlayer:true, tier:tierById(garage.selected) });
@@ -1521,6 +1577,7 @@ function showTrigger(text, color){
   triggerToast.style.color = color; triggerToast.style.textShadow = '0 0 20px '+color;
   triggerToast.classList.add('show');
   setTimeout(function(){ triggerToast.classList.remove('show'); }, 1600);
+  playUiTick(color==='#ff3355' ? 520 : 880); // lower/urgent tone for cop-red toasts, bright tone otherwise
 }
 function startCircuitRace(route){
   bankSkillChain();
@@ -1666,6 +1723,7 @@ function animate(){
     traffic.forEach(function(t){ collideCarCar(player,t); });
     updateChassis(player, dt);
     emitSmoke(player);
+    updateEngineAudio(Math.min(1,Math.abs(player.speed)/player.maxSpeed), input.throttle>0);
 
     updateTraffic(dt);
     if (mode==='circuit'){
@@ -1738,7 +1796,8 @@ if (window.__RL_DEBUG) window.__RL_SCENE = { scene:scene, camera:camera, rendere
   tickCops:function(dt,n){ for (var i=0;i<n;i++) updateCops(dt); },
   tickSkill:function(dt,n){ for (var i=0;i<n;i++) updateSkillChain(dt); },
   getSkill:function(){ return { points:skillPoints, mult:skillMult, timer:skillTimer }; },
-  getMoney:function(){ return playerMoney; } };
+  getMoney:function(){ return playerMoney; },
+  getAudio:function(){ return audioCtx ? { state:audioCtx.state, engineGain:engineGain.gain.value, engineFreq:engineOsc.frequency.value } : null; } };
 animate();
 
 })();
