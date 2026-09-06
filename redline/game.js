@@ -1338,6 +1338,72 @@ function awardMoney(amount, label){
   setTimeout(function(){ rewardToast.classList.remove('show'); }, 2200);
 }
 
+// ══════════════════════════════════════════════════════════════════════════
+//  SKILL CHAIN — Forza-style free-roam scoring: drift, near-misses and
+//  sustained speed build a combo that decays if you go quiet, and cashes
+//  out automatically when the chain ends. Runs only while mode==='free' so
+//  it never fights with race/chase timing logic.
+// ══════════════════════════════════════════════════════════════════════════
+var skillPoints=0, skillMult=1, skillTimer=0, SKILL_CHAIN_TIMEOUT=3.0;
+var nearMissCooldowns = new WeakMap();
+var skillPanel=null, skillValEl=null;
+
+function addSkillSilent(points){
+  if (points<=0) return;
+  skillPoints += points*skillMult;
+  skillTimer = SKILL_CHAIN_TIMEOUT;
+  skillMult = Math.min(5, 1 + skillPoints/450);
+}
+function addSkillEvent(points, label){
+  addSkillSilent(points);
+  showTrigger('+'+Math.round(points*skillMult)+' '+label, '#00e5ff');
+}
+function updateSkillHud(){
+  if (!skillPanel){ skillPanel=document.getElementById('skill-panel'); skillValEl=document.getElementById('skill-val'); }
+  if (!skillPanel) return;
+  if (skillPoints > 0){
+    skillPanel.style.display='block';
+    skillValEl.textContent = Math.round(skillPoints)+' × '+skillMult.toFixed(1);
+  } else {
+    skillPanel.style.display='none';
+  }
+}
+function updateSkillChain(dt){
+  if (skillTimer > 0){
+    skillTimer -= dt;
+    if (skillTimer <= 0 && skillPoints > 0){
+      var cash = Math.max(1, Math.round(skillPoints/8));
+      awardMoney(cash, 'SKILL CHAIN');
+      skillPoints = 0; skillMult = 1;
+    }
+  }
+  updateSkillHud();
+  if (!player || player.wrecked) return;
+
+  // Drift: sustained lateral slip at real speed.
+  if (Math.abs(player.driftSlip) > 0.12 && Math.abs(player.speed) > 8){
+    addSkillSilent(dt*35*Math.min(1, Math.abs(player.speed)/MAX_SPEED));
+  }
+  // Speed: trickle bonus for running close to top speed.
+  if (Math.abs(player.speed) > player.maxSpeed*0.82){
+    addSkillSilent(dt*10);
+  }
+  // Near miss: a close, fast pass on any traffic or cop car, cooldown per-car so
+  // grazing the same car repeatedly doesn't spam the chain.
+  var others = traffic.concat(cops);
+  for (var i=0;i<others.length;i++){
+    var o = others[i];
+    var d = Math.hypot(o.x-player.x, o.z-player.z);
+    if (d > 2.7 && d < 5.5 && Math.abs(player.speed) > 14){
+      var lastT = nearMissCooldowns.get(o) || -99;
+      if (raceTime - lastT > 1.2){
+        nearMissCooldowns.set(o, raceTime);
+        addSkillEvent(70, 'NEAR MISS');
+      }
+    }
+  }
+}
+
 // ── Garage ───────────────────────────────────────────────────────────────
 function renderGarage(){
   refreshMoneyDisplays();
@@ -1622,6 +1688,7 @@ function animate(){
       if (nearest) drawCompass(Math.atan2(nearest.x-player.x, nearest.z-player.z) - player.heading);
     } else {
       checkWorldTriggers();
+      updateSkillChain(dt);
       drawCompass(null);
     }
 
@@ -1659,7 +1726,10 @@ if (window.__RL_DEBUG) window.__RL_SCENE = { scene:scene, camera:camera, rendere
   routes:RACE_ROUTES, zones:CHASE_ZONES,
   getMode:function(){ return mode; }, getHeat:function(){ return heatLevel; },
   teleport:function(x,z){ player.x=x; player.z=z; player.speed=0; },
-  tickCops:function(dt,n){ for (var i=0;i<n;i++) updateCops(dt); } };
+  tickCops:function(dt,n){ for (var i=0;i<n;i++) updateCops(dt); },
+  tickSkill:function(dt,n){ for (var i=0;i<n;i++) updateSkillChain(dt); },
+  getSkill:function(){ return { points:skillPoints, mult:skillMult, timer:skillTimer }; },
+  getMoney:function(){ return playerMoney; } };
 animate();
 
 })();
