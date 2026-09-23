@@ -504,6 +504,9 @@ function fmtUnits(n){
 }
 var notifyTO2=null;
 function showNotify(msg,col){
+  if(col==='#6dbf6d'||col==='#f5a400') fySfxGood();
+  else if(col==='#e53935') fySfxBad();
+  else fySfxNeutral();
   var el=document.getElementById('notify');
   el.textContent=msg;
   el.style.borderColor=col||'var(--accent)';
@@ -687,6 +690,7 @@ function tickRepository(dt){
         if(m.inBuf[pid]<=0) delete m.inBuf[pid];
         var uv=getUnitValueFor(pid);
         money+=uv; totalEarned+=uv; assemblyCount++;
+        fySfxSale();
         m.flash=6;
         contracts.forEach(function(c){
           if(c.accepted&&!c.done&&c.product===pid){
@@ -971,6 +975,42 @@ function invest(typeId, amount){
   renderFinancePanel();
 }
 
+// ── AUDIO ─────────────────────────────────────────────────────────────────────
+var fyAudioCtx=null, fyMasterGain=null, fySaleGateT=0;
+function fyInitAudio(){
+  if(fyAudioCtx) return;
+  try{
+    fyAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    fyMasterGain=fyAudioCtx.createGain();
+    fyMasterGain.gain.value=0.25;
+    fyMasterGain.connect(fyAudioCtx.destination);
+  }catch(e){}
+}
+function fyTone(freq,dur,type,vol,slideTo){
+  if(!fyAudioCtx) return;
+  var osc=fyAudioCtx.createOscillator(), g=fyAudioCtx.createGain();
+  osc.type=type||'sine'; osc.frequency.value=freq;
+  if(slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, fyAudioCtx.currentTime+dur);
+  g.gain.value=vol||0.15;
+  g.gain.exponentialRampToValueAtTime(0.001, fyAudioCtx.currentTime+dur);
+  osc.connect(g); g.connect(fyMasterGain);
+  osc.start(); osc.stop(fyAudioCtx.currentTime+dur);
+}
+function fySfxPlace(){ fyTone(300,0.08,'square',0.12,420); }
+function fySfxConveyor(){ fyTone(500,0.03,'square',0.05); }
+function fySfxUpgrade(){ fyTone(520,0.12,'sawtooth',0.14); setTimeout(function(){fyTone(780,0.16,'sawtooth',0.14);},90); }
+function fySfxSale(){
+  // Machines can sell many units per second — gate so this can't turn into a wall of noise.
+  if(!fyAudioCtx) return;
+  var now=fyAudioCtx.currentTime;
+  if(now<fySaleGateT) return;
+  fySaleGateT=now+0.09;
+  fyTone(900,0.07,'sine',0.09,1400);
+}
+function fySfxGood(){ fyTone(660,0.1,'square',0.13); setTimeout(function(){fyTone(880,0.14,'square',0.13);},90); }
+function fySfxBad(){ fyTone(180,0.22,'sawtooth',0.14,90); }
+function fySfxNeutral(){ fyTone(440,0.06,'triangle',0.09); }
+
 // ── MACHINE PLACEMENT ─────────────────────────────────────────────────────────
 function canPlaceMachine(def,col,row){
   if(col<0||col+def.w>COLS||row<0||row+def.h>ROWS) return false;
@@ -1000,6 +1040,7 @@ function placeMachine(id,col,row){
   for(var dc=0;dc<def.w;dc++){for(var dr=0;dr<def.h;dr++){
     placed[(col+dc)+','+(row+dr)]=m;
   }}
+  fySfxPlace();
   renderBuildPanel();
   return true;
 }
@@ -1021,6 +1062,7 @@ function placeConveyor(col,row,dir){
   var k=col+','+row;
   if(placed[k]) return;
   conveyors[k]={col:col,row:row,dir:dir||'r',buf:{}};
+  fySfxConveyor();
 }
 
 function removeAt(col,row){
@@ -1045,6 +1087,7 @@ function buyUpgrade(id){
   u.bought=true;
   if(u.mult.rate) speedMult*=u.mult.rate;
   if(u.mult.value) valueMult*=u.mult.value;
+  fySfxUpgrade();
   renderUpgradesPanel();
   showNotify('UPGRADE: '+u.name.toUpperCase());
 }
@@ -2120,6 +2163,7 @@ canvas.addEventListener('mousemove',function(e){
 });
 
 canvas.addEventListener('mousedown',function(e){
+  fyInitAudio();
   if(e.button===1||(e.button===2&&currentTool==='select'&&!selectedMachine)){
     isDragging=true;dragSX=e.offsetX;dragSY=e.offsetY;dragCX=camX;dragCY=camY;return;
   }
@@ -2161,6 +2205,7 @@ document.addEventListener('keydown',function(e){
   var t2SX=0,t2SY=0,t2CX=0,t2CY=0,twoFinger=false;
   var THRESH=8;
   canvas.addEventListener('touchstart',function(e){
+    fyInitAudio();
     e.preventDefault();
     if(e.touches.length===2){
       twoFinger=true;
