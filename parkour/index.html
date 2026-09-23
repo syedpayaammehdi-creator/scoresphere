@@ -886,6 +886,7 @@ function spawnPU(z,type){
 
 function collectPU(pu){
   pu.collected=true;
+  pkSfxPU();
   scene.remove(pu.mesh);scene.remove(pu.ring);if(pu.ring2)scene.remove(pu.ring2);scene.remove(pu.light);
   if(pu.type==='overdrive'){odActive=true;odTimer=10;showPop('OVERDRIVE!','300% SPEED');screenFlash('rgba(255,100,0,.5)',.3);}
   else if(pu.type==='emp'){inv.emp=true;showPop('EMP READY','PRESS E');screenFlash('rgba(0,255,255,.3)',.3);}
@@ -894,6 +895,7 @@ function collectPU(pu){
 
 function activateEMP(){
   if(!inv.emp)return;
+  pkSfxEmp();
   inv.emp=false;empActive=true;empTimer=5;empFlick=0;
   showPop('EMP!','PURSUER STUNNED 5s');screenFlash('rgba(0,255,255,.6)',.4);
   _stunRing.style.opacity='1';
@@ -964,6 +966,7 @@ function updateShards(dt){
 function smashWindow(obs){
   if(obs.broken)return;obs.broken=true;scene.remove(obs.mesh);
   spawnShards(obs.mesh.position,obs.h);score+=50*combo;bumpCombo();
+  pkSfxSmash();
   screenFlash('rgba(80,180,255,.35)',.3);showPop('SMASH!','+'+50*combo);
 }
 
@@ -1228,16 +1231,16 @@ function updatePlayer(dt){
   player.lx+=player.lvx*dt;player.x=player.lx;
 
   if(player.sliding){player.slideT-=dt;if(player.slideT<=0)player.sliding=false;}
-  if(K['KeyS']&&!player.sliding&&!player.airborne){player.sliding=true;player.slideT=SLIDE_DUR;}
+  if(K['KeyS']&&!player.sliding&&!player.airborne){player.sliding=true;player.slideT=SLIDE_DUR;pkSfxSlide();}
 
   player.jbufT=Math.max(0,player.jbufT-dt);
   const onGround=player.y<=FLOOR_Y+.05&&player.vy<=0;
   if(onGround){player.coyoteT=.14;player.djAvail=true;}else player.coyoteT=Math.max(0,player.coyoteT-dt);
 
   if(player.jbufT>0){
-    if(player.wallRun>0){player.vy=JUMP_V*1.1;player.wallRun=0;player.lane=1;screenFlash('rgba(150,0,255,.25)',.25);player.jbufT=0;}
-    else if(player.coyoteT>0){player.vy=JUMP_V;player.coyoteT=0;player.jbufT=0;player.jumpHeld=true;player.sliding=false;sq.tx=1.25;sq.ty=.65;}
-    else if(player.djAvail){player.vy=DJUMP_V;player.djAvail=false;player.jbufT=0;sq.tx=.9;sq.ty=1.3;screenFlash('rgba(0,180,255,.14)',.2);}
+    if(player.wallRun>0){player.vy=JUMP_V*1.1;player.wallRun=0;player.lane=1;screenFlash('rgba(150,0,255,.25)',.25);player.jbufT=0;pkSfxJump();}
+    else if(player.coyoteT>0){player.vy=JUMP_V;player.coyoteT=0;player.jbufT=0;player.jumpHeld=true;player.sliding=false;sq.tx=1.25;sq.ty=.65;pkSfxJump();}
+    else if(player.djAvail){player.vy=DJUMP_V;player.djAvail=false;player.jbufT=0;sq.tx=.9;sq.ty=1.3;screenFlash('rgba(0,180,255,.14)',.2);pkSfxJump();}
   }
   if(!K['KeyW']&&!K['Space']&&player.jumpHeld&&player.vy>2){player.vy*=.75;player.jumpHeld=false;}
 
@@ -1259,7 +1262,7 @@ function updatePlayer(dt){
     player.y+=player.vy*dt;
     if(player.y<=FLOOR_Y&&player.vy<=0){
       const wasAir=player.airborne;player.y=0;player.vy=0;
-      if(wasAir){sq.tx=1.35;sq.ty=.55;camShake.x=(Math.random()-.5)*.2;camShake.y=-.14;camShake.t=.22;for(let i=0;i<5;i++)spawnDust(player.x,player.z);}
+      if(wasAir){sq.tx=1.35;sq.ty=.55;camShake.x=(Math.random()-.5)*.2;camShake.y=-.14;camShake.t=.22;for(let i=0;i<5;i++)spawnDust(player.x,player.z);pkSfxLand();}
     }
     player.airborne=player.y>FLOOR_Y+.05;
   }
@@ -1279,7 +1282,7 @@ function updatePlayer(dt){
     else if(o.isWin){if(dx<1.0)smashWindow(o);}
     else if(o.type==='vault'){if(dx<.95&&!player.airborne&&!player.vaulting){player.vaulting=true;player.vaultT=0;sq.tx=.8;sq.ty=1.3;}}
     else{if(dx<.95&&player.y<1.55){dieObst();return;}}
-    if(!o.passed&&o.z>player.z){o.passed=true;if(!o.broken&&o.type!=='lowbar'&&dx<1.8&&dx>=.95){score+=15;showPop('CLOSE!','+15');}}
+    if(!o.passed&&o.z>player.z){o.passed=true;if(!o.broken&&o.type!=='lowbar'&&dx<1.8&&dx>=.95){score+=15;showPop('CLOSE!','+15');pkSfxClose();}}
   }
 }
 
@@ -1362,6 +1365,7 @@ function checkTrick(key){
 function doTrick(t){
   activeTrick={trick:t,t:0,dur:.5+t.k.length*.12};
   const pts=t.pts*combo;score+=pts;trickCount++;bumpCombo();
+  pkSfxTrick();
   if(!knownTricks.has(t.k)){knownTricks.add(t.k);renderTrickList();}
   showPop(t.name,'+'+pts);screenFlash('rgba(255,140,0,.12)',.35);
 }
@@ -1374,6 +1378,49 @@ function renderTrickList(){
   ).join('');
 }
 renderTrickList();
+
+// ── AUDIO ─────────────────────────────────────────────────────────────────────
+let pkAudioCtx=null, pkMasterGain=null;
+function pkInitAudio(){
+  if(pkAudioCtx)return;
+  try{
+    pkAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    pkMasterGain=pkAudioCtx.createGain();
+    pkMasterGain.gain.value=0.28;
+    pkMasterGain.connect(pkAudioCtx.destination);
+  }catch(e){}
+}
+function pkTone(freq,dur,type,vol,slideTo){
+  if(!pkAudioCtx)return;
+  const osc=pkAudioCtx.createOscillator(),g=pkAudioCtx.createGain();
+  osc.type=type||'sine';osc.frequency.value=freq;
+  if(slideTo)osc.frequency.exponentialRampToValueAtTime(slideTo,pkAudioCtx.currentTime+dur);
+  g.gain.value=vol||0.2;
+  g.gain.exponentialRampToValueAtTime(0.001,pkAudioCtx.currentTime+dur);
+  osc.connect(g);g.connect(pkMasterGain);
+  osc.start();osc.stop(pkAudioCtx.currentTime+dur);
+}
+function pkNoise(dur,vol){
+  if(!pkAudioCtx)return;
+  const n=Math.floor(pkAudioCtx.sampleRate*dur);
+  const buf=pkAudioCtx.createBuffer(1,n,pkAudioCtx.sampleRate);
+  const d=buf.getChannelData(0);
+  for(let i=0;i<n;i++)d[i]=(Math.random()*2-1)*(1-i/n);
+  const src=pkAudioCtx.createBufferSource();src.buffer=buf;
+  const g=pkAudioCtx.createGain();g.gain.value=vol||0.2;
+  g.gain.exponentialRampToValueAtTime(0.001,pkAudioCtx.currentTime+dur);
+  src.connect(g);g.connect(pkMasterGain);
+  src.start();
+}
+function pkSfxJump(){ pkTone(340,0.12,'square',0.14,520); }
+function pkSfxLand(){ pkNoise(0.08,0.14); }
+function pkSfxSlide(){ pkNoise(0.18,0.1); }
+function pkSfxTrick(){ pkTone(500,0.16,'sawtooth',0.15,900); }
+function pkSfxSmash(){ pkNoise(0.25,0.22); pkTone(200,0.15,'square',0.1); }
+function pkSfxPU(){ pkTone(700,0.1,'sine',0.16,1300); }
+function pkSfxEmp(){ pkTone(120,0.35,'sawtooth',0.2,900); }
+function pkSfxClose(){ pkTone(880,0.08,'square',0.1); }
+function pkSfxDeath(){ pkTone(220,0.35,'sawtooth',0.22,60); }
 
 // ── SPEED LINES ───────────────────────────────────────────────────────────────
 const fxCanvas=document.getElementById('fx');
@@ -1428,6 +1475,7 @@ function screenFlash(col,fade){
 const ov=document.getElementById('ov'),ovBtn=document.getElementById('ov-btn'),ovSts=document.getElementById('ov-stats');
 
 function startGame(){
+  pkInitAudio();
   ov.classList.add('gone');gameState='playing';score=0;dist=0;runTime=0;playerSpeed=BASE_SPD;
   trickCount=0;combo=1;comboT=0;trickBuf='';trickPendT=0;activeTrick=null;knownTricks=new Set();
   pHist.length=0;_pHPoolW=0;_lastScore=-1;_lastDist=-1;
@@ -1473,6 +1521,7 @@ function diePursuer(){
   gameState='dead';screenFlash('rgba(255,0,0,.85)',.9);showDeath();
 }
 function showDeath(){
+  pkSfxDeath();
   if(score>bestScore)bestScore=score;if(dist>bestDist)bestDist=dist;
   document.getElementById('hud').classList.remove('playing');
   document.getElementById('ov-score').textContent=Math.floor(score).toLocaleString();
