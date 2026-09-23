@@ -1107,6 +1107,7 @@ function updateTrajectory(charge){
 // ── CLASSIC PHYSICS ───────────────────────────────────────
 function penaltyWater(){
   strokes++;
+  paSfxSplash();
   var fl=document.getElementById('penalty-flash');
   fl.style.opacity='1'; setTimeout(function(){fl.style.opacity='0';},420);
   placeBallAtTee(); gs='aim'; updateHUD();
@@ -1143,6 +1144,7 @@ function updatePhysicsClassic(){
       ballVel.y=0; ballVel.x*=fr; ballVel.z*=fr;
       ballOnGround=true; gs='rolling';
     } else {
+      paSfxBounce(Math.abs(ballVel.y));
       ballVel.y=Math.min(-ballVel.y*BOUNCE, 6); ballVel.x*=.82; ballVel.z*=.82;
       ballOnGround=false; gs='flying';
     }
@@ -1164,6 +1166,47 @@ function updatePhysicsClassic(){
   }
   var dPin=Math.sqrt((bx-pinPos.x)*(bx-pinPos.x)+(bz-pinPos.z)*(bz-pinPos.z));
   if(dPin<1.1&&ballVel.length()<1.2){holeComplete();}
+}
+
+// ── AUDIO ────────────────────────────────────────────────
+var paAudioCtx=null, paMasterGain=null;
+function paInitAudio(){
+  if(paAudioCtx) return;
+  try{
+    paAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
+    paMasterGain=paAudioCtx.createGain();
+    paMasterGain.gain.value=0.3;
+    paMasterGain.connect(paAudioCtx.destination);
+  }catch(e){}
+}
+function paTone(freq,dur,type,vol,slideTo){
+  if(!paAudioCtx) return;
+  var osc=paAudioCtx.createOscillator(), g=paAudioCtx.createGain();
+  osc.type=type||'sine'; osc.frequency.value=freq;
+  if(slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, paAudioCtx.currentTime+dur);
+  g.gain.value=vol||0.2;
+  g.gain.exponentialRampToValueAtTime(0.001, paAudioCtx.currentTime+dur);
+  osc.connect(g); g.connect(paMasterGain);
+  osc.start(); osc.stop(paAudioCtx.currentTime+dur);
+}
+function paNoise(dur,vol){
+  if(!paAudioCtx) return;
+  var n=Math.floor(paAudioCtx.sampleRate*dur);
+  var buf=paAudioCtx.createBuffer(1,n,paAudioCtx.sampleRate);
+  var d=buf.getChannelData(0);
+  for(var i=0;i<n;i++) d[i]=(Math.random()*2-1)*(1-i/n);
+  var src=paAudioCtx.createBufferSource(); src.buffer=buf;
+  var g=paAudioCtx.createGain(); g.gain.value=vol||0.2;
+  g.gain.exponentialRampToValueAtTime(0.001, paAudioCtx.currentTime+dur);
+  src.connect(g); g.connect(paMasterGain);
+  src.start();
+}
+function paSfxSwing(chargeAmt){ paTone(180+chargeAmt*260,0.14,'sawtooth',0.16,60); }
+function paSfxBounce(spd){ var v=Math.min(0.22,spd*0.05); paNoise(0.08,v); paTone(200,0.05,'triangle',v*0.8); }
+function paSfxSplash(){ paNoise(0.35,0.22); paTone(140,0.3,'sine',0.12,60); }
+function paSfxHole(diff){
+  var notes=diff<=-1?[660,880,1100]:diff===0?[660,880]:[440,392];
+  notes.forEach(function(f,i){ setTimeout(function(){ paTone(f,0.18,'square',0.16); },i*110); });
 }
 
 // ── INPUT ────────────────────────────────────────────────
@@ -1191,6 +1234,7 @@ function shoot(){
   ballVel.y=spd*Math.sin(lR);
   ballVel.z=spd*Math.cos(lR)*(-Math.cos(aimYaw+d));
   ballOnGround=false; strokes++; gs='flying';
+  paSfxSwing(chargeAmt);
   _lastTrajYaw=null; // invalidate trajectory cache so it recalculates on next aim
   document.getElementById('power-wrap').classList.add('hidden');
   if(trajectoryLine) trajectoryLine.visible=false; updateHUD();
@@ -1229,6 +1273,7 @@ function updateHUD(){
 function holeComplete(){
   gs='hole_done'; scores.push(strokes);
   var hole=HOLES[holeIdx], d=strokes-hole.par;
+  paSfxHole(d);
   var lab={'-3':'🦅 Albatross!','-2':'🦅 Eagle!','-1':'🐦 Birdie!','0':'✅ Par','1':'Bogey','2':'Double Bogey'};
   var title=document.getElementById('hc-title');
   title.textContent=lab[String(d)]||(d>0?'+'+d+' Over':'!!');
@@ -1285,6 +1330,7 @@ function loadHole(idx){
 
 // ── START GAME ────────────────────────────────────────────
 function startGame(){
+  paInitAudio();
   document.getElementById('home').classList.add('hidden');
   document.getElementById('hud').classList.remove('hidden');
 
