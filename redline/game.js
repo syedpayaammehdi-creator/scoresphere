@@ -729,6 +729,21 @@ function emitSmoke(car){
   particles.push({ mesh:m, vel:new THREE.Vector3((Math.random()-0.5)*0.5,1.2+Math.random()*0.6,(Math.random()-0.5)*0.5), life:1.2+Math.random()*0.6, max:1.8, isSmoke:true });
 }
 
+var nitroCooldownByCarId = new WeakMap();
+function emitNitroFlame(car){
+  var cd = nitroCooldownByCarId.get(car) || 0;
+  if (cd > 0){ nitroCooldownByCarId.set(car, cd-1); return; }
+  nitroCooldownByCarId.set(car, 1); // every other frame -- dense enough to read as a jet, cheap enough not to matter
+  var fwd = car.forwardVec();
+  var mat = new THREE.MeshBasicMaterial({ color: Math.random()<0.5?0x00e5ff:0x66ffff });
+  var m = new THREE.Mesh(partGeo, mat);
+  m.position.set(car.x - fwd.x*2.35 + (Math.random()-0.5)*0.3, 0.42, car.z - fwd.z*2.35 + (Math.random()-0.5)*0.3);
+  m.scale.setScalar(0.55+Math.random()*0.3);
+  scene.add(m);
+  var kick = 6+Math.random()*3;
+  particles.push({ mesh:m, vel:new THREE.Vector3(-fwd.x*kick+(Math.random()-0.5)*1.2, 0.3+Math.random()*0.5, -fwd.z*kick+(Math.random()-0.5)*1.2), life:0.22+Math.random()*0.1, max:0.32 });
+}
+
 // ── Skid marks ───────────────────────────────────────────────────────────
 var skidGroup = new THREE.Group(); scene.add(skidGroup);
 var skidMat = new THREE.MeshBasicMaterial({ color:0x090909, transparent:true, opacity:0.5 });
@@ -811,9 +826,16 @@ function buildCarMesh(bodyColor, isCop){
     hlMesh.position.set(sx,0.55,2.25); g.add(hlMesh);
   });
 
-  // Taillights
-  var tl = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.15,0.05), new THREE.MeshBasicMaterial({color:0xff2233}));
+  // Taillights — dim always-on running-light glow, brightening sharply under braking.
+  var tailMat = new THREE.MeshStandardMaterial({ color:0x330006, emissive:0xff2233, emissiveIntensity:0.35, roughness:0.4 });
+  var tl = new THREE.Mesh(new THREE.BoxGeometry(1.6,0.15,0.05), tailMat);
   tl.position.set(0,0.55,-2.28); g.add(tl); g.userData.tail = tl;
+  // Reverse lights — small white lamps, off unless the car is actually backing up.
+  var reverseMat = new THREE.MeshStandardMaterial({ color:0x222222, emissive:0xffffff, emissiveIntensity:0, roughness:0.4 });
+  var reverseGeo = new THREE.BoxGeometry(0.3,0.12,0.05);
+  var rvL = new THREE.Mesh(reverseGeo, reverseMat); rvL.position.set(-0.65,0.55,-2.28); g.add(rvL);
+  var rvR = new THREE.Mesh(reverseGeo, reverseMat.clone()); rvR.position.set(0.65,0.55,-2.28); g.add(rvR);
+  g.userData.reverseLights = [rvL, rvR];
 
   if (isCop) {
     var bar = new THREE.Mesh(new THREE.BoxGeometry(0.8,0.2,0.35), new THREE.MeshStandardMaterial({color:0x111111}));
@@ -948,6 +970,10 @@ Car.prototype.updatePhysics = function(dt, input){
   this.mesh.rotation.x = pitchLean;
   var wheels = this.mesh.userData.wheels;
   for (var i=0;i<wheels.length;i++) wheels[i].rotation.x -= this.speed*dt*1.2;
+  this.mesh.userData.tail.material.emissiveIntensity = brake>0 ? 2.2 : 0.35;
+  var reverseGlow = this.speed<-0.2 ? 1.6 : 0;
+  var revLights = this.mesh.userData.reverseLights;
+  revLights[0].material.emissiveIntensity = reverseGlow; revLights[1].material.emissiveIntensity = reverseGlow;
   if (this.mesh.userData.copRed){
     var t=performance.now()*0.006;
     this.mesh.userData.copRed.intensity = (Math.sin(t)>0)?3:0;
@@ -1329,6 +1355,10 @@ function initTouch(){
   btn('touch-brake', function(){touchBrake=true;}, function(){touchBrake=false;});
   btn('touch-drift', function(){touchDrift=true;}, function(){touchDrift=false;});
   btn('touch-nitro', function(){touchNitro=true;}, function(){touchNitro=false;});
+  document.getElementById('touch-cam').addEventListener('touchstart', function(e){
+    e.preventDefault();
+    if (gameState==='playing') camMode = camMode==='chase'?'far':'chase';
+  }, {passive:false});
   document.getElementById('touch-pause').addEventListener('touchstart', function(e){
     e.preventDefault();
     if (gameState==='playing') pauseGame(); else if (gameState==='paused') resumeGame();
@@ -1694,11 +1724,39 @@ function drawMinimap(){
   var c=minimapCtx, W=130,H=130, scale=W/(WORLD_R*2.1);
   c.clearRect(0,0,W,H);
   c.save(); c.translate(W/2,H/2);
-  c.fillStyle='rgba(255,255,255,0.55)';
-  [player].concat(mode==='circuit'?racers:[]).concat(mode==='copchase'?cops:[]).forEach(function(e,i){
+
+  // World edge, so how close you are to the mountain boundary is visible at a glance.
+  c.strokeStyle='rgba(255,255,255,0.18)'; c.lineWidth=1;
+  c.beginPath(); c.arc(0,0,PLAYABLE_R*scale,0,Math.PI*2); c.stroke();
+
+  // Race gates / chase zones -- only worth cluttering the map with while actually
+  // free-roaming and looking for one; once inside a race/chase the top-bar + compass
+  // already cover navigation for that activity.
+  if (mode==='free'){
+    c.fillStyle='#ffcc00';
+    RACE_ROUTES.forEach(function(route){
+      c.save(); c.translate(route.gateX*scale, route.gateZ*scale); c.rotate(Math.PI/4);
+      c.fillRect(-2.5,-2.5,5,5); c.restore();
+    });
+    c.strokeStyle='rgba(255,34,51,0.85)'; c.lineWidth=1.5;
+    CHASE_ZONES.forEach(function(zone){
+      c.beginPath(); c.arc(zone.x*scale, zone.z*scale, Math.max(3,zone.r*scale), 0, Math.PI*2); c.stroke();
+    });
+  }
+
+  [player].concat(mode==='circuit'?racers:[]).concat(mode==='copchase'?cops:[]).forEach(function(e){
     if (!e) return;
-    c.fillStyle = e===player ? '#ff3355' : (e.isCop ? '#3388ff' : '#ffcc33');
-    c.beginPath(); c.arc(e.x*scale, e.z*scale, e===player?3.5:2.5, 0, Math.PI*2); c.fill();
+    if (e===player){
+      // Heading-aware arrow instead of a plain dot, so which way you're facing is
+      // readable without having to glance up at the 3D view.
+      c.save(); c.translate(e.x*scale, e.z*scale); c.rotate(e.heading+Math.PI);
+      c.fillStyle='#ff3355';
+      c.beginPath(); c.moveTo(0,-5); c.lineTo(-3.5,4); c.lineTo(3.5,4); c.closePath(); c.fill();
+      c.restore();
+    } else {
+      c.fillStyle = e.isCop ? '#3388ff' : '#ffcc33';
+      c.beginPath(); c.arc(e.x*scale, e.z*scale, 2.5, 0, Math.PI*2); c.fill();
+    }
   });
   c.restore();
 }
@@ -1716,13 +1774,15 @@ function animate(){
     raceTime += dt;
     var input = readInput();
     player.nitroFuel = player.nitroFuel==null?100:player.nitroFuel;
-    if (input.nitro && player.nitroFuel>0) player.nitroFuel = Math.max(0,player.nitroFuel-40*player.nitroDrainMul*dt);
+    var nitroActive = input.nitro && player.nitroFuel>0;
+    if (nitroActive) player.nitroFuel = Math.max(0,player.nitroFuel-40*player.nitroDrainMul*dt);
     else player.nitroFuel = Math.min(100, player.nitroFuel+12*dt);
     player.updatePhysics(dt, input);
     collideCarWithWorld(player, dt);
     traffic.forEach(function(t){ collideCarCar(player,t); });
     updateChassis(player, dt);
     emitSmoke(player);
+    if (nitroActive && Math.abs(player.speed)>4) emitNitroFlame(player);
     updateEngineAudio(Math.min(1,Math.abs(player.speed)/player.maxSpeed), input.throttle>0);
 
     updateTraffic(dt);
@@ -1749,6 +1809,12 @@ function animate(){
       drawCompass(tang);
     } else if (mode==='copchase'){
       updateCops(dt);
+      // Cops previously only collided with the world and the player, so a pack of
+      // cruisers would drive straight through parked-in traffic (and each other) --
+      // breaking both the visuals and the "use traffic to shake pursuers" tactic that
+      // the chase-hint text already promises ("avoid getting boxed in").
+      cops.forEach(function(c){ traffic.forEach(function(t){ collideCarCar(c,t); }); });
+      for (var ci=0;ci<cops.length;ci++) for (var cj=ci+1;cj<cops.length;cj++) collideCarCar(cops[ci],cops[cj]);
       document.getElementById('timer-val').textContent = fmtTime(raceTime);
       var nearest=null, nd=1e9;
       cops.forEach(function(c){ var d=Math.hypot(c.x-player.x,c.z-player.z); if (d<nd){nd=d;nearest=c;} });
