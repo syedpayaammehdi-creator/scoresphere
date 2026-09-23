@@ -3384,7 +3384,9 @@
 
     var host = location.hostname;
     var isLocal = host==='localhost'||host==='127.0.0.1'||host.startsWith('192.168.')||host.endsWith('.local');
-    var wsUrl = (isLocal?'ws://':'wss://') + host + (isLocal?':8080':'') + '/';
+    // Site (Vercel) and WS server (Render) are separate hosts now -- same-origin only
+    // holds in local dev.
+    var wsUrl = isLocal ? 'ws://'+host+':8080/' : 'wss://scoresphere.onrender.com/';
     var myName = (localStorage.getItem('stellar_current_user') || 'PILOT').substring(0,8).toUpperCase();
 
     function renderLobby(players) {

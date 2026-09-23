@@ -608,7 +608,9 @@ function startRoyaleGame(){
 const WS_URL=(()=>{
   const h=location.hostname;
   const isLocal=h==='localhost'||h==='127.0.0.1'||h.startsWith('192.168.')||h.endsWith('.local');
-  return (isLocal?'ws://':'wss://')+h+(isLocal?':8080':'')+'/';
+  // Site (Vercel) and WS server (Render) are separate hosts now -- same-origin only
+  // holds in local dev.
+  return isLocal ? 'ws://'+h+':8080/' : 'wss://scoresphere.onrender.com/';
 })();
 
 function connectRoyale(name){

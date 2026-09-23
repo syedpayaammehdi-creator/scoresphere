@@ -894,7 +894,9 @@ var SSAuth, SSChat;
   var WS_URL=(function(){
     var h=location.hostname;
     var isLocal=h==='localhost'||h==='127.0.0.1'||h.indexOf('192.168.')===0||h.slice(-6)==='.local';
-    return (isLocal?'ws://':'wss://')+h+(isLocal?':8080':'')+'/';
+    // The site and the WebSocket server live on separate hosts now (static site on
+    // Vercel, ws-server.js on Render) -- same-origin no longer holds outside local dev.
+    return isLocal ? 'ws://'+h+':8080/' : 'wss://scoresphere.onrender.com/';
   })();
 
   var ws=null, wsReady=false, wsQueue=[];
