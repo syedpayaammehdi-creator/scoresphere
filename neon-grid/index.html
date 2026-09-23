@@ -132,6 +132,30 @@ canvas#board{display:block;background:#000309;box-shadow:0 0 40px rgba(0,240,255
 'use strict';
 var hasTouchScreen = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
 
+// ── AUDIO (synthesized, no sound files) ──────────────────────────
+var ngAudioCtx=null, ngMasterGain=null;
+function ngInitAudio(){
+  if (ngAudioCtx){ if (ngAudioCtx.state==='suspended') ngAudioCtx.resume(); return; }
+  try {
+    ngAudioCtx = new (window.AudioContext||window.webkitAudioContext)();
+    ngMasterGain = ngAudioCtx.createGain(); ngMasterGain.gain.value=0.3; ngMasterGain.connect(ngAudioCtx.destination);
+  } catch(e){ ngAudioCtx=null; }
+}
+function ngTone(freq, dur, type, vol, slideTo){
+  if (!ngAudioCtx) return;
+  var osc=ngAudioCtx.createOscillator(), gain=ngAudioCtx.createGain();
+  osc.type=type||'square'; osc.frequency.value=freq;
+  if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, ngAudioCtx.currentTime+dur);
+  gain.gain.value = vol==null?0.18:vol;
+  gain.gain.exponentialRampToValueAtTime(0.0001, ngAudioCtx.currentTime+dur);
+  osc.connect(gain); gain.connect(ngMasterGain);
+  osc.start(); osc.stop(ngAudioCtx.currentTime+dur);
+}
+function ngSfxTurn(){ ngTone(500,0.03,'square',0.04); }
+function ngSfxCrash(isMe){ ngTone(isMe?160:280, isMe?0.4:0.15, 'sawtooth', isMe?0.25:0.1, isMe?40:null); }
+function ngSfxWin(){ ngTone(660,0.15,'square',0.18); setTimeout(function(){ngTone(880,0.2,'square',0.18);},120); setTimeout(function(){ngTone(1100,0.28,'square',0.18);},260); }
+function ngSfxLose(){ ngTone(220,0.35,'sawtooth',0.2,90); }
+
 var GRID = 60, CELL = 12;
 var canvas = document.getElementById('board'), ctx = canvas.getContext('2d');
 function fitCanvas(){
@@ -228,6 +252,7 @@ function stepGame(){
 function killPlayer(p){
   if (!p.alive) return;
   p.alive=false;
+  ngSfxCrash(p.slot===mySlot);
   if (p.slot===mySlot && gameMode==='online' && wsReady) send({type:'ko'});
 }
 
@@ -351,7 +376,7 @@ if (hasTouchScreen){
 
 // ── Flow: solo ───────────────────────────────────────────────────────────
 document.getElementById('btn-solo').addEventListener('click', function(){
-  gameMode='solo'; round=1; startRound();
+  ngInitAudio(); gameMode='solo'; round=1; startRound();
 });
 function startRound(){
   spawnLocal();
@@ -371,6 +396,7 @@ function updateAliveList(){
   }).join('');
 }
 function showResult(win, sub){
+  if (win) ngSfxWin(); else ngSfxLose();
   document.getElementById('result-title').textContent = win?'ROUND CLEARED':'ELIMINATED';
   document.getElementById('result-title').className = win?'win':'lose';
   document.getElementById('result-sub').textContent = sub;
@@ -398,7 +424,7 @@ var WS_URL = (function(){
 })();
 
 document.getElementById('btn-online').addEventListener('click', function(){
-  gameMode='online'; showScreen('lobby-screen');
+  ngInitAudio(); gameMode='online'; showScreen('lobby-screen');
   document.getElementById('lobby-status').textContent='CONNECTING…';
   document.getElementById('lobby-list').innerHTML='';
   connectOnline();
