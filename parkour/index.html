@@ -214,6 +214,7 @@ body{font-family:'Rajdhani','Courier New',monospace;}
     <div class="ov-stat"><div class="ov-val" id="ov-tricks">0</div><div class="ov-lbl">TRICKS</div></div>
   </div>
   <button class="ov-btn" id="ov-btn">PLAY ▶</button>
+  <button id="mute-toggle" style="margin-top:14px;background:none;border:1px solid rgba(255,106,0,.4);color:rgba(255,160,70,.8);font-size:11px;letter-spacing:2px;padding:6px 14px;border-radius:3px;cursor:pointer;font-family:inherit;">🔊 SOUND ON</button>
   <a class="ov-home" href="../index.html">← ScoreSphere</a>
 </div>
 
@@ -1380,13 +1381,16 @@ function renderTrickList(){
 renderTrickList();
 
 // ── AUDIO ─────────────────────────────────────────────────────────────────────
+function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
 let pkAudioCtx=null, pkMasterGain=null;
 function pkInitAudio(){
   if(pkAudioCtx)return;
   try{
     pkAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
     pkMasterGain=pkAudioCtx.createGain();
-    pkMasterGain.gain.value=0.28;
+    pkMasterGain.gain.value=ssIsMuted()?0:0.28;
     pkMasterGain.connect(pkAudioCtx.destination);
   }catch(e){}
 }
@@ -1536,6 +1540,15 @@ ov.querySelector('.ov-title').textContent='RUSH';
 ov.querySelector('.ov-sub').textContent='ROOFTOP CHASE · CITY RUSH';
 ovSts.style.display='none';ovBtn.textContent='PLAY ▶';
 ovBtn.addEventListener('click',startGame);
+
+var muteBtn=document.getElementById('mute-toggle');
+function refreshMuteBtn(){ muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+muteBtn.addEventListener('click', function(){
+  var m=!ssIsMuted(); ssSetMuted(m);
+  if (pkMasterGain) pkMasterGain.gain.value = m?0:0.28;
+  refreshMuteBtn();
+});
+refreshMuteBtn();
 
 // Pre-render city in start screen
 envSectionType='outdoor';envSectionCounter=0;

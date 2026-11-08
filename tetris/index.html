@@ -161,6 +161,7 @@ canvas#rboard{display:block;border:1px solid #00e5ff33;box-shadow:0 0 25px #00e5
     TAP OPPONENT BOARD TO CHANGE TARGET<br>
     LAST PLAYER STANDING WINS
   </div>
+  <button id="mute-toggle" style="margin-top:4px;background:none;border:1px solid #00e5ff44;color:#00e5ff88;font-size:.65em;letter-spacing:2px;padding:6px 14px;border-radius:3px;cursor:pointer;font-family:inherit;">🔊 SOUND ON</button>
 </div>
 
 <!-- ── LOBBY ────────────────────────────────────────────── -->
@@ -185,13 +186,17 @@ canvas#rboard{display:block;border:1px solid #00e5ff33;box-shadow:0 0 25px #00e5
 <script>
 (function(){'use strict';
 
+// ── MUTE (shared across every ScoreSphere game via one localStorage key) ──
+function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
 // ── AUDIO (synthesized, no sound files) ──────────────────────────
 let bzAudioCtx=null, bzMasterGain=null;
 function bzInitAudio(){
   if (bzAudioCtx){ if (bzAudioCtx.state==='suspended') bzAudioCtx.resume(); return; }
   try {
     bzAudioCtx = new (window.AudioContext||window.webkitAudioContext)();
-    bzMasterGain = bzAudioCtx.createGain(); bzMasterGain.gain.value=0.3; bzMasterGain.connect(bzAudioCtx.destination);
+    bzMasterGain = bzAudioCtx.createGain(); bzMasterGain.gain.value=ssIsMuted()?0:0.3; bzMasterGain.connect(bzAudioCtx.destination);
   } catch(e){ bzAudioCtx=null; }
 }
 function bzTone(freq, dur, type, vol){
@@ -837,6 +842,15 @@ addSwipeGesture(document.getElementById('board'),'solo');
 addSwipeGesture(document.getElementById('rboard'),'royale');
 
 // ── BUTTONS ───────────────────────────────────────────────────
+var muteBtn=document.getElementById('mute-toggle');
+function refreshMuteBtn(){ muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+muteBtn.addEventListener('click',()=>{
+  var m=!ssIsMuted(); ssSetMuted(m);
+  if (bzMasterGain) bzMasterGain.gain.value = m?0:0.3;
+  refreshMuteBtn();
+});
+refreshMuteBtn();
+
 document.getElementById('btn-solo').addEventListener('click',()=>{bzInitAudio();startSolo();});
 document.getElementById('btn-royale').addEventListener('click',()=>{
   bzInitAudio();

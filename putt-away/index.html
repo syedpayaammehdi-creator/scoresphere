@@ -144,6 +144,7 @@ canvas{display:block;position:fixed;inset:0;z-index:0;}
   <button class="btn" id="btn-play" onclick="startGame()">▶ Play 9 Holes</button>
   <button class="btn btn-back" onclick="window.location.href='/'">◀ ScoreSphere</button>
   <div class="home-scores"><h3 id="hs-label">Best Scores (vs Par)</h3><div id="hi-list"></div></div>
+  <button id="mute-toggle" style="margin-top:16px;background:none;border:1px solid rgba(80,220,80,.4);color:rgba(80,220,80,.8);font-size:11px;letter-spacing:2px;padding:6px 14px;border-radius:3px;cursor:pointer;font-family:inherit;">🔊 SOUND ON</button>
 </div>
 
 <div id="hud" class="hidden">
@@ -1169,13 +1170,16 @@ function updatePhysicsClassic(){
 }
 
 // ── AUDIO ────────────────────────────────────────────────
+function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
 var paAudioCtx=null, paMasterGain=null;
 function paInitAudio(){
   if(paAudioCtx) return;
   try{
     paAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
     paMasterGain=paAudioCtx.createGain();
-    paMasterGain.gain.value=0.3;
+    paMasterGain.gain.value=ssIsMuted()?0:0.3;
     paMasterGain.connect(paAudioCtx.destination);
   }catch(e){}
 }
@@ -1350,6 +1354,15 @@ function refreshHiScores(){
 }
 
 refreshHiScores();
+
+var muteBtn=document.getElementById('mute-toggle');
+function refreshMuteBtn(){ muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+muteBtn.addEventListener('click', function(){
+  var m=!ssIsMuted(); ssSetMuted(m);
+  if (paMasterGain) paMasterGain.gain.value = m?0:0.3;
+  refreshMuteBtn();
+});
+refreshMuteBtn();
 
 // ── GAME LOOP ─────────────────────────────────────────────
 var lastT=0;

@@ -263,6 +263,7 @@ body{background:var(--bg);color:var(--text);font-family:'Courier New',monospace;
   <div id="main">
     <canvas id="factory-canvas"></canvas>
     <button id="back-btn" onclick="window.location.href='/'">◀ SCORESPHERE</button>
+    <button id="mute-toggle" style="position:absolute;top:34px;right:10px;background:rgba(255,255,255,.06);border:1px solid #333;border-radius:3px;color:var(--dim);font-family:'Courier New',monospace;font-size:8px;letter-spacing:2px;padding:4px 9px;cursor:pointer;z-index:50;">🔊 SOUND</button>
     <div id="toolbar">
       <button class="tool-btn active-tool" id="tool-select" onclick="setTool('select')">SELECT</button>
       <button class="tool-btn" id="tool-conveyor" onclick="setTool('conveyor')">CONVEYOR</button>
@@ -976,13 +977,16 @@ function invest(typeId, amount){
 }
 
 // ── AUDIO ─────────────────────────────────────────────────────────────────────
+function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
 var fyAudioCtx=null, fyMasterGain=null, fySaleGateT=0;
 function fyInitAudio(){
   if(fyAudioCtx) return;
   try{
     fyAudioCtx=new (window.AudioContext||window.webkitAudioContext)();
     fyMasterGain=fyAudioCtx.createGain();
-    fyMasterGain.gain.value=0.25;
+    fyMasterGain.gain.value=ssIsMuted()?0:0.25;
     fyMasterGain.connect(fyAudioCtx.destination);
   }catch(e){}
 }
@@ -2161,6 +2165,16 @@ canvas.addEventListener('mousemove',function(e){
     } else {tip.style.display='none';}
   } else {document.getElementById('tooltip').style.display='none';}
 });
+
+var muteBtn=document.getElementById('mute-toggle');
+function refreshMuteBtn(){ muteBtn.textContent = ssIsMuted()?'🔇 MUTED':'🔊 SOUND'; }
+muteBtn.addEventListener('click', function(){
+  fyInitAudio();
+  var m=!ssIsMuted(); ssSetMuted(m);
+  if (fyMasterGain) fyMasterGain.gain.value = m?0:0.25;
+  refreshMuteBtn();
+});
+refreshMuteBtn();
 
 canvas.addEventListener('mousedown',function(e){
   fyInitAudio();
