@@ -1426,6 +1426,9 @@
   var dustGeo = null, dustPositions = null, dustVelocities = null;
   var nebulaObjs = [];
 
+  function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+  function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
   // ── Audio engine — Kenney CC0 samples ─────────────────────────────────────
   var _ac = null;
   var _masterGain = null;
@@ -1437,7 +1440,7 @@
     if (!_ac) {
       _ac = new (window.AudioContext || window.webkitAudioContext)();
       _masterGain = _ac.createGain();
-      _masterGain.gain.value = 0.7;
+      _masterGain.gain.value = ssIsMuted()?0:0.7;
       _masterGain.connect(_ac.destination);
       // Pre-load all samples
       var files = {
@@ -1787,6 +1790,16 @@
   var playerRespCountEl = document.getElementById('player-resp-count');
 
   // ── Button listeners ───────────────────────────────────────────────────────
+  var _muteBtn = document.getElementById('mute-toggle');
+  function _refreshMuteBtn(){ _muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+  _muteBtn.addEventListener('click', function(){
+    _getAC();
+    var m = !ssIsMuted(); ssSetMuted(m);
+    if (_masterGain) _masterGain.gain.value = m?0:0.7;
+    _refreshMuteBtn();
+  });
+  _refreshMuteBtn();
+
   document.getElementById('start-btn').addEventListener('click',       startSurvival);
   document.getElementById('campaign-btn').addEventListener('click',    openCampaign);
   document.getElementById('retry-btn').addEventListener('click',       function() {

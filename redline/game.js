@@ -13,12 +13,15 @@ var hasTouchScreen = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0
 //  initAudio() must run from a real user gesture (autoplay policy), so it's
 //  called from the "Enter The City" click, not at script load.
 // ══════════════════════════════════════════════════════════════════════════
+function ssIsMuted(){ try{ return localStorage.getItem('ss_muted')==='1'; }catch(e){ return false; } }
+function ssSetMuted(m){ try{ localStorage.setItem('ss_muted', m?'1':'0'); }catch(e){} }
+
 var audioCtx=null, masterGain=null, engineOsc=null, engineOsc2=null, engineFilter=null, engineGain=null;
 function initAudio(){
   if (audioCtx) { if (audioCtx.state==='suspended') audioCtx.resume(); return; }
   try {
     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    masterGain = audioCtx.createGain(); masterGain.gain.value = 0.35; masterGain.connect(audioCtx.destination);
+    masterGain = audioCtx.createGain(); masterGain.gain.value = ssIsMuted()?0:0.35; masterGain.connect(audioCtx.destination);
 
     engineFilter = audioCtx.createBiquadFilter(); engineFilter.type='lowpass'; engineFilter.frequency.value=500;
     engineGain = audioCtx.createGain(); engineGain.gain.value = 0;
@@ -1558,6 +1561,15 @@ function showScreen(which){
 }
 
 document.getElementById('btn-freeroam').addEventListener('click', enterCity);
+
+var muteBtn = document.getElementById('mute-toggle');
+function refreshMuteBtn(){ muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+muteBtn.addEventListener('click', function(){
+  var m = !ssIsMuted(); ssSetMuted(m);
+  if (masterGain) masterGain.gain.value = m?0:0.35;
+  refreshMuteBtn();
+});
+refreshMuteBtn();
 document.getElementById('btn-resume').addEventListener('click', resumeGame);
 document.getElementById('btn-quit').addEventListener('click', goHome);
 document.getElementById('btn-results-menu').addEventListener('click', goHome);
