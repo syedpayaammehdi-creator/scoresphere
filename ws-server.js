@@ -8,8 +8,10 @@ const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const ROOT     = __dirname;
 const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'text/css',
-                  '.json':'application/json','.ttf':'font/ttf','.wav':'audio/wav','.mp3':'audio/mpeg',
+                  '.json':'application/json','.ttf':'font/ttf','.woff2':'font/woff2',
+                  '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg',
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
+const MAX_WS_BUFFER = 1024*1024;
 
 // ── WebSocket protocol ────────────────────────────────────────
 function wsHandshake(req, socket) {
@@ -66,27 +68,16 @@ function broadcast(room, msg, except) {
       try { p.socket.write(frame); } catch(e){}
 }
 
-// ── Accounts (portal-wide login, persisted to disk) ─────────────
-const ACCOUNTS_FILE = path.join(ROOT, 'accounts.json');
-function loadAccounts() {
-  try { return JSON.parse(fs.readFileSync(ACCOUNTS_FILE, 'utf8')); } catch(e) { return {}; }
-}
-function saveAccounts() {
-  try { fs.writeFileSync(ACCOUNTS_FILE, JSON.stringify(accounts)); } catch(e){}
-}
-const accounts = loadAccounts(); // key: lowercase username -> {user, hash}
-
-function hashPass(s) {
-  // FNV-1a — matches the hashing convention already used client-side in stellar-assault
-  let h = 0x811c9dc5;
-  for (let i=0;i<s.length;i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); }
-  return (h>>>0).toString(16);
+function cleanName(raw, fallback) {
+  const n = String(raw||'').replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,16);
+  return n || fallback;
 }
 
-// ── Chat / forum ──────────────────────────────────────────────
+// ── Global chat ───────────────────────────────────────────────
 const chatSockets = new Set();
 const chatHistory = [];
 const CHAT_HISTORY_MAX = 50;
+const CHAT_MIN_INTERVAL_MS = 800;
 
 const BAD_WORDS = [
   'fuck','shit','bitch','asshole','bastard','cunt','dick','piss','pussy',
@@ -104,68 +95,26 @@ function broadcastChat(msg) {
     if (!s.destroyed) try { s.write(frame); } catch(e){}
 }
 
-// ── Rooms ─────────────────────────────────────────────────────
+// ── 5v5 rooms ─────────────────────────────────────────────────
 const rooms = new Map();
 let rid = 1;
+const ROOM_MAX_PLAYERS = 10;
 const BOT_NAMES = ['NOVA','KIRA','AXEL','SORA','ZINC','BYTE','VEGA','ECHO','HAWK','LYNX'];
 let bni = 0;
 
-function mkRoom(game) {
-  const maxP = game==='blitz'?4:game==='neon'?6:10;
-  const r = {id:'r'+(rid++), game, maxP, players:[], state:'lobby', fillTimer:null};
+function mkRoom() {
+  const r = {id:'r'+(rid++), maxP:ROOM_MAX_PLAYERS, players:[], state:'lobby', fillTimer:null};
   rooms.set(r.id, r);
   return r;
 }
 
-function findLobby(game) {
+function findLobby() {
   for (const r of rooms.values())
-    if (r.game===game && r.state==='lobby' && r.players.length < r.maxP) return r;
+    if (r.state==='lobby' && r.players.length < r.maxP) return r;
   return null;
 }
 
-// ── Blitz bot ─────────────────────────────────────────────────
-function startBlitzBot(room, p) {
-  let lines=0, lvl=1, lockN=0;
-  const board=Array.from({length:22},()=>new Array(10).fill(0));
-
-  function tick() {
-    if (room.state!=='playing'||p.ko) return;
-    // Simulate a couple of cells placed
-    for (let k=0;k<2;k++) {
-      const r=14+Math.floor(Math.random()*7), c=Math.floor(Math.random()*9);
-      board[r][c]=1; board[r][Math.min(c+1,9)]=1;
-    }
-    lockN++;
-    const clearEvery = Math.max(3, 6-Math.floor(lvl/3));
-    let cleared = (lockN%clearEvery===0) ? 1+(Math.random()>.6?1+(Math.random()>.7?1:0):0) : 0;
-    cleared = Math.min(cleared,4);
-    if (cleared>0) {
-      lines+=cleared;
-      lvl = lines<50?1+Math.floor(lines/10):lines<85?6+Math.floor((lines-50)/7):11+Math.floor((lines-85)/5);
-      for(let i=0;i<cleared;i++){board.splice(21,1);board.unshift(new Array(10).fill(0));}
-      // Compact snap (only filled/empty)
-      const snap=board.map(row=>row.map(c=>c?1:0));
-      broadcast(room, {type:'board',slot:p.slot,snap});
-      // Attack
-      const garbage = cleared===4?4:cleared===3?2:cleared===2?1:0;
-      if (garbage>0) {
-        const targets=room.players.filter(q=>q.slot!==p.slot&&!q.ko);
-        if (targets.length) {
-          const tgt=targets[Math.floor(Math.random()*targets.length)];
-          const holes=[Math.floor(Math.random()*9)];
-          if (tgt.socket) send(tgt.socket,{type:'garbage',fromSlot:p.slot,rows:garbage,holes});
-          broadcast(room,{type:'attack',fromSlot:p.slot,toSlot:tgt.slot,rows:garbage});
-        }
-      }
-    }
-    const interval=Math.max(180,1100-lvl*75+(Math.random()-.5)*400);
-    p.timer=setTimeout(tick,interval);
-  }
-  p.timer=setTimeout(tick,2000+Math.random()*3000);
-}
-
-// ── Stellar bot ───────────────────────────────────────────────
-function startStellarBot(room, p) {
+function startBot(room, p) {
   let kills=0;
   function tick() {
     if (room.state!=='playing') return;
@@ -176,44 +125,10 @@ function startStellarBot(room, p) {
   p.timer=setTimeout(tick,2000+Math.random()*5000);
 }
 
-// ── Neon Grid bot (Tron-style light-cycle) ──────────────────────
-function startNeonBot(room, p) {
-  const ARENA=60; // matches client GRID size convention
-  let x=Math.floor(Math.random()*ARENA), y=Math.floor(Math.random()*ARENA);
-  let dir=Math.floor(Math.random()*4); // 0up 1right 2down 3left
-  let alive=true, ticks=0;
-  const maxTicks = 260 + Math.floor(Math.random()*400); // bot "survives" a while then dies
-  function tick() {
-    if (room.state!=='playing'||!alive||p.ko) return;
-    ticks++;
-    if (Math.random()<0.18) dir=(dir+(Math.random()<0.5?1:3))%4; // occasional turn
-    if (x<=1||x>=ARENA-1||y<=1||y>=ARENA-1) dir=(dir+2)%4; // steer off walls
-    if (dir===0) y--; else if (dir===1) x++; else if (dir===2) y++; else x--;
-    broadcast(room,{type:'pos',slot:p.slot,x,y});
-    if (ticks>=maxTicks) { alive=false; eliminate(room,p); return; }
-    p.timer=setTimeout(tick,90+Math.random()*30);
-  }
-  p.timer=setTimeout(tick,600+Math.random()*1200);
-}
-
-function eliminate(room, p) {
-  if (p.ko) return;
-  p.ko=true;
-  broadcast(room,{type:'ko',slot:p.slot});
-  const alive=room.players.filter(q=>!q.ko);
-  if (alive.length<=1) {
-    broadcast(room,{type:'winner',slot:alive[0]?alive[0].slot:-1});
-    room.state='ended';
-    room.players.forEach(q=>{if(q.timer){clearTimeout(q.timer);q.timer=null;}});
-  }
-}
-
-// ── Room lifecycle ────────────────────────────────────────────
 function fillBots(room) {
   while (room.players.length < room.maxP) {
     const slot=room.players.length;
-    const p={slot,name:BOT_NAMES[bni++%BOT_NAMES.length],socket:null,isBot:true,ko:false,timer:null};
-    room.players.push(p);
+    room.players.push({slot,name:BOT_NAMES[bni++%BOT_NAMES.length],socket:null,isBot:true,timer:null});
   }
 }
 
@@ -223,23 +138,22 @@ function tryStart(room) {
   fillBots(room);
   room.state='playing';
   const list=room.players.map(p=>({slot:p.slot,name:p.name,isBot:p.isBot}));
-  for (const p of room.players)
+  for (const p of room.players) {
     if (p.socket) send(p.socket,{type:'start',yourSlot:p.slot,players:list});
-  for (const p of room.players)
-    if (p.isBot) (room.game==='blitz'?startBlitzBot:room.game==='neon'?startNeonBot:startStellarBot)(room,p);
+    if (p.isBot) startBot(room,p);
+  }
 }
 
-function joinRoom(socket, game, name) {
-  let room = findLobby(game);
-  if (!room) room=mkRoom(game);
+function joinRoom(socket, name) {
+  const room = findLobby() || mkRoom();
   const slot=room.players.length;
-  const p={slot,name,socket,isBot:false,ko:false,timer:null};
+  const p={slot,name,socket,isBot:false,timer:null};
   socket._room=room; socket._player=p;
   room.players.push(p);
   broadcast(room,{type:'joined',slot,name},socket);
   send(socket,{type:'lobby',roomId:room.id,yourSlot:slot,players:room.players.map(q=>({slot:q.slot,name:q.name,isBot:q.isBot}))});
-  // Start immediately if full, else wait 20s
-  if (room.players.filter(q=>!q.isBot).length>=room.maxP) tryStart(room);
+  // Start immediately if full, else wait 20s for more humans before filling with bots
+  if (room.players.length>=room.maxP) tryStart(room);
   else if (!room.fillTimer) room.fillTimer=setTimeout(()=>tryStart(room),20000);
 }
 
@@ -249,63 +163,14 @@ function handle(socket, raw) {
   const room=socket._room, player=socket._player;
   switch(msg.type) {
     case 'join':
-      if (!room) joinRoom(socket,msg.game||'blitz',msg.name||'PILOT');
-      break;
-    case 'board':
-      if (room) broadcast(room,{type:'board',slot:player.slot,snap:msg.snap},socket);
-      break;
-    case 'lines':
-      if (room&&msg.rows>0&&msg.toSlot!=null) {
-        const tgt=room.players[msg.toSlot];
-        const holes=msg.holes||[Math.floor(Math.random()*9)];
-        if (tgt&&tgt.socket&&!tgt.ko) send(tgt.socket,{type:'garbage',fromSlot:player.slot,rows:msg.rows,holes});
-        broadcast(room,{type:'attack',fromSlot:player.slot,toSlot:msg.toSlot,rows:msg.rows});
-      }
-      break;
-    case 'ko':
-      if (room&&player) eliminate(room,player);
-      break;
-    case 'pos':
-      if (room&&player) broadcast(room,{type:'pos',slot:player.slot,x:msg.x,y:msg.y},socket);
+      if (!room) joinRoom(socket, cleanName(msg.name,'PILOT'));
       break;
     case 'ally_kills':
-      if (room) broadcast(room,{type:'ally_kills',slot:player.slot,kills:msg.kills,hp:msg.hp},socket);
+      if (room&&player) broadcast(room,{type:'ally_kills',slot:player.slot,kills:msg.kills,hp:msg.hp},socket);
       break;
-
-    case 'signup': {
-      const uname = String(msg.user||'').trim();
-      const key = uname.toLowerCase();
-      if (!/^[a-zA-Z0-9_]{3,16}$/.test(uname)) { send(socket,{type:'auth_err',msg:'Username must be 3-16 letters/numbers/underscore'}); break; }
-      if (!msg.pass || String(msg.pass).length<4) { send(socket,{type:'auth_err',msg:'Password must be at least 4 characters'}); break; }
-      if (accounts[key]) { send(socket,{type:'auth_err',msg:'That username is taken'}); break; }
-      accounts[key] = { user: uname, hash: hashPass(String(msg.pass)) };
-      saveAccounts();
-      socket._authUser = uname;
-      send(socket,{type:'auth_ok',user:uname});
-      break;
-    }
-    case 'login': {
-      const key = String(msg.user||'').trim().toLowerCase();
-      const acc = accounts[key];
-      if (!acc || acc.hash !== hashPass(String(msg.pass||''))) { send(socket,{type:'auth_err',msg:'Invalid username or password'}); break; }
-      socket._authUser = acc.user;
-      send(socket,{type:'auth_ok',user:acc.user});
-      break;
-    }
-    case 'login_hash': {
-      // Silent re-login for "remembered" sessions: client stores its own FNV hash
-      // locally (never the plaintext password) and replays it here.
-      const key = String(msg.user||'').trim().toLowerCase();
-      const acc = accounts[key];
-      if (!acc || acc.hash !== String(msg.hash||'')) { send(socket,{type:'auth_err',msg:'Session expired, please sign in again'}); break; }
-      socket._authUser = acc.user;
-      send(socket,{type:'auth_ok',user:acc.user});
-      break;
-    }
 
     case 'chat_join': {
-      const name = socket._authUser || String(msg.name||'Guest').trim().slice(0,16) || 'Guest';
-      socket._chatName = name;
+      socket._chatName = cleanName(msg.name, 'PILOT'+Math.floor(Math.random()*9999));
       chatSockets.add(socket);
       send(socket,{type:'chat_history',messages:chatHistory});
       broadcastChat({type:'chat_presence',count:chatSockets.size});
@@ -313,10 +178,13 @@ function handle(socket, raw) {
     }
     case 'chat_msg': {
       if (!socket._chatName) break;
+      const now = Date.now();
+      if (socket._lastChatAt && now-socket._lastChatAt < CHAT_MIN_INTERVAL_MS) break;
       let text = String(msg.text||'').slice(0,300).trim();
       if (!text) break;
+      socket._lastChatAt = now;
       text = filterProfanity(text);
-      const entry = {user:socket._chatName, text, ts:Date.now()};
+      const entry = {user:socket._chatName, text, ts:now};
       chatHistory.push(entry);
       if (chatHistory.length>CHAT_HISTORY_MAX) chatHistory.shift();
       broadcastChat({type:'chat_msg', user:entry.user, text:entry.text, ts:entry.ts});
@@ -339,10 +207,9 @@ function onClose(socket) {
   }
   const room=socket._room, player=socket._player;
   if (!room||!player) return;
-  player.socket=null; player.ko=true;
+  player.socket=null;
   broadcast(room,{type:'left',slot:player.slot});
-  const anyLive=room.players.some(p=>p.socket||p.isBot);
-  if (!anyLive) {
+  if (!room.players.some(p=>p.socket)) {
     room.players.forEach(p=>{if(p.timer){clearTimeout(p.timer);p.timer=null;}});
     if(room.fillTimer)clearTimeout(room.fillTimer);
     rooms.delete(room.id);
@@ -353,10 +220,12 @@ function onClose(socket) {
 const server = http.createServer((req,res)=>{
   let url=req.url.split('?')[0]; if(url==='/')url='/index.html';
   const full=path.resolve(ROOT,'.'+url);
-  if(!full.startsWith(ROOT)||path.basename(full)==='accounts.json'){res.writeHead(403);res.end();return;}
+  const rel=path.relative(ROOT,full);
+  // Only files inside ROOT, and never dotfiles/dot-dirs (e.g. .git once cloned onto a server)
+  if(!full.startsWith(ROOT+path.sep)||rel.split(path.sep).some(seg=>seg.startsWith('.'))){res.writeHead(403);res.end();return;}
   fs.readFile(full,(err,data)=>{
     if(err){res.writeHead(404);res.end('404');return;}
-    res.writeHead(200,{'Content-Type':MIME[path.extname(full)]||'text/plain','Access-Control-Allow-Origin':'*'});
+    res.writeHead(200,{'Content-Type':MIME[path.extname(full)]||'application/octet-stream'});
     res.end(data);
   });
 });
@@ -367,6 +236,7 @@ server.on('upgrade',(req,socket)=>{
   socket._room=null; socket._player=null;
   socket.on('data',chunk=>{
     socket._wsBuffer=Buffer.concat([socket._wsBuffer,chunk]);
+    if(socket._wsBuffer.length>MAX_WS_BUFFER){socket.destroy();return;}
     const {msgs,rem}=wsDecode(socket._wsBuffer);
     socket._wsBuffer=rem;
     for(const m of msgs){if(m===null){socket.destroy();return;}handle(socket,m);}
@@ -375,4 +245,4 @@ server.on('upgrade',(req,socket)=>{
   socket.on('error',()=>{try{socket.destroy();}catch(e){}});
 });
 
-server.listen(PORT,()=>console.log('ScoreSphere WS server → http://localhost:'+PORT));
+server.listen(PORT,()=>console.log('Stellar Assault server → http://localhost:'+PORT));

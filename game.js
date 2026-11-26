@@ -3395,11 +3395,7 @@
     lobbyStatus.textContent = 'CONNECTING TO SERVER…';
     _onlineNames = {};
 
-    var host = location.hostname;
-    var isLocal = host==='localhost'||host==='127.0.0.1'||host.startsWith('192.168.')||host.endsWith('.local');
-    // Site (Vercel) and WS server (Render) are separate hosts now -- same-origin only
-    // holds in local dev.
-    var wsUrl = isLocal ? 'ws://'+host+':8080/' : 'wss://scoresphere.onrender.com/';
+    var wsUrl = (location.protocol==='https:'?'wss://':'ws://') + location.host + '/';
     var myName = (localStorage.getItem('stellar_current_user') || 'PILOT').substring(0,8).toUpperCase();
 
     function renderLobby(players) {
@@ -7948,6 +7944,103 @@
     } catch(e) {}
   });
 
+  // ── Global pilot chat (lives on the home screen) ────────────────────────────
+  var _chat = (function() {
+    var CHAT_MIN_INTERVAL_MS = 800; // matches the server's per-socket rate limit
+    var ws = null, ready = false, open = false, unread = 0, myName = '', lastSentAt = 0, retryT = null;
+    var panel    = document.getElementById('chat-panel');
+    var msgsEl   = document.getElementById('chat-msgs');
+    var input    = document.getElementById('chat-input');
+    var sendBtn  = document.getElementById('chat-send');
+    var dot      = document.getElementById('chat-dot');
+    var countEl  = document.getElementById('chat-count');
+    var unreadEl = document.getElementById('chat-unread');
+
+    // Same cleanup the server applies, so "is this my message" compares like with like
+    function cleanName(n) { return String(n||'').replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,16); }
+
+    function setOnline(on) {
+      ready = on;
+      dot.classList.toggle('off', !on);
+      input.disabled = !on; sendBtn.disabled = !on;
+      input.placeholder = on ? 'Transmit to all pilots…' : 'Connecting…';
+      if (!on) countEl.textContent = 'OFFLINE';
+    }
+    function scheduleRetry() {
+      if (retryT || !open) return;
+      retryT = setTimeout(function() { retryT = null; connect(); }, 4000);
+    }
+    function connect() {
+      if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+      try { ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + '/'); }
+      catch (e) { scheduleRetry(); return; }
+      ws.onopen = function() {
+        myName = _getDisplayName();
+        ws.send(JSON.stringify({type:'chat_join', name: myName}));
+        setOnline(true);
+      };
+      ws.onclose = function() { setOnline(false); scheduleRetry(); };
+      ws.onmessage = function(ev) {
+        var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.type === 'chat_history') {
+          msgsEl.innerHTML = '';
+          if (!m.messages || !m.messages.length) msgsEl.innerHTML = '<div class="chat-empty">NO TRANSMISSIONS YET</div>';
+          (m.messages || []).forEach(appendLine);
+        } else if (m.type === 'chat_msg') {
+          appendLine(m);
+          if (!open) { unread++; updateUnread(); }
+        } else if (m.type === 'chat_presence') {
+          countEl.textContent = m.count + ' ONLINE';
+        }
+      };
+    }
+    function appendLine(m) {
+      var empty = msgsEl.querySelector('.chat-empty'); if (empty) empty.remove();
+      var line = document.createElement('div');
+      line.className = 'chat-line' + (cleanName(m.user).toLowerCase() === cleanName(myName).toLowerCase() ? ' mine' : '');
+      var u = document.createElement('span'); u.className = 'cl-user'; u.textContent = m.user;
+      line.appendChild(u);
+      line.appendChild(document.createTextNode(m.text));
+      msgsEl.appendChild(line);
+      msgsEl.scrollTop = msgsEl.scrollHeight;
+    }
+    function updateUnread() {
+      unreadEl.style.display = unread > 0 ? 'block' : 'none';
+      unreadEl.textContent = unread > 9 ? '9+' : unread;
+    }
+    function toggle() {
+      open = !open;
+      panel.classList.toggle('show', open);
+      if (open) { unread = 0; updateUnread(); connect(); if (ready) input.focus(); }
+    }
+    function sendMsg() {
+      var text = input.value.trim();
+      if (!text || !ready) return;
+      var now = Date.now();
+      if (now - lastSentAt < CHAT_MIN_INTERVAL_MS) return; // keep the text so it isn't silently lost
+      lastSentAt = now;
+      ws.send(JSON.stringify({type:'chat_msg', text: text}));
+      input.value = '';
+    }
+    function reset() {
+      if (retryT) { clearTimeout(retryT); retryT = null; }
+      open = false; panel.classList.remove('show');
+      if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
+      setOnline(false);
+      unread = 0; updateUnread();
+      msgsEl.innerHTML = '<div class="chat-empty">NO TRANSMISSIONS YET</div>';
+    }
+
+    document.getElementById('chat-toggle').addEventListener('click', toggle);
+    sendBtn.addEventListener('click', sendMsg);
+    // The game's document-level key handlers preventDefault Space (fire) unconditionally,
+    // which would make spaces untypeable here -- keep chat keystrokes away from them.
+    input.addEventListener('keydown', function(e) { e.stopPropagation(); if (e.key === 'Enter') sendMsg(); });
+    input.addEventListener('keyup', function(e) { e.stopPropagation(); });
+
+    return { reset: reset };
+  }());
+
   // ── Login screen logic ──────────────────────────────────────────────────────
   (function() {
     var loginScreen  = document.getElementById('login-screen');
@@ -7989,6 +8082,7 @@
 
     document.getElementById('signout-btn').addEventListener('click', function() {
       _logoutUser();
+      _chat.reset();
       chips = 0; ownedShips = [0]; selectedShip = 0; campaignBestLevel = 0; _trainingProgress = [];
       applyShip();
       homeEl.style.display = 'none';

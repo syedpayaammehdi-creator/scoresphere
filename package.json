@@ -1,14 +1,11 @@
 {
-  "name": "scoresphere-deploy",
+  "name": "stellar-assault",
   "version": "1.0.0",
-  "description": "",
+  "description": "STELLAR ASSAULT — 3D space combat, with online 5v5 and global pilot chat",
   "main": "ws-server.js",
   "scripts": {
-    "start": "node ws-server.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "start": "node ws-server.js"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "commonjs"
 }
