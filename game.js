@@ -2,138 +2,286 @@
 (function () {
   'use strict';
 
-  // ── Ship catalogue (30 ships) ──────────────────────────────────────────────
-  var SHIPS = [
-    // ── Common ──────────────────────────────────────────────────────────────
-    { id: 0,  name: 'MARK 1',  cost: 0,       maxHp: 100, tier: 'common',
-      desc: 'Standard twin cannons. Reliable and proven in combat.',
-      wep: { rate:0.13, count:2, spread:0,    dmg:28,  spd:120, col:0x00eeff, homing:false, pierce:false, area:0,   heat:11, style:'cannon-twin'    } },
-    { id: 1,  name: 'RANGER',         cost: 500,     maxHp: 120, tier: 'common',
-      desc: 'Wide-mount wing cannons. Shells cross-converge 15m ahead.',
-      wep: { rate:0.10, count:2, spread:0,    dmg:25,  spd:125, col:0x00ffcc, homing:false, pierce:false, area:0,   heat:9,  style:'cannon-cross'   } },
-    { id: 15, name: 'INTERCEPTOR',    cost: 750,     maxHp: 115, tier: 'common',
-      desc: 'Single high-velocity dart. One shot, one kill.',
-      wep: { rate:0.09, count:1, spread:0,    dmg:42,  spd:185, col:0x44ffcc, homing:false, pierce:false, area:0,   heat:8,  style:'precision'      } },
-    { id: 2,  name: 'VIPER',          cost: 1200,    maxHp: 140, tier: 'common',
-      desc: 'Triple burst: center then left-right flank. Three times the hurt.',
-      wep: { rate:0.14, count:3, spread:0.04, dmg:22,  spd:130, col:0x88ff00, homing:false, pierce:false, area:0,   heat:10, style:'burst-3'        } },
-    { id: 16, name: 'BRAWLER',        cost: 2000,    maxHp: 145, tier: 'common',
-      desc: 'Four heavy slugs fired in slow succession. Brute force.',
-      wep: { rate:0.22, count:4, spread:0.05, dmg:35,  spd:110, col:0xff4400, homing:false, pierce:false, area:0,   heat:14, style:'burst-4'        } },
-    { id: 3,  name: 'HAWK',           cost: 2500,    maxHp: 160, tier: 'common',
-      desc: 'Hypervelocity twin bolts. Elongated streaks at extreme speed.',
-      wep: { rate:0.11, count:2, spread:0,    dmg:35,  spd:170, col:0xffff00, homing:false, pierce:false, area:0,   heat:10, style:'hyper-twin'     } },
-    { id: 4,  name: 'FALCON',         cost: 4500,    maxHp: 180, tier: 'common',
-      desc: 'Quad fan array. Four angled shots in a clear spread pattern.',
-      wep: { rate:0.13, count:4, spread:0.03, dmg:26,  spd:125, col:0xff8800, homing:false, pierce:false, area:0,   heat:12, style:'quad-fan'       } },
-    { id: 17, name: 'STORM RUNNER',   cost: 5500,    maxHp: 195, tier: 'common',
-      desc: 'Sustained converging twin stream. Fires almost indefinitely.',
-      wep: { rate:0.09, count:2, spread:0,    dmg:28,  spd:132, col:0x00ffaa, homing:false, pierce:false, area:0,   heat:6,  style:'stream-twin'    } },
-    { id: 5,  name: 'THUNDERBOLT',    cost: 7500,    maxHp: 200, tier: 'rare',
-      desc: 'Twin plasma orbs. Slow-moving explosive splash rounds.',
-      wep: { rate:0.16, count:2, spread:0,    dmg:42,  spd:100, col:0xff6600, homing:false, pierce:false, area:2.5, heat:13, style:'plasma-twin'    } },
-    // ── Rare ────────────────────────────────────────────────────────────────
-    { id: 18, name: 'COBRA',          cost: 10000,   maxHp: 215, tier: 'rare',
-      desc: 'Twin thin piercing bolts. Punch straight through enemies.',
-      wep: { rate:0.15, count:2, spread:0,    dmg:45,  spd:162, col:0x88ff44, homing:false, pierce:false, crit:18,  area:0,   heat:14, style:'pierce-twin'    } },
-    { id: 6,  name: 'STORM EAGLE',    cost: 12000,   maxHp: 225, tier: 'rare',
-      desc: 'Dual homing missiles. Locks on and fires two at once.',
-      wep: { rate:0.20, count:2, spread:0,    dmg:48,  spd:85,  col:0xff4400, homing:true,  pierce:false, area:0,   heat:14, style:'missile', lockTime:1.2 } },
-    { id: 19, name: 'SERPENT',        cost: 15000,   maxHp: 240, tier: 'rare',
-      desc: 'Triple homing salvo. Three missiles per lock.',
-      wep: { rate:0.18, count:3, spread:0.05, dmg:36,  spd:90,  col:0xff4488, homing:true,  pierce:false, area:0,   heat:13, style:'missile', lockTime:1.1 } },
-    { id: 7,  name: 'NOVA',           cost: 18000,   maxHp: 250, tier: 'rare',
-      desc: '5-way star spread. Decimates entire groups at once.',
-      wep: { rate:0.18, count:5, spread:0.05, dmg:28,  spd:115, col:0xff00ff, homing:false, pierce:false, area:0,   heat:14, style:'spread-5'       } },
-    { id: 20, name: 'WRAITH',         cost: 24000,   maxHp: 265, tier: 'rare',
-      desc: '6-way hex spread. Full 180° coverage in one shot.',
-      wep: { rate:0.20, count:6, spread:0.06, dmg:24,  spd:112, col:0xdd00ff, homing:false, pierce:false, area:0,   heat:15, style:'spread-6'       } },
-    { id: 21, name: 'CYCLONE',        cost: 35000,   maxHp: 298, tier: 'rare',
-      desc: 'Quad homing barrage. Four missiles fan out per lock.',
-      wep: { rate:0.12, count:4, spread:0.06, dmg:38,  spd:88,  col:0xff6688, homing:true,  pierce:false, area:0,   heat:14, style:'missile', lockTime:0.9 } },
-    { id: 9,  name: 'PHANTOM',        cost: 40000,   maxHp: 310, tier: 'epic',
-      desc: 'Gatling cannon. Alternating barrels at blistering speed.',
-      wep: { rate:0.055,count:1, spread:0.02, dmg:18,  spd:140, col:0x00ff44, homing:false, pierce:false, area:0,   heat:7,  style:'gatling'        } },
-    // ── Epic ────────────────────────────────────────────────────────────────
-    { id: 10, name: 'TITAN',          cost: 55000,   maxHp: 350, tier: 'epic',
-      desc: 'Dual heavy plasma. Massive orbs with devastating area blast.',
-      wep: { rate:0.14, count:2, spread:0,    dmg:58,  spd:95,  col:0xff3300, homing:false, pierce:false, area:3.5, heat:15, style:'plasma-heavy'   } },
-    { id: 23, name: 'LEVIATHAN',      cost: 64000,   maxHp: 368, tier: 'epic',
-      desc: 'Triple plasma triangle. Three overlapping orbs per shot.',
-      wep: { rate:0.15, count:3, spread:0,    dmg:55,  spd:92,  col:0xff5500, homing:false, pierce:false, area:3.0, heat:16, style:'plasma-triple'  } },
-    { id: 11, name: 'NEMESIS',        cost: 75000,   maxHp: 400, tier: 'epic',
-      desc: 'Quad area-burst homing salvo. No escape.',
-      wep: { rate:0.16, count:4, spread:0.05, dmg:52,  spd:90,  col:0xee2200, homing:true,  pierce:false, area:2.0, heat:16, style:'missile', lockTime:0.75 } },
-    { id: 24, name: 'SPECTER',        cost: 88000,   maxHp: 418, tier: 'epic',
-      desc: 'Twin homing pierce bolts. Tracks and punches through targets.',
-      wep: { rate:0.18, count:2, spread:0,    dmg:75,  spd:170, col:0xcc44ff, homing:true,  pierce:false, crit:32,  area:0,   heat:17, style:'missile', lockTime:0.65 } },
-    { id: 12, name: 'VOID REAPER',    cost: 95000,   maxHp: 450, tier: 'epic',
-      desc: 'Ion beam. Hold fire for continuous infinite-range energy lance that slices through all targets.',
-      wep: { rate:0.22, count:1, spread:0,    dmg:46,  spd:185, col:0xaa00ff, homing:false, pierce:true,  area:0,   heat:20, style:'beam'           } },
-    { id: 25, name: 'SUPERNOVA',      cost: 115000,  maxHp: 462, tier: 'epic',
-      desc: '8-way ring spread, each tip explosive. Pure annihilation.',
-      wep: { rate:0.20, count:8, spread:0.07, dmg:32,  spd:108, col:0xff66cc, homing:false, pierce:false, area:2.5, heat:16, style:'spread-8'       } },
-    { id: 13, name: 'CELESTIAL',      cost: 130000,  maxHp: 500, tier: 'epic',
-      desc: 'Single colossal plasma sphere. Obliterates everything it touches.',
-      wep: { rate:0.30, count:1, spread:0,    dmg:110, spd:130, col:0x00ffff, homing:false, pierce:false, area:6.0, heat:22, style:'plasma-mega'    } },
-    { id: 26, name: 'INFERNO',        cost: 140000,  maxHp: 518, tier: 'epic',
-      desc: 'Triple homing plasma missiles. Area-burst on impact.',
-      wep: { rate:0.12, count:3, spread:0.04, dmg:60,  spd:92,  col:0xff4422, homing:true,  pierce:false, area:3.5, heat:16, style:'missile', lockTime:0.55 } },
-    { id: 27, name: 'OBSIDIAN',       cost: 150000,  maxHp: 540, tier: 'epic',
-      desc: 'Quad homing railgun cluster. Tracks and penetrates all targets.',
-      wep: { rate:0.11, count:4, spread:0.04, dmg:68,  spd:155, col:0x8844ff, homing:true,  pierce:false, crit:42,  area:0,   heat:16, style:'missile', lockTime:0.45 } },
-    // ── Legendary ───────────────────────────────────────────────────────────
-    { id: 28, name: 'OMEGA',          cost: 162000,  maxHp: 2002, tier: 'legendary',
-      desc: 'Five homing plasma missiles per lock. Explosive impact.',
-      wep: { rate:0.10, count:5, spread:0.08, dmg:203, spd:138, col:0xff8800, homing:true,  pierce:false, area:2.5, heat:14, style:'missile', lockTime:0.35 } },
-    { id: 29, name: 'DARK MATTER',    cost: 168000,  maxHp: 2048, tier: 'legendary',
-      desc: 'Five homing pierce bolts. Dark energy tears through everything.',
-      wep: { rate:0.09, count:5, spread:0.07, dmg:210, spd:142, col:0x8800ff, homing:true,  pierce:false, crit:50,  area:0,   heat:14, style:'missile', lockTime:0.3  } },
-    { id: 30, name: 'REVOKER',        cost: 158000,  maxHp: 1890, tier: 'legendary',
-      desc: 'Magnetic dart returns to sender. Deals damage out and back. No heat, no reload — ammo is the dart itself.',
-      wep: { rate:0,    count:1, spread:0,    dmg:800, spd:220, col:0x00ffbb, homing:false, pierce:false, area:0,   heat:0,  style:'revoker',  maxRange:50   } },
-    { id: 8,  name: 'ECLIPSE',        cost: 165000,  maxHp: 1960, tier: 'legendary',
-      desc: 'Heavy railgun with a 50% chance to stun on impact — target freezes, can\'t move or fire for 3 seconds. 50% crit chance.',
-      wep: { rate:1.50, count:1, spread:0,    dmg:5000, spd:650, col:0x88aaff, homing:false, pierce:false, stun:0.50, crit:50, area:0,   heat:62, style:'railgun-heavy'  } },
-    { id: 22, name: 'HARBINGER',      cost: 160000,  maxHp: 1890, tier: 'legendary',
-      desc: 'Twin ion beams. Hold fire for dual infinite-range sustained lanes. 3200 DPS combined — second only to the Apex Predator.',
-      wep: { rate:0.28, count:2, spread:0,    dmg:1600, spd:200, col:0xaaddff, homing:false, pierce:true,  area:0,   heat:9, style:'beam-twin'      } },
-    { id: 14, name: 'APEX',  cost: 175000,  maxHp: 2100, tier: 'legendary',
-      desc: 'Homing energy beam. Locks on instantly — hold fire to sustain a curving blue beam. 3500 DPS, 70% chance to crit every second doubling DPS to 7000.',
-      wep: { rate:0, count:1, spread:0, dmg:3500, spd:0, col:0x44aaff, homing:true, pierce:false, area:0, heat:5, style:'apex-beam', lockTime:0.01 } },
-    { id: 31, name: 'ARSENIC',        cost: 148000,  maxHp: 1680, tier: 'legendary',
-      desc: '3-charge venom burst. Detonates a toxic cloud — immediate area damage + venom DoT on all enemies caught in the blast. Each burst hits harder than before.',
-      wep: { rate:0.5,  count:1, spread:0,    dmg:2500, spd:0,   col:0x44ff44, homing:false, pierce:false, area:18,  heat:0,  style:'venom-burst'    } },
+  // <PARTS> ── Modular ship builder ─────────────────────────────────────────────
+  // A ship is CORE (hull HP + active ability) + WINGS (weapon hardpoints, cooling)
+  // + ENGINE (speed, evasion) + one WEAPON per hardpoint (L / M / H).
+  // Balance rule: every weapon generates heat in proportion to the damage it
+  // deals, from one shared heat pool. Stacking more guns raises burst damage
+  // but overheats sooner, so sustained damage converges -- firepower is then
+  // traded against hull HP, cooling, speed and evasion. Prices only buy
+  // variety and bounded upgrades (+6%/level, max +24%), never a stronger tier.
+  // Everything below this marker up to </PARTS> is pure data + math, run
+  // as-is by tools/balance-check.js.
 
-    // ── EXOTIC TIER ────────────────────────────────────────────────────────────
-    { id: 40, name: 'SINGULARITY',    cost: 500000,  maxHp: 8500,  tier: 'exotic',
-      desc: '3-charge plasma orb cannon. Each charge fires a massive slow-moving sphere that deals 18,000 DPS to everything within 20 units as it travels, then detonates for 90,000 splash damage on expiry. Charges recharge every 5s.',
-      wep: { rate:0.3, count:1, spread:0, dmg:18000, spd:28, col:0x9900ff, homing:false, pierce:true, area:20, heat:0, style:'plasma-orb', useCharges:true } },
-    { id: 41, name: 'VOID EMPEROR',   cost: 650000,  maxHp: 14000, tier: 'exotic',
-      desc: 'Triple-barrel exotic gatling. Fires 3 piercing bolts every 0.06s — 280 dmg each, 70% crit for 3× (~32,200 avg DPS). Relentless suppression that wears down anything in its path.',
-      wep: { rate:0.06, count:3, spread:0.04, dmg:280,  spd:320, col:0xff0099, homing:false, pierce:true, area:0, heat:4, style:'hyper', crit:70, critMult:3 } },
-    { id: 42, name: 'DREADNOUGHT',    cost: 800000,  maxHp: 22000, tier: 'exotic',
-      desc: 'Ultra-heavy sustained beam cannon. 15,000 DPS — slows enemies caught in the beam to 30% speed for 1.5 seconds. Built like a small moon.',
-      wep: { rate:0,    count:1, spread:0,    dmg:15000, spd:0,   col:0xff5500, homing:false, pierce:false, area:0,  heat:24, style:'beam', slow:0.30 } },
-    { id: 43, name: 'ARMAGEDDON',     cost: 0,       maxHp: 16000, tier: 'exotic', campaignReward: true,
-      desc: 'Campaign final boss reward. Apocalypse homing beam — 14,000 base DPS, 90% crit for 4× damage (~41,300 avg DPS). The most destructive ship in existence.',
-      wep: { rate:0,    count:1, spread:0,    dmg:14000, spd:0,   col:0xff2200, homing:true,  pierce:false, area:0,  heat:7,  style:'apex-beam',   lockTime:0.001, crit:90, critMult:4 } },
-    { id: 44, name: 'NEBULA',         cost: 600000,  maxHp: 10500, tier: 'exotic',
-      desc: 'Nova AOE burst. Detonates a teal shockwave around the ship — 10,000 damage to all enemies within 45 units with 60% stun. Heat-based: overheats in ~3 shots.',
-      wep: { rate:0.35, count:1, spread:0, dmg:10000, spd:0, col:0x00ffcc, homing:false, pierce:false, area:45, heat:75, style:'nova-aoe', stun:0.6 } },
-    { id: 45, name: 'COSMIC RIFT',    cost: 750000,  maxHp: 12000, tier: 'exotic',
-      desc: 'Quad railgun array. 4 simultaneous piercing bolts — 8,500 dmg each, 70% crit, 55% stun. Raw velocity, no lock-on needed.',
-      wep: { rate:0.20, count:4, spread:0.06, dmg:8500,  spd:680, col:0x00ff55, homing:false, pierce:true,  area:0,  heat:18, style:'railgun-heavy', stun:0.55, crit:70, critMult:3 } },
+  // Projectiles each fire style spawns per trigger pull (the style functions
+  // hard-code these, so stats are derived from the style, not set per weapon).
+  var STYLE_PROJ = {
+    'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
+    'gatling':1, 'burst-3':3, 'burst-4':4, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
+    'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
+    'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1
+  };
+
+  var CORES = [
+    { id:'vanguard', name:'VANGUARD CORE', cost:0,     rarity:'common',    hp:140, ability:'aegis',
+      desc:'Balanced frame. Projects a hard-light shield on demand.' },
+    { id:'spectre',  name:'SPECTRE CORE',  cost:12000, rarity:'rare',      hp:125, ability:'afterburner',
+      desc:'Light frame built around a burst thruster. Hard to pin down.' },
+    { id:'warden',   name:'WARDEN CORE',   cost:14000, rarity:'rare',      hp:155, ability:'repair',
+      desc:'Heavily armoured, carries a nano-repair swarm.' },
+    { id:'frost',    name:'FROST CORE',    cost:16000, rarity:'epic',      hp:135, ability:'cryo',
+      desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
+    { id:'inferno',  name:'INFERNO CORE',  cost:20000, rarity:'epic',      hp:128, ability:'overdrive',
+      desc:'Reactor can be pushed past redline for a short damage surge.' },
+    { id:'tempest',  name:'TEMPEST CORE',  cost:22000, rarity:'legendary', hp:130, ability:'emp',
+      desc:'Discharges a stunning EMP pulse around the ship.' },
+    { id:'armageddon', name:'ARMAGEDDON CORE', cost:0, rarity:'exotic', hp:130, ability:'cataclysm', campaignReward:true,
+      desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
   ];
 
-  // Lookup map so SHIPS_BY_ID[id] always gets the right ship
-  var SHIPS_BY_ID = {};
-  SHIPS.forEach(function(s) { SHIPS_BY_ID[s.id] = s; });
+  // Mount x/y offsets (metres) place each hardpoint's muzzle on the wing.
+  var WINGS = [
+    { id:'sparrow', name:'SPARROW WINGS', cost:0,     rarity:'common',    hp:75, cool:1.08, speed:1.00,
+      mounts:[{s:'L',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
+      desc:'Two light hardpoints. Simple, reliable, well cooled.' },
+    { id:'kestrel', name:'KESTREL WINGS', cost:9000,  rarity:'common',    hp:45, cool:0.95, speed:1.00,
+      mounts:[{s:'M',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
+      desc:'One medium and one light hardpoint.' },
+    { id:'hydra',   name:'HYDRA WINGS',   cost:14000, rarity:'rare',      hp:30, cool:0.90, speed:1.00,
+      mounts:[{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2},{s:'L',x:0,y:-0.6}],
+      desc:'Three light hardpoints. Lots of guns, thin armour.' },
+    { id:'lancer',  name:'LANCER WINGS',  cost:15000, rarity:'rare',      hp:75, cool:1.05, speed:1.00,
+      mounts:[{s:'H',x:0,y:-0.45}],
+      desc:'A single heavy hardpoint on a sturdy, well-vented spar.' },
+    { id:'bastion', name:'BASTION WINGS', cost:16000, rarity:'epic',      hp:50, cool:0.82, speed:0.94,
+      mounts:[{s:'M',x:-0.95,y:-0.25},{s:'M',x:0.95,y:-0.25}],
+      desc:'Two medium hardpoints on armoured, heavy wings.' },
+    { id:'trident', name:'TRIDENT WINGS', cost:24000, rarity:'legendary', hp:20, cool:0.85, speed:0.95,
+      mounts:[{s:'M',x:0,y:-0.55},{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2}],
+      desc:'One medium and two light hardpoints. Fragile but versatile.' },
+    { id:'warlord', name:'WARLORD WINGS', cost:26000, rarity:'legendary', hp:25, cool:0.82, speed:0.92,
+      mounts:[{s:'H',x:0,y:-0.5},{s:'L',x:0.95,y:-0.2}],
+      desc:'A heavy and a light hardpoint. Runs hot and slow.' },
+  ];
+
+  var ENGINES = [
+    { id:'ion',    name:'ION DRIVE',    cost:0,     rarity:'common', hp:50, speed:1.00, evade:0.05,
+      desc:'Standard drive. No surprises.' },
+    { id:'scout',  name:'SCOUT DRIVE',  cost:8000,  rarity:'common', hp:15, speed:1.22, evade:0.10,
+      desc:'Fast and twitchy. Shots slip past you more often.' },
+    { id:'titan',  name:'TITAN DRIVE',  cost:11000, rarity:'rare',   hp:95, speed:0.85, evade:0.00,
+      desc:'Armoured engine block. Slow, but it soaks hits.' },
+    { id:'vector', name:'VECTOR DRIVE', cost:13000, rarity:'rare',   hp:30, speed:1.12, evade:0.08,
+      desc:'Vectored nozzles for evasive flying.' },
+    { id:'pulse',  name:'PULSE DRIVE',  cost:15000, rarity:'epic',   hp:60, speed:1.06, evade:0.05,
+      desc:'Well-rounded performance drive.' },
+  ];
+
+  // dmg is per projectile (per second for beams). heat follows the shared
+  // budget: heat ~= 0.196 x projectiles x dmg, scaled for special mechanics.
+  var WEAPONS = [
+    // ── Light ─────────────────────────────────────────────────────────────
+    { id:'twin',    name:'TWIN CANNON',   size:'L', cost:0,     rarity:'common',
+      desc:'Paired cannons. The dependable default.',
+      wep:{ style:'cannon-twin',  rate:0.13,  dmg:13,  spd:120, col:0x00eeff, heat:5.1 } },
+    { id:'cross',   name:'CROSS CANNON',  size:'L', cost:3000,  rarity:'common',
+      desc:'Wide-mount cannons whose bolts converge ahead.',
+      wep:{ style:'cannon-cross', rate:0.11,  dmg:11,  spd:125, col:0x00ffcc, heat:4.3 } },
+    { id:'needle',  name:'NEEDLE DART',   size:'L', cost:4500,  rarity:'common',
+      desc:'Single high-velocity dart. Rewards precise aim.',
+      wep:{ style:'precision',    rate:0.10,  dmg:21,  spd:185, col:0x44ffcc, heat:4.1 } },
+    { id:'hyper',   name:'HYPER BOLTS',   size:'L', cost:5000,  rarity:'rare',
+      desc:'Hypervelocity twin streaks. Easy to lead targets.',
+      wep:{ style:'hyper-twin',   rate:0.12,  dmg:12,  spd:170, col:0xffff00, heat:4.7 } },
+    { id:'stream',  name:'STREAM GUNS',   size:'L', cost:6000,  rarity:'rare',
+      desc:'Lower damage, but barely heats up at all.',
+      wep:{ style:'stream-twin',  rate:0.09,  dmg:8,   spd:132, col:0x00ffaa, heat:1.9 } },
+    { id:'gatling', name:'GATLING',       size:'L', cost:7500,  rarity:'epic',
+      desc:'Blistering rate of fire with some spread.',
+      wep:{ style:'gatling',      rate:0.055, dmg:11,  spd:140, col:0x00ff44, heat:2.1 } },
+    // ── Medium ────────────────────────────────────────────────────────────
+    { id:'viper',   name:'VIPER BURST',   size:'M', cost:6000,  rarity:'common',
+      desc:'Three-round burst: centre, then both flanks.',
+      wep:{ style:'burst-3',      rate:0.14,  dmg:15,  spd:130, col:0x88ff00, heat:8.8 } },
+    { id:'brawler', name:'BRAWLER SLUGS', size:'M', cost:8000,  rarity:'common',
+      desc:'Four heavy slugs in quick succession.',
+      wep:{ style:'burst-4',      rate:0.22,  dmg:18,  spd:110, col:0xff4400, heat:14.1 } },
+    { id:'quadfan', name:'QUAD FAN',      size:'M', cost:9000,  rarity:'rare',
+      desc:'Four bolts in a fan. Forgiving against fast targets.',
+      wep:{ style:'quad-fan',     rate:0.14,  dmg:11.5,spd:125, col:0xff8800, heat:9.0 } },
+    { id:'hexspread', name:'HEX SPREAD',  size:'M', cost:10000, rarity:'rare',
+      desc:'Six-way horizontal spread. Hits groups.',
+      wep:{ style:'spread-6',     rate:0.20,  dmg:11,  spd:112, col:0xdd00ff, heat:12.9 } },
+    { id:'starspread', name:'STAR SPREAD', size:'M', cost:11000, rarity:'rare',
+      desc:'Five-way star spread.',
+      wep:{ style:'spread-5',     rate:0.18,  dmg:12,  spd:115, col:0xff00ff, heat:11.7 } },
+    { id:'plasmapair', name:'PLASMA PAIR', size:'M', cost:12000, rarity:'epic',
+      desc:'Twin plasma orbs that splash and shatter into shards.',
+      wep:{ style:'plasma-twin',  rate:0.16,  dmg:22,  spd:100, col:0xff6600, heat:8.0, area:2.5 } },
+    { id:'piercer', name:'PIERCER',       size:'M', cost:13000, rarity:'epic',
+      desc:'Needle bolts that punch through multiple enemies.',
+      wep:{ style:'pierce-twin',  rate:0.15,  dmg:21,  spd:162, col:0x88ff44, heat:8.2, crit:15 } },
+    { id:'railpair', name:'RAIL PAIR',    size:'M', cost:15000, rarity:'legendary',
+      desc:'Slow-firing twin rails that pierce everything in line.',
+      wep:{ style:'railgun-twin', rate:0.45,  dmg:72,  spd:300, col:0xaaddff, heat:28 } },
+    // ── Heavy ─────────────────────────────────────────────────────────────
+    { id:'titanplasma', name:'TITAN PLASMA', size:'H', cost:18000, rarity:'rare',
+      desc:'Dual heavy plasma orbs with a wide splash.',
+      wep:{ style:'plasma-heavy', rate:0.16,  dmg:33,  spd:95,  col:0xff3300, heat:12.9, area:3.5 } },
+    { id:'supernova', name:'SUPERNOVA',   size:'H', cost:20000, rarity:'rare',
+      desc:'Eight-way explosive ring spread.',
+      wep:{ style:'spread-8',     rate:0.22,  dmg:12,  spd:108, col:0xff66cc, heat:18.8, area:2.5 } },
+    { id:'leviathan', name:'LEVIATHAN TRIO', size:'H', cost:22000, rarity:'epic',
+      desc:'Three plasma orbs in a triangle.',
+      wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
+    { id:'swarm',   name:'SWARM MISSILES', size:'H', cost:24000, rarity:'epic',
+      desc:'Lock on, then fire a three-missile homing salvo. Five salvos per reload.',
+      wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:125, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
+    { id:'venom',   name:'VENOM BURST',   size:'H', cost:25000, rarity:'epic',
+      desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
+      wep:{ style:'venom-burst',  rate:0.5,   dmg:230, dot:40, spd:0, col:0x44ff44, heat:0, area:18 } },
+    { id:'celestial', name:'CELESTIAL ORB', size:'H', cost:26000, rarity:'epic',
+      desc:'One colossal plasma sphere with a huge blast.',
+      wep:{ style:'plasma-mega',  rate:0.30,  dmg:130, spd:130, col:0x00ffff, heat:25.4, area:6.0 } },
+    { id:'nova',    name:'NOVA PULSE',    size:'H', cost:26000, rarity:'legendary',
+      desc:'Close-range shockwave around the ship. Can stun.',
+      wep:{ style:'nova-aoe',     rate:0.35,  dmg:220, spd:0,   col:0x00ffcc, heat:75, area:30, stun:0.4 } },
+    { id:'revoker', name:'REVOKER',       size:'H', cost:27000, rarity:'legendary',
+      desc:'Magnetic dart that hits on the way out and on the way back. No heat.',
+      wep:{ style:'revoker',      rate:0,     dmg:80,  spd:220, col:0x00ffbb, heat:0, maxRange:50 } },
+    { id:'ionlance', name:'ION LANCE',    size:'H', cost:28000, rarity:'legendary',
+      desc:'Hold fire for a continuous beam that cuts through every enemy in line.',
+      wep:{ style:'beam',         rate:0.22,  dmg:380, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
+    { id:'railgun', name:'ECLIPSE RAILGUN', size:'H', cost:30000, rarity:'legendary',
+      desc:'Slow, devastating piercing shot. Chance to crit and to stun.',
+      wep:{ style:'railgun-heavy',rate:0.90,  dmg:300, spd:650, col:0x88aaff, heat:70, crit:35, stun:0.25 } },
+    { id:'seeker',  name:'SEEKER BEAM',   size:'H', cost:32000, rarity:'legendary',
+      desc:'Homing beam that locks on and curves onto its target.',
+      wep:{ style:'apex-beam', homing:true, rate:0, dmg:200, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
+    { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'exotic',
+      desc:'Three charges of a slow plasma orb that shreds everything near its path.',
+      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:90, spd:28, col:0x9900ff, heat:0, area:20, pierce:true } },
+  ];
+
+  var ABILITIES = {
+    aegis:       { id:'aegis',       name:'AEGIS SHIELD', icon:'⬢', cd:20, dur:4, desc:'Take 55% less damage for 4s.' },
+    afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:12, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
+    repair:      { id:'repair',      name:'NANO REPAIR',  icon:'✚', cd:26, dur:3, desc:'Restore 30% hull over 3s.' },
+    cryo:        { id:'cryo',        name:'CRYO VENT',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
+    overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
+    emp:         { id:'emp',         name:'EMP PULSE',    icon:'◎', cd:24, dur:0, desc:'Stun enemies within 45m for 2.5s.' },
+    cataclysm:   { id:'cataclysm',   name:'CATACLYSM',    icon:'✸', cd:32, dur:4, desc:'EMP within 30m, then overdrive for 4s.' },
+  };
+
+  var PART_BY_ID = {};
+  CORES.forEach(function(p)   { p.kind = 'core';   PART_BY_ID[p.id] = p; });
+  WINGS.forEach(function(p)   { p.kind = 'wings';  PART_BY_ID[p.id] = p; });
+  ENGINES.forEach(function(p) { p.kind = 'engine'; PART_BY_ID[p.id] = p; });
+  WEAPONS.forEach(function(p) { p.kind = 'weapon'; PART_BY_ID[p.id] = p; });
+
+  var STARTER_BUILD = { core:'vanguard', wings:'sparrow', engine:'ion', weapons:['twin','twin'] };
+  var MAX_PART_LEVEL = 5, LEVEL_STEP = 0.06;
+
+  function partMult(lvl) { return 1 + LEVEL_STEP * ((lvl || 1) - 1); }
+  function upgradeCost(part, toLevel) {
+    return Math.round((1500 + part.cost * 0.12) * (toLevel - 1) / 100) * 100;
+  }
+
+  // Single-target damage per second while the trigger is held (no heat limit)
+  function weaponBurst(w) {
+    switch (w.style) {
+      case 'missile':     return w.count * w.dmg / Math.max(0.4, w.lockTime || 1.5);
+      case 'beam':        return w.dmg;
+      case 'apex-beam':   return w.dmg * 1.7;   // 70% of seconds crit for 2x
+      case 'revoker':     return 1.5 * w.dmg / (2 * w.maxRange / w.spd); // the return pass doesn't always connect
+      case 'venom-burst': return 3 * (w.dmg + w.dot * 5) / 1.5;
+      case 'plasma-orb':  return 3 * 7 * w.dmg / 3;
+    }
+    var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
+    return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit;
+  }
+  function weaponHeatPerSec(w) {
+    if (!w.heat) return 0;
+    if (w.style === 'beam' || w.style === 'beam-twin' || w.style === 'apex-beam') return w.heat * 2.5;
+    return w.heat * 0.45 / w.rate;
+  }
+  // Long-run damage for weapons limited by ammo/charges instead of heat
+  function weaponOwnSustain(w) {
+    switch (w.style) {
+      case 'missile':     return 5 * w.count * w.dmg / (5 * Math.max(0.4, w.lockTime || 1.5) + 7);
+      case 'revoker':     return weaponBurst(w);
+      case 'venom-burst': return (w.dmg + w.dot * 5) / 5;
+      case 'plasma-orb':  return 7 * w.dmg / 5;
+    }
+    return 0;
+  }
+
+  // Wings decide the hardpoints; keep any weapon whose size still fits its slot.
+  function fitWeaponsToWings(wingsId, weapons) {
+    var wings = PART_BY_ID[wingsId], out = [], pool = (weapons || []).slice();
+    if (!wings) return out;
+    wings.mounts.forEach(function(slot) {
+      var pick = null;
+      for (var i = 0; i < pool.length; i++) {
+        var p = PART_BY_ID[pool[i]];
+        if (p && p.size === slot.s) { pick = pool[i]; pool.splice(i, 1); break; }
+      }
+      out.push(pick);
+    });
+    return out;
+  }
+
+  // Turns a build (part ids) into live combat stats. lvlOf(id) -> part level.
+  function compileBuild(b, lvlOf) {
+    lvlOf = lvlOf || function() { return 1; };
+    var core = PART_BY_ID[b.core], wings = PART_BY_ID[b.wings], eng = PART_BY_ID[b.engine];
+    if (!core || core.kind !== 'core' || !wings || wings.kind !== 'wings' || !eng || eng.kind !== 'engine') return null;
+    var mounts = [], primary = -1;
+    for (var i = 0; i < wings.mounts.length; i++) {
+      var slot = wings.mounts[i], wid = b.weapons && b.weapons[i];
+      if (!wid) continue;
+      var wdef = PART_BY_ID[wid];
+      if (!wdef || wdef.kind !== 'weapon' || wdef.size !== slot.s) return null;
+      var w = {};
+      for (var k in wdef.wep) w[k] = wdef.wep[k];
+      w.dmg = Math.round(w.dmg * partMult(lvlOf(wdef.id)) * 10) / 10;
+      if (STYLE_PROJ[w.style]) w.count = STYLE_PROJ[w.style];
+      w.partId = wdef.id; w.name = wdef.name;
+      mounts.push({ w:w, size:slot.s, x:slot.x, y:slot.y, cd:0 });
+      if (slot.s === 'H') primary = mounts.length - 1;
+    }
+    if (!mounts.length) return null;
+    if (primary < 0) primary = 0;
+
+    var hp = core.hp * partMult(lvlOf(core.id)) + wings.hp * partMult(lvlOf(wings.id)) + eng.hp * partMult(lvlOf(eng.id));
+    var burst = 0, heatBurst = 0, heatPS = 0, ownSus = 0;
+    mounts.forEach(function(m) {
+      var bu = weaponBurst(m.w), h = weaponHeatPerSec(m.w);
+      burst += bu;
+      if (h > 0) { heatPS += h; heatBurst += bu; } else ownSus += weaponOwnSustain(m.w);
+    });
+    // Holding fire: fire for T seconds until overheat, then locked out for R while it cools
+    var sustained = ownSus;
+    if (heatPS > 0) {
+      var T = 100 / heatPS, R = 100 / (25 * wings.cool);
+      sustained += heatBurst * T / (T + R);
+    }
+    var speed = wings.speed * eng.speed, ehp = hp / (1 - eng.evade);
+    return {
+      mounts: mounts, primary: primary,
+      hp: Math.round(hp), cool: wings.cool, speed: speed, evade: eng.evade,
+      ability: core.ability,
+      burst: Math.round(burst), sustained: Math.round(sustained), ehp: Math.round(ehp),
+      power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.8 + 0.2 * speed))
+    };
+  }
+  // </PARTS>
 
   // ── Campaign config ────────────────────────────────────────────────────────
-  // Boss HP = 20 volleys of Apex Predator at level 100:
-  // Each volley: 6 bullets × (62 + 100×3) = 6 × 362 = 2,172 damage → 20 × 2,172 = 43,440
-  var BOSS_HP   = 44000;
+  // Final boss at sector 200: player damage is scaled ~16.9x there (see _dmgScale),
+  // so this is roughly a 20s burst / 40s sustained fight for a balanced build.
+  var BOSS_HP   = 180000;
+  var BOSS_DMG_MULT = 4;   // boss bullets were tuned for 2000+ HP legacy ships
   var BOSS_NAME = 'THE DREADNOUGHT';
 
   // Campaign is 1v1: one enemy per level, stats scale with level
@@ -171,10 +319,10 @@
       reward     = 600 + lvl * 110;
     } else {
       t          = (lvl - 99) / 100;  // 0 at lvl 100, 1 at lvl 199
-      hp         = Math.floor(15000 + t * 85000);   // 15k → 100k
+      hp         = Math.floor(15000 + t * 55000);   // 15k → 70k (sized for balanced builds)
       speed      = 18 + t * 10;                     // 18 → 28
       fireInt    = Math.max(0.45, 0.80 - t * 0.35); // 0.80 → 0.45
-      fireDmg    = Math.floor(62 + t * 138);         // 62 → 200
+      fireDmg    = Math.floor(62 + t * 68);          // 62 → 130
       fireSpd    = 55 + t * 20;                      // 55 → 75
       fireSpread = Math.max(0.03, 0.08 - t * 0.05); // 0.08 → 0.03
       reward     = 12000 + Math.floor(t * 18000);    // 12k → 30k
@@ -1024,7 +1172,13 @@
   var gameState  = 'home';    // 'home'|'playing'|'paused'|'over'|'levelcomplete'
   var gameMode   = 'survival'; // 'survival'|'campaign'
   var score = 0, kills = 0, wave = 1;
-  var chips = 0, ownedShips = [0], selectedShip = 0;
+  var chips = 0;
+  var ownedParts = {};      // part id -> level (1..MAX_PART_LEVEL); owning a weapon allows any number of copies
+  var build = null;         // { core, wings, engine, weapons:[id|null per hardpoint] }
+  var buildMaxHp = 100;     // hull HP of the equipped build before any mode scaling
+  var mounts = [];          // compiled weapon mounts: { w, size, x, y, cd }
+  var primaryMount = 0;     // the mount that owns the per-frame special logic (beams, lock-on, charges)
+  var speedMult = 1, coolMult = 1, evadeChance = 0, ability = null;
   var _skillRating = 50; // 0-100 performance rating, persisted
   var campaignLevel = 1, campaignBestLevel = 0;
   var pendingLoreLevel = 1;
@@ -1032,7 +1186,7 @@
   var bossRef  = null;
   var levelChipsEarned = 0;
   var hp = 100, maxHp = 100, heat = 0, overheated = false, fireCd = 0;
-  var wep = SHIPS[0].wep;
+  var wep = WEAPONS[0].wep;  // primary weapon of the equipped build
   var spawnQ = 0, spawnCd = 0, spawnInt = 2.0, waveTimer = 0;
   var mouseDx = 0, mouseDy = 0;
   var shooting = false;
@@ -1058,7 +1212,6 @@
   var _apexCritTimer   = 0;
   var _apexCritActive  = false;
   var _revokerActive    = false; // true while the revoker dart is in flight
-  var _trialPrevShipId  = 0;    // ship id saved before entering trial, restored on exit
 
   // ── Venom burst (ARSENIC) state ───────────────────────────────────────────
   var venomCharges      = 3;
@@ -1101,39 +1254,56 @@
   var _ALLY_NAMES  = ['VIPER','HAWK','FALCON','COBRA','GHOST','RAZOR','STORM','NOVA','BLADE','TITAN'];
   var _ALLY_COLORS = [0x00ccff,0x00ff88,0xff8800,0xff44cc,0xffcc00,0x8844ff,0x00ffff,0xff4488,0xcc88ff,0x44ffcc];
 
-  function _randomizeAllyConfig() {
-    var pool = SHIPS.slice();
-    for (var i = pool.length-1; i > 0; i--) { var j=Math.floor(Math.random()*(i+1)); var t=pool[i]; pool[i]=pool[j]; pool[j]=t; }
-    for (var k = 0; k < 4; k++) {
-      var s = pool[k];
-      _allyConfig[k] = { name: s.name, col: s.wep.col || 0x00ccff, ship: s };
-    }
-  }
+  // AI squad roles for 5v5 (allies and enemies alike). Each trades HP, speed and
+  // firepower so hp x dmg / fire-interval stays close to 1.0 -- no role is
+  // simply better. eCol tints the hostile version of the role.
+  var AI_ROLES = [
+    { role:'STRIKER',  hp:0.90, spd:1.15, dmg:1.00, fire:1.00, spread:1.0, eCol:0xff3300 },
+    { role:'SNIPER',   hp:0.80, spd:1.00, dmg:1.45, fire:1.25, spread:0.6, eCol:0xff0066 },
+    { role:'TANK',     hp:1.45, spd:0.82, dmg:0.90, fire:1.10, spread:1.0, eCol:0xcc2200 },
+    { role:'BRAWLER',  hp:1.10, spd:1.05, dmg:0.80, fire:0.82, spread:1.3, eCol:0xff7700 },
+    { role:'SKIRMISH', hp:1.00, spd:1.25, dmg:0.85, fire:0.95, spread:1.0, eCol:0xff2255 },
+  ];
+  var ALLY_BASE = { hp:170, speed:12, fireInt:1.6, fireDmg:13, fireSpd:60, fireSpread:0.20 };
 
-  var _TIER_SPEED = { common:9, rare:12, epic:15, legendary:19, exotic:23 };
-  var _TIER_DMG   = { common:9, rare:13, epic:20, legendary:28, exotic:40 };
+  function _randRole() { return AI_ROLES[Math.floor(Math.random() * AI_ROLES.length)]; }
 
-  // Derive sensible AI fire stats from a player ship def
-  function _shipToAiStats(ship, hpMult) {
-    hpMult = hpMult || 0.35;
-    var specialStyles = { beam:1, 'nova-aoe':1, 'venom-burst':1, 'plasma-orb':1, hyper:1 };
-    var fireInt = specialStyles[ship.wep.style] ? 2.2 : Math.max(0.9, (ship.wep.rate || 1) * 2.5);
+  function _roleStats(base, r, fireCol) {
     return {
-      hp:         Math.max(60, Math.round(ship.maxHp * hpMult)),
-      speed:      _TIER_SPEED[ship.tier] || 9,
-      fireInt:    fireInt,
-      fireDmg:    _TIER_DMG[ship.tier] || 9,
-      fireSpd:    60,
-      fireCol:    ship.wep.col || 0x00ccff,
-      fireSpread: 0.20
+      hp:         Math.max(40, Math.round(base.hp * r.hp)),
+      speed:      base.speed * r.spd,
+      fireInt:    base.fireInt * r.fire,
+      fireDmg:    Math.max(1, Math.round(base.fireDmg * r.dmg)),
+      fireSpd:    base.fireSpd,
+      fireCol:    fireCol,
+      fireSpread: base.fireSpread * r.spread
     };
   }
 
-  // Returns effective difficulty 1-10 combining player skill + ship tier
+  function _randomizeAllyConfig() {
+    var names = _ALLY_NAMES.slice(), cols = _ALLY_COLORS.slice();
+    for (var k = 0; k < 4; k++) {
+      var ni = Math.floor(Math.random() * names.length), ci = Math.floor(Math.random() * cols.length);
+      _allyConfig[k] = { name: names.splice(ni, 1)[0], col: cols.splice(ci, 1)[0], role: _randRole() };
+    }
+  }
+
+  function _partLevel(id) { return ownedParts[id] || 1; }
+
+  // Average upgrade level of the equipped parts, 1..MAX_PART_LEVEL
+  function _avgBuildLevel() {
+    if (!build) return 1;
+    var ids = [build.core, build.wings, build.engine].concat((build.weapons || []).filter(Boolean));
+    var sum = 0;
+    ids.forEach(function(id) { sum += _partLevel(id); });
+    return ids.length ? sum / ids.length : 1;
+  }
+
+  // Effective difficulty 1-10: player skill plus a small bump for upgraded parts.
+  // Part choice itself adds nothing -- builds are balanced, upgrades are not free power.
   function _skillTier() {
-    var ship = SHIPS_BY_ID[selectedShip] || SHIPS[0];
-    var tierPts = { common:0, rare:12, epic:24, legendary:38, exotic:55 };
-    var total = Math.min(100, _skillRating + (tierPts[ship.tier] || 0));
+    var lvlPts = Math.round((_avgBuildLevel() - 1) / (MAX_PART_LEVEL - 1) * 15);
+    var total = Math.min(100, _skillRating + lvlPts);
     return Math.max(1, Math.min(10, Math.floor(total / 10) + 1));
   }
 
@@ -1759,7 +1929,6 @@
   var scoreTbody   = document.getElementById('score-tbody');
   var homeHsEl     = document.getElementById('home-hs');
   var homeChipsEl  = document.getElementById('home-chips');
-  var shipGrid     = document.getElementById('ship-grid');
   var hangarChips  = document.getElementById('hangar-chips-val');
   var touchCtrlEl  = document.getElementById('touch-controls');
   var bossHpWrap     = document.getElementById('boss-hp-wrap');
@@ -1903,44 +2072,192 @@
   }
 
   // ── Persistence ────────────────────────────────────────────────────────────
-  function _saveKey() { return 'stellar_save_v1' + (_currentUser ? '_' + _currentUser : ''); }
+  function _saveKey()   { return 'stellar_save_v2' + (_currentUser ? '_' + _currentUser : ''); }
+  function _v1SaveKey() { return 'stellar_save_v1' + (_currentUser ? '_' + _currentUser : ''); }
+
+  // Prices of the retired fixed ships, only used to refund v1 saves once
+  var LEGACY_SHIP_COST = { 1:500, 15:750, 2:1200, 16:2000, 3:2500, 4:4500, 17:5500, 5:7500, 18:10000,
+    6:12000, 19:15000, 7:18000, 20:24000, 21:35000, 9:40000, 10:55000, 23:64000, 11:75000, 24:88000,
+    12:95000, 25:115000, 13:130000, 26:140000, 27:150000, 28:162000, 29:168000, 30:158000, 8:165000,
+    22:160000, 14:175000, 31:148000, 40:500000, 41:650000, 42:800000, 44:600000, 45:750000 };
+  var LEGACY_REFUND = 0.30;
+
+  function _starterParts() {
+    var o = {};
+    [STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine].concat(STARTER_BUILD.weapons)
+      .forEach(function(id) { o[id] = 1; });
+    return o;
+  }
+  function _copyBuild(b) { return { core:b.core, wings:b.wings, engine:b.engine, weapons:(b.weapons || []).slice() }; }
+
+  // Only keep parts the player owns, in slots they fit; fall back to the starter build
+  function _sanitizeBuild(b) {
+    if (!b || !ownedParts[b.core] || !ownedParts[b.wings] || !ownedParts[b.engine]) return _copyBuild(STARTER_BUILD);
+    var out = _copyBuild(b);
+    out.weapons = fitWeaponsToWings(out.wings, (out.weapons || []).filter(function(id) { return id && ownedParts[id]; }));
+    return compileBuild(out) ? out : _copyBuild(STARTER_BUILD);
+  }
 
   function loadProgress() {
-    try {
-      var d = JSON.parse(localStorage.getItem(_saveKey())) || {};
-      chips             = typeof d.chips === 'number'        ? d.chips             : 0;
-      ownedShips        = Array.isArray(d.ownedShips)        ? d.ownedShips        : [0];
-      selectedShip      = typeof d.selectedShip === 'number' ? d.selectedShip      : 0;
-      _skillRating      = typeof d.skillRating === 'number'  ? d.skillRating       : 50;
-      campaignBestLevel = typeof d.campaignBestLevel === 'number' ? d.campaignBestLevel : 0;
-      _trainingProgress = Array.isArray(d.trainingProgress)  ? d.trainingProgress  : [];
-      if (ownedShips.indexOf(0) === -1) ownedShips.unshift(0);
-      if (ownedShips.indexOf(selectedShip) === -1) selectedShip = 0;
-    } catch(e) {
-      chips = 0; ownedShips = [0]; selectedShip = 0; campaignBestLevel = 0; _trainingProgress = [];
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(_saveKey())); } catch(e) {}
+    if (!d) {
+      // First launch on the parts system: carry v1 progress over, refund retired ships
+      var v1 = null;
+      try { v1 = JSON.parse(localStorage.getItem(_v1SaveKey())); } catch(e) {}
+      d = { chips: 0 };
+      if (v1) {
+        var refund = 0;
+        (v1.ownedShips || []).forEach(function(id) { refund += LEGACY_SHIP_COST[id] || 0; });
+        d.chips = (typeof v1.chips === 'number' ? v1.chips : 0) + Math.round(refund * LEGACY_REFUND);
+        d.skillRating = v1.skillRating; d.campaignBestLevel = v1.campaignBestLevel; d.trainingProgress = v1.trainingProgress;
+        // The old campaign reward ship becomes the campaign reward core
+        if ((v1.ownedShips || []).indexOf(43) !== -1) d.ownedParts = { armageddon: 1 };
+      }
     }
+    chips             = typeof d.chips === 'number'             ? d.chips             : 0;
+    _skillRating      = typeof d.skillRating === 'number'       ? d.skillRating       : 50;
+    campaignBestLevel = typeof d.campaignBestLevel === 'number' ? d.campaignBestLevel : 0;
+    _trainingProgress = Array.isArray(d.trainingProgress)       ? d.trainingProgress  : [];
+    ownedParts = _starterParts();
+    if (d.ownedParts && typeof d.ownedParts === 'object') {
+      Object.keys(d.ownedParts).forEach(function(id) {
+        var lv = Math.floor(d.ownedParts[id]);
+        if (PART_BY_ID[id] && lv >= 1) ownedParts[id] = Math.min(MAX_PART_LEVEL, lv);
+      });
+    }
+    build = _sanitizeBuild(d.build);
     applyShip();
+    saveProgress();
   }
 
   function saveProgress() {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
-        chips: chips, ownedShips: ownedShips, selectedShip: selectedShip,
+        chips: chips, ownedParts: ownedParts, build: build,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
       }));
     } catch(e) {}
   }
 
-  function applyShip() {
+  // Compiles a build into the live combat state (mounts, primary weapon, HP, ability...).
+  // useLevels=false flies every part at level 1 (training lessons, for fairness).
+  function applyBuild(b, useLevels) {
     _removeBeamMeshes(); _removeApexBeam();
     _revokerActive = false;
     for (var ri = pBullets.length-1; ri >= 0; ri--) {
       if (pBullets[ri].isRevoker) { scene.remove(pBullets[ri].mesh); pBullets.splice(ri, 1); }
     }
-    var ship = SHIPS_BY_ID[selectedShip] || SHIPS[0];
-    maxHp = ship.maxHp;
-    wep   = ship.wep;
+    var lvlOf = useLevels === false ? null : _partLevel;
+    var cb = (b && compileBuild(b, lvlOf)) || compileBuild(STARTER_BUILD, lvlOf);
+    buildMaxHp   = cb.hp;
+    maxHp        = buildMaxHp;
+    mounts       = cb.mounts;
+    primaryMount = cb.primary;
+    wep          = mounts[primaryMount].w;
+    speedMult    = cb.speed;
+    coolMult     = cb.cool;
+    evadeChance  = cb.evade;
+    ability      = ABILITIES[cb.ability] || null;
+  }
+  function applyShip() { applyBuild(build); }
+
+  // Campaign hull scales with sector level, mirroring the player damage scale,
+  // so late sectors stay a fight rather than becoming one-shot territory.
+  function _modeMaxHp() {
+    var m = gameMode === 'campaign' ? 1 + 0.035 * (campaignLevel - 1) : 1;
+    return Math.round(buildMaxHp * m);
+  }
+
+  // Common reset at the start of any run: real build, mode HP, fresh ability + guns
+  function _prepPlayerForRun() {
+    applyShip();
+    maxHp = _modeMaxHp(); hp = maxHp;
+    for (var i = 0; i < mounts.length; i++) mounts[i].cd = 0;
+    _resetAbility();
+  }
+
+  // ── Core abilities (Q / touch ABILITY button) ──────────────────────────────
+  var _abCd = 0;      // seconds until the ability is ready again
+  var _abT  = 0;      // seconds of active effect remaining
+  var _abHudKey = '';
+
+  function _abActive(id) {
+    if (!ability || _abT <= 0) return false;
+    return ability.id === id || (ability.id === 'cataclysm' && id === 'overdrive');
+  }
+  function _resetAbility() { _abCd = 0; _abT = 0; _abHudKey = ''; _refreshAbilityHUD(); }
+
+  function _empPulse(radius) {
+    var sphereMat = new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.25,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+    var sphere = new THREE.Mesh(new THREE.SphereGeometry(radius, 16, 12), sphereMat);
+    sphere.position.copy(camera.position); sphere.scale.set(0.01, 0.01, 0.01);
+    scene.add(sphere);
+    _venomBursts.push({ mesh: sphere, mat: sphereMat, age: 0, maxAge: 0.5 });
+    for (var i = 0; i < enemies.length; i++) {
+      var ud = enemies[i].userData;
+      if (ud.isBoss || enemies[i].position.distanceTo(camera.position) > radius) continue;
+      ud.stunned = true; ud.stunTimer = Math.max(ud.stunTimer || 0, 2.5);
+      flashShield(enemies[i]);
+    }
+  }
+
+  function useAbility() {
+    if (!ability || gameState !== 'playing' || playerRespawning || _abCd > 0) return;
+    _abCd = ability.cd;
+    _abT  = ability.dur;
+    switch (ability.id) {
+      case 'cryo':      heat = 0; overheated = false; break;
+      case 'emp':       _empPulse(45); break;
+      case 'cataclysm': _empPulse(30); break;
+    }
+    _muzzleFlash(0x88ddff, 10, 30, 160);
+    _refreshAbilityHUD();
+  }
+
+  function _abilityTick(dt) {
+    if (_abCd > 0) _abCd = Math.max(0, _abCd - dt);
+    if (_abT > 0) {
+      if (ability && ability.id === 'repair') hp = Math.min(maxHp, hp + maxHp * 0.30 / ability.dur * Math.min(dt, _abT));
+      _abT = Math.max(0, _abT - dt);
+    }
+    _refreshAbilityHUD();
+  }
+
+  function _refreshAbilityHUD() {
+    var el = document.getElementById('ability-hud');
+    if (!el) return;
+    if (!ability) { el.style.display = 'none'; return; }
+    el.style.display = '';
+    var state = _abT > 0 ? 'ACTIVE ' + Math.ceil(_abT) + 's' : (_abCd > 0 ? Math.ceil(_abCd) + 's' : 'READY');
+    var key = ability.id + '|' + state;
+    if (key === _abHudKey) return;
+    _abHudKey = key;
+    document.getElementById('ability-icon').textContent  = ability.icon;
+    document.getElementById('ability-name').textContent  = ability.name;
+    document.getElementById('ability-state').textContent = state === 'READY' ? '[Q] READY' : state;
+    el.classList.toggle('ab-ready',  _abCd <= 0);
+    el.classList.toggle('ab-active', _abT > 0);
+  }
+
+  // ── Shared combat scaling ──────────────────────────────────────────────────
+  // Player damage grows 8% per wave/sector. This replaced a flat +3-per-projectile
+  // bonus that favoured many-pellet weapons (an 8-way spread got it 8 times).
+  function _dmgScale() {
+    var s = 1 + 0.08 * Math.max(0, wave - 1);
+    if (_abActive('overdrive')) s *= 1.35;
+    return s;
+  }
+  function _heatGainMult() {
+    if (_abActive('overdrive')) return 0;
+    var m = _chActive ? _chMods.heatMult : 1;
+    if (_abActive('cryo')) m *= 0.5;
+    return m;
+  }
+  function _coolRate() {
+    return HEAT_COOL * coolMult * (_chActive ? _chMods.coolingMult : 1) * (_abActive('cryo') ? 2.5 : 1);
   }
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -2747,7 +3064,8 @@
     document.getElementById('challenge-screen').style.display = 'none';
 
     gameMode = 'challenge';
-    // Use the player's current equipped ship — challenge is high stakes, no forced Mark 1
+    // Use the player's own build — challenge is high stakes, no forced starter
+    _prepPlayerForRun();
     maxHp = Math.max(1, Math.floor(maxHp * _chMods.playerHpMult));
     hp = maxHp;
     heat = 0; overheated = false; fireCd = 0;
@@ -2909,10 +3227,10 @@
     gameMode  = 'training';
     levelCfg  = lesson.cfg;
 
-    // Training always uses Mark 1 — keeps lessons fair regardless of owned ships
-    var ship = SHIPS_BY_ID[0];
-    maxHp = ship.maxHp; wep = ship.wep;
+    // Training always flies the level-1 starter build — fair regardless of owned parts
+    applyBuild(STARTER_BUILD, false);
     hp = maxHp; heat=0; overheated=false; fireCd=0;
+    _resetAbility();
     missileAmmo=MAX_MISSILES; reloadTimer=0;
     venomCharges=MAX_VENOM_CHARGES; venomRechargeTimer=0;
     lockTarget=null; lockTimer=0; lockAcquired=false;
@@ -3074,7 +3392,7 @@
     gameState = 'home';
     shooting = false;
     _trainingLesson = null;
-    _removeApexBeam(); _removeBeamMeshes(); _revokerActive = false;
+    applyShip(); // lessons fly the starter build; put the player's own build back
     heat=0; overheated=false; fireCd=0;
     lockTarget=null; lockTimer=0; lockAcquired=false;
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
@@ -3151,7 +3469,11 @@
 
   // ══════════════════════════════════════════════════════════════════════════
 
-  // ── Hangar ─────────────────────────────────────────────────────────────────
+  // ── Workshop (ship builder) ────────────────────────────────────────────────
+  // Which part of the build the right panel is editing. For weapons, `size` lets
+  // the player browse other sizes than the selected hardpoint (to buy ahead).
+  var _wsSel = { kind: 'core', slot: 0, size: null };
+
   function openHangar() {
     homeEl.style.display   = 'none';
     hangarEl.style.display = 'flex';
@@ -3163,98 +3485,267 @@
     updateHomeInfo();
   }
 
-  function weaponLabel(s) {
-    var w = s.wep;
-    var parts = [];
-    if (w.count > 1) parts.push(w.count + '-shot');
-    if (w.homing)    parts.push('HOMING');
-    if (w.pierce)    parts.push('PIERCE');
-    if (w.crit)      parts.push(w.crit + '% CRIT');
-    if (w.stun)      parts.push(Math.round(w.stun*100) + '% STUN');
-    if (w.area > 0)  parts.push('AREA×' + w.area.toFixed(0));
-    parts.push('DMG ' + w.dmg);
-    return parts.join(' · ');
+  function _esc(s) { return String(s).replace(/[&<>"']/g, function(c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+  function _pct(x) { return Math.round(x * 100) + '%'; }
+  function _fmt(n) { return Math.round(n).toLocaleString(); }
+
+  function _weaponTags(w) {
+    var t = [];
+    if (w.homing)      t.push('HOMING');
+    if (w.pierce)      t.push('PIERCE');
+    if (w.area > 0)    t.push('SPLASH');
+    if (w.crit)        t.push(w.crit + '% CRIT');
+    if (w.stun)        t.push(Math.round(w.stun * 100) + '% STUN');
+    if (w.useCharges || w.style === 'venom-burst') t.push('3 CHARGES');
+    if (w.style === 'missile') t.push('5 SALVOS');
+    if (w.style === 'beam' || w.style === 'apex-beam') t.push('BEAM');
+    if (!w.heat)       t.push('NO HEAT');
+    return t;
+  }
+
+  function _partStatsHtml(p, lvl) {
+    var m = partMult(lvl), rows = [];
+    if (p.kind === 'core') {
+      var ab = ABILITIES[p.ability];
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b>');
+      rows.push('<span class="ws-ab">' + ab.icon + ' ' + ab.name + '</span> · ' + ab.desc + ' (' + ab.cd + 's cooldown)');
+    } else if (p.kind === 'wings') {
+      rows.push('HARDPOINTS <b>' + p.mounts.map(function(s) { return s.s; }).join(' · ') + '</b>');
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · COOLING <b>' + _pct(p.cool) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
+    } else if (p.kind === 'engine') {
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
+    } else {
+      var w = {}; for (var k in p.wep) w[k] = p.wep[k];
+      w.dmg = w.dmg * m;
+      rows.push('DPS <b>' + _fmt(weaponBurst(w)) + '</b> · HEAT <b>' + weaponHeatPerSec(w).toFixed(0) + '/s</b>');
+      var tags = _weaponTags(p.wep);
+      if (tags.length) rows.push('<span class="ws-tags">' + tags.join(' · ') + '</span>');
+    }
+    return rows.map(function(r) { return '<div>' + r + '</div>'; }).join('');
+  }
+
+  // The build that would result from equipping part `id` into the current selection
+  function _buildWith(id) {
+    var p = PART_BY_ID[id], b = _copyBuild(build);
+    if (!p) return null;
+    if (p.kind === 'core') b.core = id;
+    else if (p.kind === 'engine') b.engine = id;
+    else if (p.kind === 'wings') {
+      b.wings = id;
+      b.weapons = fitWeaponsToWings(id, b.weapons);
+      // Fill any hardpoint the old weapons couldn't cover with an owned weapon that
+      // fits (weapons can be mounted in any number of slots at once)
+      var slots = PART_BY_ID[id].mounts;
+      for (var i = 0; i < slots.length; i++) {
+        if (b.weapons[i]) continue;
+        for (var j = 0; j < WEAPONS.length; j++) {
+          if (WEAPONS[j].size === slots[i].s && ownedParts[WEAPONS[j].id]) { b.weapons[i] = WEAPONS[j].id; break; }
+        }
+      }
+    } else {
+      b.weapons = fitWeaponsToWings(b.wings, []).map(function(_, i) { return build.weapons[i] || null; });
+      b.weapons[_wsSel.slot] = id;
+    }
+    return compileBuild(b, _partLevel) ? b : null;
+  }
+
+  function _selectedSlotSize() {
+    var wings = PART_BY_ID[build.wings];
+    var m = wings && wings.mounts[_wsSel.slot];
+    return m ? m.s : null;
+  }
+
+  function _renderSchematic() {
+    var wings = PART_BY_ID[build.wings];
+    function node(kind, label, id) {
+      var p = PART_BY_ID[id], sel = _wsSel.kind === kind ? ' ws-sel' : '';
+      return '<button class="ws-node rar-' + p.rarity + sel + '" data-sel="' + kind + '">' +
+        '<span class="ws-node-lbl">' + label + '</span><span class="ws-node-name">' + _esc(p.name) + '</span>' +
+        '<span class="ws-node-lv">LV ' + _partLevel(id) + '</span></button>';
+    }
+    // Hardpoints laid out left-to-right the way they sit on the wings
+    var order = wings.mounts.map(function(m, i) { return i; }).sort(function(a, b) { return wings.mounts[a].x - wings.mounts[b].x; });
+    var slots = order.map(function(i) {
+      var id = build.weapons[i], p = id && PART_BY_ID[id];
+      var sel = _wsSel.kind === 'weapon' && _wsSel.slot === i ? ' ws-sel' : '';
+      var primary = wings.mounts[i].s === 'H' ? ' ws-primary' : '';
+      return '<button class="ws-slot size-' + wings.mounts[i].s + sel + primary + (p ? '' : ' ws-empty') + '" data-sel="weapon" data-slot="' + i + '">' +
+        '<span class="ws-size">' + wings.mounts[i].s + '</span>' +
+        '<span class="ws-node-name">' + (p ? _esc(p.name) : 'EMPTY') + '</span>' +
+        (p ? '<span class="ws-node-lv">LV ' + _partLevel(id) + '</span>' : '') + '</button>';
+    }).join('');
+    document.getElementById('ws-schematic').innerHTML =
+      node('core', 'CORE', build.core) +
+      node('wings', 'WINGS', build.wings) +
+      '<div class="ws-slots">' + slots + '</div>' +
+      node('engine', 'ENGINE', build.engine);
+  }
+
+  function _renderStats() {
+    var c = compileBuild(build, _partLevel), ab = ABILITIES[c.ability];
+    document.getElementById('ws-stats').innerHTML =
+      '<div class="ws-power"><span>POWER</span><b>' + _fmt(c.power) + '</b></div>' +
+      '<div class="ws-stat"><span>HULL</span><b>' + _fmt(c.hp) + '</b></div>' +
+      '<div class="ws-stat"><span>BURST DPS</span><b>' + _fmt(c.burst) + '</b></div>' +
+      '<div class="ws-stat"><span>SUSTAINED DPS</span><b>' + _fmt(c.sustained) + '</b></div>' +
+      '<div class="ws-stat"><span>SPEED</span><b>' + _pct(c.speed) + '</b></div>' +
+      '<div class="ws-stat"><span>EVASION</span><b>' + _pct(c.evade) + '</b></div>' +
+      '<div class="ws-stat"><span>COOLING</span><b>' + _pct(c.cool) + '</b></div>' +
+      '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [Q]<br><span>' + ab.desc + ' ' + ab.cd + 's cooldown.</span></div>' +
+      '<div class="ws-note">Sustained DPS is what you deal holding the trigger through overheats. More guns hit harder in bursts but overheat sooner.</div>';
+  }
+
+  function _renderList() {
+    var kind = _wsSel.kind, list, size = null, html = '';
+    if (kind === 'core') list = CORES;
+    else if (kind === 'wings') list = WINGS;
+    else if (kind === 'engine') list = ENGINES;
+    else { size = _wsSel.size || _selectedSlotSize(); list = WEAPONS.filter(function(w) { return w.size === size; }); }
+
+    var slotSize = _selectedSlotSize(), SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
+    var titles = { core:'CORES — hull HP and active ability', wings:'WINGS — hardpoints, cooling, speed',
+                   engine:'ENGINES — speed and evasion',
+                   weapon:'WEAPONS — ' + (SIZE_NAME[slotSize] || '') + ' HARDPOINT ' + (_wsSel.slot + 1) };
+    if (kind === 'weapon') {
+      html += '<div class="ws-size-tabs">' + ['L','M','H'].map(function(sz) {
+        return '<button class="ws-size-tab' + (sz === size ? ' on' : '') + '" data-act="size" data-size="' + sz + '">' +
+          SIZE_NAME[sz] + (sz === slotSize ? ' ✓' : '') + '</button>';
+      }).join('') + '</div>';
+      if (size !== slotSize) html += '<div class="ws-hint">These need a ' + SIZE_NAME[size] + ' hardpoint. You can buy them now and equip them after switching wings.</div>';
+    }
+    var curPower = compileBuild(build, _partLevel).power;
+
+    if (kind === 'weapon' && build.weapons[_wsSel.slot] && build.weapons.filter(Boolean).length > 1) {
+      html += '<div class="ws-card ws-card-empty"><div class="ws-card-top"><span class="ws-card-name">LEAVE EMPTY</span></div>' +
+        '<div class="ws-card-desc">Unequip this hardpoint. Less firepower, less heat.</div>' +
+        '<div class="ws-btns"><button class="ws-btn ws-btn-equip" data-act="empty">UNEQUIP</button></div></div>';
+    }
+
+    list.forEach(function(p) {
+      var owned = !!ownedParts[p.id], lvl = _partLevel(p.id);
+      var equipped = kind === 'weapon' ? build.weapons[_wsSel.slot] === p.id : build[kind] === p.id;
+      var candidate = equipped ? null : _buildWith(p.id);
+      var btns = '';
+      if (equipped) btns += '<button class="ws-btn ws-btn-on" disabled>✓ EQUIPPED</button>';
+      else if (owned) btns += candidate
+        ? '<button class="ws-btn ws-btn-equip" data-act="equip" data-id="' + p.id + '">EQUIP</button>'
+        : '<button class="ws-btn ws-btn-locked" disabled>' + (kind === 'wings' ? 'OWN A FITTING WEAPON FIRST' : 'NEEDS A ' + p.size + ' HARDPOINT') + '</button>';
+      else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>BEAT THE CAMPAIGN</button>';
+      else btns += '<button class="ws-btn ws-btn-buy" data-act="buy" data-id="' + p.id + '"' + (chips >= p.cost ? '' : ' disabled') + '>BUY ' + _fmt(p.cost) + '</button>';
+      if (owned && lvl < MAX_PART_LEVEL) {
+        var uc = upgradeCost(p, lvl + 1);
+        btns += '<button class="ws-btn ws-btn-up" data-act="upgrade" data-id="' + p.id + '"' + (chips >= uc ? '' : ' disabled') + '>UPGRADE ' + _fmt(uc) + '</button>';
+      }
+      if (!equipped && !p.campaignReward) btns += '<button class="ws-btn ws-btn-trial" data-act="try" data-id="' + p.id + '">TRY</button>';
+
+      var pips = '';
+      for (var i = 1; i <= MAX_PART_LEVEL; i++) pips += '<i class="' + (owned && i <= lvl ? 'on' : '') + '"></i>';
+      var delta = candidate ? compileBuild(candidate, _partLevel).power - curPower : null;
+      var deltaHtml = delta === null ? '' :
+        '<span class="ws-delta ' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">POWER ' + (delta > 0 ? '+' : '') + delta + '</span>';
+
+      html += '<div class="ws-card rar-' + p.rarity + (equipped ? ' ws-card-on' : '') + '">' +
+        '<div class="ws-card-top"><span class="ws-card-name">' + _esc(p.name) + '</span><span class="ws-rar">' + p.rarity.toUpperCase() + '</span></div>' +
+        '<div class="ws-card-stats">' + _partStatsHtml(p, owned ? lvl : 1) + '</div>' +
+        '<div class="ws-card-desc">' + _esc(p.desc) + '</div>' +
+        '<div class="ws-card-meta"><span class="ws-pips">' + pips + '</span>' + deltaHtml + '</div>' +
+        '<div class="ws-btns">' + btns + '</div></div>';
+    });
+    document.getElementById('ws-list-title').textContent = titles[kind];
+    document.getElementById('ws-list').innerHTML = html;
   }
 
   function renderHangar() {
     hangarChips.textContent = chips.toLocaleString();
-    var html = '';
-    SHIPS.forEach(function(s) {
-      var owned    = ownedShips.indexOf(s.id) !== -1;
-      var selected = selectedShip === s.id;
-      var canBuy   = !owned && chips >= s.cost;
-      var btnHtml;
-      if (selected) {
-        btnHtml = '<button class="ship-btn ship-btn-active" disabled>✓ SELECTED</button>';
-      } else if (owned) {
-        btnHtml = '<button class="ship-btn ship-btn-select" data-action="select" data-id="' + s.id + '">SELECT</button>';
-      } else if (s.campaignReward && !owned) {
-        btnHtml = '<button class="ship-btn ship-btn-locked" disabled>BEAT CAMPAIGN TO UNLOCK</button>';
-      } else if (canBuy) {
-        btnHtml = '<button class="ship-btn ship-btn-buy" data-action="buy" data-id="' + s.id + '">' +
-          (s.cost === 0 ? 'FREE' : s.cost.toLocaleString() + ' CHIPS') + '</button>';
-      } else {
-        btnHtml = '<button class="ship-btn ship-btn-locked" disabled>' + s.cost.toLocaleString() + ' CHIPS</button>';
-      }
-      var trialBtn = '<button class="ship-btn ship-btn-trial" data-action="trial" data-id="' + s.id + '">⚡ TRIAL</button>';
-      var exoticBadge = s.tier === 'exotic' ? '<div class="exotic-badge">✦ EXOTIC</div>' : '';
-      html += '<div class="ship-card tier-' + s.tier + (selected ? ' ship-selected' : '') + '">' +
-        exoticBadge +
-        '<div class="ship-name">' + s.name + '</div>' +
-        '<div class="ship-stat">HP: ' + s.maxHp.toLocaleString() + ' &nbsp;·&nbsp; ' + weaponLabel(s) + '</div>' +
-        '<div class="ship-desc">' + s.desc + '</div>' +
-        btnHtml + trialBtn + '</div>';
-    });
-    shipGrid.innerHTML = html;
+    _renderSchematic();
+    _renderStats();
+    _renderList();
   }
 
-  shipGrid.addEventListener('click', function(e) {
-    var btn = e.target;
-    if (!btn.dataset || !btn.dataset.action) return;
-    var id = parseInt(btn.dataset.id, 10);
-    if (isNaN(id)) return;
-    if (btn.dataset.action === 'buy') {
-      var ship = SHIPS_BY_ID[id];
-      if (!ship || chips < ship.cost) return;
-      chips -= ship.cost;
-      if (ownedShips.indexOf(id) === -1) ownedShips.push(id);
-      selectedShip = id;
-      applyShip();
-      saveProgress();
-      renderHangar();
+  function _equip(b) {
+    build = b;
+    if (_wsSel.kind === 'weapon' && !PART_BY_ID[build.wings].mounts[_wsSel.slot]) _wsSel = { kind: 'wings', slot: 0, size: null };
+    applyShip();
+    saveProgress();
+    renderHangar();
+  }
+
+  document.getElementById('ws-schematic').addEventListener('click', function(e) {
+    var btn = e.target.closest('[data-sel]');
+    if (!btn) return;
+    _wsSel = { kind: btn.dataset.sel, slot: btn.dataset.slot ? parseInt(btn.dataset.slot, 10) : 0, size: null };
+    renderHangar();
+  });
+
+  document.getElementById('ws-list').addEventListener('click', function(e) {
+    var btn = e.target.closest('[data-act]');
+    if (!btn || btn.disabled) return;
+    var act = btn.dataset.act, id = btn.dataset.id, p = id && PART_BY_ID[id];
+    if (act === 'size') {
+      _wsSel.size = btn.dataset.size;
+      _renderList();
+    } else if (act === 'empty') {
+      var b = _copyBuild(build);
+      b.weapons[_wsSel.slot] = null;
+      if (compileBuild(b, _partLevel)) _equip(b);
+    } else if (act === 'equip' && p && ownedParts[id]) {
+      var nb = _buildWith(id);
+      if (nb) _equip(nb);
+    } else if (act === 'buy' && p && !ownedParts[id] && !p.campaignReward && chips >= p.cost) {
+      chips -= p.cost;
+      ownedParts[id] = 1;
+      var bb = _buildWith(id);
+      if (bb) _equip(bb); else { saveProgress(); renderHangar(); }
       updateHomeInfo();
-    } else if (btn.dataset.action === 'select') {
-      if (ownedShips.indexOf(id) === -1) return;
-      selectedShip = id;
-      applyShip();
-      saveProgress();
-      renderHangar();
-    } else if (btn.dataset.action === 'trial') {
-      var trialShip = SHIPS_BY_ID[id];
-      if (trialShip) startTrial(id);
+    } else if (act === 'upgrade' && p && ownedParts[id] && ownedParts[id] < MAX_PART_LEVEL) {
+      var cost = upgradeCost(p, ownedParts[id] + 1);
+      if (chips < cost) return;
+      chips -= cost;
+      ownedParts[id]++;
+      applyShip(); saveProgress(); renderHangar(); updateHomeInfo();
+    } else if (act === 'try' && p) {
+      startTrial(id);
     }
   });
 
-  // ── Trial mode ─────────────────────────────────────────────────────────────
-  function startTrial(shipId) {
-    var trialShip = SHIPS_BY_ID[shipId];
-    if (!trialShip) return;
-    _trialPrevShipId = selectedShip;
+  // ── Trial flight: the current build with one part swapped in ──────────────
+  // Lets players test any part (owned or not) against easy bots before spending.
+  function _trialBuildFor(id) {
+    var p = PART_BY_ID[id], b = _copyBuild(build);
+    var DEFAULTS = { L:'twin', M:'viper', H:'titanplasma' };
+    function fill(wingsId, weapons) {
+      return PART_BY_ID[wingsId].mounts.map(function(m, i) { return weapons[i] || DEFAULTS[m.s]; });
+    }
+    if (p.kind === 'core') b.core = id;
+    else if (p.kind === 'engine') b.engine = id;
+    else if (p.kind === 'wings') { b.wings = id; b.weapons = fill(id, fitWeaponsToWings(id, b.weapons)); }
+    else {
+      var mountsDef = PART_BY_ID[b.wings].mounts, idx = -1;
+      if (_wsSel.kind === 'weapon' && mountsDef[_wsSel.slot] && mountsDef[_wsSel.slot].s === p.size) idx = _wsSel.slot;
+      for (var i = 0; idx < 0 && i < mountsDef.length; i++) if (mountsDef[i].s === p.size) idx = i;
+      if (idx < 0) {
+        b.wings = { L:'sparrow', M:'kestrel', H:'lancer' }[p.size];
+        b.weapons = fitWeaponsToWings(b.wings, b.weapons);
+        mountsDef = PART_BY_ID[b.wings].mounts;
+        for (var j = 0; idx < 0 && j < mountsDef.length; j++) if (mountsDef[j].s === p.size) idx = j;
+      }
+      b.weapons[idx] = id;
+      b.weapons = fill(b.wings, b.weapons);
+    }
+    return b;
+  }
 
-    // Load trial ship without saving progress
-    _removeBeamMeshes(); _removeApexBeam();
-    _revokerActive = false;
-    maxHp = trialShip.maxHp;
-    wep   = trialShip.wep;
-
-    // Show trial banner
-    trialShipNameEl.textContent = trialShip.name;
-    trialBannerEl.style.display = 'flex';
-
+  function startTrial(partId) {
+    var p = PART_BY_ID[partId];
+    if (!p) return;
     gameMode  = 'trial';
     levelCfg  = TRIAL_CFG;
+    applyBuild(_trialBuildFor(partId));   // never saved -- exitTrial restores the real build
+    maxHp = buildMaxHp;
 
-    // Show game UI
+    trialShipNameEl.textContent = p.name;
+    trialBannerEl.style.display = 'flex';
+
     hangarEl.style.display   = 'none';
     homeEl.style.display     = 'none';
     goEl.style.display       = 'none';
@@ -3266,6 +3757,7 @@
 
     score = 0; kills = 0; wave = 1;
     hp = maxHp; heat = 0; overheated = false; fireCd = 0;
+    _resetAbility();
     waveTimer = 0; mouseDx = 0; mouseDy = 0;
     missileAmmo = MAX_MISSILES; reloadTimer = 0;
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
@@ -3282,7 +3774,7 @@
     spawnQ   = 3;
     spawnCd  = 0.6;
     spawnInt = 1.8;
-    showWaveMsg('TRIAL — ' + trialShip.name);
+    showWaveMsg('TRIAL — ' + p.name);
 
     gameState = 'playing';
     refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
@@ -3291,14 +3783,7 @@
   }
 
   function exitTrial() {
-    // Restore original ship
-    selectedShip = _trialPrevShipId;
-    var prevShip = SHIPS_BY_ID[selectedShip] || SHIPS[0];
-    _removeBeamMeshes(); _removeApexBeam();
-    _revokerActive = false;
-    maxHp = prevShip.maxHp;
-    wep   = prevShip.wep;
-
+    applyShip();
     trialBannerEl.style.display = 'none';
 
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
@@ -3326,7 +3811,7 @@
     bossHpWrap.style.display = 'none'; bossRef = null;
 
     score = 0; kills = 0;
-    hp = maxHp; heat = 0; overheated = false; fireCd = 0;
+    _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0;
     waveTimer = 0; mouseDx = 0; mouseDy = 0;
     missileAmmo = MAX_MISSILES; reloadTimer = 0;
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
@@ -3538,7 +4023,7 @@
       new THREE.Vector3(-18, 0, 16), new THREE.Vector3( 18, 0, 16)
     ];
     g.position.copy(offsets[idx]);
-    var _as = cfg.ship ? _shipToAiStats(cfg.ship, 0.38) : { hp:120, speed:9, fireInt:4.0, fireDmg:9, fireSpd:60, fireCol:col, fireSpread:0.20 };
+    var _as = _roleStats(ALLY_BASE, cfg.role || AI_ROLES[0], col);
     g.userData = {
       hp: _as.hp, maxHp: _as.hp, isAlly: true, allyIdx: idx,
       col: col, name: cfg.name, eng: eng, shield: shield,
@@ -4837,6 +5322,10 @@
     var fireBtn     = document.getElementById('touch-fire-btn');
     var throttleBtn = document.getElementById('touch-throttle-btn');
     var pauseBtn    = document.getElementById('touch-pause-btn');
+    document.getElementById('touch-ability-btn').addEventListener('touchstart', function(e) {
+      e.preventDefault();
+      useAbility();
+    }, { passive: false });
 
     // ── Steering: free swipe, same relative-delta model as desktop mouselook ──
     // (no anchored joystick knob — swipe any direction, any distance, to turn;
@@ -5465,9 +5954,9 @@
   // ── Enemy factory ──────────────────────────────────────────────────────────
   function spawnEnemy() {
     var g   = new THREE.Group();
-    // In team mode pick a random ship from the hangar for colour identity
-    var _randShip = (gameMode === 'team') ? SHIPS[Math.floor(Math.random() * SHIPS.length)] : null;
-    var eCol  = _randShip ? _randShip.wep.col : (levelCfg ? levelCfg.col  : 0xcc1111);
+    // In team mode each enemy gets a random squad role (stats + hostile tint)
+    var _role = (gameMode === 'team') ? _randRole() : null;
+    var eCol  = _role ? _role.eCol : (levelCfg ? levelCfg.col  : 0xcc1111);
     var eEmit = levelCfg ? levelCfg.emit : 0x440000;
     if (!_enemyShipMatCache[eCol]) {
       var _dc = new THREE.Color(eCol).multiplyScalar(0.45).getHex();
@@ -5495,7 +5984,7 @@
     var spineNose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.30, 0.12), darkMat);
     spineNose.position.set(0, 0.48, -1.50); g.add(spineNose);
     // Hull accent stripe (emissive)
-    var stripeCol = _randShip ? _randShip.wep.col : (levelCfg ? levelCfg.fireCol : 0xff5500);
+    var stripeCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
     var stripeMat = new THREE.MeshBasicMaterial({ color: stripeCol, blending: THREE.AdditiveBlending, depthWrite: false });
     var stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.90, 0.06), stripeMat);
     stripe.position.set(0, 0.58, 0.05); g.add(stripe);
@@ -5535,7 +6024,7 @@
       scoop.position.set(s * 0.52, 0.26, 0.06); g.add(scoop);
     });
 
-    var engCol = _randShip ? _randShip.wep.col : (levelCfg ? levelCfg.fireCol : 0xff5500);
+    var engCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
     var engMatB = new THREE.MeshBasicMaterial({ color: engCol });
     var eng = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.24, 0.45, 8), engMatB);
     eng.rotation.x = Math.PI/2; eng.position.set(0, 0, 1.6); g.add(eng);
@@ -5556,27 +6045,15 @@
     }
 
     // Campaign: use level config. Survival: use wave formula.
-    // In team mode derive stats from the random ship scaled by skill tier
-    var _teamEStats = null;
-    if (_randShip && gameMode === 'team') {
-      var _ts = _shipToAiStats(_randShip, 1.0);
-      var _t  = (_skillTier() - 1) / 9;
-      _teamEStats = {
-        hp:      Math.round(_ts.hp      * (1.0 + _t * 3.5)),
-        speed:   _ts.speed  * (1.0 + _t * 0.9),
-        fireInt: Math.max(0.55, _ts.fireInt * (1.0 - _t * 0.62)),
-        fireDmg: Math.round(_ts.fireDmg * (1.0 + _t * 4.5)),
-        fireSpd: _ts.fireSpd,
-        fireSpread: 0.28 - _t * 0.16
-      };
-    }
+    // In team mode: adaptive difficulty (skill tier) shaped by the enemy's role
+    var _teamEStats = _role ? _roleStats(_adaptedTeamEnemyCfg(), _role, _role.eCol) : null;
     var _eCfg = _teamEStats || levelCfg;
     var eHp      = (_eCfg ? _eCfg.hp      : (30 + wave * 12))                          * (_chActive ? _chMods.enemyHpMult       : 1);
     var eSpd     = (_eCfg ? _eCfg.speed   : (12 + wave * 1.8 + Math.random() * 4))     * (_chActive ? _chMods.enemySpeedMult    : 1);
     var eFireI   = (_eCfg ? _eCfg.fireInt : Math.max(0.9, 3.5 - wave * 0.18))         / (_chActive ? _chMods.enemyFireRateMult  : 1);
     var eFireDmg = (_eCfg ? _eCfg.fireDmg : 15)                                         * (_chActive ? _chMods.enemyDmgMult      : 1);
     var eFireSpd    = _eCfg ? _eCfg.fireSpd    : 45;
-    var eFireCol    = _randShip ? _randShip.wep.col : (levelCfg ? levelCfg.fireCol : 0xff6600);
+    var eFireCol    = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff6600);
     var eFireSpread = _eCfg ? _eCfg.fireSpread : 0.22;
 
     g.userData = {
@@ -5850,23 +6327,72 @@
       isPlasma:isPlasma||false, trailTimer:0 });
   }
   function _spawnPlasma(r, col, startPos, dir, spd, dmg, life, area) {
+    // Same challenge damage modifier as _spawnBolt -- plasma used to ignore it
+    var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
+      ? Math.max(1, Math.floor(dmg * _chMods.playerDmgMult)) : dmg;
     var m = new THREE.Mesh(_getPlasmaGeo(r), _getPlasmaMat(col));
     m.position.copy(startPos);
     scene.add(m);
-    pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:dmg,
+    pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:actualDmg,
       pierce:false, pierced:0, area:area, col:col, isPlasma:true, trailTimer:0 });
   }
 
-  // ── Master dispatcher — routes on wep.style set per-ship ────────────────
-  function fireCannons() {
-    if (overheated || fireCd > 0) return;
-    fireCd = wep.rate;
-    heat   = Math.min(100, heat + wep.heat * 0.45 * (_chActive ? _chMods.heatMult : 1));
-    if (gameMode === 'training') _trainingOnShot();
-    _sfxShootThrottled(wep.style);
+  // ── Multi-hardpoint firing ─────────────────────────────────────────────────
+  // The style functions all fire from camera.position using the global `wep`.
+  // To fire a specific hardpoint, point `wep` at its weapon and shift the camera
+  // to the muzzle for the duration of that one synchronous call.
+  var _mountOff = new THREE.Vector3();
+  function _withMount(m, fn) {
+    if (!m || (!m.x && !m.y)) { fn(); return; }
+    _mountOff.set(0,0,0).addScaledVector(_right, m.x).addScaledVector(_upV, m.y);
+    camera.position.add(_mountOff);
+    try { fn(); } finally { camera.position.sub(_mountOff); }
+  }
+  function _aimVectors() {
     _fwd.set(0,0,-1).applyQuaternion(camera.quaternion);
     _right.set(1,0,0).applyQuaternion(camera.quaternion);
     _upV.set(0,1,0).applyQuaternion(camera.quaternion);
+  }
+
+  // Secondary hardpoints are always stateless projectile weapons (special
+  // weapons only fit H slots, and the H slot is always the primary), so each
+  // fires on its own cooldown into the shared heat pool.
+  function _fireSecondaries() {
+    if (!shooting || overheated) return;
+    var prev = wep, fired = false;
+    for (var i = 0; i < mounts.length; i++) {
+      if (i === primaryMount) continue;
+      var m = mounts[i];
+      if (m.cd > 0) continue;
+      if (!fired) { _aimVectors(); fired = true; }
+      m.cd = m.w.rate;
+      heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
+      if (gameMode === 'training') _trainingOnShot();
+      wep = m.w;
+      try { _sfxShootThrottled(m.w.style); _withMount(m, _dispatchStyle); }
+      finally { wep = prev; }
+      if (heat >= 100) break;
+    }
+  }
+  function _checkOverheat() {
+    if (heat < 100 || overheated) return;
+    overheated = true;
+    _removeBeamMeshes(); _removeApexBeam();
+    if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED');
+  }
+
+  // ── Master dispatcher — fires the primary hardpoint ─────────────────────
+  function fireCannons() {
+    if (overheated || fireCd > 0) return;
+    fireCd = wep.rate;
+    heat   = Math.min(100, heat + wep.heat * 0.45 * _heatGainMult());
+    if (gameMode === 'training') _trainingOnShot();
+    _sfxShootThrottled(wep.style);
+    _aimVectors();
+    _withMount(mounts[primaryMount], _dispatchStyle);
+  }
+
+  function _dispatchStyle() {
     switch (wep.style) {
       case 'cannon-twin':   _fireCannonTwin();   break;
       case 'cannon-cross':  _fireCannonCross();  break;
@@ -5923,7 +6449,7 @@
 
     var RADIUS  = wep.area;  // 22
     var IMM_DMG = wep.dmg;   // 45
-    var DOT_DPS = 20;
+    var DOT_DPS = wep.dot || 20;
     var DOT_DUR = 5.0;
 
     // Expanding toxic sphere VFX
@@ -5944,9 +6470,9 @@
       var e = enemies[i];
       if (e.position.distanceTo(camera.position) > RADIUS) continue;
       var falloff = 1 - (e.position.distanceTo(camera.position) / RADIUS) * 0.5;
-      e.userData.hp -= Math.floor(IMM_DMG * falloff);
+      e.userData.hp -= Math.floor(IMM_DMG * falloff * _dmgScale());
       e.userData.venomTimer = DOT_DUR;
-      e.userData.venomDps   = DOT_DPS;
+      e.userData.venomDps   = DOT_DPS * _dmgScale();
       flashShield(e);
       if (e.userData.hp <= 0) killEnemy(i);
     }
@@ -5974,8 +6500,8 @@
       var e = enemies[i];
       if (e.position.distanceTo(camera.position) > RADIUS) continue;
       var falloff = 1 - (e.position.distanceTo(camera.position) / RADIUS) * 0.5;
-      e.userData.hp -= Math.floor(IMM_DMG * falloff);
-      if (wep.stun && Math.random() < wep.stun) e.userData.stunTimer = 2.5;
+      e.userData.hp -= Math.floor(IMM_DMG * falloff * _dmgScale());
+      if (wep.stun && !e.userData.isBoss && Math.random() < wep.stun) { e.userData.stunned = true; e.userData.stunTimer = 2.5; }
       flashShield(e);
       if (e.userData.hp <= 0) killEnemy(i);
     }
@@ -6033,7 +6559,7 @@
     ];
     for (var i = 0; i < 3; i++) {
       burstQueue.push({ t: i * 0.050, fwd: fS, pos: pS, col: wep.col,
-        spd: wep.spd, dmg: wep.dmg, fixedDir: dirs[i] });
+        spd: wep.spd, dmg: wep.dmg, fixedDir: dirs[i], w: wep });
     }
   }
 
@@ -6042,7 +6568,7 @@
     var fS = _fwd.clone(), pS = camera.position.clone();
     for (var i = 0; i < 4; i++) {
       burstQueue.push({ t: i * 0.090, fwd: fS, pos: pS, col: wep.col,
-        spd: wep.spd, dmg: wep.dmg, spread: 0.08 });
+        spd: wep.spd, dmg: wep.dmg, spread: 0.08, w: wep });
     }
   }
 
@@ -6054,7 +6580,11 @@
       dir = bq.fwd.clone().applyAxisAngle(_yUp, (Math.random() - 0.5) * (bq.spread || 0.04)).normalize();
     }
     var pos = bq.pos.clone().addScaledVector(bq.fwd, 2.0);
-    _spawnBolt(_geoCache.cannon, bq.col, pos, dir, bq.spd, bq.dmg, BULLET_LIFE, false, 0);
+    // Spawned frames later -- by then `wep` may be another hardpoint, so restore
+    // the firing weapon or the bolt would inherit someone else's crit/stun.
+    var prev = wep; if (bq.w) wep = bq.w;
+    try { _spawnBolt(_geoCache.cannon, bq.col, pos, dir, bq.spd, bq.dmg, BULLET_LIFE, false, 0); }
+    finally { wep = prev; }
     _muzzleFlash(bq.col, 3, 10, 35);
   }
 
@@ -6278,7 +6808,7 @@
       var perpSq = _tempV.lengthSq() - along * along;
       var eR = (e.userData.isBoss ? 18 : 2.5) + beamR;
       if (perpSq > eR * eR) continue;
-      e.userData.hp -= dmgPerTick;
+      e.userData.hp -= dmgPerTick * _dmgScale();
       flashShield(e);
       if (wep.slow) { e.userData.slowTimer = 1.5; e.userData.slowMult = wep.slow; }
       if (e.userData.hp <= 0) { killEnemy(j); j = Math.min(j, enemies.length - 1); }
@@ -6291,7 +6821,7 @@
 
     if (!shooting || overheated) {
       _removeBeamMeshes();
-      heat = Math.max(0, heat - HEAT_COOL * dt * (_chActive ? _chMods.coolingMult : 1));
+      heat = Math.max(0, heat - _coolRate() * dt);
       if (overheated && heat <= 0) { overheated = false; heat = 0; }
       return;
     }
@@ -6339,7 +6869,7 @@
       }
     }
 
-    heat = Math.min(100, heat + wep.heat * dt * 2.5 * (_chActive ? _chMods.heatMult : 1));
+    heat = Math.min(100, heat + wep.heat * dt * 2.5 * _heatGainMult());
     if (heat >= 100) { overheated = true; _removeBeamMeshes(); if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED'); }
   }
 
@@ -6360,7 +6890,7 @@
   function _updateApexBeam(dt) {
     if (!shooting || overheated || !lockAcquired || !lockTarget || !lockTarget.parent) {
       _removeApexBeam();
-      heat = Math.max(0, heat - HEAT_COOL * dt * (_chActive ? _chMods.coolingMult : 1));
+      heat = Math.max(0, heat - _coolRate() * dt);
       if (overheated && heat <= 0) { overheated = false; heat = 0; }
       return;
     }
@@ -6436,7 +6966,7 @@
     _apexBeamLight.color.setHex(isCrit ? 0xaaddff : 0x2266ff);
 
     // Apply DPS — crit doubles it
-    var dps = wep.dmg * (isCrit ? 2 : 1);
+    var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
     lockTarget.userData.hp -= dps * dt;
     flashShield(lockTarget);
     if (lockTarget.userData.hp <= 0) {
@@ -6446,7 +6976,7 @@
       _removeApexBeam();
     }
 
-    heat = Math.min(100, heat + wep.heat * dt * 2.5 * (_chActive ? _chMods.heatMult : 1));
+    heat = Math.min(100, heat + wep.heat * dt * 2.5 * _heatGainMult());
     if (heat >= 100) { overheated = true; _removeApexBeam(); if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED'); }
   }
 
@@ -6629,7 +7159,7 @@
     var m = new THREE.Mesh(_bossHeavyGeo, _bossHeavyMat);
     m.position.copy(boss.position).addScaledVector(dir, 18);
     scene.add(m);
-    eBullets.push({ mesh: m, dir: dir, life: 6, spd: 28, dmg: 40 });
+    eBullets.push({ mesh: m, dir: dir, life: 6, spd: 28, dmg: 40 * BOSS_DMG_MULT });
     var fl = new THREE.PointLight(0xff2200, 6, 30);
     fl.position.copy(m.position); scene.add(fl);
     setTimeout(function() { scene.remove(fl); }, 80);
@@ -6642,7 +7172,7 @@
       var m = new THREE.Mesh(_bossSpreadGeo, _bossSpreadMat);
       m.position.copy(boss.position).addScaledVector(dir, 18);
       scene.add(m);
-      eBullets.push({ mesh: m, dir: dir, life: 5, spd: 40, dmg: 22 });
+      eBullets.push({ mesh: m, dir: dir, life: 5, spd: 40, dmg: 22 * BOSS_DMG_MULT });
     }
   }
 
@@ -6665,7 +7195,7 @@
     var fl = new THREE.PointLight(0x8800ff, 3, 20);
     fl.position.copy(m.position); scene.add(fl);
     setTimeout(function() { scene.remove(fl); }, 100);
-    eBullets.push({ mesh: m, dir: dir, life: 8, spd: 32, dmg: 35, homing: true });
+    eBullets.push({ mesh: m, dir: dir, life: 8, spd: 32, dmg: 35 * BOSS_DMG_MULT, homing: true });
   }
 
   // ── Boss AI (called each frame from update) ────────────────────────────────
@@ -6706,7 +7236,7 @@
         m.position.copy(boss.position).addScaledVector(d, 18);
         m.quaternion.setFromUnitVectors(_yUp, d);
         scene.add(m);
-        eBullets.push({ mesh: m, dir: d, life: 4, spd: 55, dmg: 20 });
+        eBullets.push({ mesh: m, dir: d, life: 4, spd: 55, dmg: 20 * BOSS_DMG_MULT });
         ud.barrageCount--;
         ud.barrageTimer = 0.18;
         if (ud.barrageCount <= 0) ud.barrageActive = false;
@@ -6821,7 +7351,7 @@
     crosshair.style.display   = 'block';
 
     score = 0; kills = 0;
-    hp = maxHp; heat = 0; overheated = false; fireCd = 0;
+    _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0;
     waveTimer = 0; mouseDx = 0; mouseDy = 0;
     missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false;
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
@@ -6894,11 +7424,11 @@
     try { document.exitPointerLock(); } catch(e) {}
 
     if (campaignBestLevel < CAMPAIGN_MAX) { campaignBestLevel = CAMPAIGN_MAX; saveProgress(); }
-    // Unlock ULTIMATE and ARMAGEDDON as campaign rewards
+    // Campaign reward: the ARMAGEDDON core
     var newUnlocks = [];
-    if (ownedShips.indexOf(43) === -1) { ownedShips.push(43); newUnlocks.push('ARMAGEDDON'); }
+    if (!ownedParts.armageddon) { ownedParts.armageddon = 1; newUnlocks.push('ARMAGEDDON CORE'); }
     if (newUnlocks.length) saveProgress();
-    var unlockLine = newUnlocks.length ? '\n✦ SHIPS UNLOCKED: ' + newUnlocks.join(' + ') + '!' : '';
+    var unlockLine = newUnlocks.length ? '\n✦ PART UNLOCKED: ' + newUnlocks.join(' + ') + '!' : '';
     document.getElementById('victory-chips').textContent = 'CHIPS EARNED: +5,000  (TOTAL: ' + chips.toLocaleString() + ')' + unlockLine;
     victoryEl.style.display = 'flex';
   }
@@ -6934,7 +7464,7 @@
     bossHpWrap.style.display = 'none'; bossRef = null;
 
     score = 0; kills = 0; wave = 1;
-    hp = maxHp; heat = 0; overheated = false; fireCd = 0;
+    _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0;
     waveTimer = 0; mouseDx = 0; mouseDy = 0;
     missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false;
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
@@ -7129,6 +7659,7 @@
   document.addEventListener('keydown', function(e) {
     if (e.code === 'Space') { e.preventDefault(); shooting = true; if (!e.repeat) shootJustPressed = true; }
     if (e.code === 'KeyZ') { accelerating = true; }
+    if (e.code === 'KeyQ' && !e.repeat) useAbility();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
@@ -7271,7 +7802,8 @@
     camera.quaternion.copy(_yawQ).multiply(_pitchQ);
 
     var fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-    var targetThrust = accelerating ? THRUST : 0;
+    var _burn = _abActive('afterburner');
+    var targetThrust = (accelerating || _burn) ? THRUST * speedMult * (_burn ? 2.2 : 1) : 0;
     var thrustEase = 1 - Math.exp(-8 * dt); // frame-rate independent easing
     curThrust += (targetThrust - curThrust) * thrustEase;
     camera.position.addScaledVector(fwd, curThrust * dt);
@@ -7294,6 +7826,8 @@
     }
 
     fireCd = Math.max(0, fireCd - dt);
+    for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= dt;
+    _abilityTick(dt);
 
     // ── Venom charge recharge ─────────────────────────────────────────────
     if ((wep.style === 'venom-burst' || wep.useCharges) && venomCharges < MAX_VENOM_CHARGES) {
@@ -7330,7 +7864,7 @@
         }
         if (shootJustPressed && !overheated) fireCannons();
         if (!shooting || overheated) {
-          heat = Math.max(0, heat - HEAT_COOL * dt * (_chActive ? _chMods.coolingMult : 1));
+          heat = Math.max(0, heat - _coolRate() * dt);
           if (overheated && heat <= 0) { overheated = false; heat = 0; }
         }
         if (heat >= 100) { overheated = true; if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED'); }
@@ -7377,11 +7911,21 @@
       _removeBeamMeshes(); _removeApexBeam();
       if (wep.useCharges ? shootJustPressed : shooting) fireCannons();
       if (!shooting || overheated) {
-        heat = Math.max(0, heat - HEAT_COOL * dt * (_chActive ? _chMods.coolingMult : 1));
+        heat = Math.max(0, heat - _coolRate() * dt);
         if (overheated && heat <= 0) { overheated = false; heat = 0; }
       }
       if (heat >= 100) { overheated = true; if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED'); }
     }
+
+    // Secondary hardpoints fire alongside whatever the primary is doing
+    _fireSecondaries();
+    // Missile primaries never needed a cooling step (missiles make no heat), but
+    // secondary guns on the same build do
+    if (wep.homing && !wep.homingHeat && wep.style !== 'apex-beam' && (!shooting || overheated)) {
+      heat = Math.max(0, heat - _coolRate() * dt);
+      if (overheated && heat <= 0) { overheated = false; heat = 0; }
+    }
+    _checkOverheat();
 
     if (gameMode === 'training') _trainingTickHeat();
     if (_chActive) _challengeTick(dt);
@@ -7473,7 +8017,7 @@
         b.mesh.scale.setScalar(1 + 0.12 * Math.sin(_demoT * 4 + i)); // subtle pulse
         for (var jo = enemies.length-1; jo >= 0; jo--) {
           if (b.mesh.position.distanceTo(enemies[jo].position) < 20) {
-            enemies[jo].userData.hp -= b.dmg * dt;
+            enemies[jo].userData.hp -= b.dmg * dt * _dmgScale();
             flashShield(enemies[jo]);
             if (enemies[jo].userData.hp <= 0) killEnemy(jo);
           }
@@ -7489,7 +8033,7 @@
           _sfxExplosion(false);
           for (var ks = enemies.length-1; ks >= 0; ks--) {
             if (spPos.distanceTo(enemies[ks].position) < 20) {
-              enemies[ks].userData.hp -= b.dmg * 5;
+              enemies[ks].userData.hp -= b.dmg * 5 * _dmgScale();
               if (enemies[ks].userData.hp <= 0) killEnemy(ks);
             }
           }
@@ -7526,7 +8070,7 @@
         if (b.isRevoker && b.lastHitEnemy === enemies[j] && b.lastHitTimer > 0) continue;
 
         var hitEnemy = enemies[j];
-        var dmg = b.dmg + wave * 3;
+        var dmg = b.dmg * _dmgScale();
         if (b.crit && Math.random() * 100 < b.crit) dmg *= (b.critMult || 2);
         if (b.stun && Math.random() < b.stun && !hitEnemy.userData.isBoss) {
           hitEnemy.userData.stunned    = true;
@@ -7604,8 +8148,11 @@
       if (b.life <= 0) { scene.remove(b.mesh); eBullets.splice(i,1); continue; }
 
       var eBHit = false;
-      if (!playerRespawning && b.mesh.position.distanceTo(camera.position) < 2.5) {
-        hp -= (b.dmg || 15);
+      if (!playerRespawning && !b.dodged && b.mesh.position.distanceTo(camera.position) < 2.5) {
+        // One evasion roll per bullet; a dodged bullet keeps flying past
+        var _ev = evadeChance + (_abActive('afterburner') ? 0.30 : 0);
+        if (_ev > 0 && Math.random() < _ev) { b.dodged = true; continue; }
+        hp -= (b.dmg || 15) * (_abActive('aegis') ? 0.45 : 1);
         if (gameMode === 'training') _trainingOnHit(b.dmg || 15);
         if (_chActive && _chMods.instantDeath) hp = 0;
         _sfxHit();
@@ -8083,7 +8630,7 @@
     document.getElementById('signout-btn').addEventListener('click', function() {
       _logoutUser();
       _chat.reset();
-      chips = 0; ownedShips = [0]; selectedShip = 0; campaignBestLevel = 0; _trainingProgress = [];
+      chips = 0; ownedParts = _starterParts(); build = _copyBuild(STARTER_BUILD); campaignBestLevel = 0; _trainingProgress = [];
       applyShip();
       homeEl.style.display = 'none';
       loginScreen.style.display = 'flex';
@@ -8115,5 +8662,14 @@
   initThree();
   initTouchControls();
   animate();
+
+  // Read-only state probe for automated tests; only exists if a test opts in before load
+  if (window.__SA_DEBUG) window.__SA = { state: function() {
+    return { mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
+      wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
+      ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
+      boltCols: pBullets.map(function(b) { return b.col; }), enemies: enemies.length, allies: allies.length,
+      build: build, ownedParts: ownedParts };
+  } };
 
 }());
