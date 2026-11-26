@@ -730,10 +730,14 @@
     .ws-card.rar-legendary { border-color:rgba(255,215,0,0.45); }
     .ws-card.rar-exotic { border-color:rgba(110,60,255,0.7); background:radial-gradient(ellipse at 20% 25%, rgba(90,40,200,0.28) 0%, transparent 55%), rgba(4,2,18,0.9); }
     @media (max-width: 760px) {
-      #ws-body { grid-template-columns:1fr; padding:12px 14px; overflow-y:auto; }
-      #ws-left, #ws-list { overflow:visible; }
-      .hangar-header { padding:14px 16px 10px; }
-      .hangar-title { font-size:20px; letter-spacing:6px; }
+      /* Stack as normal blocks; grid rows with min-height:0 let the panels overlap */
+      #ws-body { display:block; padding:12px 14px; overflow-y:auto; }
+      #ws-left, #ws-right, #ws-list { min-height:auto; overflow:visible; }
+      #ws-right { margin-top:14px; }
+      .hangar-header { padding:14px 16px 10px; gap:10px; }
+      .hangar-title { font-size:17px; letter-spacing:4px; }
+      .hangar-chips-display { font-size:12px; letter-spacing:2px; }
+      .hangar-chips-display span { font-size:14px; }
     }
     .hangar-footer { flex-shrink:0; padding:16px 32px; border-top:1px solid rgba(255,215,0,0.10); display:flex; justify-content:center; }
     .hangar-footer .btn { margin:0; min-width:200px; }
