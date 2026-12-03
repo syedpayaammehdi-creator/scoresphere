@@ -4,6 +4,7 @@ const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
 const { createModerator } = require('./server/moderation.js');
+const { createRankedService } = require('./server/ranked/service.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -27,6 +28,7 @@ const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
 const MOD_FILE      = path.join(DATA_DIR, 'moderation.json');
 const MOD_LOG       = path.join(DATA_DIR, 'moderation-log.jsonl');
 const ADMIN_FILE    = path.join(DATA_DIR, 'admin-token');
+const RANKS_FILE    = path.join(DATA_DIR, 'ranks.json');
 
 function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; } }
 const pendingWrites = {};
@@ -110,6 +112,31 @@ function kickUser(u, reason, until) {
     setTimeout(function () { try { s.destroy(); } catch (e) {} }, 100);
   });
 }
+
+// ── Ranked ────────────────────────────────────────────────────────────────────
+const ranks = readJson(RANKS_FILE, {});     // username key -> { rp, peakRp, wins, losses, draws }
+const ranked = createRankedService({
+  // Testing only: RANKED_LOBBY_SIZE=2 lets two players fill a lobby (default 10 = 5v5)
+  lobbySize: parseInt(process.env.RANKED_LOBBY_SIZE || '10', 10),
+  send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
+  store: {
+    get: function (u) { return ranks[u] ? JSON.parse(JSON.stringify(ranks[u])) : null; },
+    set: function (u, r) { ranks[u] = r; saveJsonSoon(RANKS_FILE, function () { return ranks; }); },
+  },
+});
+const rankedReports = new Map();   // username -> { startedAt, lastKills } for the cheat checks
+setInterval(function () {
+  const r = ranked.tick();
+  r.started.forEach(function (m) {
+    m.teams.a.concat(m.teams.b).forEach(function (u) { rankedReports.set(u, { startedAt: m.startsAt, lastKills: 0 }); });
+  });
+  r.finished.forEach(function (list) { list.forEach(function (res) { rankedReports.delete(res.id); }); });
+  // Live search window for everyone still queued
+  userSockets.forEach(function (set, u) {
+    const st = ranked.queueStatus(u);
+    if (st) set.forEach(function (s) { send(s, Object.assign({ type: 'ranked_queue' }, st)); });
+  });
+}, 1000).unref();
 
 // ── WebSocket protocol ────────────────────────────────────────
 function wsHandshake(req, socket) {
@@ -256,7 +283,8 @@ function authOk(socket, acc, token) {
   if (!userSockets.has(key)) userSockets.set(key, new Set());
   userSockets.get(key).add(socket);
   const st = mod.status(key);
-  send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0 });
+  send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0,
+                  rank: ranked.standing(key) });
 }
 function authErr(socket, msg, extra) { send(socket, Object.assign({ type: 'auth_err', msg: msg }, extra || {})); }
 function loginBlocked(socket, key) {
@@ -312,7 +340,8 @@ async function handleAuth(socket, msg) {
 
 // ── Message handler ───────────────────────────────────────────
 const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
-                      signup:1, login:1, login_token:1, logout:1 };
+                      signup:1, login:1, login_token:1, logout:1,
+                      ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1 };
 
 function handle(socket, raw) {
   let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
@@ -374,12 +403,41 @@ function handle(socket, raw) {
       chatSockets.delete(socket);
       broadcastChat({ type: 'chat_presence', count: chatSockets.size });
       break;
+
+    case 'ranked_queue_join': {
+      const r = ranked.joinQueue(socket._user, socket._display);
+      if (r.error) send(socket, { type: 'ranked_error', msg: r.error });
+      else send(socket, Object.assign({ type: 'ranked_queue' }, r.status));
+      break;
+    }
+    case 'ranked_queue_leave':
+      ranked.leaveQueue(socket._user);
+      send(socket, { type: 'ranked_queue_left' });
+      break;
+    case 'ranked_report': {
+      const st = rankedReports.get(socket._user);
+      if (!st || Date.now() < st.startedAt) break;
+      const pen = mod.checkMatchReport(socket._user, { kills: msg.kills, hp: msg.hp }, st);
+      if (pen) { enforce(pen); break; }
+      ranked.report(socket._user, msg.kills);
+      break;
+    }
+    case 'ranked_forfeit':      // quit a running match from the pause menu
+      ranked.leave(socket._user);
+      break;
+    case 'ranked_standing':
+      send(socket, { type: 'ranked_standing', rank: ranked.standing(socket._user) });
+      break;
   }
 }
 
 // ── Disconnect ────────────────────────────────────────────────
 function onClose(socket) {
-  if (socket._user) socketsOf(socket._user).delete(socket);
+  if (socket._user) {
+    socketsOf(socket._user).delete(socket);
+    // Last connection gone: leave the ranked queue, or forfeit a running match
+    if (!socketsOf(socket._user).size) ranked.leave(socket._user);
+  }
   if (chatSockets.has(socket)) {
     chatSockets.delete(socket);
     broadcastChat({type:'chat_presence',count:chatSockets.size});

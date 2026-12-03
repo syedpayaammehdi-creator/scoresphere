@@ -94,6 +94,28 @@
     .tar-arrow.tar-ally  { color: #00ff88; }
     .btn-gold { border-color:#ffd700; color:#ffd700; background:rgba(255,215,0,0.05); text-shadow:0 0 8px #ffd700; box-shadow:0 0 20px rgba(255,215,0,0.18),inset 0 0 20px rgba(255,215,0,0.03); }
     .btn-gold:hover { background:rgba(255,215,0,0.14); box-shadow:0 0 40px rgba(255,215,0,0.55); }
+    .btn-violet { border-color:#b388ff; color:#d1b3ff; background:rgba(150,100,255,0.07); text-shadow:0 0 8px #9d6bff; box-shadow:0 0 20px rgba(150,100,255,0.22),inset 0 0 20px rgba(150,100,255,0.04); }
+    .btn-violet:hover { background:rgba(150,100,255,0.16); box-shadow:0 0 40px rgba(150,100,255,0.55); }
+    /* ── Ranked ── */
+    #home-rank { display:flex; align-items:center; gap:12px; margin:2px 0 8px; font:11px 'Orbitron',monospace; letter-spacing:2px; color:#ffffff99; }
+    .rank-badge { padding:5px 12px; border:1px solid currentColor; border-radius:3px; font-weight:700; letter-spacing:3px; }
+    .rank-bar { width:130px; height:5px; background:rgba(255,255,255,0.1); border-radius:3px; overflow:hidden; }
+    .rank-bar i { display:block; height:100%; background:currentColor; box-shadow:0 0 8px currentColor; }
+    .rk-0{color:#9aa4b2} .rk-1{color:#7fd3ff} .rk-2{color:#4fc3f7} .rk-3{color:#26c6da} .rk-4{color:#66bb6a}
+    .rk-5{color:#9ccc65} .rk-6{color:#ffee58} .rk-7{color:#ffca28} .rk-8{color:#ff9800} .rk-9{color:#ff5722}
+    .rk-10{color:#ec407a} .rk-11{color:#ab47bc} .rk-12{color:#7e57c2} .rk-13{color:#b39ddb} .rk-14{color:#fff; text-shadow:0 0 10px #b388ff,0 0 20px #7c4dff}
+    #ranked-overlay { position:fixed; inset:0; z-index:9500; display:none; flex-direction:column; align-items:center; justify-content:center;
+      gap:14px; background:rgba(0,0,16,0.9); font-family:'Orbitron',monospace; text-align:center; padding:20px; }
+    #rq-title { font-size:22px; letter-spacing:8px; color:#d1b3ff; text-shadow:0 0 18px #7c4dff; }
+    #rq-window { font-size:13px; letter-spacing:3px; color:#fff; }
+    #rq-sub { font:13px/1.6 Arial,sans-serif; color:#ffffff88; min-height:21px; }
+    #rq-teams { display:none; gap:24px; flex-wrap:wrap; justify-content:center; }
+    .rq-team { min-width:220px; border:1px solid rgba(255,255,255,0.15); border-radius:6px; padding:12px 16px; text-align:left; }
+    .rq-team h4 { margin:0 0 8px; font-size:11px; letter-spacing:3px; }
+    .rq-row { font-size:11px; letter-spacing:1px; padding:3px 0; display:flex; justify-content:space-between; gap:14px; color:#e8f4ff; }
+    .rq-ours h4 { color:#00e5ff; } .rq-theirs h4 { color:#ff5577; }
+    .rq-spin { width:44px; height:44px; border-radius:50%; border:3px solid rgba(179,136,255,0.2); border-top-color:#b388ff; animation:rqspin 1s linear infinite; }
+    @keyframes rqspin { to { transform:rotate(360deg); } }
     .btn-orange { border-color:#ff6600; color:#ff6600; background:rgba(255,102,0,0.05); text-shadow:0 0 8px #ff6600; box-shadow:0 0 20px rgba(255,102,0,0.18),inset 0 0 20px rgba(255,102,0,0.03); }
     .btn-orange:hover { background:rgba(255,102,0,0.14); box-shadow:0 0 40px rgba(255,102,0,0.55); }
     .btn-green { border-color:#00ff88; color:#00ff88; background:rgba(0,255,136,0.05); text-shadow:0 0 8px #00ff88; box-shadow:0 0 20px rgba(0,255,136,0.18),inset 0 0 20px rgba(0,255,136,0.03); }
@@ -845,6 +867,7 @@
     <button class="btn-green btn" id="campaign-btn">CAMPAIGN  (200 LEVELS)</button>
     <button class="btn-cyan btn"    id="training-btn">◎ TRAINING  (500 LESSONS)</button>
     <button class="btn-orange btn" id="challenge-btn">⚡ DAILY CHALLENGE</button>
+    <button class="btn-violet btn" id="ranked-btn">🏆 RANKED 5v5</button>
     <button class="btn-gold btn"   id="hangar-btn">⬡ WORKSHOP</button>
     <div class="ctrl-list">
       <span>MOUSE / TRACKPAD</span> — steer &nbsp;|&nbsp; <span>Z</span> — accelerate &nbsp;|&nbsp; <span>SPACE / CLICK</span> — fire &nbsp;|&nbsp; <span>ESC</span> — pause
@@ -853,6 +876,7 @@
     <div id="home-hs"></div>
     <div id="home-chips"></div>
     <div id="home-skill-rating"></div>
+    <div id="home-rank"></div>
 
     <button id="chat-toggle" title="Pilot comms">💬<span id="chat-unread"></span></button>
     <div id="chat-panel">
@@ -875,6 +899,19 @@
     <button id="sa-battle-ai"     class="btn btn-red"   style="min-width:220px;">▶ VS AI  (LOCAL)</button>
     <button id="sa-battle-online" class="btn btn-cyan"  style="min-width:220px;">🌐 ONLINE  5v5</button>
     <button id="sa-battle-cancel" class="btn"           style="min-width:220px;font-size:.8em;">✕ CANCEL</button>
+  </div>
+
+  <!-- ═══ RANKED QUEUE / MATCH FOUND ═══ -->
+  <div id="ranked-overlay">
+    <div class="rq-spin" id="rq-spin"></div>
+    <div id="rq-title">SEARCHING</div>
+    <div id="rq-window"></div>
+    <div id="rq-sub"></div>
+    <div id="rq-teams">
+      <div class="rq-team rq-ours"><h4 id="rq-ours-h">YOUR TEAM</h4><div id="rq-ours"></div></div>
+      <div class="rq-team rq-theirs"><h4 id="rq-theirs-h">RIVAL TEAM</h4><div id="rq-theirs"></div></div>
+    </div>
+    <button class="btn" id="rq-cancel" style="min-width:200px;">✕ CANCEL SEARCH</button>
   </div>
 
   <!-- ═══ ONLINE LOBBY ═══ -->

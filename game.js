@@ -5241,8 +5241,11 @@
     var sec = Math.max(0, Math.ceil(teamMatchTimer));
     var m = Math.floor(sec / 60), s = sec % 60;
     teamTimerEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
-    teamScoreOurEl.textContent   = teamPlayerKills;
-    teamScoreTheirEl.textContent = teamEnemyKills;
+    var rk = _ranked.isActive();
+    teamScoreOurEl.textContent   = rk ? _ranked.scores().ours   : teamPlayerKills;
+    teamScoreTheirEl.textContent = rk ? _ranked.scores().theirs : teamEnemyKills;
+    var lbls = teamMatchHudEl.querySelectorAll('.team-score-lbl');
+    if (lbls.length === 2) { lbls[0].textContent = rk ? 'YOUR TEAM' : 'OUR KILLS'; lbls[1].textContent = rk ? 'RIVALS' : 'ENEMY KILLS'; }
     if (dt !== undefined) {
       _allyHudThrottle -= dt;
       if (_allyHudThrottle <= 0) { _allyHudThrottle = 0.5; refreshAllyHUD(); }
@@ -5270,6 +5273,16 @@
     playerRespOverlay.style.display = 'none';
     hideTouchControls(); shooting = false;
     try { document.exitPointerLock(); } catch(e) {}
+    if (_ranked.isActive()) {
+      // The server decides ranked results from both teams' kills; it answers
+      // a few seconds after the timer with a ranked_result message
+      lcLevelEl.textContent = '🏆 RANKED — MATCH OVER';
+      lcChipsEl.textContent = 'YOUR TEAM ' + _ranked.scores().ours + '  ·  RIVALS ' + _ranked.scores().theirs + '  ·  YOUR KILLS ' + kills;
+      lcTotalEl.textContent = 'AWAITING FINAL SCORES…';
+      document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
+      lvlcompEl.style.display = 'flex';
+      return;
+    }
     var weWon = teamPlayerKills >= teamEnemyKills;
     var earned = weWon ? 1200 + teamPlayerKills * 50 : 200 + teamPlayerKills * 20;
     var _prevRating = _skillRating;
@@ -7487,6 +7500,7 @@
 
   function goHome() {
     if (gameMode === 'trial') { exitTrial(); return; }
+    if (gameState !== 'levelcomplete') _ranked.forfeit();
     allyHudEl.style.display      = 'none';
     teamMatchHudEl.style.display = 'none';
     playerRespOverlay.style.display = 'none';
@@ -8597,6 +8611,120 @@
     return { reset: reset };
   }());
 
+  // ── Ranked 5v5 (server-matched team score race) ────────────────────────────
+  // The server queues by tier, balances two teams and decides the result from
+  // each team's combined (cheat-checked) kills. The battle itself is the usual
+  // team battle; this module handles queue UI, score display and RP results.
+  var RANK_TIERS = ['ROOKIE','PILOT','CAPTAIN','MAJOR','VETERAN','PLANETARY','GALACTIC','SINGULARITY',
+                    'CATACLYSMIC','UNIVERSAL','MULTIVERSAL','CHOSEN','ASCENDING','TRANSCENDING','RIFTER'];
+  var _ranked = (function() {
+    var state = { active: false, ours: 0, theirs: 0, standing: null, reportT: null, startT: null };
+    var ov = document.getElementById('ranked-overlay');
+    var el = function(id) { return document.getElementById(id); };
+
+    function tierLabel(t) { return '<span class="rk-' + t + '">' + RANK_TIERS[t] + '</span>'; }
+    function renderBadge() {
+      var r = state.standing, box = el('home-rank');
+      if (!r) { box.innerHTML = ''; return; }
+      var pct = r.tier === 14 ? 100 : Math.min(100, r.progress);
+      box.innerHTML = '<span class="rank-badge rk-' + r.tier + '">' + RANK_TIERS[r.tier] + '</span>' +
+        '<span class="rank-bar rk-' + r.tier + '"><i style="width:' + pct + '%"></i></span>' +
+        '<span>' + r.rp + ' RP · ' + r.wins + 'W ' + r.losses + 'L</span>';
+    }
+    function show(mode) {
+      ov.style.display = 'flex';
+      el('rq-spin').style.display = mode === 'search' ? '' : 'none';
+      el('rq-teams').style.display = mode === 'found' ? 'flex' : 'none';
+      el('rq-cancel').style.display = mode === 'search' ? '' : 'none';
+    }
+    function hide() { ov.style.display = 'none'; }
+
+    el('ranked-btn').addEventListener('click', function() {
+      el('rq-title').textContent = 'SEARCHING';
+      el('rq-window').textContent = 'CONNECTING…'; el('rq-sub').textContent = '';
+      show('search');
+      _net.send({ type: 'ranked_queue_join' });
+    });
+    el('rq-cancel').addEventListener('click', function() { _net.send({ type: 'ranked_queue_leave' }); hide(); });
+
+    _net.on('auth_ok', function(m) { if (m.rank) { state.standing = m.rank; renderBadge(); } });
+    _net.on('ranked_standing', function(m) { state.standing = m.rank; renderBadge(); });
+    _net.on('ranked_error', function(m) { el('rq-window').textContent = m.msg; });
+    _net.on('ranked_queue_left', hide);
+    _net.on('ranked_queue', function(q) {
+      if (ov.style.display === 'none' || state.active) return;
+      var lo = q.minTier, hi = Math.min(14, q.maxTier);
+      el('rq-window').innerHTML = (lo === hi ? tierLabel(lo) : tierLabel(lo) + ' — ' + tierLabel(hi)) + '  (±' + q.range + ')';
+      var secs = Math.floor(q.waitedMs / 1000);
+      el('rq-sub').textContent = secs + 's searching · ' + q.queued + ' in queue · ' +
+        (q.nextExpansionIn ? 'range widens in ' + q.nextExpansionIn + 's' : 'widest range (±3)');
+    });
+
+    _net.on('ranked_match', function(m) {
+      show('found');
+      el('rq-title').textContent = 'MATCH FOUND';
+      el('rq-window').textContent = 'TEAM SCORE RACE · MOST COMBINED KILLS IN 2:00 WINS';
+      function roster(list) { return list.map(function(p) { return '<div class="rq-row"><span>' + _esc(p.name) + '</span>' + tierLabel(p.tier) + '</div>'; }).join(''); }
+      el('rq-ours').innerHTML = roster(m.teammates);
+      el('rq-theirs').innerHTML = roster(m.opponents);
+      el('rq-ours-h').textContent = 'YOUR TEAM · AVG ' + m.avgTier.toFixed(1);
+      el('rq-theirs-h').textContent = 'RIVALS · AVG ' + m.opponentAvgTier.toFixed(1);
+      var t0 = Date.now() + m.startsIn;
+      if (state.startT) clearInterval(state.startT);
+      state.startT = setInterval(function() {
+        var left = Math.ceil((t0 - Date.now()) / 1000);
+        el('rq-sub').textContent = left > 0 ? 'Launching in ' + left + '…' : '';
+        if (left > 0) return;
+        clearInterval(state.startT); state.startT = null;
+        hide();
+        state.active = true; state.ours = 0; state.theirs = 0;
+        document.getElementById('hangar-screen').style.display = 'none';
+        startTeamBattle();
+        if (state.reportT) clearInterval(state.reportT);
+        state.reportT = setInterval(function() {
+          if (state.active && gameMode === 'team') _net.send({ type: 'ranked_report', kills: kills, hp: Math.max(0, Math.round(hp)) });
+        }, 2000);
+      }, 200);
+    });
+
+    _net.on('ranked_score', function(m) { state.ours = m.ours; state.theirs = m.theirs; });
+
+    _net.on('ranked_result', function(r) {
+      state.standing = r.standing; renderBadge();
+      if (state.reportT) { clearInterval(state.reportT); state.reportT = null; }
+      var wasActive = state.active;
+      state.active = false;
+      if (!wasActive || r.left) return;            // forfeited earlier: just update the badge
+      var won = r.result === 'win';
+      var earned = won ? 1200 + kills * 50 : 200 + kills * 20;
+      chips += earned; saveProgress();
+      lcLevelEl.textContent = '🏆 RANKED — ' + (won ? 'VICTORY' : r.result === 'draw' ? 'DRAW' : 'DEFEAT');
+      lcChipsEl.textContent = 'YOUR TEAM ' + r.ours + '  ·  RIVALS ' + r.theirs + '  ·  YOUR KILLS ' + kills + '  ·  +' + earned.toLocaleString() + ' CHIPS';
+      var line = (r.delta >= 0 ? '+' : '') + r.delta + ' RP';
+      if (r.underdogBonus) line += won ? '  (+' + r.underdogBonus + ' underdog bonus)' : '  (' + r.underdogBonus + ' less: underdog)';
+      line += '  →  ' + RANK_TIERS[r.tierAfter] + ' · ' + r.rpAfter + ' RP';
+      if (r.promoted) line += '  ·  ▲ PROMOTED!';
+      else if (r.demoted) line += '  ·  ▼ DEMOTED';
+      else if (r.floorSaved) line += '  ·  RANK FLOOR HELD';
+      lcTotalEl.textContent = line;
+      document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
+      lvlcompEl.style.display = 'flex';
+    });
+
+    return {
+      isActive: function() { return state.active; },
+      scores: function() { return state; },
+      // Leaving a running match: the server counts it as a forfeit (full loss)
+      forfeit: function() {
+        if (!state.active) return;
+        state.active = false;
+        if (state.reportT) { clearInterval(state.reportT); state.reportT = null; }
+        _net.send({ type: 'ranked_forfeit' });
+      },
+      reset: function() { state.standing = null; renderBadge(); hide(); state.active = false; },
+    };
+  }());
+
   // ── Login screen logic ──────────────────────────────────────────────────────
   (function() {
     var loginScreen  = document.getElementById('login-screen');
@@ -8673,6 +8801,7 @@
       _saveSession(null);
       _loggedIn = false; _currentUser = null; _displayName = null;
       _chat.reset();
+      _ranked.reset();
       chips = 0; ownedParts = _starterParts(); build = _copyBuild(STARTER_BUILD); campaignBestLevel = 0; _trainingProgress = [];
       applyShip();
       userInput.value = '';

@@ -1,0 +1,93 @@
+'use strict';
+// Dynamic ranked queue.
+//
+// Each waiting player has a search window around their own tier that widens
+// over time: exact tier (±0) for the first 15s, then +1 tier every 15s, up to a
+// hard cap of ±3. Two players may share a lobby only if each one's window
+// contains the other's tier, so the ±3 cap holds for every player in the lobby
+// -- not just for whoever has waited longest.
+
+const EXPAND_EVERY_MS = 15000;
+const MAX_RANGE = 3;
+const LOBBY_SIZE = 10;            // 5v5
+// Once the oldest player has sat at the ±3 cap this long without a full
+// lobby, start a smaller even-sized match (down to 1v1) rather than wait forever.
+const PARTIAL_AFTER_MS = EXPAND_EVERY_MS * MAX_RANGE + 15000;   // 60s
+const MIN_LOBBY = 2;
+
+function rangeFor(waitedMs) {
+  return Math.min(MAX_RANGE, Math.floor(Math.max(0, waitedMs) / EXPAND_EVERY_MS));
+}
+
+// Seconds until the window next widens (null once at the cap) -- for the UI
+function nextExpansionIn(waitedMs) {
+  if (rangeFor(waitedMs) >= MAX_RANGE) return null;
+  return Math.ceil((EXPAND_EVERY_MS - (waitedMs % EXPAND_EVERY_MS)) / 1000);
+}
+
+function compatible(a, b, now) {
+  const diff = Math.abs(a.tier - b.tier);
+  return diff <= rangeFor(now - a.joinedAt) && diff <= rangeFor(now - b.joinedAt);
+}
+
+function createQueue(opts) {
+  opts = opts || {};
+  const now = opts.now || Date.now;
+  const lobbySize = opts.lobbySize || LOBBY_SIZE;
+  const waiting = new Map();      // id -> { id, tier, joinedAt }
+
+  function join(id, tier) {
+    if (!waiting.has(id)) waiting.set(id, { id: id, tier: tier, joinedAt: now() });
+    return status(id);
+  }
+  function leave(id) { return waiting.delete(id); }
+  function has(id) { return waiting.has(id); }
+  function size() { return waiting.size; }
+
+  function status(id) {
+    const e = waiting.get(id);
+    if (!e) return null;
+    const waited = now() - e.joinedAt;
+    return { tier: e.tier, waitedMs: waited, range: rangeFor(waited), nextExpansionIn: nextExpansionIn(waited),
+             minTier: Math.max(0, e.tier - rangeFor(waited)), maxTier: e.tier + rangeFor(waited), queued: waiting.size };
+  }
+
+  // Greedy grouping around the longest waiter: take players in wait order and
+  // keep each one who is mutually compatible with everyone already picked.
+  function groupFor(anchor, pool, t) {
+    const group = [anchor];
+    for (const c of pool) {
+      if (c === anchor) continue;
+      if (group.every(function (g) { return compatible(g, c, t); })) group.push(c);
+      if (group.length === lobbySize) break;
+    }
+    return group;
+  }
+
+  // Pulls every lobby that can start right now out of the queue.
+  // Returns an array of lobbies; each lobby is an array of queue entries.
+  function matchmake() {
+    const t = now();
+    const lobbies = [];
+    let pool = Array.from(waiting.values()).sort(function (a, b) { return a.joinedAt - b.joinedAt; });
+    for (let i = 0; i < pool.length; i++) {
+      const anchor = pool[i];
+      if (!waiting.has(anchor.id)) continue;
+      const group = groupFor(anchor, pool.filter(function (p) { return waiting.has(p.id); }), t);
+      let take = 0;
+      if (group.length >= lobbySize) take = lobbySize;
+      else if (t - anchor.joinedAt >= PARTIAL_AFTER_MS && group.length >= MIN_LOBBY) take = group.length - (group.length % 2);
+      if (take) {
+        const lobby = group.slice(0, take);
+        lobby.forEach(function (p) { waiting.delete(p.id); });
+        lobbies.push(lobby);
+      }
+    }
+    return lobbies;
+  }
+
+  return { join, leave, has, size, status, matchmake };
+}
+
+module.exports = { createQueue, rangeFor, nextExpansionIn, compatible,
+  EXPAND_EVERY_MS, MAX_RANGE, LOBBY_SIZE, PARTIAL_AFTER_MS, MIN_LOBBY };
