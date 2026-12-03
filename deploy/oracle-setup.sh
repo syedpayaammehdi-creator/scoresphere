@@ -51,3 +51,5 @@ systemctl --no-pager --lines=5 status stellar-assault || true
 echo
 echo "Done. Open http://<your VM's public IP>/ in a browser."
 echo "To update later:  cd $APP_DIR && git pull && sudo systemctl restart stellar-assault"
+echo "Moderation review:  cd $APP_DIR && node tools/mod.js review   (also: log, player, lift, ban, unban)"
+echo "Player accounts and moderation records live in $APP_DIR/.data -- back that folder up."

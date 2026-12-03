@@ -1224,6 +1224,7 @@
   var teamEnemyKills   = 0;    // enemy team kill count
   // ── Online state ──────────────────────────────────────────────────────────
   var _stellarWS       = null;
+  var _stellarReportT  = null;   // interval sending our match stats to the server
   var _stellarOnline   = false;
   var _stellarMySlot   = -1;
   var _onlineNames     = {};   // slot → display name for ally HUD
@@ -2003,73 +2004,51 @@
   document.getElementById('victory-home-btn').addEventListener('click',goHome);
   document.getElementById('victory-replay-btn').addEventListener('click', function() { showLoreScreen(1); });
 
-  // ── Accounts ───────────────────────────────────────────────────────────────
-  var ACCOUNTS_KEY   = 'stellar_accounts_v1';
-  var CURRENT_USER_KEY = 'stellar_current_user';
-  var _currentUser   = null;
+  // ── Accounts (verified by the server; progress still saves locally per pilot) ─
+  // The server owns usernames and passwords, so names can't be impersonated and
+  // moderation (mutes/suspensions) sticks to an account. The browser only keeps
+  // a session token, never the password.
+  var SESSION_KEY  = 'stellar_session_v2';
+  var LEGACY_ACCOUNTS_KEY = 'stellar_accounts_v1';  // pre-server local-only accounts, only read for a hint
+  var _currentUser = null;   // lowercase username, also the local save key
+  var _displayName = null;
+  var _loggedIn    = false;
 
-  function _hashPass(password, username) {
-    var str = username.toLowerCase() + ':' + password;
-    var h = 2166136261 >>> 0;
-    for (var i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619) >>> 0;
+  function _loadSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch(e) { return null; } }
+  function _saveSession(sess) {
+    try { if (sess) localStorage.setItem(SESSION_KEY, JSON.stringify(sess)); else localStorage.removeItem(SESSION_KEY); } catch(e) {}
+  }
+  function _sessionToken() { var s = _loadSession(); return s && s.token; }
+  function _hadLocalAccount(name) {
+    try { return !!(JSON.parse(localStorage.getItem(LEGACY_ACCOUNTS_KEY)) || {})[String(name).toLowerCase()]; } catch(e) { return false; }
+  }
+  function _getDisplayName() { return _displayName || (_currentUser ? _currentUser.toUpperCase() : '—'); }
+
+  // ── Shared server connection (auth + chat). Re-signs in automatically after a
+  // dropped connection so the socket keeps its identity on the server.
+  var _net = (function() {
+    var ws = null, ready = false, queue = [], handlers = {}, retryT = null;
+    function on(type, fn) { (handlers[type] = handlers[type] || []).push(fn); }
+    function emit(m) { (handlers[m.type] || []).forEach(function(fn) { fn(m); }); }
+    function connect() {
+      if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+      try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/'); }
+      catch (e) { retry(); return; }
+      ws.onopen = function() {
+        ready = true;
+        var tok = _sessionToken();
+        if (_loggedIn && _currentUser && tok) ws.send(JSON.stringify({ type:'login_token', user:_currentUser, token:tok }));
+        var q = queue; queue = [];
+        q.forEach(function(m) { ws.send(JSON.stringify(m)); });
+        emit({ type:'_open' });
+      };
+      ws.onclose = function() { ready = false; emit({ type:'_close' }); retry(); };
+      ws.onmessage = function(ev) { var m; try { m = JSON.parse(ev.data); } catch (e) { return; } emit(m); };
     }
-    return h.toString(16).padStart(8, '0');
-  }
-
-  function _loadAccounts() {
-    try { return JSON.parse(localStorage.getItem(ACCOUNTS_KEY)) || {}; } catch(e) { return {}; }
-  }
-  function _saveAccounts(accounts) {
-    try { localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts)); } catch(e) {}
-  }
-
-  function _loginUser(username, password) {
-    var accounts = _loadAccounts();
-    var key = username.toLowerCase();
-    if (!accounts[key]) return 'No account found. Create one first.';
-    if (accounts[key].passHash !== _hashPass(password, key)) return 'Incorrect password.';
-    _currentUser = key;
-    localStorage.setItem(CURRENT_USER_KEY, key);
-    return null;
-  }
-
-  function _createAccount(username, password) {
-    if (username.length < 3)  return 'Username must be at least 3 characters.';
-    if (!/^[a-zA-Z0-9_]+$/.test(username)) return 'Username: letters, numbers, _ only.';
-    if (password.length < 4)  return 'Password must be at least 4 characters.';
-    var accounts = _loadAccounts();
-    var key = username.toLowerCase();
-    if (accounts[key]) return 'Username already taken.';
-    accounts[key] = { passHash: _hashPass(password, key), displayName: username };
-    _saveAccounts(accounts);
-    _currentUser = key;
-    localStorage.setItem(CURRENT_USER_KEY, key);
-    return null;
-  }
-
-  function _logoutUser() {
-    _currentUser = null;
-    localStorage.removeItem(CURRENT_USER_KEY);
-  }
-
-  function _tryAutoLogin() {
-    var saved = localStorage.getItem(CURRENT_USER_KEY);
-    if (!saved) return false;
-    var accounts = _loadAccounts();
-    if (!accounts[saved]) { localStorage.removeItem(CURRENT_USER_KEY); return false; }
-    _currentUser = saved;
-    return true;
-  }
-
-  function _getDisplayName() {
-    var accounts = _loadAccounts();
-    if (_currentUser && accounts[_currentUser] && accounts[_currentUser].displayName) {
-      return accounts[_currentUser].displayName;
-    }
-    return _currentUser ? _currentUser.toUpperCase() : '—';
-  }
+    function retry() { if (retryT) return; retryT = setTimeout(function() { retryT = null; connect(); }, 3000); }
+    function send(m) { if (ready) ws.send(JSON.stringify(m)); else { queue.push(m); connect(); } }
+    return { on: on, send: send, connect: connect, isReady: function() { return ready; } };
+  }());
 
   // ── Persistence ────────────────────────────────────────────────────────────
   function _saveKey()   { return 'stellar_save_v2' + (_currentUser ? '_' + _currentUser : ''); }
@@ -3881,7 +3860,6 @@
     _onlineNames = {};
 
     var wsUrl = (location.protocol==='https:'?'wss://':'ws://') + location.host + '/';
-    var myName = (localStorage.getItem('stellar_current_user') || 'PILOT').substring(0,8).toUpperCase();
 
     function renderLobby(players) {
       var html = '';
@@ -3900,8 +3878,10 @@
 
     try { _stellarWS = new WebSocket(wsUrl); } catch(e) { _stellarFallbackLocal(); return; }
 
+    // Sign this socket in first; the server only lets verified accounts join and
+    // uses the account name (players can't pick someone else's)
     _stellarWS.onopen = function() {
-      _stellarWS.send(JSON.stringify({type:'join',game:'stellar',name:myName}));
+      _stellarWS.send(JSON.stringify({ type:'login_token', user:_currentUser, token:_sessionToken() }));
     };
     _stellarWS.onerror = function() { _stellarFallbackLocal(); };
     _stellarWS.onclose = function() { if (_stellarOnline && gameState !== 'playing') _stellarFallbackLocal(); };
@@ -3909,6 +3889,21 @@
     _stellarWS.onmessage = function(ev) {
       var msg; try { msg = JSON.parse(ev.data); } catch(e) { return; }
       switch (msg.type) {
+        case 'auth_ok':
+          _stellarWS.send(JSON.stringify({ type:'join', game:'stellar' }));
+          break;
+        case 'auth_err':
+          _stellarFallbackLocal();
+          break;
+        case 'suspended':
+          // The main connection signs the player out; just drop the lobby quietly
+          // (falling back to a local match here would start a game after sign-out)
+          _stellarWS.onclose = null;
+          try { _stellarWS.close(); } catch(e) {}
+          _stellarWS = null; _stellarOnline = false;
+          if (_stellarReportT) { clearInterval(_stellarReportT); _stellarReportT = null; }
+          document.getElementById('sa-lobby').style.display = 'none';
+          break;
         case 'lobby':
           _stellarMySlot = msg.yourSlot;
           roomIdEl.textContent = 'ROOM: ' + msg.roomId.toUpperCase();
@@ -3926,6 +3921,13 @@
           });
           lobbyEl.style.display = 'none';
           startTeamBattle();
+          // Report our kills/hull every 2s: feeds teammates' scoreboards and lets
+          // the server sanity-check the numbers (impossible kill rates = cheating)
+          if (_stellarReportT) clearInterval(_stellarReportT);
+          _stellarReportT = setInterval(function() {
+            if (!_stellarOnline || gameMode !== 'team' || !_stellarWS || _stellarWS.readyState !== 1) return;
+            _stellarWS.send(JSON.stringify({ type:'ally_kills', kills: kills, hp: Math.max(0, Math.round(hp)) }));
+          }, 2000);
           break;
         case 'ally_kills':
           // Update team score from real player relay (add their kills to our running total)
@@ -3941,6 +3943,7 @@
 
   function _stellarFallbackLocal() {
     document.getElementById('sa-lobby').style.display = 'none';
+    if (_stellarReportT) { clearInterval(_stellarReportT); _stellarReportT = null; }
     _stellarOnline = false;
     _onlineNames = {};
     if (_stellarWS) { try { _stellarWS.close(); } catch(e){} _stellarWS = null; }
@@ -8492,9 +8495,11 @@
   });
 
   // ── Global pilot chat (lives on the home screen) ────────────────────────────
+  // Runs over the shared, signed-in server connection; the server moderates
+  // every message and may answer with warnings, blocks or a mute.
   var _chat = (function() {
     var CHAT_MIN_INTERVAL_MS = 800; // matches the server's per-socket rate limit
-    var ws = null, ready = false, open = false, unread = 0, myName = '', lastSentAt = 0, retryT = null;
+    var open = false, joined = false, unread = 0, lastSentAt = 0, mutedUntil = 0, muteT = null;
     var panel    = document.getElementById('chat-panel');
     var msgsEl   = document.getElementById('chat-msgs');
     var input    = document.getElementById('chat-input');
@@ -8503,54 +8508,59 @@
     var countEl  = document.getElementById('chat-count');
     var unreadEl = document.getElementById('chat-unread');
 
-    // Same cleanup the server applies, so "is this my message" compares like with like
-    function cleanName(n) { return String(n||'').replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,16); }
+    function refreshInput() {
+      var online = _net.isReady() && joined;
+      var muted = mutedUntil > Date.now();
+      dot.classList.toggle('off', !online);
+      input.disabled = !online || muted; sendBtn.disabled = !online || muted;
+      input.placeholder = muted ? 'Muted until ' + new Date(mutedUntil).toLocaleTimeString([], { hour:'2-digit', minute:'2-digit' })
+                        : online ? 'Transmit to all pilots…' : 'Connecting…';
+      if (!online) countEl.textContent = 'OFFLINE';
+    }
+    function setMuted(until) {
+      mutedUntil = until || 0;
+      if (muteT) { clearTimeout(muteT); muteT = null; }
+      if (mutedUntil > Date.now()) muteT = setTimeout(function() { mutedUntil = 0; refreshInput(); }, mutedUntil - Date.now() + 500);
+      refreshInput();
+    }
+    function join() { if (open && !joined && _loggedIn) _net.send({ type: 'chat_join' }); }
 
-    function setOnline(on) {
-      ready = on;
-      dot.classList.toggle('off', !on);
-      input.disabled = !on; sendBtn.disabled = !on;
-      input.placeholder = on ? 'Transmit to all pilots…' : 'Connecting…';
-      if (!on) countEl.textContent = 'OFFLINE';
-    }
-    function scheduleRetry() {
-      if (retryT || !open) return;
-      retryT = setTimeout(function() { retryT = null; connect(); }, 4000);
-    }
-    function connect() {
-      if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
-      try { ws = new WebSocket((location.protocol==='https:'?'wss://':'ws://') + location.host + '/'); }
-      catch (e) { scheduleRetry(); return; }
-      ws.onopen = function() {
-        myName = _getDisplayName();
-        ws.send(JSON.stringify({type:'chat_join', name: myName}));
-        setOnline(true);
-      };
-      ws.onclose = function() { setOnline(false); scheduleRetry(); };
-      ws.onmessage = function(ev) {
-        var m; try { m = JSON.parse(ev.data); } catch (e) { return; }
-        if (m.type === 'chat_history') {
-          msgsEl.innerHTML = '';
-          if (!m.messages || !m.messages.length) msgsEl.innerHTML = '<div class="chat-empty">NO TRANSMISSIONS YET</div>';
-          (m.messages || []).forEach(appendLine);
-        } else if (m.type === 'chat_msg') {
-          appendLine(m);
-          if (!open) { unread++; updateUnread(); }
-        } else if (m.type === 'chat_presence') {
-          countEl.textContent = m.count + ' ONLINE';
-        }
-      };
-    }
-    function appendLine(m) {
+    function appendLine(m, sys) {
       var empty = msgsEl.querySelector('.chat-empty'); if (empty) empty.remove();
       var line = document.createElement('div');
-      line.className = 'chat-line' + (cleanName(m.user).toLowerCase() === cleanName(myName).toLowerCase() ? ' mine' : '');
-      var u = document.createElement('span'); u.className = 'cl-user'; u.textContent = m.user;
-      line.appendChild(u);
-      line.appendChild(document.createTextNode(m.text));
+      if (sys) {
+        line.className = 'chat-line sys sys-' + (sys || 'info');
+        line.textContent = m.text;
+      } else {
+        line.className = 'chat-line' + (m.user === _displayName ? ' mine' : '');
+        var u = document.createElement('span'); u.className = 'cl-user'; u.textContent = m.user;
+        line.appendChild(u);
+        line.appendChild(document.createTextNode(m.text));
+      }
       msgsEl.appendChild(line);
       msgsEl.scrollTop = msgsEl.scrollHeight;
     }
+    function notify(text, level) {
+      appendLine({ text: text }, level);
+      if (!open) { unread++; updateUnread(); }
+    }
+
+    _net.on('chat_history', function(m) {
+      joined = true;
+      msgsEl.innerHTML = '';
+      if (!m.messages || !m.messages.length) msgsEl.innerHTML = '<div class="chat-empty">NO TRANSMISSIONS YET</div>';
+      (m.messages || []).forEach(function(x) { appendLine(x); });
+      refreshInput();
+      if (open) input.focus();
+    });
+    _net.on('chat_msg', function(m) { appendLine(m); if (!open) { unread++; updateUnread(); } });
+    _net.on('chat_presence', function(m) { countEl.textContent = m.count + ' ONLINE'; });
+    _net.on('mod_notice', function(m) { notify(m.text, m.level === 'warning' ? 'warn' : m.level === 'blocked' ? 'block' : 'info'); });
+    _net.on('mod_status', function(m) { setMuted(m.mutedUntil); notify(m.text, 'block'); });
+    _net.on('auth_ok', function(m) { setMuted(m.mutedUntil); joined = false; join(); });
+    _net.on('_open',  refreshInput);
+    _net.on('_close', function() { joined = false; refreshInput(); });
+
     function updateUnread() {
       unreadEl.style.display = unread > 0 ? 'block' : 'none';
       unreadEl.textContent = unread > 9 ? '9+' : unread;
@@ -8558,24 +8568,23 @@
     function toggle() {
       open = !open;
       panel.classList.toggle('show', open);
-      if (open) { unread = 0; updateUnread(); connect(); if (ready) input.focus(); }
+      if (open) { unread = 0; updateUnread(); _net.connect(); join(); refreshInput(); if (!input.disabled) input.focus(); }
     }
     function sendMsg() {
       var text = input.value.trim();
-      if (!text || !ready) return;
+      if (!text || input.disabled) return;
       var now = Date.now();
       if (now - lastSentAt < CHAT_MIN_INTERVAL_MS) return; // keep the text so it isn't silently lost
       lastSentAt = now;
-      ws.send(JSON.stringify({type:'chat_msg', text: text}));
+      _net.send({ type: 'chat_msg', text: text });
       input.value = '';
     }
     function reset() {
-      if (retryT) { clearTimeout(retryT); retryT = null; }
-      open = false; panel.classList.remove('show');
-      if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} ws = null; }
-      setOnline(false);
+      open = false; joined = false; panel.classList.remove('show');
+      setMuted(0);
       unread = 0; updateUnread();
       msgsEl.innerHTML = '<div class="chat-empty">NO TRANSMISSIONS YET</div>';
+      refreshInput();
     }
 
     document.getElementById('chat-toggle').addEventListener('click', toggle);
@@ -8612,15 +8621,77 @@
     tabSignin.addEventListener('click', function() { setMode(false); });
     tabCreate.addEventListener('click', function() { setMode(true);  });
 
+    var _pending = null;   // { create, user } while waiting for the server
+    function setBusy(busy) {
+      submitBtn.disabled = busy;
+      submitBtn.textContent = busy ? 'CONNECTING…' : (isCreate ? 'CREATE ACCOUNT' : 'SIGN IN');
+    }
+
     function doSubmit() {
       var user = userInput.value.trim();
       var pass = passInput.value;
       errEl.textContent     = '';
       successEl.textContent = '';
-      var err = isCreate ? _createAccount(user, pass) : _loginUser(user, pass);
-      if (err) { errEl.textContent = err; return; }
-      if (isCreate) successEl.textContent = 'ACCOUNT CREATED — WELCOME, ' + user.toUpperCase() + '!';
-      afterLogin();
+      if (!user || !pass) { errEl.textContent = 'Enter a username and password.'; return; }
+      _pending = { create: isCreate, user: user };
+      setBusy(true);
+      _net.send({ type: isCreate ? 'signup' : 'login', user: user, pass: pass });
+    }
+
+    _net.on('auth_ok', function(m) {
+      var wasLoggedIn = _loggedIn;
+      _currentUser = m.user.toLowerCase();
+      _displayName = m.user;
+      _loggedIn = true;
+      if (m.token) _saveSession({ user: _currentUser, display: m.user, token: m.token });
+      if (!wasLoggedIn) {
+        if (_pending && _pending.create) successEl.textContent = 'ACCOUNT CREATED — WELCOME, ' + m.user.toUpperCase() + '!';
+        afterLogin();
+      }
+      _pending = null;
+      setBusy(false);
+    });
+
+    _net.on('auth_err', function(m) {
+      setBusy(false);
+      if (_loggedIn) { if (m.suspended || m.expired) forceSignOut(m.msg); return; }
+      var msg = m.msg || 'Could not sign in.';
+      // Pilots from before accounts moved to the server need to register once
+      if (_pending && !_pending.create && /wrong username/i.test(msg) && _hadLocalAccount(_pending.user))
+        msg = 'Pilot accounts now live on the server. Choose NEW ACCOUNT once with the same name — your progress on this device carries over.';
+      errEl.textContent = msg;
+      if (m.expired || m.suspended) _saveSession(null);
+      _pending = null;
+      loginScreen.style.display = 'flex';
+    });
+
+    _net.on('suspended', function(m) { forceSignOut(m.reason); });
+
+    function signOutLocal() {
+      var tok = _sessionToken();
+      if (tok) _net.send({ type: 'logout', token: tok });
+      _saveSession(null);
+      _loggedIn = false; _currentUser = null; _displayName = null;
+      _chat.reset();
+      chips = 0; ownedParts = _starterParts(); build = _copyBuild(STARTER_BUILD); campaignBestLevel = 0; _trainingProgress = [];
+      applyShip();
+      userInput.value = '';
+      passInput.value = '';
+      errEl.textContent = '';
+      successEl.textContent = '';
+      setMode(false);
+    }
+
+    // Used when the server ends the session (suspension, ban, expired token)
+    function forceSignOut(reason) {
+      if (gameState !== 'home') goHome();
+      ['home-screen','hangar-screen','campaign-screen','lore-screen','training-screen','training-course-detail',
+       'training-intro','challenge-screen','sa-battle-dialog','sa-lobby'].forEach(function(id) {
+        var el = document.getElementById(id); if (el) el.style.display = 'none';
+      });
+      signOutLocal();
+      loginScreen.style.display = 'flex';
+      errEl.textContent = reason || 'You have been signed out.';
     }
 
     submitBtn.addEventListener('click', doSubmit);
@@ -8628,17 +8699,9 @@
     userInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') passInput.focus(); });
 
     document.getElementById('signout-btn').addEventListener('click', function() {
-      _logoutUser();
-      _chat.reset();
-      chips = 0; ownedParts = _starterParts(); build = _copyBuild(STARTER_BUILD); campaignBestLevel = 0; _trainingProgress = [];
-      applyShip();
+      signOutLocal();
       homeEl.style.display = 'none';
       loginScreen.style.display = 'flex';
-      userInput.value = '';
-      passInput.value = '';
-      errEl.textContent = '';
-      successEl.textContent = '';
-      setMode(false);
     });
 
     function afterLogin() {
@@ -8649,13 +8712,13 @@
       updateHomeInfo();
     }
 
-    // Auto-login if session was saved
-    if (_tryAutoLogin()) {
-      loginScreen.style.display = 'none';
-      loadProgress();
-      document.getElementById('home-user-name').textContent = 'COMMANDER: ' + _getDisplayName();
-      homeEl.style.display = 'flex';
-      updateHomeInfo();
+    // Resume a saved session: the server must confirm it (and that the account
+    // isn't suspended) before the home screen opens
+    var sess = _loadSession();
+    if (sess && sess.user && sess.token) {
+      _pending = { create: false, user: sess.user };
+      setBusy(true);
+      _net.send({ type: 'login_token', user: sess.user, token: sess.token });
     }
   }());
 

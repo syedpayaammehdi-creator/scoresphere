@@ -141,6 +141,10 @@
     .chat-line { font:13px/1.4 Arial,sans-serif; color:rgba(255,255,255,0.85); word-break:break-word; text-align:left; }
     .chat-line .cl-user { font:700 10px 'Orbitron',monospace; letter-spacing:1px; color:#00ddff; margin-right:6px; }
     .chat-line.mine .cl-user { color:#ffdd44; }
+    .chat-line.sys { font:11px/1.45 Arial,sans-serif; padding:6px 8px; border-radius:3px; border-left:2px solid; }
+    .chat-line.sys-info  { color:#9fd8ff; border-color:#00ddff66; background:rgba(0,221,255,0.06); }
+    .chat-line.sys-warn  { color:#ffd27a; border-color:#ffb000; background:rgba(255,176,0,0.08); }
+    .chat-line.sys-block { color:#ff8a80; border-color:#ff4455; background:rgba(255,68,85,0.08); }
     .chat-empty { margin:auto; font:9px 'Orbitron',monospace; letter-spacing:2px; color:rgba(255,255,255,0.25); }
     #chat-inputwrap { padding:10px; border-top:1px solid rgba(0,221,255,0.18); display:flex; gap:8px; }
     #chat-input { flex:1; padding:9px 12px; background:rgba(0,221,255,0.05); border:1px solid rgba(0,221,255,0.25); border-radius:3px;
@@ -820,8 +824,8 @@
         <button class="login-tab active" id="tab-signin">SIGN IN</button>
         <button class="login-tab"        id="tab-create">NEW ACCOUNT</button>
       </div>
-      <input id="login-user" class="login-input" type="text"     placeholder="USERNAME"  maxlength="20" autocomplete="off" spellcheck="false" />
-      <input id="login-pass" class="login-input" type="password" placeholder="PASSWORD"  maxlength="40" autocomplete="off" />
+      <input id="login-user" class="login-input" type="text"     placeholder="USERNAME"  maxlength="16" autocomplete="username" spellcheck="false" />
+      <input id="login-pass" class="login-input" type="password" placeholder="PASSWORD"  maxlength="72" autocomplete="current-password" />
       <div id="login-err"></div>
       <div id="login-success"></div>
       <button id="login-submit-btn" class="btn">SIGN IN</button>

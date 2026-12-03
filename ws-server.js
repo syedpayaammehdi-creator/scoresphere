@@ -1,23 +1,121 @@
 'use strict';
 const http   = require('http');
-const {createHash} = require('crypto');
+const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
+const { createModerator } = require('./server/moderation.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const ROOT     = __dirname;
+// Behind a reverse proxy (e.g. Caddy for HTTPS) every request comes from
+// 127.0.0.1; set TRUST_PROXY=1 so rate limits use the real client address.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1';
 const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'text/css',
                   '.json':'application/json','.ttf':'font/ttf','.woff2':'font/woff2',
                   '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg',
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
+// Only the game itself is public -- server code, data, tools and tests are not
+const PUBLIC_FILES = ['/index.html', '/game.js'];
+const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/'];
 const MAX_WS_BUFFER = 1024*1024;
+
+// ── Persistent data (.data/ is never served and is git-ignored) ──────────────
+const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, '.data');
+fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
+const MOD_FILE      = path.join(DATA_DIR, 'moderation.json');
+const MOD_LOG       = path.join(DATA_DIR, 'moderation-log.jsonl');
+const ADMIN_FILE    = path.join(DATA_DIR, 'admin-token');
+
+function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; } }
+const pendingWrites = {};
+function saveJsonSoon(file, getData) {
+  if (pendingWrites[file]) return;
+  pendingWrites[file] = setTimeout(function () {
+    delete pendingWrites[file];
+    const tmp = file + '.tmp';
+    try { fs.writeFileSync(tmp, JSON.stringify(getData()), { mode: 0o600 }); fs.renameSync(tmp, file); }
+    catch (e) { console.error('save failed', file, e.message); }
+  }, 300);
+}
+
+let adminToken = '';
+try { adminToken = fs.readFileSync(ADMIN_FILE, 'utf8').trim(); } catch (e) {}
+if (!adminToken) {
+  adminToken = crypto.randomBytes(24).toString('hex');
+  fs.writeFileSync(ADMIN_FILE, adminToken + '\n', { mode: 0o600 });
+}
+
+// ── Accounts ──────────────────────────────────────────────────────────────────
+// key (lowercase username) -> { user, salt, hash, created, sessions: [sha256(token)] }
+const accounts = readJson(ACCOUNTS_FILE, {});
+function saveAccounts() { saveJsonSoon(ACCOUNTS_FILE, function () { return accounts; }); }
+
+function scrypt(pass, salt) {
+  return new Promise(function (resolve, reject) {
+    crypto.scrypt(pass, salt, 64, function (err, key) { if (err) reject(err); else resolve(key); });
+  });
+}
+function sha256(s) { return crypto.createHash('sha256').update(s).digest('hex'); }
+function newSession(acc) {
+  const token = crypto.randomBytes(32).toString('hex');
+  acc.sessions = (acc.sessions || []).concat(sha256(token)).slice(-5);
+  saveAccounts();
+  return token;
+}
+
+// Per-IP attempt limiter for login/signup (brute force, account spam)
+const attempts = new Map();
+function limited(ip, kind, max, windowMs) {
+  const k = kind + ':' + ip, t = Date.now();
+  const list = (attempts.get(k) || []).filter(function (x) { return t - x < windowMs; });
+  attempts.set(k, list);
+  return list.length >= max;
+}
+function noteAttempt(ip, kind) { const k = kind + ':' + ip; (attempts.get(k) || attempts.set(k, []).get(k)).push(Date.now()); }
+
+// ── Moderation ────────────────────────────────────────────────────────────────
+const mod = createModerator();
+mod.load(readJson(MOD_FILE, null));
+function saveMod() { saveJsonSoon(MOD_FILE, function () { return mod.toJSON(); }); }
+function logLine(entry) {
+  try { fs.appendFileSync(MOD_LOG, JSON.stringify(Object.assign({ at: new Date().toISOString() }, entry)) + '\n', { mode: 0o600 }); }
+  catch (e) { console.error('log failed', e.message); }
+}
+
+const userSockets = new Map();   // username key -> Set of sockets
+function socketsOf(u) { return userSockets.get(u) || new Set(); }
+
+function fmtUntil(t) { return t ? new Date(t).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : ''; }
+
+// Applies a penalty from the moderator: log it, persist it, tell the player, enforce it
+function enforce(pen) {
+  if (!pen) return;
+  logLine(pen.log);
+  saveMod();
+  const u = pen.user;
+  const until = fmtUntil(pen.until);
+  if (pen.action === 'warning') {
+    socketsOf(u).forEach(function (s) { send(s, { type: 'mod_notice', level: 'warning', text: 'Warning: ' + pen.category + '. Further offenses lead to mutes and suspensions.' }); });
+  } else if (pen.action === 'mute') {
+    socketsOf(u).forEach(function (s) { send(s, { type: 'mod_status', mutedUntil: pen.until, text: 'Muted until ' + until + ' for ' + pen.category + '.' }); });
+  } else if (pen.action === 'suspend') {
+    kickUser(u, 'Your account is suspended until ' + until + ' for ' + pen.category + '.', pen.until);
+  }
+}
+function kickUser(u, reason, until) {
+  socketsOf(u).forEach(function (s) {
+    send(s, { type: 'suspended', reason: reason, until: until || 0 });
+    setTimeout(function () { try { s.destroy(); } catch (e) {} }, 100);
+  });
+}
 
 // ── WebSocket protocol ────────────────────────────────────────
 function wsHandshake(req, socket) {
   const key = req.headers['sec-websocket-key'];
   if (!key) { socket.destroy(); return false; }
-  const accept = createHash('sha1').update(key + WS_GUID).digest('base64');
+  const accept = crypto.createHash('sha1').update(key + WS_GUID).digest('base64');
   socket.write(
     'HTTP/1.1 101 Switching Protocols\r\n' +
     'Upgrade: websocket\r\nConnection: Upgrade\r\n' +
@@ -68,31 +166,22 @@ function broadcast(room, msg, except) {
       try { p.socket.write(frame); } catch(e){}
 }
 
-function cleanName(raw, fallback) {
-  const n = String(raw||'').replace(/[^A-Za-z0-9_ -]/g,'').trim().slice(0,16);
-  return n || fallback;
-}
-
 // ── Global chat ───────────────────────────────────────────────
 const chatSockets = new Set();
 const chatHistory = [];
 const CHAT_HISTORY_MAX = 50;
 const CHAT_MIN_INTERVAL_MS = 800;
-
-const BAD_WORDS = [
-  'fuck','shit','bitch','asshole','bastard','cunt','dick','piss','pussy',
-  'slut','whore','nigger','nigga','faggot','fag','retard','cock','twat',
-  'wanker','douche','damn','crap'
-];
-const BAD_WORD_RE = new RegExp('\\b(' + BAD_WORDS.join('|') + ')\\b', 'gi');
-function filterProfanity(text) {
-  return text.replace(BAD_WORD_RE, m => m[0] + '*'.repeat(Math.max(1, m.length-1)));
-}
+const recentChatters = new Map();  // display name -> last seen; lets harassment detection see who left
 
 function broadcastChat(msg) {
   const frame = wsEncode(msg);
   for (const s of chatSockets)
     if (!s.destroyed) try { s.write(frame); } catch(e){}
+}
+function knownNames() {
+  const t = Date.now(), names = [];
+  recentChatters.forEach(function (seen, name) { if (t - seen < 86400000) names.push(name); else recentChatters.delete(name); });
+  return names;
 }
 
 // ── 5v5 rooms ─────────────────────────────────────────────────
@@ -103,7 +192,7 @@ const BOT_NAMES = ['NOVA','KIRA','AXEL','SORA','ZINC','BYTE','VEGA','ECHO','HAWK
 let bni = 0;
 
 function mkRoom() {
-  const r = {id:'r'+(rid++), maxP:ROOM_MAX_PLAYERS, players:[], state:'lobby', fillTimer:null};
+  const r = {id:'r'+(rid++), maxP:ROOM_MAX_PLAYERS, players:[], state:'lobby', fillTimer:null, startedAt:0};
   rooms.set(r.id, r);
   return r;
 }
@@ -137,9 +226,10 @@ function tryStart(room) {
   if (room.fillTimer){clearTimeout(room.fillTimer);room.fillTimer=null;}
   fillBots(room);
   room.state='playing';
+  room.startedAt=Date.now();
   const list=room.players.map(p=>({slot:p.slot,name:p.name,isBot:p.isBot}));
   for (const p of room.players) {
-    if (p.socket) send(p.socket,{type:'start',yourSlot:p.slot,players:list});
+    if (p.socket) { p.socket._match = { startedAt: room.startedAt, lastKills: 0 }; send(p.socket,{type:'start',yourSlot:p.slot,players:list}); }
     if (p.isBot) startBot(room,p);
   }
 }
@@ -157,50 +247,139 @@ function joinRoom(socket, name) {
   else if (!room.fillTimer) room.fillTimer=setTimeout(()=>tryStart(room),20000);
 }
 
-// ── Message handler ───────────────────────────────────────────
-function handle(socket, raw) {
-  let msg; try{msg=JSON.parse(raw);}catch(e){return;}
-  const room=socket._room, player=socket._player;
-  switch(msg.type) {
-    case 'join':
-      if (!room) joinRoom(socket, cleanName(msg.name,'PILOT'));
-      break;
-    case 'ally_kills':
-      if (room&&player) broadcast(room,{type:'ally_kills',slot:player.slot,kills:msg.kills,hp:msg.hp},socket);
-      break;
+// ── Auth ──────────────────────────────────────────────────────
+function authOk(socket, acc, token) {
+  const key = acc.user.toLowerCase();
+  if (socket._user && socket._user !== key) socketsOf(socket._user).delete(socket);
+  socket._user = key;
+  socket._display = acc.user;
+  if (!userSockets.has(key)) userSockets.set(key, new Set());
+  userSockets.get(key).add(socket);
+  const st = mod.status(key);
+  send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0 });
+}
+function authErr(socket, msg, extra) { send(socket, Object.assign({ type: 'auth_err', msg: msg }, extra || {})); }
+function loginBlocked(socket, key) {
+  const c = mod.canLogin(key);
+  if (c.ok) return false;
+  authErr(socket, c.reason + (c.until ? ' Ends ' + fmtUntil(c.until) + '.' : ''), { suspended: true, until: c.until || 0 });
+  return true;
+}
 
-    case 'chat_join': {
-      socket._chatName = cleanName(msg.name, 'PILOT'+Math.floor(Math.random()*9999));
-      chatSockets.add(socket);
-      send(socket,{type:'chat_history',messages:chatHistory});
-      broadcastChat({type:'chat_presence',count:chatSockets.size});
+async function handleAuth(socket, msg) {
+  const ip = socket._ip;
+  const uname = String(msg.user || '').trim(), key = uname.toLowerCase();
+  if (msg.type === 'signup') {
+    if (limited(ip, 'signup', 5, 3600000)) return authErr(socket, 'Too many new accounts from this network. Try again later.');
+    if (!/^[A-Za-z0-9_]{3,16}$/.test(uname)) return authErr(socket, 'Username: 3-16 letters, numbers or _.');
+    const pass = String(msg.pass || '');
+    if (pass.length < 6 || pass.length > 72) return authErr(socket, 'Password must be 6-72 characters.');
+    if (accounts[key]) return authErr(socket, 'That username is taken.');
+    noteAttempt(ip, 'signup');
+    const salt = crypto.randomBytes(16).toString('hex');
+    const hash = (await scrypt(pass, salt)).toString('hex');
+    if (accounts[key]) return authErr(socket, 'That username is taken.');
+    accounts[key] = { user: uname, salt: salt, hash: hash, created: Date.now(), sessions: [] };
+    return authOk(socket, accounts[key], newSession(accounts[key]));
+  }
+  if (msg.type === 'login') {
+    if (limited(ip, 'login', 10, 600000)) return authErr(socket, 'Too many failed logins. Wait a few minutes.');
+    const acc = accounts[key];
+    const salt = acc ? acc.salt : '00';
+    const got = await scrypt(String(msg.pass || ''), salt);   // same work either way, so timing doesn't reveal usernames
+    if (!acc || !crypto.timingSafeEqual(got, Buffer.from(acc.hash, 'hex'))) {
+      noteAttempt(ip, 'login');
+      return authErr(socket, 'Wrong username or password.');
+    }
+    if (loginBlocked(socket, key)) return;
+    return authOk(socket, acc, newSession(acc));
+  }
+  if (msg.type === 'login_token') {
+    const acc = accounts[key];
+    if (!acc || !msg.token || (acc.sessions || []).indexOf(sha256(String(msg.token))) === -1)
+      return authErr(socket, 'Session expired, please sign in again.', { expired: true });
+    if (loginBlocked(socket, key)) return;
+    return authOk(socket, acc, null);
+  }
+  if (msg.type === 'logout') {
+    const acc = socket._user && accounts[socket._user];
+    if (acc && msg.token) { acc.sessions = (acc.sessions || []).filter(function (h) { return h !== sha256(String(msg.token)); }); saveAccounts(); }
+    if (socket._user) socketsOf(socket._user).delete(socket);
+    chatSockets.delete(socket);
+    socket._user = null; socket._display = null; socket._chatName = null;
+  }
+}
+
+// ── Message handler ───────────────────────────────────────────
+const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
+                      signup:1, login:1, login_token:1, logout:1 };
+
+function handle(socket, raw) {
+  let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
+  const okShape = msg && typeof msg === 'object' && KNOWN_TYPES[msg.type];
+  enforce(mod.checkTraffic(socket._user, socket, okShape ? 'ok' : 'bad'));
+  if (mod.shouldDrop(socket)) { socket.destroy(); return; }
+  if (!okShape) return;
+
+  if (msg.type === 'signup' || msg.type === 'login' || msg.type === 'login_token' || msg.type === 'logout') {
+    handleAuth(socket, msg).catch(function (e) { console.error('auth error', e.message); authErr(socket, 'Server error, try again.'); });
+    return;
+  }
+  if (msg.type === 'ping') { send(socket, { type: 'pong' }); return; }
+  if (msg.type === 'pong') return;
+
+  // Everything else needs a signed-in, non-suspended account
+  if (!socket._user) { send(socket, { type: 'auth_required' }); return; }
+  if (!mod.canLogin(socket._user).ok) { kickUser(socket._user, mod.canLogin(socket._user).reason); return; }
+
+  const room = socket._room, player = socket._player;
+  switch (msg.type) {
+    case 'join':
+      if (!room) joinRoom(socket, socket._display);
+      break;
+    case 'ally_kills': {
+      if (!room || !player || room.state !== 'playing' || !socket._match) break;
+      const pen = mod.checkMatchReport(socket._user, { kills: msg.kills, hp: msg.hp }, socket._match);
+      if (pen) { enforce(pen); break; }
+      broadcast(room, { type: 'ally_kills', slot: player.slot, kills: msg.kills, hp: Math.round(msg.hp) }, socket);
       break;
     }
+    case 'chat_join':
+      socket._chatName = socket._display;
+      chatSockets.add(socket);
+      mod.noteJoin(socket._user);
+      recentChatters.set(socket._display, Date.now());
+      send(socket, { type: 'chat_history', messages: chatHistory });
+      broadcastChat({ type: 'chat_presence', count: chatSockets.size });
+      break;
     case 'chat_msg': {
       if (!socket._chatName) break;
       const now = Date.now();
-      if (socket._lastChatAt && now-socket._lastChatAt < CHAT_MIN_INTERVAL_MS) break;
-      let text = String(msg.text||'').slice(0,300).trim();
+      if (socket._lastChatAt && now - socket._lastChatAt < CHAT_MIN_INTERVAL_MS) break;
+      const text = String(msg.text || '').slice(0, 300).trim();
       if (!text) break;
       socket._lastChatAt = now;
-      text = filterProfanity(text);
-      const entry = {user:socket._chatName, text, ts:now};
+      recentChatters.set(socket._display, now);
+      const r = mod.checkChat(socket._user, text, knownNames());
+      if (r.notice) send(socket, { type: 'mod_notice', level: r.allow ? 'info' : 'blocked', text: r.notice });
+      enforce(r.penalty);
+      if (!r.allow || !socket._chatName || socket.destroyed) break;
+      const entry = { user: socket._chatName, text: r.text, ts: now };
       chatHistory.push(entry);
-      if (chatHistory.length>CHAT_HISTORY_MAX) chatHistory.shift();
-      broadcastChat({type:'chat_msg', user:entry.user, text:entry.text, ts:entry.ts});
+      if (chatHistory.length > CHAT_HISTORY_MAX) chatHistory.shift();
+      broadcastChat({ type: 'chat_msg', user: entry.user, text: entry.text, ts: entry.ts });
       break;
     }
     case 'chat_leave':
       chatSockets.delete(socket);
-      broadcastChat({type:'chat_presence',count:chatSockets.size});
+      broadcastChat({ type: 'chat_presence', count: chatSockets.size });
       break;
-
-    case 'ping': send(socket,{type:'pong'}); break;
   }
 }
 
 // ── Disconnect ────────────────────────────────────────────────
 function onClose(socket) {
+  if (socket._user) socketsOf(socket._user).delete(socket);
   if (chatSockets.has(socket)) {
     chatSockets.delete(socket);
     broadcastChat({type:'chat_presence',count:chatSockets.size});
@@ -216,13 +395,56 @@ function onClose(socket) {
   }
 }
 
+// ── Admin API (moderator review) ─────────────────────────────
+// Only from this machine AND with the token in .data/admin-token -- use tools/mod.js.
+const LOOPBACK = { '127.0.0.1':1, '::1':1, '::ffff:127.0.0.1':1 };
+function adminApi(req, res, url) {
+  const q = new URL(req.url, 'http://x').searchParams;
+  const token = String(req.headers['x-admin-token'] || '');
+  const okToken = token.length === adminToken.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(adminToken));
+  if (!LOOPBACK[req.socket.remoteAddress] || !okToken) { res.writeHead(404); res.end('404'); return; }
+  const json = function (code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj, null, 2)); };
+  const u = String(q.get('u') || '').toLowerCase();
+  const route = req.method + ' ' + url.slice('/__admin/'.length);
+  if (route === 'GET players') return json(200, mod.summary());
+  if (route === 'GET player') return json(accounts[u] || mod.detail(u) ? 200 : 404,
+    { user: u, exists: !!accounts[u], status: mod.status(u), record: mod.detail(u) });
+  if (route === 'GET log') {
+    let lines = [];
+    try { lines = fs.readFileSync(MOD_LOG, 'utf8').trim().split('\n').filter(Boolean); } catch (e) {}
+    const n = Math.max(1, Math.min(500, parseInt(q.get('n') || '30', 10)));
+    return json(200, lines.slice(-n).map(function (l) { try { return JSON.parse(l); } catch (e) { return l; } }));
+  }
+  if (req.method === 'POST' && (route === 'POST lift' || route === 'POST unban')) {
+    if (!mod.lift(u)) return json(404, { error: 'no moderation record for ' + u });
+    logLine({ user: u, admin: route.split(' ')[1] }); saveMod();
+    return json(200, { ok: true, status: mod.status(u) });
+  }
+  if (route === 'POST ban') {
+    if (!accounts[u]) return json(404, { error: 'no account ' + u });
+    const reason = String(q.get('reason') || '').slice(0, 200);
+    mod.ban(u, reason);
+    logLine({ user: u, admin: 'ban', reason: reason }); saveMod();
+    kickUser(u, 'This account is permanently banned' + (reason ? ': ' + reason : '') + '.');
+    return json(200, { ok: true, status: mod.status(u) });
+  }
+  json(404, { error: 'unknown admin route ' + route });
+}
+
 // ── HTTP + WS server ──────────────────────────────────────────
+function clientIp(req) {
+  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  return req.socket.remoteAddress || '?';
+}
+
 const server = http.createServer((req,res)=>{
   let url=req.url.split('?')[0]; if(url==='/')url='/index.html';
+  if (url.startsWith('/__admin/')) return adminApi(req, res, url);
   const full=path.resolve(ROOT,'.'+url);
-  const rel=path.relative(ROOT,full);
-  // Only files inside ROOT, and never dotfiles/dot-dirs (e.g. .git once cloned onto a server)
-  if(!full.startsWith(ROOT+path.sep)||rel.split(path.sep).some(seg=>seg.startsWith('.'))){res.writeHead(403);res.end();return;}
+  const rel='/'+path.relative(ROOT,full).split(path.sep).join('/');
+  const allowed = full.startsWith(ROOT+path.sep) &&
+    (PUBLIC_FILES.indexOf(rel) !== -1 || PUBLIC_DIRS.some(function (d) { return rel.startsWith(d); }));
+  if(!allowed){res.writeHead(404);res.end('404');return;}
   fs.readFile(full,(err,data)=>{
     if(err){res.writeHead(404);res.end('404');return;}
     res.writeHead(200,{'Content-Type':MIME[path.extname(full)]||'application/octet-stream'});
@@ -232,14 +454,15 @@ const server = http.createServer((req,res)=>{
 
 server.on('upgrade',(req,socket)=>{
   if(!wsHandshake(req,socket))return;
+  socket._ip = clientIp(req);
   socket._wsBuffer=Buffer.alloc(0);
-  socket._room=null; socket._player=null;
+  socket._room=null; socket._player=null; socket._user=null;
   socket.on('data',chunk=>{
     socket._wsBuffer=Buffer.concat([socket._wsBuffer,chunk]);
     if(socket._wsBuffer.length>MAX_WS_BUFFER){socket.destroy();return;}
     const {msgs,rem}=wsDecode(socket._wsBuffer);
     socket._wsBuffer=rem;
-    for(const m of msgs){if(m===null){socket.destroy();return;}handle(socket,m);}
+    for(const m of msgs){if(m===null){socket.destroy();return;}handle(socket,m);if(socket.destroyed)return;}
   });
   socket.on('close',()=>onClose(socket));
   socket.on('error',()=>{try{socket.destroy();}catch(e){}});
