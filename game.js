@@ -1161,7 +1161,6 @@
 
   // ── Tuning ─────────────────────────────────────────────────────────────────
   var THRUST         = 28;
-  var MOUSE_SENS     = 0.015;  // desktop: snappier aim
   var BULLET_LIFE    = 1.4;
   var HEAT_COOL      = 25;
   var ARENA_R        = 900;
@@ -1898,8 +1897,23 @@
   }
   // Touch
   var hasTouchScreen = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0);
-  var steerTouchId = null, steerPrevX = 0, steerPrevY = 0;
-  var TOUCH_MULT = 1.6;
+  var steerTouchId = null;
+
+  // ── Screen-size scaling ───────────────────────────────────────────────────
+  // One factor from the viewport (designed at 1280x760) drives CSS `zoom` on
+  // the HUD, menus and touch controls (via --ui) and the canvas HUD, so phones
+  // and big monitors get the same layout at the right size.
+  var _uiScale = 1;
+  function _applyUiScale() {
+    var w = window.innerWidth, h = window.innerHeight;
+    _uiScale = Math.max(0.5, Math.min(1.4, Math.min(w / 1280, h / 760)));
+    document.documentElement.style.setProperty('--ui', _uiScale.toFixed(3));
+    document.body.classList.toggle('portrait', h > w && hasTouchScreen);
+  }
+  _applyUiScale();
+  if (hasTouchScreen) document.body.classList.add('touch');
+  window.addEventListener('resize', _applyUiScale);
+  window.addEventListener('orientationchange', function() { setTimeout(_applyUiScale, 250); });
 
   // ── DOM refs ───────────────────────────────────────────────────────────────
   var homeEl       = document.getElementById('home-screen');
@@ -3054,7 +3068,7 @@
     lockTarget = null; lockTimer = 0; lockAcquired = false;
     _revokerActive = false; burstQueue = [];
     score = 0; kills = 0; wave = 1; waveTimer = 0; mouseDx = 0; mouseDy = 0;
-    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _yawAngle=0; _pitchAngle=0;
+    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _resetFlight();
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
       var m = o.mesh||o; if (m.parent) m.parent.remove(m);
     });
@@ -3215,7 +3229,7 @@
     lockTarget=null; lockTimer=0; lockAcquired=false;
     _revokerActive=false; burstQueue=[];
     score=0; kills=0; wave=1; waveTimer=0; mouseDx=0; mouseDy=0;
-    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _yawAngle=0; _pitchAngle=0;
+    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _resetFlight();
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
       var m=o.mesh||o; if(m.parent)m.parent.remove(m);
     });
@@ -3744,7 +3758,7 @@
     burstQueue = [];
 
     camera.position.set(0, 0, 0);
-    camera.quaternion.set(0, 0, 0, 1); _yawAngle = 0; _pitchAngle = 0;
+    camera.quaternion.set(0, 0, 0, 1); _resetFlight();
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
       var m = o.mesh || o; if (m.parent) m.parent.remove(m);
     });
@@ -3802,7 +3816,7 @@
     _respawnQueue = [];
     playerRespOverlay.style.display = 'none';
 
-    camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _yawAngle = 0; _pitchAngle = 0;
+    camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
     var allObjs = enemies.concat(pBullets).concat(eBullets).concat(particles)
                          .concat(allies).concat(allyBullets);
     allObjs.forEach(function(o) { var m=o.mesh||o; if(m.parent) m.parent.remove(m); });
@@ -5258,7 +5272,7 @@
     playerRespTimer  = 15;
     hp = maxHp;
     camera.position.set(0, 0, 0);
-    camera.quaternion.set(0, 0, 0, 1); _yawAngle = 0; _pitchAngle = 0;
+    camera.quaternion.set(0, 0, 0, 1); _resetFlight();
     refreshHUD();
     playerRespOverlay.style.display = 'flex';
     playerRespCountEl.textContent = '15';
@@ -5343,38 +5357,55 @@
       useAbility();
     }, { passive: false });
 
-    // ── Steering: free swipe, same relative-delta model as desktop mouselook ──
-    // (no anchored joystick knob — swipe any direction, any distance, to turn;
-    // the turn stops the instant your finger stops moving, just like a trackpad)
+    // ── Steering: floating joystick ─────────────────────────────────────────
+    // Appears where the thumb lands; offset from that point is stick deflection
+    // (rate command, like a flight stick) and it re-centres on release.
+    var jBase = document.getElementById('touch-joystick-base');
+    var jKnob = document.getElementById('touch-joystick-knob');
+    var steerOX = 0, steerOY = 0;
+    function stickRadius() { return 60 * _uiScale; }
     steerZone.addEventListener('touchstart', function(e) {
       e.preventDefault();
-      if (gameState !== 'playing') return;
+      if (gameState !== 'playing' || steerTouchId !== null) return;
       var t = e.changedTouches[0];
       steerTouchId = t.identifier;
-      steerPrevX = t.clientX;
-      steerPrevY = t.clientY;
+      steerOX = t.clientX; steerOY = t.clientY;
+      flight.touchStick = new THREE.Vector2(0, 0);
+      jBase.style.left = jKnob.style.left = steerOX + 'px';
+      jBase.style.top  = jKnob.style.top  = steerOY + 'px';
+      jBase.style.display = jKnob.style.display = 'block';
+      steerHint.style.display = 'none';
     }, { passive: false });
 
     steerZone.addEventListener('touchmove', function(e) {
       e.preventDefault();
-      if (gameState !== 'playing') return;
+      if (gameState !== 'playing' || !flight.touchStick) return;
       for (var i = 0; i < e.changedTouches.length; i++) {
         var t = e.changedTouches[i];
         if (t.identifier !== steerTouchId) continue;
-        mouseDx += (t.clientX - steerPrevX) * TOUCH_MULT;
-        mouseDy += (t.clientY - steerPrevY) * TOUCH_MULT;
-        steerPrevX = t.clientX;
-        steerPrevY = t.clientY;
+        var r = stickRadius();
+        var dx = (t.clientX - steerOX) / r, dy = (t.clientY - steerOY) / r;
+        var len = Math.sqrt(dx * dx + dy * dy);
+        if (len > 1) { dx /= len; dy /= len; }
+        flight.touchStick.set(dx, dy);
+        jKnob.style.left = (steerOX + dx * r) + 'px';
+        jKnob.style.top  = (steerOY + dy * r) + 'px';
       }
     }, { passive: false });
 
     function endSteer(e) {
       for (var i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === steerTouchId) steerTouchId = null;
+        if (e.changedTouches[i].identifier === steerTouchId) {
+          steerTouchId = null;
+          flight.touchStick = null; flight.stick.set(0, 0);
+          jBase.style.display = jKnob.style.display = 'none';
+        }
       }
     }
     steerZone.addEventListener('touchend',    endSteer, { passive: false });
     steerZone.addEventListener('touchcancel', endSteer, { passive: false });
+    var steerHint = document.getElementById('touch-steer-hint');
+    steerHint.textContent = 'drag to fly';
 
     // ── Fire button ─────────────────────────────────────────────────────────
     fireBtn.addEventListener('touchstart', function(e) {
@@ -5392,21 +5423,29 @@
     fireBtn.addEventListener('touchend',    stopFire, { passive: false });
     fireBtn.addEventListener('touchcancel', stopFire, { passive: false });
 
-    // ── Throttle button ─────────────────────────────────────────────────────
+    // ── Throttle lever: slide up/down, it stays where you leave it ─────────
+    var throttleFill = document.getElementById('touch-throttle-fill');
+    function setThrottleFromTouch(t) {
+      var r = throttleBtn.getBoundingClientRect();
+      flight.throttle = Math.max(0, Math.min(1, 1 - (t.clientY - r.top) / r.height));
+    }
     throttleBtn.addEventListener('touchstart', function(e) {
       e.preventDefault();
       if (gameState !== 'playing') return;
-      accelerating = true;
+      setThrottleFromTouch(e.changedTouches[0]);
       throttleBtn.classList.add('throttle-active');
     }, { passive: false });
-
-    function stopThrottle(e) {
+    throttleBtn.addEventListener('touchmove', function(e) {
       e.preventDefault();
-      accelerating = false;
-      throttleBtn.classList.remove('throttle-active');
-    }
+      if (gameState === 'playing') setThrottleFromTouch(e.changedTouches[0]);
+    }, { passive: false });
+    function stopThrottle(e) { e.preventDefault(); throttleBtn.classList.remove('throttle-active'); }
     throttleBtn.addEventListener('touchend',    stopThrottle, { passive: false });
     throttleBtn.addEventListener('touchcancel', stopThrottle, { passive: false });
+    (function syncLever() {
+      throttleFill.style.height = Math.round(flight.throttle * 100) + '%';
+      requestAnimationFrame(syncLever);
+    }());
 
     // ── Pause button ────────────────────────────────────────────────────────
     pauseBtn.addEventListener('touchstart', function(e) {
@@ -5416,8 +5455,8 @@
     }, { passive: false });
   }
 
-  function showTouchControls() { if (hasTouchScreen) touchCtrlEl.style.display = 'block'; }
-  function hideTouchControls() { touchCtrlEl.style.display = 'none'; }
+  function showTouchControls() { document.body.classList.add('in-flight'); if (hasTouchScreen) touchCtrlEl.style.display = 'block'; }
+  function hideTouchControls() { document.body.classList.remove('in-flight'); touchCtrlEl.style.display = 'none'; }
 
   // ── Lore screen ────────────────────────────────────────────────────────────
   function showLoreScreen(lvl) {
@@ -5453,7 +5492,7 @@
 
     renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, hasTouchScreen ? 1.5 : 2));  // phones: keep frame rate up
     renderer.toneMapping    = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.76;
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -5714,225 +5753,236 @@
     });
   }
 
+  // ── Cockpit ─────────────────────────────────────────────────────────────────
+  // A fighter cockpit in camera space (pilot's eye at the origin, looking -Z):
+  // bubble canopy bows and sills, glare shield with HUD combiner glass, a
+  // panoramic instrument panel with two live displays, side consoles with
+  // switch banks, a centre stick and throttle that move with the controls,
+  // and the nose of the ship ahead -- grey hull with rebel-orange markings.
+  var _cockpit = null;
+
   function buildCockpit() {
     var grp = new THREE.Group();
+    function std(col, rough, metal) { return new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal }); }
+    var M = {
+      hull:   std(0x4a4f57, 0.75, 0.35),   // weathered gunmetal
+      dark:   std(0x1b1e23, 0.85, 0.35),   // matte interior
+      panel:  std(0x0f1114, 0.70, 0.30),   // instrument panel face
+      frame:  std(0x1c1f24, 0.78, 0.35),   // canopy frames (rough so they don't catch bloom)
+      chrome: std(0x6d747d, 0.5, 0.6),
+      orange: std(0xc8642a, 0.60, 0.25),   // rebel squadron markings
+      red:    std(0xa8231f, 0.60, 0.25),
+      rubber: std(0x0b0b0c, 0.95, 0.05),
+    };
+    function glow(col, op) {
+      return new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op === undefined ? 1 : op,
+        blending: THREE.AdditiveBlending, depthWrite: false });
+    }
+    function box(w, h, d, mat, x, y, z, rx, ry, rz, parent) {
+      var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+      m.position.set(x, y, z); m.rotation.set(rx || 0, ry || 0, rz || 0);
+      (parent || grp).add(m); return m;
+    }
 
-    // ── Materials ────────────────────────────────────────────────────────
-    var hull   = new THREE.MeshStandardMaterial({ color:0x070712, roughness:.55, metalness:.80 });
-    var panel  = new THREE.MeshStandardMaterial({ color:0x060610, roughness:.40, metalness:.70 });
-    var trim   = new THREE.MeshStandardMaterial({ color:0x10152a, roughness:.35, metalness:.88 });
-    var metal  = new THREE.MeshStandardMaterial({ color:0x18233a, roughness:.28, metalness:.95 });
-    var dark   = new THREE.MeshStandardMaterial({ color:0x050510, roughness:.70, metalness:.55 });
-    var glass  = new THREE.MeshStandardMaterial({ color:0x203050, roughness:.0, metalness:.10,
-                   transparent:true, opacity:.055, depthWrite:false, side:THREE.FrontSide });
-    var emB    = new THREE.MeshBasicMaterial({ color:0x0066ff, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true });
-    var emR    = new THREE.MeshBasicMaterial({ color:0xff3300, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true });
-    var emC    = new THREE.MeshBasicMaterial({ color:0x00eeff, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true });
-    var emG    = new THREE.MeshBasicMaterial({ color:0x00ff88, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true });
-    var emA    = new THREE.MeshBasicMaterial({ color:0xff8800, blending:THREE.AdditiveBlending, depthWrite:false, transparent:true });
-    var scrn   = new THREE.MeshBasicMaterial({ color:0x000d1a });
-
-    // ── Canopy glass panels (very subtle tint) ───────────────────────────
-    // Left pane
-    var gL = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.65), glass);
-    gL.position.set(-0.80, 0.12, -1.50); gL.rotation.y = 0.38; grp.add(gL);
-    // Right pane
-    var gR = new THREE.Mesh(new THREE.PlaneGeometry(1.55, 1.65), glass);
-    gR.position.set( 0.80, 0.12, -1.50); gR.rotation.y = -0.38; grp.add(gR);
-    // Centre pane
-    var gC = new THREE.Mesh(new THREE.PlaneGeometry(1.10, 1.45), glass);
-    gC.position.set(0, 0.14, -1.62); grp.add(gC);
-
-    // ── A-pillar struts — thick CNC-machined sections ────────────────────
+    // ── Canopy: three bows over the pilot, sills along both sides ────────────
+    [-1.45, -0.75, 0.05].forEach(function(z, i) {
+      var bow = new THREE.Mesh(new THREE.TorusGeometry(1.18, i === 0 ? 0.028 : 0.04, 8, 40, Math.PI), M.frame);
+      bow.position.set(0, -0.5, z); bow.scale.set(1, 1.05, 1); grp.add(bow);
+    });
     [-1, 1].forEach(function(s) {
-      // Main strut
-      var st = new THREE.Mesh(new THREE.BoxGeometry(0.14, 1.72, 0.16), hull);
-      st.position.set(s*1.50, -0.02, -1.28); st.rotation.z = s*-0.15; grp.add(st);
-      // Inner bevel strip on strut
-      var bv = new THREE.Mesh(new THREE.BoxGeometry(0.03, 1.68, 0.06), trim);
-      bv.position.set(s*(1.50-0.10), -0.02, -1.28); bv.rotation.z = s*-0.15; grp.add(bv);
+      box(0.14, 0.09, 2.2, M.hull,   s * 1.16, -0.52, -0.55);
+      box(0.15, 0.025, 2.2, M.orange, s * 1.16, -0.465, -0.55);          // orange sill stripe
+      box(0.05, 0.05, 2.0, M.frame,  s * 1.06, -0.47, -0.5);
     });
-
-    // ── Canopy frame — front arch (angular, fighter-style) ───────────────
-    var arch = new THREE.Mesh(new THREE.TorusGeometry(1.56, 0.055, 6, 28, Math.PI), hull);
-    arch.position.set(0, 0.58, -1.25); arch.rotation.z = Math.PI; grp.add(arch);
-    var archBar = new THREE.Mesh(new THREE.BoxGeometry(3.12, 0.07, 0.08), hull);
-    archBar.position.set(0, 0.58, -1.25); grp.add(archBar);
-    // Mid-frame bow
-    var arch2 = new THREE.Mesh(new THREE.TorusGeometry(1.52, 0.042, 6, 24, Math.PI), hull);
-    arch2.position.set(0, 0.55, -0.82); arch2.rotation.z = Math.PI; grp.add(arch2);
-    // Centre spine rib front-to-back
-    var spineF = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.055, 0.45), trim);
-    spineF.position.set(0, 1.12, -1.04); grp.add(spineF);
-    // Overhead cross-bar — structural member
-    var overhead = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.06, 0.12), hull);
-    overhead.position.set(0, 1.10, -0.92); grp.add(overhead);
-    // Overhead edge rails
-    [-1,1].forEach(function(s){
-      var rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.04, 0.46), trim);
-      rail.position.set(s*1.48, 1.08, -1.04); grp.add(rail);
-    });
-
-    // ── Side hull walls — major lateral enclosure panels ─────────────────
-    [-1,1].forEach(function(s){
-      // Large outer wall
-      var wall = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.20, 1.80), hull);
-      wall.position.set(s*1.68, -0.12, -1.10); grp.add(wall);
-      // Inner wall trim panel (bevelled inward face)
-      var innerW = new THREE.Mesh(new THREE.BoxGeometry(0.055, 1.88, 1.55), dark);
-      innerW.position.set(s*1.61, -0.08, -1.05); grp.add(innerW);
-      // Wall emissive strip (thin line along edge)
-      var wallStrip = new THREE.Mesh(new THREE.BoxGeometry(0.008, 1.70, 0.008), s<0?emC:emR);
-      wallStrip.position.set(s*1.57, -0.05, -1.05); grp.add(wallStrip);
-    });
-
-    // ── Main dashboard — tiered structure ────────────────────────────────
-    // Lower main panel (widest)
-    var dashLow = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.10, 1.20), panel);
-    dashLow.position.set(0, -0.94, -1.46); dashLow.rotation.x = 0.36; grp.add(dashLow);
-    // Mid tier raised platform
-    var dashMid = new THREE.Mesh(new THREE.BoxGeometry(2.60, 0.08, 0.60), panel);
-    dashMid.position.set(0, -0.84, -1.30); dashMid.rotation.x = 0.36; grp.add(dashMid);
-    // Front dashboard lip (faces pilot)
-    var dashFront = new THREE.Mesh(new THREE.BoxGeometry(3.28, 0.26, 0.06), hull);
-    dashFront.position.set(0, -0.82, -1.04); dashFront.rotation.x = 0.20; grp.add(dashFront);
-    // Dashboard top edge cap
-    var dashCap = new THREE.Mesh(new THREE.BoxGeometry(3.30, 0.04, 0.10), trim);
-    dashCap.position.set(0, -0.72, -1.14); dashCap.rotation.x = 0.36; grp.add(dashCap);
-
-    // ── Glare shield (between dashboard top and windscreen) ──────────────
-    var glare = new THREE.Mesh(new THREE.BoxGeometry(3.00, 0.055, 0.55), hull);
-    glare.position.set(0, -0.64, -1.30); glare.rotation.x = 0.70; grp.add(glare);
-
-    // ── Knee panels (connect dashboard lower edge to side walls) ─────────
-    [-1,1].forEach(function(s){
-      var kp = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.38, 0.08), dark);
-      kp.position.set(s*1.20, -1.02, -1.15); kp.rotation.z = s*0.30; kp.rotation.x = 0.28; grp.add(kp);
-    });
-
-    // ── Centre MFD — main multifunction display ───────────────────────────
-    var mfdFrame = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.54, 0.055), trim);
-    mfdFrame.position.set(0, -0.82, -1.24); mfdFrame.rotation.x = 0.36; grp.add(mfdFrame);
-    var mfdScreen = new THREE.Mesh(new THREE.PlaneGeometry(0.58, 0.44), scrn);
-    mfdScreen.position.set(0, -0.80, -1.215); mfdScreen.rotation.x = 0.36; grp.add(mfdScreen);
-    // MFD scanline glow
-    var mfdGlow = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.42), emC);
-    mfdGlow.position.set(0, -0.798, -1.210); mfdGlow.rotation.x = 0.36;
-    mfdGlow.material = mfdGlow.material.clone(); mfdGlow.material.opacity = 0.06;
-    mfdGlow.material.transparent = true; grp.add(mfdGlow);
-    var mfdPt = new THREE.PointLight(0x00ccff, 0.40, 1.80);
-    mfdPt.position.set(0, -0.78, -1.20); grp.add(mfdPt);
-
-    // ── Side console panels ───────────────────────────────────────────────
+    var spine = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 1.55, 8), M.frame);
+    spine.rotation.x = Math.PI / 2; spine.position.set(0, 0.69, -0.7); grp.add(spine);
+    // Faint canopy reflections so the glass reads as glass
     [-1, 1].forEach(function(s) {
-      // Main console slab
-      var con = new THREE.Mesh(new THREE.BoxGeometry(0.60, 0.09, 0.80), panel);
-      con.position.set(s*1.22, -0.90, -1.32);
-      con.rotation.x = 0.28; con.rotation.z = s*-0.20; grp.add(con);
-      // Console raised rim
-      var conRim = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.04, 0.82), trim);
-      conRim.position.set(s*1.22, -0.86, -1.32);
-      conRim.rotation.x = 0.28; conRim.rotation.z = s*-0.20; grp.add(conRim);
-      // Emissive accent strip
-      var cst = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.007, 0.05), s<0?emC:emR);
-      cst.position.set(s*1.22, -0.840, -1.20);
-      cst.rotation.x = 0.28; cst.rotation.z = s*-0.20; grp.add(cst);
-      var csPt = new THREE.PointLight(s<0?0x0088ff:0xff3300, 0.22, 1.20);
-      csPt.position.set(s*1.22, -0.82, -1.22); grp.add(csPt);
-      // 3 mini dial gauges on console
-      [-0.15, 0, 0.15].forEach(function(ox, oi) {
-        var d = new THREE.Mesh(new THREE.CircleGeometry(0.040, 16), scrn);
-        d.position.set(s*1.22+s*ox*0.60, -0.845, -1.32);
-        d.rotation.x = 0.28-Math.PI/2; d.rotation.z = s*-0.20; grp.add(d);
-        var bz = new THREE.Mesh(new THREE.TorusGeometry(0.040, 0.009, 6, 16), trim);
-        bz.position.set(s*1.22+s*ox*0.60, -0.845, -1.31);
-        bz.rotation.x = 0.28-Math.PI/2; bz.rotation.z = s*-0.20; grp.add(bz);
-        // Needle
-        var nd = new THREE.Mesh(new THREE.BoxGeometry(0.004,0.030,0.002),
-          oi===0?emC:oi===1?emA:emG);
-        nd.position.set(s*1.22+s*ox*0.60+0.014, -0.832, -1.308);
-        nd.rotation.x = 0.28-Math.PI/2; nd.rotation.z = (Math.random()-.5)*1.5; grp.add(nd);
-      });
+      var refl = new THREE.Mesh(new THREE.PlaneGeometry(0.06, 0.9), glow(0x6688aa, 0.05));
+      refl.position.set(s * 0.72, 0.15, -1.38); refl.rotation.set(0, -s * 0.5, s * 0.5); grp.add(refl);
     });
 
-    // ── Centre gauges cluster ─────────────────────────────────────────────
-    [-0.42, 0, 0.42].forEach(function(x, gi) {
-      var d = new THREE.Mesh(new THREE.CircleGeometry(0.065, 18), scrn);
-      d.position.set(x, -0.86, -1.22); d.rotation.x = 0.36-Math.PI/2; grp.add(d);
-      var bz = new THREE.Mesh(new THREE.TorusGeometry(0.065, 0.012, 7, 18), trim);
-      bz.position.set(x, -0.86, -1.21); bz.rotation.x = 0.36-Math.PI/2; grp.add(bz);
-      var nd = new THREE.Mesh(new THREE.BoxGeometry(0.005, 0.050, 0.002),
-        gi===0?emR:gi===1?emC:emG);
-      nd.position.set(x+0.020, -0.845, -1.205);
-      nd.rotation.x = 0.36-Math.PI/2; nd.rotation.z = (Math.random()-.5)*1.2; grp.add(nd);
+    // ── Glare shield: curved hood over the instrument panel ──────────────────
+    var hood = new THREE.Shape();
+    hood.moveTo(-1.42, -0.43); hood.quadraticCurveTo(-1.15, -0.33, -0.92, -0.37); hood.lineTo(-0.86, -0.47); hood.lineTo(-1.42, -0.47);
+    var hoodGeo = new THREE.ExtrudeGeometry(hood, { depth: 1.5, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.02, bevelSegments: 2 });
+    var hoodMesh = new THREE.Mesh(hoodGeo, M.dark);
+    hoodMesh.rotation.y = Math.PI / 2; hoodMesh.position.set(-0.75, 0, 0); grp.add(hoodMesh);
+    box(1.52, 0.018, 0.04, M.orange, 0, -0.415, -1.43);                     // lip stripe
+
+    // ── HUD combiner glass the canvas HUD "projects" onto ─────────────────────
+    var hudGlass = new THREE.Mesh(new THREE.PlaneGeometry(0.44, 0.3),
+      new THREE.MeshBasicMaterial({ color: 0x33ff99, transparent: true, opacity: 0.045, depthWrite: false, side: THREE.DoubleSide }));
+    hudGlass.position.set(0, -0.2, -1.2); hudGlass.rotation.x = -0.32; grp.add(hudGlass);
+    [-1, 1].forEach(function(s) { box(0.015, 0.3, 0.015, M.frame, s * 0.22, -0.2, -1.2, -0.32); });
+    box(0.46, 0.03, 0.06, M.frame, 0, -0.355, -1.16);                        // projector housing
+
+    // ── Instrument panel with two live displays ─────────────────────────────
+    var panelGrp = new THREE.Group();
+    panelGrp.position.set(0, -0.68, -1.0); panelGrp.rotation.x = -0.5; grp.add(panelGrp);
+    box(1.62, 0.56, 0.05, M.panel, 0, 0, 0, 0, 0, 0, panelGrp);
+    function screen(x) {
+      var cv = document.createElement('canvas'); cv.width = 320; cv.height = 220;
+      var tex = new THREE.CanvasTexture(cv);
+      var m = new THREE.Mesh(new THREE.PlaneGeometry(0.6, 0.41), new THREE.MeshBasicMaterial({ map: tex }));
+      m.position.set(x, 0.02, 0.03); panelGrp.add(m);
+      box(0.64, 0.45, 0.03, M.frame, x, 0.02, 0.012, 0, 0, 0, panelGrp);     // bezel
+      for (var i = 0; i < 5; i++) {                                         // bezel buttons
+        box(0.035, 0.022, 0.02, M.dark, x - 0.2 + i * 0.1, -0.23, 0.03, 0, 0, 0, panelGrp);
+        box(0.035, 0.022, 0.02, M.dark, x - 0.2 + i * 0.1,  0.27, 0.03, 0, 0, 0, panelGrp);
+      }
+      return { cv: cv, ctx: cv.getContext('2d'), tex: tex };
+    }
+    var mfdL = screen(-0.39), mfdR = screen(0.39);
+    // Centre stack: standby gauges and the master caution / warning lights
+    [0.13, -0.05].forEach(function(y) {
+      var g = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.02, 20), M.frame);
+      g.rotation.x = Math.PI / 2; g.position.set(0, y, 0.035); panelGrp.add(g);
+      var face = new THREE.Mesh(new THREE.CircleGeometry(0.038, 20), glow(0x112a1c, 1));
+      face.position.set(0, y, 0.047); panelGrp.add(face);
+    });
+    var caution = box(0.06, 0.03, 0.02, glow(0xffaa00, 0.15), -0.03, -0.18, 0.035, 0, 0, 0, panelGrp);
+    var warning = box(0.06, 0.03, 0.02, glow(0xff2222, 0.15),  0.04, -0.18, 0.035, 0, 0, 0, panelGrp);
+
+    // ── Side consoles with switch banks ─────────────────────────────────────
+    var leds = [];
+    [-1, 1].forEach(function(s) {
+      var con = new THREE.Group();
+      con.position.set(s * 0.82, -0.86, -0.55); con.rotation.set(-0.12, 0, s * 0.18); grp.add(con);
+      box(0.34, 0.08, 1.0, M.dark, 0, 0, 0, 0, 0, 0, con);
+      box(0.3, 0.01, 0.94, M.panel, 0, 0.045, 0, 0, 0, 0, con);
+      for (var r = 0; r < 6; r++) for (var c = 0; c < 3; c++) {
+        var z = -0.38 + r * 0.14, x = -0.09 + c * 0.09;
+        box(0.03, 0.015, 0.03, M.frame, x, 0.055, z, 0, 0, 0, con);
+        var tog = box(0.008, 0.04, 0.008, M.chrome, x, 0.08, z, (r + c) % 2 ? 0.4 : -0.4, 0, 0, con);
+        if ((r * 3 + c) % 4 === 0) {
+          var led = box(0.012, 0.006, 0.012, glow([0x33ff88, 0xffaa22, 0x33aaff][c], 0.9), x + 0.025, 0.058, z, 0, 0, 0, con);
+          leds.push(led);
+        }
+      }
+      box(0.36, 0.02, 1.02, M.orange, 0, -0.04, 0, 0, 0, 0, con);
     });
 
-    // ── Instrument light strips (dashboard top) ───────────────────────────
-    [{x:-0.88,em:emC},{x:0,em:emA},{x:0.88,em:emG}].forEach(function(o) {
-      var s = new THREE.Mesh(new THREE.BoxGeometry(0.50, 0.008, 0.06), o.em);
-      s.position.set(o.x, -0.860, -1.28); s.rotation.x = 0.36; grp.add(s);
-      var pt = new THREE.PointLight(o.em.color, 0.32, 1.80);
-      pt.position.set(o.x, -0.84, -1.28); grp.add(pt);
+    // ── Throttle (left console): lever travels with the throttle setting ────
+    var thrPivot = new THREE.Group();
+    thrPivot.position.set(-0.68, -0.8, -0.6); grp.add(thrPivot);
+    box(0.06, 0.03, 0.3, M.dark, -0.68, -0.83, -0.6);
+    box(0.022, 0.2, 0.022, M.chrome, 0, 0.1, 0, 0, 0, 0, thrPivot);
+    var thrGrip = box(0.07, 0.07, 0.11, M.rubber, 0, 0.22, 0.01, 0, 0, 0, thrPivot);
+    box(0.012, 0.012, 0.03, glow(0xff3322, 0.9), 0.03, 0.255, -0.02, 0, 0, 0, thrPivot);   // trigger switch
+
+    // ── Centre stick: tilts with pitch/yaw input and roll ───────────────────
+    var stickPivot = new THREE.Group();
+    stickPivot.position.set(0, -1.12, -0.52); grp.add(stickPivot);
+    var boot = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.09, 0.12, 12), M.rubber);
+    boot.position.set(0, -1.14, -0.52); grp.add(boot);
+    var shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.02, 0.3, 10), M.chrome);
+    shaft.position.y = 0.15; stickPivot.add(shaft);
+    box(0.055, 0.12, 0.06, M.rubber, 0, 0.34, 0, 0, 0, 0, stickPivot);       // grip
+    box(0.02, 0.02, 0.02, M.red, 0, 0.41, -0.015, 0, 0, 0, stickPivot);      // trigger hat
+    box(0.012, 0.025, 0.012, M.hull, 0.022, 0.4, 0.01, 0, 0, 0, stickPivot);
+
+    // ── Ship nose ahead of the canopy, X-wing style ──────────────────────────
+    var nose = new THREE.Group();
+    nose.position.set(0, -0.98, -1.6); grp.add(nose);
+    var noseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.62, 4.4, 8, 1), M.hull);
+    noseBody.rotation.x = -Math.PI / 2; noseBody.position.z = -2.2; noseBody.scale.set(1.25, 1, 0.55); nose.add(noseBody);
+    var stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 3.6), M.red);
+    stripeL.position.set(-0.32, 0.3, -2.1); stripeL.rotation.y = -0.08; nose.add(stripeL);
+    var stripeR = stripeL.clone(); stripeR.position.x = 0.32; stripeR.rotation.y = 0.08; nose.add(stripeR);
+    box(0.5, 0.02, 0.5, M.orange, 0, 0.33, -0.9, 0, 0, 0, nose);
+    [-1, 1].forEach(function(s) {                                           // sensor bumps + panel lines
+      box(0.08, 0.05, 0.4, M.frame, s * 0.2, 0.3, -3.2, 0, 0, 0, nose);
+      box(0.01, 0.01, 2.6, M.dark, s * 0.12, 0.33, -1.9, 0, 0, 0, nose);
     });
 
-    // ── Warning lights cluster ────────────────────────────────────────────
-    [[0.60,0xff2200],[0.78,0xff8800],[0.96,0x00ff44]].forEach(function(it) {
-      var wl = new THREE.Mesh(new THREE.CircleGeometry(0.020, 10),
-        new THREE.MeshBasicMaterial({color:it[1],blending:THREE.AdditiveBlending,depthWrite:false}));
-      wl.position.set(it[0], -0.848, -1.12); wl.rotation.x = 0.36-Math.PI/2; grp.add(wl);
-    });
-
-    // ── Gun barrels — pair of plasma cannons ─────────────────────────────
-    [-0.40, 0.40].forEach(function(x) {
-      // Outer body
-      var body = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.032, 0.72, 10), metal);
-      body.rotation.x = Math.PI/2; body.position.set(x, -0.975, -1.62); grp.add(body);
-      // Heat shroud rings
-      [-0.18, -0.04, 0.10].forEach(function(bz) {
-        var sh = new THREE.Mesh(new THREE.TorusGeometry(0.030, 0.008, 6, 12), hull);
-        sh.position.set(x, -0.975, -1.62+bz); grp.add(sh);
-      });
-      // Inner barrel bore
-      var bore = new THREE.Mesh(new THREE.CylinderGeometry(0.010, 0.010, 0.72, 6), dark);
-      bore.rotation.x = Math.PI/2; bore.position.set(x, -0.975, -1.62); grp.add(bore);
-      // Muzzle ring (emissive)
-      var tip = new THREE.Mesh(new THREE.TorusGeometry(0.032, 0.009, 6, 16), emB);
-      tip.position.set(x, -0.975, -1.98); grp.add(tip);
-      var tipGlow = new THREE.PointLight(0x0044ff, 0.25, 1.10);
-      tipGlow.position.set(x, -0.975, -2.02); grp.add(tipGlow);
-    });
-
-    // ── Left control stick ────────────────────────────────────────────────
-    var base = new THREE.Mesh(new THREE.CylinderGeometry(0.060, 0.075, 0.06, 10), panel);
-    base.position.set(-1.06, -1.02, -1.30); grp.add(base);
-    var stick = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.028, 0.32, 10), metal);
-    stick.position.set(-1.08, -0.82, -1.31); stick.rotation.z = 0.30; stick.rotation.x = 0.36; grp.add(stick);
-    var grip = new THREE.Mesh(new THREE.SphereGeometry(0.044, 10, 8), metal);
-    grip.position.set(-1.18, -0.66, -1.26); grp.add(grip);
-    // Grip button
-    var btn = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.010, 8), emR);
-    btn.position.set(-1.19, -0.62, -1.25); btn.rotation.x = 0.8; grp.add(btn);
-
-    // ── Right throttle quadrant ───────────────────────────────────────────
-    var tBase = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.06, 0.28), panel);
-    tBase.position.set(1.08, -1.0, -1.30); grp.add(tBase);
-    var tLeaf = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.026, 0.30, 9), metal);
-    tLeaf.position.set(1.10, -0.83, -1.31); tLeaf.rotation.z = -0.26; tLeaf.rotation.x = 0.36; grp.add(tLeaf);
-    var tGrip = new THREE.Mesh(new THREE.BoxGeometry(0.058, 0.040, 0.058), trim);
-    tGrip.position.set(1.18, -0.70, -1.26); grp.add(tGrip);
-    // Throttle guard rails
-    [-0.06, 0.06].forEach(function(rx) {
-      var gr = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.14, 0.28), hull);
-      gr.position.set(1.08+rx, -0.96, -1.30); grp.add(gr);
-    });
-
-    // ── Interior ambient glow ─────────────────────────────────────────────
-    var ambGlow = new THREE.PointLight(0x0022aa, 0.70, 3.5);
-    ambGlow.position.set(0, -1.0, -1.40); grp.add(ambGlow);
-    var dashGlow = new THREE.PointLight(0x003366, 0.45, 2.0);
-    dashGlow.position.set(0, -0.72, -1.20); grp.add(dashGlow);
+    // ── Interior light: warm low key light so panels read as solid ──────────
+    var key = new THREE.PointLight(0xffd8a8, 0.9, 3.2);
+    key.position.set(0, 0.45, -0.3); grp.add(key);
+    var fill = new THREE.PointLight(0x8899aa, 0.18, 2.0);
+    fill.position.set(0, -0.6, -0.8); grp.add(fill);
 
     camera.add(grp);
+    _cockpit = { grp: grp, stick: stickPivot, thr: thrPivot, mfdL: mfdL, mfdR: mfdR,
+                 caution: caution, warning: warning, leds: leds, t: 0, mfdT: 0 };
+  }
+
+  // Animates the stick/throttle/warning lights and redraws the displays
+  function _cockpitTick(dt) {
+    var c = _cockpit;
+    if (!c) return;
+    c.t += dt;
+    var tStick = flight.touchStick || flight.stick;
+    c.stick.rotation.x += ((tStick.y * 0.32) - c.stick.rotation.x) * Math.min(1, dt * 10);
+    c.stick.rotation.z += ((-tStick.x * 0.32 + flight.rollIn * 0.25) - c.stick.rotation.z) * Math.min(1, dt * 10);
+    var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
+    c.thr.rotation.x += ((0.45 - thr * 0.9) - c.thr.rotation.x) * Math.min(1, dt * 8);
+    var blink = Math.sin(c.t * 9) > 0;
+    c.caution.material.opacity = (heat > 80 || overheated) ? (blink ? 1 : 0.25) : 0.12;
+    c.warning.material.opacity = (maxHp && hp / maxHp < 0.3) ? (blink ? 1 : 0.25) : 0.12;
+    for (var i = 0; i < c.leds.length; i++) c.leds[i].material.opacity = 0.55 + 0.45 * Math.sin(c.t * (1.3 + i * 0.37));
+    c.mfdT -= dt;
+    if (c.mfdT <= 0) { c.mfdT = 1 / 6; _drawRadar(c.mfdL); _drawSystems(c.mfdR); }
+  }
+
+  var _mfdV = new THREE.Vector3(), _mfdQ = new THREE.Quaternion();
+  function _mfdFrame(s, title) {
+    var g = s.ctx, W = s.cv.width, H = s.cv.height;
+    g.fillStyle = '#05080a'; g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(255,170,60,0.25)'; g.lineWidth = 1;
+    for (var y = 0; y < H; y += 3) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }   // scanlines
+    g.fillStyle = '#ffb347'; g.font = 'bold 14px Orbitron, monospace'; g.textAlign = 'left';
+    g.fillText(title, 10, 20);
+    return g;
+  }
+  // Left display: top-down tactical radar, rotated so the nose points up
+  function _drawRadar(s) {
+    var g = _mfdFrame(s, 'TACTICAL'), W = s.cv.width, H = s.cv.height, cx = W / 2, cy = H / 2 + 10, R = 90, range = 160;
+    g.strokeStyle = 'rgba(255,179,71,0.5)';
+    [1, 0.5].forEach(function(f) { g.beginPath(); g.arc(cx, cy, R * f, 0, Math.PI * 2); g.stroke(); });
+    g.beginPath(); g.moveTo(cx - R, cy); g.lineTo(cx + R, cy); g.moveTo(cx, cy - R); g.lineTo(cx, cy + R); g.stroke();
+    _mfdQ.copy(camera.quaternion).invert();
+    function blip(pos, col, size) {
+      _mfdV.subVectors(pos, camera.position).applyQuaternion(_mfdQ);
+      var d = Math.sqrt(_mfdV.x * _mfdV.x + _mfdV.z * _mfdV.z);
+      var k = Math.min(1, d / range) * R / Math.max(d, 0.001);
+      g.fillStyle = col; g.fillRect(cx + _mfdV.x * k - size / 2, cy + _mfdV.z * k - size / 2, size, size);
+      if (Math.abs(_mfdV.y) > 6) {                                   // above/below marker
+        g.fillRect(cx + _mfdV.x * k - 1, cy + _mfdV.z * k + (_mfdV.y > 0 ? -size : size / 2), 2, size / 2);
+      }
+    }
+    for (var i = 0; i < enemies.length; i++) blip(enemies[i].position, '#ff4d5e', enemies[i].userData.isBoss ? 9 : 5);
+    for (var j = 0; j < allies.length; j++) blip(allies[j].position, '#33ccff', 5);
+    g.fillStyle = '#5dff9c'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 5, cy + 5); g.lineTo(cx + 5, cy + 5); g.fill();
+    g.fillStyle = '#ffb347'; g.font = '11px Orbitron, monospace'; g.textAlign = 'right';
+    g.fillText('RNG ' + range * 10 + 'M', W - 10, 20);
+    g.fillText('CONTACTS ' + enemies.length, W - 10, H - 10);
+    s.tex.needsUpdate = true;
+  }
+  // Right display: ship systems -- hull, heat, hardpoints, ability
+  function _drawSystems(s) {
+    var g = _mfdFrame(s, 'SYSTEMS'), W = s.cv.width;
+    function bar(y, label, frac, col) {
+      g.fillStyle = '#ffb347'; g.font = '11px Orbitron, monospace'; g.textAlign = 'left'; g.fillText(label, 10, y);
+      g.strokeStyle = 'rgba(255,179,71,0.6)'; g.strokeRect(90, y - 10, W - 110, 11);
+      g.fillStyle = col; g.fillRect(91, y - 9, (W - 112) * Math.max(0, Math.min(1, frac)), 9);
+    }
+    var hpFrac = maxHp ? hp / maxHp : 0;
+    bar(46, 'HULL', hpFrac, hpFrac < 0.3 ? '#ff4d5e' : '#5dff9c');
+    bar(66, 'HEAT', heat / 100, overheated ? '#ff4d5e' : heat > 70 ? '#ffb347' : '#5dff9c');
+    var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
+    bar(86, 'THRUST', thr, '#33ccff');
+    g.font = '11px Orbitron, monospace'; g.fillStyle = '#ffb347';
+    g.fillText('HARDPOINTS', 10, 112);
+    g.fillStyle = '#e6f0ff'; g.font = '10px Orbitron, monospace';
+    mounts.forEach(function(m, i) {
+      g.fillText((i === primaryMount ? '▶ ' : '  ') + m.size + '  ' + (m.w.name || m.w.style).toUpperCase(), 10, 128 + i * 15);
+    });
+    if (ability) {
+      g.fillStyle = _abCd <= 0 ? '#5dff9c' : '#ffb347';
+      g.fillText(ability.name + (_abT > 0 ? '  ACTIVE' : _abCd > 0 ? '  ' + Math.ceil(_abCd) + 'S' : '  READY'), 10, 205);
+    }
+    s.tex.needsUpdate = true;
   }
 
   // ── Space dust ─────────────────────────────────────────────────────────────
@@ -7376,7 +7426,7 @@
     bossHpWrap.style.display = 'none';
 
     camera.position.set(0, 0, 0);
-    camera.quaternion.set(0, 0, 0, 1); _yawAngle = 0; _pitchAngle = 0;
+    camera.quaternion.set(0, 0, 0, 1); _resetFlight();
 
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
       var m = o.mesh || o; if (m.parent) m.parent.remove(m);
@@ -7486,7 +7536,7 @@
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
     burstQueue = [];
 
-    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _yawAngle = 0; _pitchAngle = 0;
+    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _resetFlight();
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
       var m=o.mesh||o; if(m.parent) m.parent.remove(m);
     });
@@ -7676,6 +7726,10 @@
   document.addEventListener('keydown', function(e) {
     if (e.code === 'Space') { e.preventDefault(); shooting = true; if (!e.repeat) shootJustPressed = true; }
     if (e.code === 'KeyZ') { accelerating = true; }
+    if (e.code === 'KeyW') flight.throttleIn = 1;
+    if (e.code === 'KeyS') flight.throttleIn = -1;
+    if (e.code === 'KeyA') flight.rollIn = 1;
+    if (e.code === 'KeyD') flight.rollIn = -1;
     if (e.code === 'KeyQ' && !e.repeat) useAbility();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
@@ -7685,15 +7739,106 @@
   document.addEventListener('keyup', function(e) {
     if (e.code === 'Space') shooting = false;
     if (e.code === 'KeyZ') accelerating = false;
+    if ((e.code === 'KeyW' && flight.throttleIn > 0) || (e.code === 'KeyS' && flight.throttleIn < 0)) flight.throttleIn = 0;
+    if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
   });
   document.addEventListener('mousedown', function(e) {
     if (e.button === 0 && gameState === 'playing') { shooting = true; shootJustPressed = true; }
   });
   document.addEventListener('mouseup', function() { shooting = false; });
 
-  var _pitchQ = new THREE.Quaternion(), _yawQ = new THREE.Quaternion();
-  var _pitchA  = new THREE.Vector3(1,0,0), _yawA = new THREE.Vector3(0,1,0);
-  var _yawAngle = 0, _pitchAngle = 0;  // maintained separately to prevent roll drift
+  // ── Flight model ───────────────────────────────────────────────────────────
+  // Rate-commanded 6-DOF flight with inertia, in the spirit of Star Wars
+  // dogfighters and fly-by-wire jets. The mouse (or touch joystick) deflects a
+  // virtual stick that commands pitch/yaw RATES -- not angles -- and springs
+  // back to centre. Angular velocity lags the command (rotational inertia),
+  // turn rate peaks near corner speed, and the ship carries momentum: rotate
+  // and it keeps sliding along its old path until the inertial dampers bleed
+  // the sideways drift off.
+  var FLIGHT = {
+    maxRate: { pitch: 1.9, yaw: 1.15, roll: 2.8 }, // rad/s at full stick
+    angResponse: 3.2,       // 1/s: how fast rotation reaches the commanded rate
+    stickCenter: 1.6,       // 1/s: mouse stick auto-centring
+    mouseStickGain: 0.0045, // stick deflection per CSS pixel of mouse movement
+    throttleRate: 0.7,      // throttle change per second while W/S are held
+    spool: 1.2,             // 1/s: forward speed approaches the throttle setting
+    dampers: 1.6,           // 1/s: sideways/vertical drift decays
+    cornerSpeed: 0.65,      // fraction of top speed where turning is sharpest
+    levelAssist: 0.55,      // 1/s: gently rolls wings-level when not rolling
+    autoBank: 0.75,         // rad of bank per full sideways stick (touch only)
+  };
+  var flight = {
+    vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
+    throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null
+  };
+  var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
+  var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
+
+  function _resetFlight() {
+    flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.stick.set(0, 0);
+    flight.throttle = 0; flight.gLoad = 1; curThrust = 0;
+  }
+
+  function _updateFlight(dt, mdx, mdy) {
+    var S = flight.stick;
+    if (flight.touchStick) S.copy(flight.touchStick);        // touch writes the stick directly
+    else {
+      S.x += mdx * FLIGHT.mouseStickGain;
+      S.y += mdy * FLIGHT.mouseStickGain;
+      S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * dt));
+    }
+    if (S.lengthSq() > 1) S.normalize();
+
+    // Throttle lever: W/S nudge it, Z / afterburner push it to the stop
+    var burn = _abActive('afterburner');
+    flight.throttle = Math.max(0, Math.min(1, flight.throttle + flight.throttleIn * FLIGHT.throttleRate * dt));
+    var thr = (accelerating || burn) ? 1 : flight.throttle;
+
+    _flFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    _flRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    _flUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    var cruise = THRUST * speedMult;
+    var fwdSpd = flight.vel.dot(_flFwd);
+
+    // Turn performance: sharpest near corner speed, sluggish when nearly stopped
+    // or flat out; heavier builds (lower speedMult) turn slower overall
+    var spdFrac = Math.max(0, fwdSpd) / cruise;
+    var perf = 0.55 + 0.45 * Math.max(0, 1 - Math.abs(spdFrac - FLIGHT.cornerSpeed) / FLIGHT.cornerSpeed);
+    var agility = Math.pow(speedMult, 0.8) * perf;
+
+    var tPitch = -S.y * FLIGHT.maxRate.pitch * agility;
+    var tYaw   = -S.x * FLIGHT.maxRate.yaw   * agility;
+    var tRoll  =  flight.rollIn * FLIGHT.maxRate.roll * agility;
+    if (!flight.rollIn) {
+      // Bank assist: level the wings (desktop) or bank into the turn (touch),
+      // faded out when the nose points near straight up/down
+      var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
+      var wantBank = flight.touchStick ? -S.x * FLIGHT.autoBank : 0;
+      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : FLIGHT.levelAssist) * (1 - Math.abs(_flFwd.y));
+    }
+
+    // Rotational inertia: angular velocity eases toward the commanded rates
+    var k = 1 - Math.exp(-FLIGHT.angResponse * dt);
+    flight.ang.x += (tPitch - flight.ang.x) * k;
+    flight.ang.y += (tYaw   - flight.ang.y) * k;
+    flight.ang.z += (tRoll  - flight.ang.z) * k;
+    _flE.set(flight.ang.x * dt, flight.ang.y * dt, flight.ang.z * dt);
+    camera.quaternion.multiply(_flQ.setFromEuler(_flE)).normalize();
+
+    // Momentum: thrust spools along the (new) nose, drift off-axis decays
+    _flFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    fwdSpd = flight.vel.dot(_flFwd);
+    var target = thr * cruise * (burn ? 2.2 : 1);
+    fwdSpd += (target - fwdSpd) * (1 - Math.exp(-FLIGHT.spool * dt));
+    _flLat.copy(flight.vel).addScaledVector(_flFwd, -flight.vel.dot(_flFwd)).multiplyScalar(Math.exp(-FLIGHT.dampers * dt));
+    flight.vel.copy(_flFwd).multiplyScalar(fwdSpd).add(_flLat);
+    camera.position.addScaledVector(flight.vel, dt);
+    curThrust = fwdSpd;
+
+    // Felt load: 1g + centripetal acceleration of the turn (arcade-scaled)
+    var turnRate = Math.sqrt(flight.ang.x * flight.ang.x + flight.ang.y * flight.ang.y);
+    flight.gLoad = 1 + turnRate * Math.max(0, fwdSpd) / 9.81 * 1.6;
+  }
 
   // ── Off-screen target arrows ──────────────────────────────────────────────
   function _updateTargetArrows() {
@@ -7811,19 +7956,7 @@
     mouseDx = 0; mouseDy = 0;
 
     if (!playerRespawning) {
-    _yawAngle   -= _mdx * MOUSE_SENS;
-    _pitchAngle -= _mdy * MOUSE_SENS;
-    _pitchAngle  = Math.max(-1.48, Math.min(1.48, _pitchAngle));
-    _yawQ.setFromAxisAngle(_yawA,   _yawAngle);
-    _pitchQ.setFromAxisAngle(_pitchA, _pitchAngle);
-    camera.quaternion.copy(_yawQ).multiply(_pitchQ);
-
-    var fwd = new THREE.Vector3(0,0,-1).applyQuaternion(camera.quaternion);
-    var _burn = _abActive('afterburner');
-    var targetThrust = (accelerating || _burn) ? THRUST * speedMult * (_burn ? 2.2 : 1) : 0;
-    var thrustEase = 1 - Math.exp(-8 * dt); // frame-rate independent easing
-    curThrust += (targetThrust - curThrust) * thrustEase;
-    camera.position.addScaledVector(fwd, curThrust * dt);
+    _updateFlight(dt, _mdx, _mdy);
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
       _pushOutOfObstacles(camera.position, 2.2);
@@ -7839,6 +7972,8 @@
         var push = (dist - (ARENA_R - 30)) * 1.5;
         _tempV.copy(camera.position).normalize();
         camera.position.addScaledVector(_tempV, -push * dt * 60);
+        var outward = flight.vel.dot(_tempV);
+        if (outward > 0) flight.vel.addScaledVector(_tempV, -outward);   // momentum can't carry you through the edge
       }
     }
 
@@ -8368,7 +8503,7 @@
           playerRespOverlay.style.display = 'none';
           hp = maxHp; refreshHUD();
           camera.position.set(0, 0, 0);
-          camera.quaternion.set(0, 0, 0, 1); _yawAngle = 0; _pitchAngle = 0;
+          camera.quaternion.set(0, 0, 0, 1); _resetFlight();
         }
       }
 
@@ -8491,7 +8626,9 @@
     update(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
+    if (gameState === 'playing') _cockpitTick(dt);
     if (composer) composer.render(); else renderer.render(scene, camera);
+    _jetHud.draw(dt);
   }
 
   window.addEventListener('resize', function() {
@@ -8507,6 +8644,225 @@
       );
     } catch(e) {}
   });
+
+  // ── Fighter HUD (canvas) ────────────────────────────────────────────────────
+  // Green-phosphor head-up display modelled on modern jets, with an amber
+  // targeting overlay: gun cross + heat arc, flight-path marker (where you are
+  // actually going -- it slides off the nose when you drift), pitch ladder and
+  // bank scale referenced to the arena horizon, heading/speed/altitude tapes,
+  // G meter, stick cursor, target box with range and a lead pipper.
+  var _jetHud = (function() {
+    var cv = document.getElementById('jet-hud'), ctx = cv.getContext('2d');
+    var W = 0, H = 0, dpr = 1;
+    var GREEN = '#5dff9c', GREEN_DIM = 'rgba(93,255,156,0.45)', AMBER = '#ffb347', RED = '#ff4d5e';
+    var v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
+    var prevPos = new WeakMap(), estVel = new WeakMap();
+
+    function resize() {
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = window.innerWidth; H = window.innerHeight;
+      cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    }
+    resize();
+    window.addEventListener('resize', resize);
+
+    // World point -> screen (CSS px); null if behind the camera
+    function toScreen(p) {
+      v.copy(p).project(camera);
+      if (v.z > 1) return null;
+      return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
+    }
+    function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
+    function text(t, x, y, align, size, col) {
+      ctx.font = 'bold ' + Math.round(size * _uiScale) + 'px Orbitron, monospace';
+      ctx.textAlign = align || 'center'; ctx.fillStyle = col || GREEN; ctx.fillText(t, x, y);
+    }
+
+    function pickTarget() {
+      if (lockTarget && lockTarget.parent) return lockTarget;
+      var best = null, bestScore = 1e9;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        v.subVectors(e.position, camera.position);
+        var d = v.length(); if (d < 0.01) continue;
+        var dot = v.divideScalar(d).dot(fwd);
+        if (dot < 0.2) continue;
+        var score = d * (2 - dot);                 // prefer close and near the nose
+        if (score < bestScore) { bestScore = score; best = e; }
+      }
+      return best;
+    }
+
+    function draw(dt) {
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      if (gameState !== 'playing' && gameState !== 'paused') { cv.style.display = 'none'; return; }
+      cv.style.display = 'block';
+      var s = _uiScale, cx = W / 2, cy = H / 2;
+      fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      right.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      up.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
+      ctx.shadowColor = 'rgba(93,255,156,0.6)'; ctx.shadowBlur = hasTouchScreen ? 0 : 6;
+
+      // ── Pitch ladder + horizon, rotated by bank ─────────────────────────
+      var pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
+      var bank = Math.atan2(right.y, up.y);
+      var pxPerRad = (H / 2) / Math.tan(camera.fov * Math.PI / 360);
+      ctx.save();
+      ctx.beginPath(); ctx.rect(cx - 230 * s, cy - 190 * s, 460 * s, 380 * s); ctx.clip();
+      ctx.translate(cx, cy); ctx.rotate(bank);
+      for (var deg = -90; deg <= 90; deg += 10) {
+        var y = (pitch - deg * Math.PI / 180) * pxPerRad * -1;
+        if (Math.abs(y) > 200 * s) continue;
+        var half = (deg === 0 ? 210 : 70) * s, gap = 34 * s;
+        ctx.strokeStyle = deg === 0 ? GREEN : GREEN_DIM;
+        ctx.setLineDash(deg < 0 ? [8 * s, 6 * s] : []);
+        line(-half, -y, -gap, -y); line(gap, -y, half, -y);
+        if (deg !== 0) {
+          var tick = (deg > 0 ? 8 : -8) * s;
+          line(-half, -y, -half, -y + tick); line(half, -y, half, -y + tick);
+          text(String(Math.abs(deg)), -half - 16 * s, -y + 4 * s, 'center', 10, GREEN_DIM);
+          text(String(Math.abs(deg)),  half + 16 * s, -y + 4 * s, 'center', 10, GREEN_DIM);
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+
+      // ── Bank scale + pointer ────────────────────────────────────────────
+      ctx.strokeStyle = GREEN_DIM;
+      var R = 170 * s;
+      [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60].forEach(function(b) {
+        var a = (b - 90) * Math.PI / 180, len = (b % 30 === 0 ? 12 : 7) * s;
+        line(cx + Math.cos(a) * R, cy + Math.sin(a) * R, cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len));
+      });
+      ctx.strokeStyle = GREEN;
+      var ba = -bank - Math.PI / 2;
+      var bx = cx + Math.cos(ba) * (R + 4 * s), by = cy + Math.sin(ba) * (R + 4 * s);
+      ctx.beginPath(); ctx.moveTo(bx, by);
+      ctx.lineTo(bx + Math.cos(ba + 2.6) * 10 * s, by + Math.sin(ba + 2.6) * 10 * s);
+      ctx.lineTo(bx + Math.cos(ba - 2.6) * 10 * s, by + Math.sin(ba - 2.6) * 10 * s);
+      ctx.closePath(); ctx.stroke();
+
+      // ── Gun cross ("waterline") + heat arc ──────────────────────────────
+      ctx.strokeStyle = overheated ? RED : GREEN;
+      var g = 10 * s;
+      line(cx - 3 * g, cy, cx - g, cy); line(cx - g, cy, cx - g / 2, cy + g / 2); line(cx - g / 2, cy + g / 2, cx, cy);
+      line(cx + 3 * g, cy, cx + g, cy); line(cx + g, cy, cx + g / 2, cy + g / 2); line(cx + g / 2, cy + g / 2, cx, cy);
+      line(cx, cy - g, cx, cy - 2 * g);
+      ctx.lineWidth = Math.max(2, 3 * s);
+      ctx.strokeStyle = heat > 80 || overheated ? RED : heat > 55 ? AMBER : GREEN_DIM;
+      ctx.beginPath(); ctx.arc(cx, cy, 34 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, heat / 100)); ctx.stroke();
+      ctx.lineWidth = Math.max(1, 1.6 * s);
+
+      // ── Flight path marker: where momentum is carrying the ship ─────────
+      if (flight.vel.lengthSq() > 1) {
+        var fp = toScreen(v.copy(camera.position).addScaledVector(flight.vel, 40));
+        if (fp) {
+          ctx.strokeStyle = GREEN; var r = 7 * s;
+          ctx.beginPath(); ctx.arc(fp.x, fp.y, r, 0, Math.PI * 2); ctx.stroke();
+          line(fp.x - r, fp.y, fp.x - 2.4 * r, fp.y); line(fp.x + r, fp.y, fp.x + 2.4 * r, fp.y); line(fp.x, fp.y - r, fp.x, fp.y - 2 * r);
+        }
+      }
+
+      // ── Stick cursor (desktop virtual joystick position) ───────────────
+      if (!flight.touchStick && flight.stick.lengthSq() > 0.0004) {
+        ctx.strokeStyle = GREEN_DIM;
+        var sx = cx + flight.stick.x * 110 * s, sy = cy + flight.stick.y * 110 * s;
+        line(cx, cy, sx, sy);
+        ctx.beginPath(); ctx.arc(sx, sy, 4 * s, 0, Math.PI * 2); ctx.stroke();
+      }
+
+      // ── Heading tape ─────────────────────────────────────────────────────
+      var hdg = (Math.atan2(fwd.x, -fwd.z) * 180 / Math.PI + 360) % 360;
+      var tapeW = 300 * s, ty = 64 * s, pxPerDeg = tapeW / 60;
+      ctx.save(); ctx.beginPath(); ctx.rect(cx - tapeW / 2, ty - 22 * s, tapeW, 40 * s); ctx.clip();
+      ctx.strokeStyle = GREEN_DIM;
+      for (var d = Math.floor((hdg - 35) / 5) * 5; d <= hdg + 35; d += 5) {
+        var hx = cx + (d - hdg) * pxPerDeg, major = ((d % 30) + 30) % 30 === 0;
+        line(hx, ty, hx, ty - (major ? 10 : 5) * s);
+        if (major) text(String(((d % 360) + 360) % 360 / 10 | 0).padStart(2, '0'), hx, ty - 13 * s, 'center', 10, GREEN_DIM);
+      }
+      ctx.restore();
+      ctx.strokeStyle = GREEN;
+      ctx.strokeRect(cx - 22 * s, ty + 4 * s, 44 * s, 18 * s);
+      text(String(Math.round(hdg)).padStart(3, '0'), cx, ty + 18 * s, 'center', 12);
+
+      // ── Speed tape (left) and altitude tape (right) ────────────────────
+      function tape(xEdge, dir, value, unit, label, step) {
+        var th = 240 * s, ppu = th / (step * 8), x0 = xEdge;
+        ctx.save(); ctx.beginPath(); ctx.rect(x0 - (dir < 0 ? 70 * s : 0), cy - th / 2, 70 * s, th); ctx.clip();
+        ctx.strokeStyle = GREEN_DIM;
+        for (var k = Math.floor((value - step * 5) / step) * step; k <= value + step * 5; k += step) {
+          var yy = cy - (k - value) * ppu;
+          line(x0, yy, x0 + dir * 10 * s, yy);
+          text(String(k), x0 + dir * 16 * s, yy + 4 * s, dir < 0 ? 'right' : 'left', 10, GREEN_DIM);
+        }
+        ctx.restore();
+        ctx.strokeStyle = GREEN;
+        var bw = 64 * s, bxx = dir < 0 ? x0 - bw - 4 * s : x0 + 4 * s;
+        ctx.clearRect(bxx, cy - 11 * s, bw, 22 * s);
+        ctx.strokeRect(bxx, cy - 11 * s, bw, 22 * s);
+        text(String(Math.round(value)), bxx + bw / 2, cy + 5 * s, 'center', 13);
+        text(label, bxx + bw / 2, cy - th / 2 - 8 * s, 'center', 10, GREEN_DIM);
+      }
+      var spd = Math.max(0, curThrust) * 10;     // display scale: arena units/s x10
+      tape(cx - 250 * s, -1, spd, 'KT', 'SPD', 20);
+      tape(cx + 250 * s, 1, (camera.position.y + 200) * 10, 'FT', 'ALT', 100);
+
+      // Throttle caret beside the speed tape
+      var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
+      var tx = cx - 330 * s, th2 = 160 * s;
+      ctx.strokeStyle = GREEN_DIM; ctx.strokeRect(tx, cy - th2 / 2, 8 * s, th2);
+      ctx.fillStyle = _abActive('afterburner') ? AMBER : GREEN;
+      ctx.fillRect(tx, cy + th2 / 2 - th2 * thr, 8 * s, th2 * thr);
+      text('THR ' + Math.round(thr * 100) + '%' + (_abActive('afterburner') ? ' AB' : ''), tx + 4 * s, cy + th2 / 2 + 16 * s, 'center', 9, GREEN_DIM);
+
+      // G meter + Mach-style readout, lower left of the gun cross
+      text('G ' + flight.gLoad.toFixed(1), cx - 250 * s, cy + 150 * s, 'right', 12, flight.gLoad > 6 ? AMBER : GREEN);
+
+      // ── Target designator + lead pipper ─────────────────────────────────
+      ctx.shadowColor = 'rgba(255,179,71,0.6)';
+      var tgt = pickTarget();
+      for (var i = 0; i < enemies.length; i++) {      // track enemy velocity for leading shots
+        var e = enemies[i], pp = prevPos.get(e);
+        if (pp && dt > 0) { var ev = estVel.get(e) || new THREE.Vector3(); ev.subVectors(e.position, pp).divideScalar(dt); estVel.set(e, ev); }
+        if (!pp) prevPos.set(e, e.position.clone()); else pp.copy(e.position);
+      }
+      if (tgt) {
+        var ts = toScreen(tgt.position);
+        var dist = camera.position.distanceTo(tgt.position);
+        if (ts) {
+          var bs = Math.max(14, Math.min(60, 900 / Math.max(dist, 1))) * s;
+          ctx.strokeStyle = (tgt === lockTarget && lockAcquired) ? RED : AMBER;
+          ctx.beginPath(); ctx.moveTo(ts.x, ts.y - bs); ctx.lineTo(ts.x + bs, ts.y); ctx.lineTo(ts.x, ts.y + bs); ctx.lineTo(ts.x - bs, ts.y); ctx.closePath(); ctx.stroke();
+          text(Math.round(dist * 10) + ' M', ts.x + bs + 6 * s, ts.y - bs + 8 * s, 'left', 10, AMBER);
+          if (tgt.userData.maxHp) {
+            var frac = Math.max(0, tgt.userData.hp / tgt.userData.maxHp);
+            ctx.fillStyle = AMBER; ctx.fillRect(ts.x - bs, ts.y + bs + 5 * s, 2 * bs * frac, 3 * s);
+          }
+        }
+        // Lead pipper: aim here so projectiles (fired along the nose) meet the target
+        var ps = wep && wep.spd > 0 && !wep.homing ? wep.spd : 0;
+        var tv = estVel.get(tgt);
+        if (ps && tv) {
+          var tHit = dist / ps;
+          for (var it = 0; it < 2; it++) {            // refine once for the target's motion
+            v.copy(tgt.position).addScaledVector(tv, tHit).addScaledVector(flight.vel, -tHit);
+            tHit = camera.position.distanceTo(v) / ps;
+          }
+          var lp = toScreen(v.copy(tgt.position).addScaledVector(tv, tHit).addScaledVector(flight.vel, -tHit));
+          if (lp) {
+            ctx.strokeStyle = AMBER;
+            ctx.beginPath(); ctx.arc(lp.x, lp.y, 9 * s, 0, Math.PI * 2); ctx.stroke();
+            ctx.fillStyle = AMBER; ctx.fillRect(lp.x - 1.5 * s, lp.y - 1.5 * s, 3 * s, 3 * s);
+          }
+        }
+      }
+      ctx.shadowBlur = 0;
+    }
+    return { draw: draw };
+  }());
 
   // ── Global pilot chat (lives on the home screen) ────────────────────────────
   // Runs over the shared, signed-in server connection; the server moderates
@@ -8861,7 +9217,10 @@
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
       boltCols: pBullets.map(function(b) { return b.col; }), enemies: enemies.length, allies: allies.length,
-      build: build, ownedParts: ownedParts };
+      build: build, ownedParts: ownedParts,
+      flight: { throttle: flight.throttle, speed: flight.vel.length(), fwdSpeed: curThrust, gLoad: flight.gLoad,
+        ang: flight.ang.toArray(), stick: flight.stick.toArray(), pos: camera.position.toArray(),
+        quat: camera.quaternion.toArray() }, uiScale: _uiScale };
   } };
 
 }());
