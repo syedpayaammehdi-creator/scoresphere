@@ -12,7 +12,9 @@ const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
 const ROOT     = __dirname;
 // Behind a reverse proxy (e.g. Caddy for HTTPS) every request comes from
 // 127.0.0.1; set TRUST_PROXY=1 so rate limits use the real client address.
-const TRUST_PROXY = process.env.TRUST_PROXY === '1';
+// On Render (which sets RENDER=true) it is on unless TRUST_PROXY=0.
+const TRUST_PROXY = process.env.TRUST_PROXY === '1' ||
+  (process.env.RENDER === 'true' && process.env.TRUST_PROXY !== '0');
 const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'text/css',
                   '.json':'application/json','.ttf':'font/ttf','.woff2':'font/woff2',
                   '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg',
