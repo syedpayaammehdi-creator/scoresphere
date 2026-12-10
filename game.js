@@ -6771,8 +6771,7 @@
     // Normalize physical-pixel movement to CSS pixels so sensitivity is
     // consistent whether or not pointer lock is active on HiDPI screens.
     if (locked && _dpr > 1) { dx /= _dpr; dy /= _dpr; }
-    // Keyboard flies the ship now: mouse / trackpad movement doesn't steer
-    // (kept in the accumulator so it can be turned back on, but ignored)
+    mouseDx += dx; mouseDy += dy;          // mouse / trackpad moves the virtual stick
   });
 
   // Mouse wheel = throttle. A trackpad's two-finger scroll is ignored: wheels
@@ -6806,13 +6805,11 @@
   document.addEventListener('keydown', function(e) {
     if (e.code === 'Space') { e.preventDefault(); shooting = true; if (!e.repeat) shootJustPressed = true; }
     if (e.code === 'KeyZ') { accelerating = true; }
-    // W/S pitch, A/D banked turn, J/N throttle, F boost
-    if (e.code === 'KeyW') flight.pitchIn = 1;
-    if (e.code === 'KeyS') flight.pitchIn = -1;
-    if (e.code === 'KeyA') flight.turnIn = -1;
-    if (e.code === 'KeyD') flight.turnIn = 1;
-    if (e.code === 'KeyJ') flight.throttleIn = 1;
-    if (e.code === 'KeyN') flight.throttleIn = -1;
+    // Cursor steers; W/S or J/N throttle, A/D roll, F boost
+    if (e.code === 'KeyW' || e.code === 'KeyJ') flight.throttleIn = 1;
+    if (e.code === 'KeyS' || e.code === 'KeyN') flight.throttleIn = -1;
+    if (e.code === 'KeyA') flight.rollIn = 1;
+    if (e.code === 'KeyD') flight.rollIn = -1;
     if (e.code === 'KeyF') flight.boost = true;
     if (e.code === 'KeyQ' && !e.repeat) useAbility();
     if (e.code === 'KeyE' && !e.repeat) _acx.fire();
@@ -6828,9 +6825,8 @@
     if (e.code === 'Space') shooting = false;
     if (e.code === 'KeyZ') accelerating = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = false;
-    if ((e.code === 'KeyW' && flight.pitchIn > 0) || (e.code === 'KeyS' && flight.pitchIn < 0)) flight.pitchIn = 0;
-    if ((e.code === 'KeyA' && flight.turnIn < 0) || (e.code === 'KeyD' && flight.turnIn > 0)) flight.turnIn = 0;
-    if ((e.code === 'KeyJ' && flight.throttleIn > 0) || (e.code === 'KeyN' && flight.throttleIn < 0)) flight.throttleIn = 0;
+    if (((e.code === 'KeyW' || e.code === 'KeyJ') && flight.throttleIn > 0) || ((e.code === 'KeyS' || e.code === 'KeyN') && flight.throttleIn < 0)) flight.throttleIn = 0;
+    if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
     if (e.code === 'KeyF') flight.boost = false;
   });
   document.addEventListener('mousedown', function(e) {
@@ -6839,7 +6835,7 @@
   });
   document.addEventListener('mouseup', function(e) { if (e.button === 0) shooting = false; });
   window.addEventListener('blur', function() {
-    flight.pitchIn = flight.turnIn = flight.throttleIn = flight.rollIn = 0; flight.boost = false;
+    flight.throttleIn = flight.rollIn = 0; flight.boost = false;
     shooting = false; accelerating = false; flight.highG = false;
   });
   document.addEventListener('contextmenu', function(e) { if (gameState === 'playing') e.preventDefault(); });
@@ -6855,7 +6851,7 @@
   var FLIGHT = {
     maxRate: { pitch: 2.4, yaw: 1.45, roll: 3.4 }, // rad/s at full stick (raised ~25%: felt sluggish)
     angResponse: 6.5,       // 1/s: how fast rotation reaches the commanded rate (3.2 felt laggy: ~0.3 s to respond)
-    stickCenter: 1.6,       // 1/s: mouse stick auto-centring
+    stickCenter: 0.25,      // 1/s: slight pull of the cursor stick back to centre (1.6 snapped back too fast)
     mouseStickGain: 0.0045, // stick deflection per CSS pixel of mouse movement
     throttleRate: 0.7,      // throttle change per second while J/N are held
     spool: 1.2,             // 1/s: forward speed approaches the throttle setting
@@ -6867,7 +6863,7 @@
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
-    pitchIn: 0, turnIn: 0, boost: false, boostFuel: 1      // keyboard flight + F boost
+    boost: false, boostFuel: 1      // F boost
   };
   var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -6881,11 +6877,13 @@
 
   function _updateFlight(dt, mdx, mdy) {
     var S = flight.stick;
-    var kb = !!(flight.pitchIn || flight.turnIn);
     if (flight.touchStick) S.copy(flight.touchStick);        // touch writes the stick directly
-    else if (kb) S.set(flight.turnIn, -flight.pitchIn);       // keys: full deflection, inertia smooths it
     else {
-      S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * 4 * dt));   // centre quickly once keys are released
+      // The cursor is a stick that stays where you leave it: hold it off-centre
+      // and the ship keeps turning; it only drifts back to centre very slowly
+      S.x += mdx * FLIGHT.mouseStickGain;
+      S.y += mdy * FLIGHT.mouseStickGain;
+      S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * dt));
     }
     if (S.lengthSq() > 1) S.normalize();
 
@@ -6920,10 +6918,9 @@
       // Bank assist: level the wings (desktop) or bank into the turn (touch),
       // faded out when the nose points near straight up/down
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
-      // Touch and A/D bank into the turn; otherwise gently level the wings
-      var banked = flight.touchStick || flight.turnIn;
-      var wantBank = banked ? -S.x * FLIGHT.autoBank : 0;
-      tRoll += (wantBank - bank) * (banked ? 2.2 : FLIGHT.levelAssist) * (1 - Math.abs(_flFwd.y));
+      // Bank into cursor / touch turns; wings come level as the stick centres
+      var wantBank = -S.x * FLIGHT.autoBank;
+      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : 1.6) * (1 - Math.abs(_flFwd.y));
     }
 
     // Rotational inertia: angular velocity eases toward the commanded rates
@@ -9288,11 +9285,13 @@
       }
 
       // ── Stick cursor (desktop virtual joystick position) ───────────────
-      if (!flight.touchStick && flight.stick.lengthSq() > 0.0004) {
+      if (!flight.touchStick && !hasTouchScreen) {
         ctx.strokeStyle = GREEN_DIM;
+        ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(cx, cy, 110 * s, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
         var sx = cx + flight.stick.x * 110 * s, sy = cy + flight.stick.y * 110 * s;
-        line(cx, cy, sx, sy);
-        ctx.beginPath(); ctx.arc(sx, sy, 4 * s, 0, Math.PI * 2); ctx.stroke();
+        if (flight.stick.lengthSq() > 0.0004) line(cx, cy, sx, sy);
+        ctx.strokeStyle = GREEN;
+        ctx.beginPath(); ctx.arc(sx, sy, 5 * s, 0, Math.PI * 2); ctx.stroke();
       }
 
       // ── Heading tape ─────────────────────────────────────────────────────
@@ -9871,7 +9870,7 @@
       _wsPrev.ship = buildEnemyShip(type, col || 0xff3300).group; _wsPrev.pivot.add(_wsPrev.ship); _wsPrev.key = 'enemy';
     },
     state: function() {
-    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel,
+    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel, stick: flight.stick.toArray(),
       mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
