@@ -5,6 +5,7 @@ const fs     = require('fs');
 const path   = require('path');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
+const { createStore } = require('./server/store.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -17,42 +18,45 @@ const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'tex
                   '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg',
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 // Only the game itself is public -- server code, data, tools and tests are not
-const PUBLIC_FILES = ['/index.html', '/game.js'];
+const PUBLIC_FILES = ['/index.html', '/game.js', '/config.js'];
 const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/'];
 const MAX_WS_BUFFER = 1024*1024;
 
-// ── Persistent data (.data/ is never served and is git-ignored) ──────────────
+// ── Persistent data ───────────────────────────────────────────────────────────
+// Upstash Redis in production (Render's free disk is wiped on restart), JSON
+// files in DATA_DIR otherwise. Everything is loaded into memory at startup
+// (see main() at the bottom) and saved back as records change.
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, '.data');
-fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-const ACCOUNTS_FILE = path.join(DATA_DIR, 'accounts.json');
-const MOD_FILE      = path.join(DATA_DIR, 'moderation.json');
-const MOD_LOG       = path.join(DATA_DIR, 'moderation-log.jsonl');
-const ADMIN_FILE    = path.join(DATA_DIR, 'admin-token');
-const RANKS_FILE    = path.join(DATA_DIR, 'ranks.json');
+const store = createStore({ dataDir: DATA_DIR,
+  upstashUrl: process.env.UPSTASH_REDIS_REST_URL, upstashToken: process.env.UPSTASH_REDIS_REST_TOKEN });
 
-function readJson(file, fallback) { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch (e) { return fallback; } }
-const pendingWrites = {};
-function saveJsonSoon(file, getData) {
-  if (pendingWrites[file]) return;
-  pendingWrites[file] = setTimeout(function () {
-    delete pendingWrites[file];
-    const tmp = file + '.tmp';
-    try { fs.writeFileSync(tmp, JSON.stringify(getData()), { mode: 0o600 }); fs.renameSync(tmp, file); }
-    catch (e) { console.error('save failed', file, e.message); }
-  }, 300);
+// Browsers may only open game sockets from these pages: the itch.io player,
+// local development, and anything listed in ALLOWED_ORIGINS (comma-separated).
+// Non-browser clients send no Origin and are still subject to auth + moderation.
+const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(function (o) { return o.trim(); }).filter(Boolean);
+function originAllowed(origin) {
+  if (!origin) return true;
+  let host;
+  try { host = new URL(origin).hostname; } catch (e) { return false; }
+  return host === 'localhost' || host === '127.0.0.1' || /(^|\.)itch\.zone$/.test(host) || /(^|\.)itch\.io$/.test(host) ||
+         /(^|\.)hwcdn\.net$/.test(host) || EXTRA_ORIGINS.indexOf(origin) !== -1;
 }
 
-let adminToken = '';
-try { adminToken = fs.readFileSync(ADMIN_FILE, 'utf8').trim(); } catch (e) {}
+// Admin API token: ADMIN_TOKEN in production (then the admin API is reachable
+// remotely over HTTPS with that token); otherwise a local file, loopback only.
+let adminToken = process.env.ADMIN_TOKEN || '';
+const ADMIN_REMOTE = !!adminToken;
 if (!adminToken) {
-  adminToken = crypto.randomBytes(24).toString('hex');
-  fs.writeFileSync(ADMIN_FILE, adminToken + '\n', { mode: 0o600 });
+  const ADMIN_FILE = path.join(DATA_DIR, 'admin-token');
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  try { adminToken = fs.readFileSync(ADMIN_FILE, 'utf8').trim(); } catch (e) {}
+  if (!adminToken) { adminToken = crypto.randomBytes(24).toString('hex'); fs.writeFileSync(ADMIN_FILE, adminToken + '\n', { mode: 0o600 }); }
 }
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
 // key (lowercase username) -> { user, salt, hash, created, sessions: [sha256(token)] }
-const accounts = readJson(ACCOUNTS_FILE, {});
-function saveAccounts() { saveJsonSoon(ACCOUNTS_FILE, function () { return accounts; }); }
+const accounts = {};             // filled in main()
+let saveAccounts = function () {};
 
 function scrypt(pass, salt) {
   return new Promise(function (resolve, reject) {
@@ -79,11 +83,10 @@ function noteAttempt(ip, kind) { const k = kind + ':' + ip; (attempts.get(k) || 
 
 // ── Moderation ────────────────────────────────────────────────────────────────
 const mod = createModerator();
-mod.load(readJson(MOD_FILE, null));
-function saveMod() { saveJsonSoon(MOD_FILE, function () { return mod.toJSON(); }); }
+let saveModPlayers = function () {}, saveModGrudges = function () {};
+function saveMod() { saveModPlayers(); saveModGrudges(); }
 function logLine(entry) {
-  try { fs.appendFileSync(MOD_LOG, JSON.stringify(Object.assign({ at: new Date().toISOString() }, entry)) + '\n', { mode: 0o600 }); }
-  catch (e) { console.error('log failed', e.message); }
+  store.appendLog(Object.assign({ at: new Date().toISOString() }, entry)).catch(function (e) { console.error('log failed', e.message); });
 }
 
 const userSockets = new Map();   // username key -> Set of sockets
@@ -114,14 +117,15 @@ function kickUser(u, reason, until) {
 }
 
 // ── Ranked ────────────────────────────────────────────────────────────────────
-const ranks = readJson(RANKS_FILE, {});     // username key -> { rp, peakRp, wins, losses, draws }
+const ranks = {};                // username key -> { rp, peakRp, wins, losses, draws }; filled in main()
+let saveRanks = function () {};
 const ranked = createRankedService({
   // Testing only: RANKED_LOBBY_SIZE=2 lets two players fill a lobby (default 10 = 5v5)
   lobbySize: parseInt(process.env.RANKED_LOBBY_SIZE || '10', 10),
   send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
   store: {
     get: function (u) { return ranks[u] ? JSON.parse(JSON.stringify(ranks[u])) : null; },
-    set: function (u, r) { ranks[u] = r; saveJsonSoon(RANKS_FILE, function () { return ranks; }); },
+    set: function (u, r) { ranks[u] = r; saveRanks(); },
   },
 });
 const rankedReports = new Map();   // username -> { startedAt, lastKills } for the cheat checks
@@ -454,13 +458,18 @@ function onClose(socket) {
 }
 
 // ── Admin API (moderator review) ─────────────────────────────
-// Only from this machine AND with the token in .data/admin-token -- use tools/mod.js.
+// Needs the admin token. With ADMIN_TOKEN set (production) it works remotely
+// over HTTPS; without it, only from this machine. Use tools/mod.js.
 const LOOPBACK = { '127.0.0.1':1, '::1':1, '::ffff:127.0.0.1':1 };
-function adminApi(req, res, url) {
+async function adminApi(req, res, url) {
   const q = new URL(req.url, 'http://x').searchParams;
+  const ip = clientIp(req);
+  if (limited(ip, 'admin', 10, 600000)) { res.writeHead(429); res.end('slow down'); return; }
   const token = String(req.headers['x-admin-token'] || '');
   const okToken = token.length === adminToken.length && crypto.timingSafeEqual(Buffer.from(token), Buffer.from(adminToken));
-  if (!LOOPBACK[req.socket.remoteAddress] || !okToken) { res.writeHead(404); res.end('404'); return; }
+  if ((!ADMIN_REMOTE && !LOOPBACK[req.socket.remoteAddress]) || !okToken) {
+    noteAttempt(ip, 'admin'); res.writeHead(404); res.end('404'); return;
+  }
   const json = function (code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj, null, 2)); };
   const u = String(q.get('u') || '').toLowerCase();
   const route = req.method + ' ' + url.slice('/__admin/'.length);
@@ -468,10 +477,8 @@ function adminApi(req, res, url) {
   if (route === 'GET player') return json(accounts[u] || mod.detail(u) ? 200 : 404,
     { user: u, exists: !!accounts[u], status: mod.status(u), record: mod.detail(u) });
   if (route === 'GET log') {
-    let lines = [];
-    try { lines = fs.readFileSync(MOD_LOG, 'utf8').trim().split('\n').filter(Boolean); } catch (e) {}
     const n = Math.max(1, Math.min(500, parseInt(q.get('n') || '30', 10)));
-    return json(200, lines.slice(-n).map(function (l) { try { return JSON.parse(l); } catch (e) { return l; } }));
+    return json(200, await store.readLog(n));
   }
   if (req.method === 'POST' && (route === 'POST lift' || route === 'POST unban')) {
     if (!mod.lift(u)) return json(404, { error: 'no moderation record for ' + u });
@@ -497,7 +504,8 @@ function clientIp(req) {
 
 const server = http.createServer((req,res)=>{
   let url=req.url.split('?')[0]; if(url==='/')url='/index.html';
-  if (url.startsWith('/__admin/')) return adminApi(req, res, url);
+  if (url.startsWith('/__admin/')) return adminApi(req, res, url).catch(function (e) { res.writeHead(500); res.end(e.message); });
+  if (url === '/healthz') { res.writeHead(200, { 'Content-Type': 'text/plain' }); res.end('ok ' + store.backend); return; }
   const full=path.resolve(ROOT,'.'+url);
   const rel='/'+path.relative(ROOT,full).split(path.sep).join('/');
   const allowed = full.startsWith(ROOT+path.sep) &&
@@ -511,6 +519,7 @@ const server = http.createServer((req,res)=>{
 });
 
 server.on('upgrade',(req,socket)=>{
+  if(!originAllowed(req.headers.origin)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
   if(!wsHandshake(req,socket))return;
   socket._ip = clientIp(req);
   socket._wsBuffer=Buffer.alloc(0);
@@ -526,4 +535,22 @@ server.on('upgrade',(req,socket)=>{
   socket.on('error',()=>{try{socket.destroy();}catch(e){}});
 });
 
-server.listen(PORT,()=>console.log('Stellar Assault server → http://localhost:'+PORT));
+// Load every collection before accepting players, then track it for saving
+async function main() {
+  Object.assign(accounts, await store.loadMap('accounts'));
+  Object.assign(ranks, await store.loadMap('ranks'));
+  mod.load({ players: await store.loadMap('mod_players'), grudges: await store.loadMap('mod_grudges') });
+  saveAccounts   = store.track('accounts', accounts);
+  saveRanks      = store.track('ranks', ranks);
+  saveModPlayers = store.track('mod_players', mod.state.players);
+  saveModGrudges = store.track('mod_grudges', mod.state.grudges);
+  server.listen(PORT, function () {
+    console.log('Stellar Assault server -> http://localhost:' + PORT + '  (storage: ' + store.backend + ', ' +
+      Object.keys(accounts).length + ' accounts)');
+  });
+}
+// Render stops services with SIGTERM: write pending changes before exiting
+['SIGTERM', 'SIGINT'].forEach(function (sig) {
+  process.on(sig, function () { store.flushAll().finally(function () { process.exit(0); }); });
+});
+main().catch(function (e) { console.error('startup failed:', e); process.exit(1); });

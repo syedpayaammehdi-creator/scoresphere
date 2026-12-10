@@ -3,3 +3,4 @@ node_modules/
 *.log
 stellar-assault/.git-old-backup/
 .data/
+dist/

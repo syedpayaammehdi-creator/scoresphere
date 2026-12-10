@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Moderator review tool. Run on the server machine (it talks to the running
-// game server over localhost using the token in .data/admin-token).
+// Moderator review tool.
+//   Production (Render):  SA_SERVER=https://your-app.onrender.com ADMIN_TOKEN=... node tools/mod.js review
+//   Local development:    node tools/mod.js review   (uses localhost + .data/admin-token)
 //
 //   node tools/mod.js review            players flagged for review or currently penalized
 //   node tools/mod.js player <name>     full record + evidence for one player
@@ -9,32 +10,25 @@
 //   node tools/mod.js ban <name> <why>  permanent ban (kicks them immediately)
 //   node tools/mod.js unban <name>
 'use strict';
-const http = require('http');
 const fs = require('fs');
 const path = require('path');
 
-const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '.data');
-const PORT = process.env.PORT || 8080;
-let token;
-try { token = fs.readFileSync(path.join(DATA_DIR, 'admin-token'), 'utf8').trim(); }
-catch (e) { console.error('No admin token in ' + DATA_DIR + ' -- start the server once first (or set DATA_DIR).'); process.exit(1); }
+const SERVER = (process.env.SA_SERVER || 'http://127.0.0.1:' + (process.env.PORT || 8080)).replace(/\/+$/, '');
+let token = process.env.ADMIN_TOKEN;
+if (!token) {
+  const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, '..', '.data');
+  try { token = fs.readFileSync(path.join(DATA_DIR, 'admin-token'), 'utf8').trim(); }
+  catch (e) { console.error('Set ADMIN_TOKEN (production) or start the local server once to create .data/admin-token.'); process.exit(1); }
+}
 
-function call(method, route, params) {
+async function call(method, route, params) {
   const qs = new URLSearchParams(params || {}).toString();
-  return new Promise(function (resolve, reject) {
-    const req = http.request({ host: '127.0.0.1', port: PORT, method: method, path: '/__admin/' + route + (qs ? '?' + qs : ''),
-      headers: { 'x-admin-token': token } }, function (res) {
-      let body = '';
-      res.on('data', function (c) { body += c; });
-      res.on('end', function () {
-        let data; try { data = JSON.parse(body); } catch (e) { data = body; }
-        if (res.statusCode >= 400) reject(new Error((data && data.error) || ('HTTP ' + res.statusCode)));
-        else resolve(data);
-      });
-    });
-    req.on('error', reject);
-    req.end();
-  });
+  const res = await fetch(SERVER + '/__admin/' + route + (qs ? '?' + qs : ''), { method: method, headers: { 'x-admin-token': token } });
+  const body = await res.text();
+  let data; try { data = JSON.parse(body); } catch (e) { data = body; }
+  if (res.status === 404 && typeof data === 'string') throw new Error('Not authorized (check ADMIN_TOKEN and SA_SERVER), or the server is still waking up.');
+  if (res.status >= 400) throw new Error((data && data.error) || ('HTTP ' + res.status));
+  return data;
 }
 
 function when(t) { return t ? new Date(t).toISOString().replace('T', ' ').slice(0, 16) : '-'; }

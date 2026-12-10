@@ -1,0 +1,21 @@
+# Render Blueprint for the game backend (accounts, chat, 5v5, ranked).
+# The frontend is uploaded to itch.io separately (tools/build-itch.sh).
+services:
+  - type: web
+    name: stellar-assault
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: TRUST_PROXY          # Render sits behind a proxy; rate limits need the real client IP
+        value: "1"
+      - key: ADMIN_TOKEN          # secret for tools/mod.js -- copy it from the Render dashboard
+        generateValue: true
+      - key: UPSTASH_REDIS_REST_URL     # from your Upstash database page
+        sync: false
+      - key: UPSTASH_REDIS_REST_TOKEN
+        sync: false

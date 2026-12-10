@@ -5,10 +5,14 @@
   "main": "ws-server.js",
   "scripts": {
     "start": "node ws-server.js",
-    "test": "node --test tests/moderation.test.js tests/ranked.test.js",
+    "test": "node --test tests/moderation.test.js tests/ranked.test.js tests/store.test.js",
     "balance": "node tools/balance-check.js",
-    "mod": "node tools/mod.js"
+    "mod": "node tools/mod.js",
+    "build:itch": "bash tools/build-itch.sh"
   },
   "license": "ISC",
-  "type": "commonjs"
+  "type": "commonjs",
+  "engines": {
+    "node": ">=18"
+  }
 }

@@ -2036,6 +2036,14 @@
   }
   function _getDisplayName() { return _displayName || (_currentUser ? _currentUser.toUpperCase() : '—'); }
 
+  // Backend address: config.js sets SA_SERVER for the itch.io build (frontend on
+  // itch, backend on Render); empty means the server that served the page.
+  function _serverWsUrl() {
+    var s = String(window.SA_SERVER || '').trim();
+    if (s) return s.replace(/^http/, 'ws').replace(/\/?$/, '/');
+    return (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/';
+  }
+
   // ── Shared server connection (auth + chat). Re-signs in automatically after a
   // dropped connection so the socket keeps its identity on the server.
   var _net = (function() {
@@ -2044,7 +2052,7 @@
     function emit(m) { (handlers[m.type] || []).forEach(function(fn) { fn(m); }); }
     function connect() {
       if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
-      try { ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/'); }
+      try { ws = new WebSocket(_serverWsUrl()); }
       catch (e) { retry(); return; }
       ws.onopen = function() {
         ready = true;
@@ -2059,6 +2067,8 @@
     }
     function retry() { if (retryT) return; retryT = setTimeout(function() { retryT = null; connect(); }, 3000); }
     function send(m) { if (ready) ws.send(JSON.stringify(m)); else { queue.push(m); connect(); } }
+    // Keep the free Render instance awake while someone is actually playing
+    setInterval(function() { if (ready && _loggedIn) send({ type: 'ping' }); }, 60000);
     return { on: on, send: send, connect: connect, isReady: function() { return ready; } };
   }());
 
@@ -3908,7 +3918,7 @@
     lobbyStatus.textContent = 'CONNECTING TO SERVER…';
     _onlineNames = {};
 
-    var wsUrl = (location.protocol==='https:'?'wss://':'ws://') + location.host + '/';
+    var wsUrl = _serverWsUrl();
 
     function renderLobby(players) {
       var html = '';
@@ -9223,9 +9233,14 @@
     tabCreate.addEventListener('click', function() { setMode(true);  });
 
     var _pending = null;   // { create, user } while waiting for the server
+    var _wakeT = null;
     function setBusy(busy) {
       submitBtn.disabled = busy;
       submitBtn.textContent = busy ? 'CONNECTING…' : (isCreate ? 'CREATE ACCOUNT' : 'SIGN IN');
+      if (_wakeT) { clearTimeout(_wakeT); _wakeT = null; }
+      // The free server sleeps when idle and takes up to a minute to wake
+      if (busy) _wakeT = setTimeout(function() { successEl.textContent = 'Waking up the server — this can take up to a minute after it has been idle…'; }, 4000);
+      else if (/Waking up/.test(successEl.textContent)) successEl.textContent = '';
     }
 
     function doSubmit() {
