@@ -6771,8 +6771,24 @@
     // Normalize physical-pixel movement to CSS pixels so sensitivity is
     // consistent whether or not pointer lock is active on HiDPI screens.
     if (locked && _dpr > 1) { dx /= _dpr; dy /= _dpr; }
-    mouseDx += dx; mouseDy += dy;
+    // Keyboard flies the ship now: mouse / trackpad movement doesn't steer
+    // (kept in the accumulator so it can be turned back on, but ignored)
   });
+
+  // Mouse wheel = throttle. A trackpad's two-finger scroll is ignored: wheels
+  // report line/page steps or 120-unit notches, trackpads report small,
+  // smooth (often fractional) deltas.
+  function _isMouseWheel(e) {
+    if (e.deltaMode === 1 || e.deltaMode === 2) return true;
+    if (typeof e.wheelDeltaY === 'number' && e.wheelDeltaY !== 0 && Math.abs(e.wheelDeltaY) % 120 === 0) return true;
+    return e.deltaX === 0 && Math.abs(e.deltaY) >= 40 && Math.floor(e.deltaY) === e.deltaY;
+  }
+  window.addEventListener('wheel', function(e) {
+    if (gameState !== 'playing') return;
+    e.preventDefault();                                       // no page scroll / bounce mid-flight
+    if (!_isMouseWheel(e) || !e.deltaY) return;
+    flight.throttle = Math.max(0, Math.min(1, flight.throttle + (e.deltaY < 0 ? 0.1 : -0.1)));
+  }, { passive: false });
   // Re-acquire pointer lock on any mousedown while playing
   document.addEventListener('mousedown', function() {
     if (gameState === 'playing' && document.pointerLockElement !== document.body)
@@ -6790,13 +6806,17 @@
   document.addEventListener('keydown', function(e) {
     if (e.code === 'Space') { e.preventDefault(); shooting = true; if (!e.repeat) shootJustPressed = true; }
     if (e.code === 'KeyZ') { accelerating = true; }
-    if (e.code === 'KeyW') flight.throttleIn = 1;
-    if (e.code === 'KeyS') flight.throttleIn = -1;
-    if (e.code === 'KeyA') flight.rollIn = 1;
-    if (e.code === 'KeyD') flight.rollIn = -1;
+    // W/S pitch, A/D banked turn, J/N throttle, F boost
+    if (e.code === 'KeyW') flight.pitchIn = 1;
+    if (e.code === 'KeyS') flight.pitchIn = -1;
+    if (e.code === 'KeyA') flight.turnIn = -1;
+    if (e.code === 'KeyD') flight.turnIn = 1;
+    if (e.code === 'KeyJ') flight.throttleIn = 1;
+    if (e.code === 'KeyN') flight.throttleIn = -1;
+    if (e.code === 'KeyF') flight.boost = true;
     if (e.code === 'KeyQ' && !e.repeat) useAbility();
-    if (e.code === 'KeyF' && !e.repeat) _acx.fire();
-    if ((e.code === 'KeyE' || e.code === 'Tab') && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
+    if (e.code === 'KeyE' && !e.repeat) _acx.fire();
+    if (e.code === 'Tab' && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
     if (e.code === 'KeyC' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = true;
     if (e.code === 'Escape') {
@@ -6808,14 +6828,20 @@
     if (e.code === 'Space') shooting = false;
     if (e.code === 'KeyZ') accelerating = false;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = false;
-    if ((e.code === 'KeyW' && flight.throttleIn > 0) || (e.code === 'KeyS' && flight.throttleIn < 0)) flight.throttleIn = 0;
-    if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
+    if ((e.code === 'KeyW' && flight.pitchIn > 0) || (e.code === 'KeyS' && flight.pitchIn < 0)) flight.pitchIn = 0;
+    if ((e.code === 'KeyA' && flight.turnIn < 0) || (e.code === 'KeyD' && flight.turnIn > 0)) flight.turnIn = 0;
+    if ((e.code === 'KeyJ' && flight.throttleIn > 0) || (e.code === 'KeyN' && flight.throttleIn < 0)) flight.throttleIn = 0;
+    if (e.code === 'KeyF') flight.boost = false;
   });
   document.addEventListener('mousedown', function(e) {
     if (e.button === 0 && gameState === 'playing') { shooting = true; shootJustPressed = true; }
     if (e.button === 2 && gameState === 'playing') _acx.fire();
   });
   document.addEventListener('mouseup', function(e) { if (e.button === 0) shooting = false; });
+  window.addEventListener('blur', function() {
+    flight.pitchIn = flight.turnIn = flight.throttleIn = flight.rollIn = 0; flight.boost = false;
+    shooting = false; accelerating = false; flight.highG = false;
+  });
   document.addEventListener('contextmenu', function(e) { if (gameState === 'playing') e.preventDefault(); });
 
   // ── Flight model ───────────────────────────────────────────────────────────
@@ -6827,11 +6853,11 @@
   // and it keeps sliding along its old path until the inertial dampers bleed
   // the sideways drift off.
   var FLIGHT = {
-    maxRate: { pitch: 1.9, yaw: 1.15, roll: 2.8 }, // rad/s at full stick
+    maxRate: { pitch: 2.4, yaw: 1.45, roll: 3.4 }, // rad/s at full stick (raised ~25%: felt sluggish)
     angResponse: 6.5,       // 1/s: how fast rotation reaches the commanded rate (3.2 felt laggy: ~0.3 s to respond)
     stickCenter: 1.6,       // 1/s: mouse stick auto-centring
     mouseStickGain: 0.0045, // stick deflection per CSS pixel of mouse movement
-    throttleRate: 0.7,      // throttle change per second while W/S are held
+    throttleRate: 0.7,      // throttle change per second while J/N are held
     spool: 1.2,             // 1/s: forward speed approaches the throttle setting
     dampers: 1.6,           // 1/s: sideways/vertical drift decays
     cornerSpeed: 0.65,      // fraction of top speed where turning is sharpest
@@ -6840,31 +6866,37 @@
   };
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
-    throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false
+    throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
+    pitchIn: 0, turnIn: 0, boost: false, boostFuel: 1      // keyboard flight + F boost
   };
+  var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
   var _aiQa = new THREE.Quaternion();   // scratch for eased AI turning
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
 
   function _resetFlight() {
     flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.stick.set(0, 0);
-    flight.throttle = 0; flight.gLoad = 1; curThrust = 0;
+    flight.throttle = 0; flight.gLoad = 1; curThrust = 0; flight.boostFuel = 1;
   }
 
   function _updateFlight(dt, mdx, mdy) {
     var S = flight.stick;
+    var kb = !!(flight.pitchIn || flight.turnIn);
     if (flight.touchStick) S.copy(flight.touchStick);        // touch writes the stick directly
+    else if (kb) S.set(flight.turnIn, -flight.pitchIn);       // keys: full deflection, inertia smooths it
     else {
-      S.x += mdx * FLIGHT.mouseStickGain;
-      S.y += mdy * FLIGHT.mouseStickGain;
-      S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * dt));
+      S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * 4 * dt));   // centre quickly once keys are released
     }
     if (S.lengthSq() > 1) S.normalize();
 
-    // Throttle lever: W/S nudge it, Z / afterburner push it to the stop
+    // Throttle lever: wheel / J/N set it, Z / F boost / afterburner push it to the stop
     var burn = _abActive('afterburner');
     flight.throttle = Math.max(0, Math.min(1, flight.throttle + flight.throttleIn * FLIGHT.throttleRate * dt));
-    var thr = (accelerating || burn) ? 1 : flight.throttle;
+    // F boost: limited fuel, refills when you let go
+    var boosting = flight.boost && flight.boostFuel > (flight.boosting ? 0 : BOOST.min);
+    flight.boosting = boosting;
+    flight.boostFuel = Math.max(0, Math.min(1, flight.boostFuel + (boosting ? -BOOST.drain : BOOST.refill) * dt));
+    var thr = (accelerating || burn || boosting) ? 1 : flight.throttle;
 
     _flFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     _flRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
@@ -6888,8 +6920,10 @@
       // Bank assist: level the wings (desktop) or bank into the turn (touch),
       // faded out when the nose points near straight up/down
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
-      var wantBank = flight.touchStick ? -S.x * FLIGHT.autoBank : 0;
-      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : FLIGHT.levelAssist) * (1 - Math.abs(_flFwd.y));
+      // Touch and A/D bank into the turn; otherwise gently level the wings
+      var banked = flight.touchStick || flight.turnIn;
+      var wantBank = banked ? -S.x * FLIGHT.autoBank : 0;
+      tRoll += (wantBank - bank) * (banked ? 2.2 : FLIGHT.levelAssist) * (1 - Math.abs(_flFwd.y));
     }
 
     // Rotational inertia: angular velocity eases toward the commanded rates
@@ -6903,7 +6937,7 @@
     // Momentum: thrust spools along the (new) nose, drift off-axis decays
     _flFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
     fwdSpd = flight.vel.dot(_flFwd);
-    var target = thr * cruise * (burn ? 2.2 : 1);
+    var target = thr * cruise * (burn ? 2.2 : boosting ? BOOST.mult : 1);
     fwdSpd += (target - fwdSpd) * (1 - Math.exp(-FLIGHT.spool * dt));
     if (hiG) fwdSpd *= Math.exp(-0.55 * dt);
     _flLat.copy(flight.vel).addScaledVector(_flFwd, -flight.vel.dot(_flFwd)).multiplyScalar(Math.exp(-FLIGHT.dampers * dt));
@@ -7738,7 +7772,7 @@
   // view a second camera trails behind and the player's built ship model is
   // drawn at the ship's pose; the cockpit is hidden.
   var _chaseCam = null, _renderPass = null, _playerShip = null, _playerShipKey = '', _chaseSnap = true;
-  var camView = (function() { try { return localStorage.getItem('sa_cam') || 'chase'; } catch (e) { return 'chase'; } }());
+  var camView = (function() { try { return localStorage.getItem('sa_cam2') || 'cockpit'; } catch (e) { return 'cockpit'; } }());
   var _cvFwd = new THREE.Vector3(), _cvUp = new THREE.Vector3(), _cvWant = new THREE.Vector3(), _cvLook = new THREE.Vector3();
   var _cvFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);  // model nose is +Z
 
@@ -7749,7 +7783,7 @@
   var _showT = 0, _scRight = new THREE.Vector3();
   function toggleCamView() {
     camView = camView === 'chase' ? 'cockpit' : 'chase';
-    try { localStorage.setItem('sa_cam', camView); } catch (e) {}
+    try { localStorage.setItem('sa_cam2', camView); } catch (e) {}
     _chaseSnap = true;
   }
 
@@ -8455,7 +8489,7 @@
       if (!st || gameState !== 'playing') return;
       if (st.warp) { st.warp = null; endWarpFx(); msg('WARP CANCELLED'); return; }
       var t = navTarget();
-      if (!t) { msg(hasTouchScreen ? 'PICK A DESTINATION' : 'PICK A DESTINATION [N]'); return; }
+      if (!t) { msg(hasTouchScreen ? 'PICK A DESTINATION' : 'PICK A DESTINATION [M]'); return; }
       var d = t.pos.distanceTo(camera.position);
       if (d < 220) { msg('TOO CLOSE TO WARP'); return; }
       if (nearestEnemyDist() < 420) { msg('WARP DISRUPTED — HOSTILES CLOSE', 'kill'); return; }
@@ -8709,7 +8743,7 @@
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
       st.hackShow = null;
-      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'R SCAN  ·  N NEXT  ·  X WARP  ·  G DOCK / JUMP';
+      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'R SCAN  ·  M NEXT  ·  X WARP  ·  G DOCK / JUMP';
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
       dom.prompt.style.display = p ? '' : 'none';
       // On-screen markers
@@ -8763,7 +8797,7 @@
       document.addEventListener('keydown', function(e) {
         if (gameMode !== 'explore' || gameState !== 'playing' || e.repeat) return;
         if (e.code === 'KeyR') scan();
-        else if (e.code === 'KeyN') cycleNav();
+        else if (e.code === 'KeyM') cycleNav();
         else if (e.code === 'KeyX') warp();
         else if (e.code === 'KeyG') interact();
       });
@@ -9299,12 +9333,20 @@
       tape(cx + 250 * s, 1, (camera.position.y + 200) * 10, 'FT', 'ALT', 100);
 
       // Throttle caret beside the speed tape
-      var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
+      var thr = (accelerating || flight.boosting || _abActive('afterburner')) ? 1 : flight.throttle;
       var tx = cx - 330 * s, th2 = 160 * s;
       ctx.strokeStyle = GREEN_DIM; ctx.strokeRect(tx, cy - th2 / 2, 8 * s, th2);
-      ctx.fillStyle = _abActive('afterburner') ? AMBER : GREEN;
+      ctx.fillStyle = (_abActive('afterburner') || flight.boosting) ? AMBER : GREEN;
       ctx.fillRect(tx, cy + th2 / 2 - th2 * thr, 8 * s, th2 * thr);
-      text('THR ' + Math.round(thr * 100) + '%' + (_abActive('afterburner') ? ' AB' : ''), tx + 4 * s, cy + th2 / 2 + 16 * s, 'center', 9, GREEN_DIM);
+      text('THR ' + Math.round(thr * 100) + '%' + (_abActive('afterburner') ? ' AB' : flight.boosting ? ' BST' : ''), tx + 4 * s, cy + th2 / 2 + 16 * s, 'center', 9, GREEN_DIM);
+      // Boost fuel (F) beside the throttle
+      if (!hasTouchScreen) {
+        var bx = tx - 14 * s;
+        ctx.strokeStyle = GREEN_DIM; ctx.strokeRect(bx, cy - th2 / 2, 5 * s, th2);
+        ctx.fillStyle = flight.boostFuel > BOOST.min ? AMBER : GREEN_DIM;
+        ctx.fillRect(bx, cy + th2 / 2 - th2 * flight.boostFuel, 5 * s, th2 * flight.boostFuel);
+        text('BST', bx + 2.5 * s, cy - th2 / 2 - 8 * s, 'center', 8, GREEN_DIM);
+      }
 
       // G meter + Mach-style readout, lower left of the gun cross
       text('G ' + flight.gLoad.toFixed(1), cx - 250 * s, cy + 150 * s, 'right', 12, flight.gLoad > 6 ? AMBER : GREEN);
@@ -9800,6 +9842,11 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    camFwd: function() {
+      var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      var r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      return { f: f.toArray(), bank: Math.atan2(r.y, u.y) };
+    },
     // test-only: beam reach from the ship along its nose, and one damage tick on enemy 0 placed at `dist`
     beamReach: function() { var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); return _beamReach(camera.position, f, BEAM_LEN); },
     beamTick: function(dist) {
@@ -9824,7 +9871,8 @@
       _wsPrev.ship = buildEnemyShip(type, col || 0xff3300).group; _wsPrev.pivot.add(_wsPrev.ship); _wsPrev.key = 'enemy';
     },
     state: function() {
-    return { mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
+    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel,
+      mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
       boltCols: pBullets.map(function(b) { return b.col; }), enemies: enemies.length, allies: allies.length,
