@@ -6858,7 +6858,8 @@
     dampers: 1.6,           // 1/s: sideways/vertical drift decays
     cornerSpeed: 0.65,      // fraction of top speed where turning is sharpest
     levelAssist: 0.55,      // 1/s: gently rolls wings-level when not rolling
-    autoBank: 0.75,         // rad of bank per full sideways stick (touch only)
+    autoBank: 0.75,         // rad of bank per full sideways stick (touch)
+    cursorBank: 1.15,       // rad of bank per full sideways cursor (~65°): roll is built into cursor steering
   };
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
@@ -6919,8 +6920,8 @@
       // faded out when the nose points near straight up/down
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
       // Bank into cursor / touch turns; wings come level as the stick centres
-      var wantBank = -S.x * FLIGHT.autoBank;
-      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : 1.6) * (1 - Math.abs(_flFwd.y));
+      var wantBank = -S.x * (flight.touchStick ? FLIGHT.autoBank : FLIGHT.cursorBank);
+      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : 3.2) * (1 - Math.abs(_flFwd.y));
     }
 
     // Rotational inertia: angular velocity eases toward the commanded rates
