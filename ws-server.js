@@ -547,7 +547,23 @@ async function main() {
   server.listen(PORT, function () {
     console.log('Stellar Assault server -> http://localhost:' + PORT + '  (storage: ' + store.backend + ', ' +
       Object.keys(accounts).length + ' accounts)');
+    keepAwake();
   });
+}
+
+// Render's free plan sleeps a service after 15 minutes without inbound
+// traffic. Render sets RENDER_EXTERNAL_URL, so the server pings its own public
+// address every 10 minutes; that request comes back in through Render's proxy
+// and counts as traffic. Set KEEP_AWAKE=0 to turn it off.
+function keepAwake() {
+  const base = (process.env.KEEP_AWAKE_URL || process.env.RENDER_EXTERNAL_URL || '').replace(/\/+$/, '');
+  if (!base || process.env.KEEP_AWAKE === '0') return;
+  const ping = function () {
+    fetch(base + '/healthz', { signal: AbortSignal.timeout(15000) })
+      .catch(function (e) { console.error('[keep-awake] ping failed:', e.message); });
+  };
+  setInterval(ping, 10 * 60 * 1000).unref();
+  console.log('[keep-awake] pinging ' + base + '/healthz every 10 minutes');
 }
 // Render stops services with SIGTERM: write pending changes before exiting
 ['SIGTERM', 'SIGINT'].forEach(function (sig) {
