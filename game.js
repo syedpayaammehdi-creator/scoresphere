@@ -5936,12 +5936,33 @@
     _beamDmgTimer = 0;
   }
 
-  function _applyBeamDamage(orig, dir, beamR, dmgPerTick) {
+  // How far a beam gets from `orig` along `dir` before terrain, rocks or cave
+  // walls stop it (5v5 planet maps; open space has nothing to block it).
+  // Marches in 6-unit steps: about 150 cheap checks per call.
+  var BEAM_LEN = 900, _beamProbe = new THREE.Vector3();
+  function _beamReach(orig, dir, maxLen) {
+    if (gameMode !== 'team' || !_teamMapBoundary) return maxLen;
+    for (var d = 6; d <= maxLen; d += 6) {
+      _beamProbe.copy(orig).addScaledVector(dir, d);
+      if (_bulletHitsMapCol(_beamProbe)) {
+        // refine to ~1 unit so the beam visibly ends on the surface
+        for (var r = d - 5; r <= d; r++) {
+          _beamProbe.copy(orig).addScaledVector(dir, r);
+          if (_bulletHitsMapCol(_beamProbe)) return Math.max(0, r - 1);
+        }
+        return d - 3;
+      }
+    }
+    return maxLen;
+  }
+
+  function _applyBeamDamage(orig, dir, beamR, dmgPerTick, maxLen) {
+    if (maxLen === undefined) maxLen = BEAM_LEN;
     for (var j = enemies.length - 1; j >= 0; j--) {
       var e = enemies[j];
       _tempV.subVectors(e.position, orig);
       var along = _tempV.dot(dir);
-      if (along < 0) continue;
+      if (along < 0 || along > maxLen + 2.5) continue;      // beyond the beam's end (its range, or a wall)
       var perpSq = _tempV.lengthSq() - along * along;
       var eR = (e.userData.isBoss ? 18 : 2.5) + beamR;
       if (perpSq > eR * eR) continue;
@@ -5965,8 +5986,10 @@
 
     if (_beamMeshes.length === 0) _createBeamMeshes();
 
-    var beamLen = 900;
+    var beamLen = _beamReach(camera.position, _fwd, BEAM_LEN);   // stops at terrain / rocks
     var halfLen = beamLen * 0.5 + 2;
+    var lenScale = Math.max(0.001, beamLen / BEAM_LEN);           // beam geometry is BEAM_LEN long
+    for (var bm = 0; bm < _beamMeshes.length; bm++) _beamMeshes[bm].scale.y = lenScale;
     var isTwin  = (wep.style === 'beam-twin');
     var _q      = new THREE.Quaternion().setFromUnitVectors(_yUp, _fwd);
     var flicker = 0.45 + Math.random() * 0.35;
@@ -5999,10 +6022,10 @@
       if (isTwin) {
         var offL = camera.position.clone().addScaledVector(_right, -0.38);
         var offR = camera.position.clone().addScaledVector(_right,  0.38);
-        _applyBeamDamage(offL, _fwd, beamR, dmgTick);
-        _applyBeamDamage(offR, _fwd, beamR, dmgTick);
+        _applyBeamDamage(offL, _fwd, beamR, dmgTick, beamLen);
+        _applyBeamDamage(offR, _fwd, beamR, dmgTick, beamLen);
       } else {
-        _applyBeamDamage(camera.position, _fwd, beamR, dmgTick);
+        _applyBeamDamage(camera.position, _fwd, beamR, dmgTick, beamLen);
       }
     }
 
@@ -6039,6 +6062,10 @@
     // Offset start 1.5 units forward from camera to avoid near-clip issues
     var startPt = camera.position.clone().addScaledVector(beamDir, 1.5);
     var endPt   = lockTarget.position.clone();
+    // Terrain between you and the target: the beam ends on the rock and does no damage
+    var apexReach = _beamReach(camera.position, beamDir, rawDist);
+    var apexBlocked = apexReach < rawDist - 3;
+    if (apexBlocked) endPt.copy(camera.position).addScaledVector(beamDir, apexReach);
 
     // Roll crit every second
     _apexCritTimer -= dt;
@@ -6103,15 +6130,17 @@
     _apexBeamLight.color.setHex(isCrit ? 0xaaddff : 0x2266ff);
     }
 
-    // Apply DPS — crit doubles it
-    var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
-    lockTarget.userData.hp -= dps * dt;
-    flashShield(lockTarget);
-    if (lockTarget.userData.hp <= 0) {
-      var idx = enemies.indexOf(lockTarget);
-      if (idx !== -1) killEnemy(idx);
-      lockTarget = null; lockAcquired = false; lockTimer = 0;
-      _removeApexBeam();
+    // Apply DPS — crit doubles it (nothing while the target is behind terrain)
+    if (!apexBlocked) {
+      var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
+      lockTarget.userData.hp -= dps * dt;
+      flashShield(lockTarget);
+      if (lockTarget.userData.hp <= 0) {
+        var idx = enemies.indexOf(lockTarget);
+        if (idx !== -1) killEnemy(idx);
+        lockTarget = null; lockAcquired = false; lockTimer = 0;
+        _removeApexBeam();
+      }
     }
 
     heat = Math.min(100, heat + wep.heat * dt * 2.5 * _heatGainMult());
@@ -9771,6 +9800,16 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    // test-only: beam reach from the ship along its nose, and one damage tick on enemy 0 placed at `dist`
+    beamReach: function() { var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); return _beamReach(camera.position, f, BEAM_LEN); },
+    beamTick: function(dist) {
+      var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      var e = enemies.filter(function(x) { return !x.userData.isRemote; })[0]; if (!e) return null;
+      e.position.copy(camera.position).addScaledVector(f, dist);
+      var before = e.userData.hp, reach = _beamReach(camera.position, f, BEAM_LEN);
+      _applyBeamDamage(camera.position, f, 0.9, 10, reach);
+      return { reach: reach, dmg: before - e.userData.hp };
+    },
     pvp: _pvp,
     pose: function(x, y, z, yaw, pitch, spd) {
       camera.position.set(x, y, z);
