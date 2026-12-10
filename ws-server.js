@@ -545,7 +545,7 @@ async function main() {
   saveModPlayers = store.track('mod_players', mod.state.players);
   saveModGrudges = store.track('mod_grudges', mod.state.grudges);
   server.listen(PORT, function () {
-    console.log('Stellar Assault server -> http://localhost:' + PORT + '  (storage: ' + store.backend + ', ' +
+    console.log('Aegis Ops server -> http://localhost:' + PORT + '  (storage: ' + store.backend + ', ' +
       Object.keys(accounts).length + ' accounts)');
     keepAwake();
   });

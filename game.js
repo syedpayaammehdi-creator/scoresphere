@@ -1,4 +1,4 @@
-// STELLAR ASSAULT — main game logic (uses global THREE from CDN r128)
+// AEGIS OPS — main game logic (uses global THREE from CDN r128)
 (function () {
   'use strict';
 
@@ -1973,7 +1973,7 @@
 
   // ── Button listeners ───────────────────────────────────────────────────────
   var _muteBtn = document.getElementById('mute-toggle');
-  function _refreshMuteBtn(){ _muteBtn.textContent = ssIsMuted()?'🔇 SOUND OFF':'🔊 SOUND ON'; }
+  function _refreshMuteBtn(){ _muteBtn.textContent = ssIsMuted() ? 'Sound: off' : 'Sound: on'; }
   _muteBtn.addEventListener('click', function(){
     _getAC();
     var m = !ssIsMuted(); ssSetMuted(m);
@@ -1981,6 +1981,34 @@
     _refreshMuteBtn();
   });
   _refreshMuteBtn();
+
+  // ── Main menu: one selected entry (hover or arrow keys), description below ──
+  (function initMainMenu() {
+    var items = Array.prototype.slice.call(document.querySelectorAll('#main-menu .menu-item'));
+    var desc = document.getElementById('menu-desc');
+    var sheet = document.getElementById('controls-sheet');
+    var sel = 0;
+    function select(i) {
+      sel = (i + items.length) % items.length;
+      items.forEach(function(el, k) { el.classList.toggle('sel', k === sel); });
+      desc.textContent = items[sel].getAttribute('data-desc') || '';
+    }
+    items.forEach(function(el, k) {
+      el.addEventListener('mouseenter', function() { select(k); });
+      el.addEventListener('focus', function() { select(k); });
+    });
+    select(0);
+    document.addEventListener('keydown', function(e) {
+      if (gameState !== 'home' || homeEl.style.display === 'none') return;
+      if (document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName)) return;
+      if (sheet.classList.contains('show')) { if (e.key === 'Escape') sheet.classList.remove('show'); return; }
+      if (e.key === 'ArrowDown') { e.preventDefault(); select(sel + 1); }
+      else if (e.key === 'ArrowUp') { e.preventDefault(); select(sel - 1); }
+      else if (e.key === 'Enter' && (document.activeElement === document.body || !document.activeElement)) { e.preventDefault(); items[sel].click(); }
+    });
+    document.getElementById('controls-btn').addEventListener('click', function() { sheet.classList.add('show'); });
+    document.getElementById('controls-close').addEventListener('click', function() { sheet.classList.remove('show'); });
+  }());
 
   document.getElementById('start-btn').addEventListener('click',       startSurvival);
   document.getElementById('campaign-btn').addEventListener('click',    openCampaign);
@@ -5936,7 +5964,7 @@
     g.fillStyle = '#05080a'; g.fillRect(0, 0, W, H);
     g.strokeStyle = 'rgba(255,170,60,0.25)'; g.lineWidth = 1;
     for (var y = 0; y < H; y += 3) { g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }   // scanlines
-    g.fillStyle = '#ffb347'; g.font = 'bold 14px Orbitron, monospace'; g.textAlign = 'left';
+    g.fillStyle = '#ffb347'; g.font = 'bold 14px "Barlow Condensed", sans-serif'; g.textAlign = 'left';
     g.fillText(title, 10, 20);
     return g;
   }
@@ -5959,7 +5987,7 @@
     for (var i = 0; i < enemies.length; i++) blip(enemies[i].position, '#ff4d5e', enemies[i].userData.isBoss ? 9 : 5);
     for (var j = 0; j < allies.length; j++) blip(allies[j].position, '#33ccff', 5);
     g.fillStyle = '#5dff9c'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 5, cy + 5); g.lineTo(cx + 5, cy + 5); g.fill();
-    g.fillStyle = '#ffb347'; g.font = '11px Orbitron, monospace'; g.textAlign = 'right';
+    g.fillStyle = '#ffb347'; g.font = '11px "Barlow Condensed", sans-serif'; g.textAlign = 'right';
     g.fillText('RNG ' + range * 10 + 'M', W - 10, 20);
     g.fillText('CONTACTS ' + enemies.length, W - 10, H - 10);
     s.tex.needsUpdate = true;
@@ -5968,7 +5996,7 @@
   function _drawSystems(s) {
     var g = _mfdFrame(s, 'SYSTEMS'), W = s.cv.width;
     function bar(y, label, frac, col) {
-      g.fillStyle = '#ffb347'; g.font = '11px Orbitron, monospace'; g.textAlign = 'left'; g.fillText(label, 10, y);
+      g.fillStyle = '#ffb347'; g.font = '11px "Barlow Condensed", sans-serif'; g.textAlign = 'left'; g.fillText(label, 10, y);
       g.strokeStyle = 'rgba(255,179,71,0.6)'; g.strokeRect(90, y - 10, W - 110, 11);
       g.fillStyle = col; g.fillRect(91, y - 9, (W - 112) * Math.max(0, Math.min(1, frac)), 9);
     }
@@ -5977,9 +6005,9 @@
     bar(66, 'HEAT', heat / 100, overheated ? '#ff4d5e' : heat > 70 ? '#ffb347' : '#5dff9c');
     var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
     bar(86, 'THRUST', thr, '#33ccff');
-    g.font = '11px Orbitron, monospace'; g.fillStyle = '#ffb347';
+    g.font = '11px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffb347';
     g.fillText('HARDPOINTS', 10, 112);
-    g.fillStyle = '#e6f0ff'; g.font = '10px Orbitron, monospace';
+    g.fillStyle = '#e6f0ff'; g.font = '10px "Barlow Condensed", sans-serif';
     mounts.forEach(function(m, i) {
       g.fillText((i === primaryMount ? '▶ ' : '  ') + m.size + '  ' + (m.w.name || m.w.style).toUpperCase(), 10, 128 + i * 15);
     });
@@ -7655,13 +7683,13 @@
   }
   function updateHomeInfo() {
     var top = getHS();
-    homeHsEl.textContent    = top.length ? 'BEST: ' + top[0].toLocaleString() : '';
-    homeChipsEl.textContent = 'CHIPS: ' + chips.toLocaleString();
+    homeHsEl.textContent    = top.length ? top[0].toLocaleString() : '—';
+    homeChipsEl.textContent = chips.toLocaleString();
     var _srEl = document.getElementById('home-skill-rating');
     if (_srEl) {
-      var _labels = ['RECRUIT','CADET','PILOT','ACE','VETERAN','ELITE','LEGEND'];
+      var _labels = ['Recruit','Cadet','Pilot','Ace','Veteran','Elite','Legend'];
       var _label = _labels[Math.min(6, Math.floor(_skillRating / 15))];
-      _srEl.textContent = '⚡ SKILL: ' + _skillRating + '/100  ·  ' + _label + '  (TIER ' + _skillTier() + ' ENEMIES)';
+      _srEl.textContent = 'Skill ' + _skillRating + '/100 · ' + _label + ' · facing tier ' + _skillTier() + ' enemies';
     }
   }
 
@@ -8816,7 +8844,10 @@
   var _cvFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);  // model nose is +Z
 
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
-  function _renderCam() { return _isChase() ? _chaseCam : camera; }
+  // Main menu: the pilot's own ship turns slowly on the right of the screen
+  function _isShowcase() { return gameState === 'home' && !!_chaseCam && !!_playerShip && homeEl.style.display !== 'none'; }
+  function _renderCam() { return (_isChase() || _isShowcase()) ? _chaseCam : camera; }
+  var _showT = 0, _scRight = new THREE.Vector3();
   function toggleCamView() {
     camView = camView === 'chase' ? 'cockpit' : 'chase';
     try { localStorage.setItem('sa_cam', camView); } catch (e) {}
@@ -8843,8 +8874,26 @@
 
   function _updateViewCams(dt) {
     var chase = _isChase();
-    if (_cockpit) _cockpit.grp.visible = !chase;
+    var flying = gameState === 'playing' || gameState === 'paused';
+    if (_cockpit) _cockpit.grp.visible = flying && !chase;
     if (!_playerShip) return;
+    if (_isShowcase()) {
+      _showT += dt;
+      _playerShip.visible = true;
+      _playerShip.position.copy(camera.position);
+      _playerShip.rotation.set(Math.sin(_showT * 0.5) * 0.05, _showT * 0.16, Math.sin(_showT * 0.35) * 0.12);
+      var narrow = window.innerWidth < 760;
+      var r = narrow ? 15 : 12.5;
+      _chaseCam.position.set(camera.position.x + Math.sin(0.6) * r, camera.position.y + 3.2, camera.position.z + Math.cos(0.6) * r);
+      _chaseCam.up.set(0, 1, 0);
+      // look a little left of the ship so it sits in the right half, clear of the menu
+      _cvLook.subVectors(camera.position, _chaseCam.position).normalize();
+      _scRight.crossVectors(_cvLook, _chaseCam.up).normalize();
+      _cvLook.copy(camera.position).addScaledVector(_scRight, narrow ? 0 : -5.2).add(_cvUp.set(0, 0.6, 0));
+      _chaseCam.lookAt(_cvLook);
+      _chaseSnap = true;
+      return;
+    }
     _playerShip.visible = chase && !playerRespawning;
     if (!chase) { _chaseSnap = true; return; }
     _playerShip.position.copy(camera.position);
@@ -9143,7 +9192,7 @@
     }
     function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
     function text(t, x, y, align, size, col) {
-      ctx.font = 'bold ' + Math.round(size * _uiScale) + 'px Orbitron, monospace';
+      ctx.font = 'bold ' + Math.round(size * _uiScale) + 'px "Barlow Condensed", sans-serif';
       ctx.textAlign = align || 'center'; ctx.fillStyle = col || GREEN; ctx.fillText(t, x, y);
     }
 
@@ -9479,7 +9528,7 @@
     _net.on('_close', function() { joined = false; refreshInput(); });
 
     function updateUnread() {
-      unreadEl.style.display = unread > 0 ? 'block' : 'none';
+      unreadEl.style.display = unread > 0 ? 'inline-block' : 'none';
       unreadEl.textContent = unread > 9 ? '9+' : unread;
     }
     function toggle() {
@@ -9744,7 +9793,7 @@
     function afterLogin() {
       loginScreen.style.display = 'none';
       loadProgress();
-      document.getElementById('home-user-name').textContent = 'COMMANDER: ' + _getDisplayName();
+      document.getElementById('home-user-name').textContent = _getDisplayName();
       homeEl.style.display = 'flex';
       updateHomeInfo();
     }
