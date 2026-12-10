@@ -1743,8 +1743,6 @@
   var _bGeoCache = {};  // player bullet geometries, keyed by type
   var _bMatCache = {};  // player bullet materials, keyed by colour int
   var _eMatCache = {};  // enemy bullet materials, keyed by colour int
-  var _enemyShipMatCache = {};  // enemy ship PBR materials, keyed by eCol
-  var _allyShipMatCache  = {};  // ally ship PBR materials, keyed by col
 
   // Boss bullet resources — created once, reused every shot
   var _bossHeavyGeo   = new THREE.SphereGeometry(0.75, 8, 8);
@@ -3648,8 +3646,45 @@
     document.getElementById('ws-list').innerHTML = html;
   }
 
+  // 3D turntable of the current build (its own small renderer, only runs while
+  // the workshop is open)
+  var _wsPrev = null;
+  function _renderPreview() {
+    var cv = document.getElementById('ws-preview');
+    if (!cv) return;
+    if (!_wsPrev) {
+      var r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true });
+      r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+      var sc = new THREE.Scene();
+      sc.add(new THREE.HemisphereLight(0xbfd8ff, 0x20150a, 0.9));
+      var key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 6, 5); sc.add(key);
+      var rim = new THREE.DirectionalLight(0xff9a50, 0.8); rim.position.set(-5, 2, -6); sc.add(rim);
+      var cam = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
+      cam.position.set(7.5, 4.2, 7.5); cam.lookAt(0, -0.2, 0);
+      var pivot = new THREE.Group(); sc.add(pivot);
+      _wsPrev = { r: r, sc: sc, cam: cam, pivot: pivot, ship: null, key: '' };
+      (function spin() {
+        if (hangarEl.style.display !== 'none') {
+          var w = cv.clientWidth, h = cv.clientHeight;
+          if (w && (cv.width !== Math.round(w * r.getPixelRatio()))) { r.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+          pivot.rotation.y += 0.006;
+          r.render(sc, cam);
+        }
+        requestAnimationFrame(spin);
+      }());
+    }
+    var key = JSON.stringify(build);
+    if (key === _wsPrev.key) return;
+    _wsPrev.key = key;
+    if (_wsPrev.ship) _wsPrev.pivot.remove(_wsPrev.ship);
+    _wsPrev.ship = buildShipFromBuild(build, 0xc0392b).group;
+    _wsPrev.pivot.add(_wsPrev.ship);
+  }
+
   function renderHangar() {
     hangarChips.textContent = chips.toLocaleString();
+    _renderPreview();
     _renderSchematic();
     _renderStats();
     _renderList();
@@ -3967,69 +4002,13 @@
   function spawnAlly(idx) {
     var cfg = _allyConfig[idx];
     var col = cfg.col;
-    if (!_allyShipMatCache[col]) {
-      var _ae  = new THREE.Color(col).multiplyScalar(0.25);
-      var _am  = new THREE.MeshStandardMaterial({ color: col, emissive: _ae, emissiveIntensity: 0.30, roughness: 0.42, metalness: 0.80 });
-      var _adm = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.40).getHex(), emissive: _ae, emissiveIntensity: 0.12, roughness: 0.65, metalness: 0.58 });
-      var _apm = new THREE.MeshStandardMaterial({ color: new THREE.Color(col).multiplyScalar(0.28).getHex(), roughness: 0.72, metalness: 0.52 });
-      var _acm = new THREE.MeshStandardMaterial({ color: 0xaaddff, emissive: 0x224488, emissiveIntensity: 0.55, roughness: 0.04, metalness: 0.10, transparent: true, opacity: 0.72 });
-      _am._shared = true; _adm._shared = true; _apm._shared = true; _acm._shared = true;
-      _allyShipMatCache[col] = { mat: _am, dimMat: _adm, panelMat: _apm, cpMat: _acm };
-    }
-    var _ac  = _allyShipMatCache[col];
-    var mat = _ac.mat, dimMat = _ac.dimMat;
-    var emissiveCol = new THREE.Color(col).multiplyScalar(0.25); // kept for PointLight colour ref
+    // Wingmen fly random builds from the workshop catalogue, in their squadron colour
     var g = new THREE.Group();
-    // Two-section fuselage
-    var bodyFwd = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.44, 1.60, 10), mat);
-    bodyFwd.rotation.x = Math.PI / 2; bodyFwd.position.set(0, 0, -0.52); g.add(bodyFwd);
-    var bodyAft = new THREE.Mesh(new THREE.CylinderGeometry(0.44, 0.55, 1.40, 10), mat);
-    bodyAft.rotation.x = Math.PI / 2; bodyAft.position.set(0, 0, 0.82); g.add(bodyAft);
-    // Nose
-    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.36, 1.8, 10), mat);
-    nose.rotation.x = Math.PI / 2; nose.position.set(0, 0, -2.22); g.add(nose);
-    // Dorsal spine
-    var spine = new THREE.Mesh(new THREE.BoxGeometry(0.09, 2.90, 0.16), dimMat);
-    spine.position.set(0, 0.44, 0.10); g.add(spine);
-    // Hull accent stripe
-    var stripeMatA = new THREE.MeshBasicMaterial({ color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-    var stripe = new THREE.Mesh(new THREE.BoxGeometry(0.025, 3.00, 0.05), stripeMatA);
-    stripe.position.set(0, 0.50, 0.05); g.add(stripe);
-    // Cockpit
-    var cpMat = _ac.cpMat;
-    var cp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 6, 0, Math.PI*2, 0, Math.PI*0.55), cpMat);
-    cp.position.set(0, 0.33, -0.6); g.add(cp);
-    // Swept wings with slight dihedral
-    [-1, 1].forEach(function(s) {
-      var wing = new THREE.Mesh(new THREE.BoxGeometry(0.10, 1.55, 1.80), mat);
-      wing.position.set(s * 0.98, 0.04, 0.18); wing.rotation.z = s * -0.12; g.add(wing);
-    });
-    // Vertical stabilizer
-    var fin = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.60, 0.95), dimMat);
-    fin.position.set(0, 0.50, 0.95); g.add(fin);
-    // Engine
-    var eng = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.20, 0.42, 8),
-      new THREE.MeshBasicMaterial({ color: col }));
-    eng.rotation.x = Math.PI / 2; eng.position.set(0, 0, 1.55); g.add(eng);
-    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.06, 6, 12),
-      new THREE.MeshBasicMaterial({ color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true }));
-    ring.position.set(0, 0, 1.55); g.add(ring);
+    var model = buildShipFromBuild(cfg.build || (cfg.build = _randomAllyBuild()), col);
+    g.add(model.group);
+    var eng = model.eng;
+    eng.material.color.setHex(col);
     g.add(new THREE.PointLight(col, 1.8, 11));
-
-    // Panel lines across fuselage
-    var allyPanelMat = _ac.panelMat;
-    [-0.55, 0.25, 1.05].forEach(function(z) {
-      var pl = new THREE.Mesh(new THREE.BoxGeometry(0.90, 0.045, 0.22), allyPanelMat);
-      pl.position.set(0, 0, z); g.add(pl);
-    });
-    // Antenna mast
-    var ant = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.50, 5), dimMat);
-    ant.position.set(0.16, 0.46, -0.92); g.add(ant);
-    // Wing strakes (leading-edge root extension)
-    [-1, 1].forEach(function(s) {
-      var strake = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.11, 0.52), dimMat);
-      strake.position.set(s * 0.48, 0.0, -0.60); g.add(strake);
-    });
 
     var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
@@ -6017,86 +5996,224 @@
     })));
   }
 
+  // ── Ship models ─────────────────────────────────────────────────────────────
+  // Procedural fighters, nose along +Z (Object3D.lookAt points +Z at the
+  // target, so ships fly nose-first). Player/ally ships are generated from a
+  // real build -- core = fuselage, wings = wing layout, engine = nacelles,
+  // each weapon sits on its actual hardpoint -- with rebel-style grey hulls
+  // and squadron stripes. Enemies are an Imperial-style line: TIE-style
+  // interceptors and twin-tailed strike jets in dark grey with tier colours.
+  var _shipGeo = {}, _shipMat = {};
+  function _geo(key, make) { return _shipGeo[key] || (_shipGeo[key] = make()); }
+  function _mat(key, make) { if (!_shipMat[key]) { _shipMat[key] = make(); _shipMat[key]._shared = true; } return _shipMat[key]; }
+  function _std(col, rough, metal, emissive) {
+    return _mat('s' + col + rough + metal + (emissive || 0), function() {
+      return new THREE.MeshStandardMaterial({ color: col, roughness: rough, metalness: metal, emissive: emissive || 0x000000, emissiveIntensity: emissive ? 0.6 : 0 });
+    });
+  }
+  function _part(geo, mat, x, y, z, rx, ry, rz, sx, sy, sz, parent) {
+    var m = new THREE.Mesh(geo, mat);
+    m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0);
+    if (sx) m.scale.set(sx, sy, sz);
+    parent.add(m); return m;
+  }
+  var G = {
+    box:   function() { return _geo('box', function() { return new THREE.BoxGeometry(1, 1, 1); }); },
+    cyl:   function() { return _geo('cyl', function() { return new THREE.CylinderGeometry(0.5, 0.5, 1, 12); }); },
+    cylZ:  function() { return _geo('cylZ', function() { var g = new THREE.CylinderGeometry(0.5, 0.5, 1, 12); g.rotateX(Math.PI / 2); return g; }); },
+    taper: function() { return _geo('taper', function() { var g = new THREE.CylinderGeometry(0.18, 0.5, 1, 8); g.rotateX(Math.PI / 2); return g; }); },
+    cone:  function() { return _geo('cone', function() { var g = new THREE.ConeGeometry(0.5, 1, 10); g.rotateX(Math.PI / 2); return g; }); },
+    dome:  function() { return _geo('dome', function() { return new THREE.SphereGeometry(0.5, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.55); }); },
+    ball:  function() { return _geo('ball', function() { return new THREE.SphereGeometry(0.5, 16, 12); }); },
+    ring:  function() { return _geo('ring', function() { return new THREE.TorusGeometry(0.5, 0.08, 8, 20); }); },
+    hex:   function() { return _geo('hex', function() { var g = new THREE.CylinderGeometry(0.5, 0.5, 1, 6); g.rotateZ(Math.PI / 2); return g; }); },
+    // Swept wing panel: root at x=0, span to x=1, sweep back along -Z
+    wing:  function() { return _geo('wing', function() {
+      var s = new THREE.Shape();
+      s.moveTo(0, 0.55); s.lineTo(1, 0.05); s.lineTo(1, -0.22); s.lineTo(0, -0.55); s.lineTo(0, 0.55);
+      var g = new THREE.ExtrudeGeometry(s, { depth: 0.06, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2); g.translate(0, 0.03, 0); return g;
+    }); },
+    delta: function() { return _geo('delta', function() {
+      var s = new THREE.Shape();
+      s.moveTo(0, 0.9); s.lineTo(1, -0.45); s.lineTo(1, -0.62); s.lineTo(0, -0.62); s.lineTo(0, 0.9);
+      var g = new THREE.ExtrudeGeometry(s, { depth: 0.07, bevelEnabled: false });
+      g.rotateX(-Math.PI / 2); g.translate(0, 0.035, 0); return g;
+    }); },
+  };
+  function _glow(col) {
+    return new THREE.MeshBasicMaterial({ color: col, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  }
+
+  // Core -> fuselage proportions and trim
+  var CORE_STYLE = {
+    vanguard:   { len: 4.2, w: 0.62, h: 0.55, plates: false, trim: 0xd9662b },
+    spectre:    { len: 4.8, w: 0.45, h: 0.42, plates: false, trim: 0x4fd1ff },
+    warden:     { len: 4.0, w: 0.82, h: 0.7,  plates: true,  trim: 0x7fbf5f },
+    frost:      { len: 4.3, w: 0.6,  h: 0.55, plates: false, trim: 0x9fe8ff, vents: 0x66ddff },
+    inferno:    { len: 4.3, w: 0.62, h: 0.56, plates: false, trim: 0xff5a1f, vents: 0xff6a00 },
+    tempest:    { len: 4.4, w: 0.58, h: 0.55, plates: false, trim: 0xb07cff, coils: true },
+    armageddon: { len: 4.6, w: 0.7,  h: 0.6,  plates: true,  trim: 0xff2233, vents: 0xff1133, dark: true },
+  };
+  // Engine -> nacelle layout + exhaust colour
+  var ENGINE_STYLE = {
+    ion:    { n: 2, r: 0.26, len: 1.4, col: 0x55aaff },
+    scout:  { n: 1, r: 0.42, len: 1.8, col: 0x88f0ff },
+    titan:  { n: 4, r: 0.2,  len: 1.2, col: 0xff8844 },
+    vector: { n: 2, r: 0.24, len: 1.5, col: 0x66ffcc, vanes: true },
+    pulse:  { n: 2, r: 0.3,  len: 1.3, col: 0xc488ff, rings: true },
+  };
+
+  // Builds a ship from a player-style build. Returns { group, eng (shared
+  // exhaust material, recoloured by the game loop), shield }.
+  function buildShipFromBuild(b, stripeCol) {
+    var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
+    var eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion;
+    var wings = PART_BY_ID[b.wings] || PART_BY_ID.sparrow;
+    var g = new THREE.Group();
+    var hull  = _std(core.dark ? 0x2a2c31 : 0xb5bac1, 0.62, 0.35);
+    var dark  = _std(0x4a4f57, 0.7, 0.45);
+    var trim  = _std(core.trim, 0.55, 0.25);
+    var stripe = _std(stripeCol || 0xc0392b, 0.55, 0.25);
+    var glass = _mat('glass', function() { return new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.6, emissive: 0x0a2233, emissiveIntensity: 0.5 }); });
+    var engMat = _glow(eng.col);
+    var L = core.len, W = core.w, H = core.h;
+
+    // Fuselage: main body, tapered nose, cockpit, spine and panel detail
+    _part(G.box(), hull, 0, 0, 0, 0, 0, 0, W * 1.3, H, L * 0.55, g);
+    _part(G.taper(), hull, 0, 0, L * 0.52, 0, 0, Math.PI / 4, W * 1.55, W * 1.55, L * 0.5, g);
+    _part(G.cone(), dark, 0, 0, L * 0.8, 0, 0, 0, W * 0.45, W * 0.45, L * 0.14, g);
+    _part(G.dome(), glass, 0, H * 0.45, L * 0.14, -0.15, 0, 0, W * 0.95, H * 0.9, W * 1.6, g);
+    _part(G.box(), dark, 0, H * 0.55, -L * 0.12, 0, 0, 0, W * 0.35, H * 0.2, L * 0.4, g);           // dorsal spine
+    _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);         // squadron stripes
+    _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
+    _part(G.box(), trim, 0, H * 0.51, L * 0.36, 0, 0, 0, W * 0.9, 0.02, L * 0.08, g);
+    if (core.plates) [-1, 1].forEach(function(s) { _part(G.box(), dark, s * W * 0.7, 0, 0, 0, 0, 0, 0.12, H * 1.05, L * 0.5, g); });
+    if (core.vents) {
+      var vMat = _glow(core.vents);
+      [-1, 1].forEach(function(s) { for (var i = 0; i < 3; i++) _part(G.box(), vMat, s * W * 0.66, -H * 0.15, -L * 0.05 - i * 0.25, 0, 0, 0, 0.03, H * 0.18, 0.12, g); });
+    }
+    if (core.coils) for (var c = 0; c < 3; c++) _part(G.ring(), trim, 0, H * 0.62, -L * 0.15 - c * 0.3, Math.PI / 2, 0, 0, W * 0.7, W * 0.7, W * 0.7, g);
+
+    // Wings: layout from the wings part, hardpoints from its mount positions
+    var span = 2.2;
+    function wingPanel(side, y, rz, shape, sx, sz, mat) {
+      _part(shape === 'delta' ? G.delta() : G.wing(), mat || hull, side * W * 0.6, y, -L * 0.05, 0, side < 0 ? Math.PI : 0, side * rz,
+            sx, 1, sz, g);
+      // stripe along the leading edge
+      _part(G.box(), stripe, side * (W * 0.6 + sx * 0.5), y + 0.05, -L * 0.05 + sz * 0.2, 0, 0, side * rz, sx * 0.5, 0.02, 0.06, g);
+    }
+    switch (b.wings) {
+      case 'trident':                                  // X-wing S-foils
+        [-1, 1].forEach(function(s) { wingPanel(s, 0.12, 0.22, 'wing', span, 1.4); wingPanel(s, -0.12, -0.22, 'wing', span, 1.4); });
+        break;
+      case 'warlord':  [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.04, 'delta', span * 1.1, 2.0); }); break;
+      case 'bastion':  [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.0, 'wing', span * 0.9, 1.9, dark); }); break;
+      case 'lancer':   [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.12, 'wing', span * 0.7, 1.3); }); break;
+      case 'hydra':
+        [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.08, 'wing', span, 1.5); });
+        _part(G.wing(), hull, 0, -H * 0.4, -L * 0.05, 0, 0, -Math.PI / 2, 1.1, 1, 1.3, g);   // ventral fin
+        break;
+      default:         [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.1, 'wing', span, 1.5); });
+    }
+    // Weapons on their real hardpoints (mount x/y scaled onto the wing span)
+    var wMat = _std(0x2b2f35, 0.5, 0.6);
+    var muzzle = _glow(0xff4433);
+    wings.mounts.forEach(function(m, i) {
+      var wid = b.weapons && b.weapons[i];
+      if (!wid) return;
+      var x = m.x * 1.7, y = m.y * 0.6, z = L * 0.15;
+      if (m.s === 'L') {
+        _part(G.cylZ(), wMat, x, y, z + 0.6, 0, 0, 0, 0.09, 0.09, 1.6, g);
+        _part(G.cylZ(), muzzle, x, y, z + 1.42, 0, 0, 0, 0.06, 0.06, 0.05, g);
+      } else if (m.s === 'M') {
+        _part(G.box(), wMat, x, y, z + 0.2, 0, 0, 0, 0.32, 0.24, 1.1, g);
+        [-1, 1].forEach(function(s) { _part(G.cylZ(), wMat, x + s * 0.09, y, z + 0.9, 0, 0, 0, 0.07, 0.07, 0.8, g); });
+      } else {
+        _part(G.cylZ(), wMat, x, y - 0.05, z + 0.3, 0, 0, 0, 0.36, 0.36, 1.6, g);
+        _part(G.cylZ(), dark, x, y - 0.05, z + 1.35, 0, 0, 0, 0.18, 0.18, 0.7, g);
+        _part(G.ring(), _glow(0xff6633), x, y - 0.05, z + 1.72, 0, 0, 0, 0.36, 0.36, 0.36, g);
+      }
+    });
+
+    // Engines: nacelles with exhaust glow (all share engMat so the game loop
+    // can recolour the whole exhaust through userData.eng)
+    var engMesh = null;
+    for (var e = 0; e < eng.n; e++) {
+      var ex = eng.n === 1 ? 0 : eng.n === 2 ? (e ? 1 : -1) * (W * 0.6 + eng.r) : ((e % 2 ? 1 : -1) * (W * 0.55 + eng.r * 0.8));
+      var ey = eng.n === 4 ? (e < 2 ? 0.22 : -0.22) : 0;
+      _part(G.cylZ(), dark, ex, ey, -L * 0.3, 0, 0, 0, eng.r * 2, eng.r * 2, eng.len, g);
+      _part(G.ring(), trim, ex, ey, -L * 0.3 - eng.len * 0.5, 0, 0, 0, eng.r * 2.1, eng.r * 2.1, eng.r * 2.1, g);
+      var glowM = _part(G.cylZ(), engMat, ex, ey, -L * 0.3 - eng.len * 0.52, 0, 0, 0, eng.r * 1.6, eng.r * 1.6, 0.08, g);
+      if (!engMesh) engMesh = glowM;
+      if (eng.vanes) for (var v = 0; v < 4; v++) _part(G.box(), dark, ex, ey, -L * 0.3 - eng.len * 0.55, 0, 0, v * Math.PI / 4, eng.r * 2.4, 0.04, 0.12, g);
+      if (eng.rings) _part(G.ring(), engMat, ex, ey, -L * 0.3 - eng.len * 0.75, 0, 0, 0, eng.r * 1.5, eng.r * 1.5, eng.r * 1.5, g);
+    }
+    return { group: g, eng: engMesh, engColor: eng.col };
+  }
+
+  // Imperial-style hostiles. type: 'interceptor' (TIE-like) or 'striker' (twin-tail jet)
+  function buildEnemyShip(type, accent, scale) {
+    var g = new THREE.Group();
+    var hull = _std(0x3b3e45, 0.55, 0.55), dark = _std(0x15171b, 0.75, 0.5);
+    var acc = _std(accent, 0.5, 0.35, new THREE.Color(accent).multiplyScalar(0.25).getHex());
+    var glass = _mat('eglass', function() { return new THREE.MeshStandardMaterial({ color: 0x220a0a, roughness: 0.1, metalness: 0.5, emissive: 0x330808, emissiveIntensity: 0.7 }); });
+    var engMat = _glow(accent), engMesh;
+    if (type === 'interceptor') {
+      _part(G.ball(), hull, 0, 0, 0, 0, 0, 0, 1.25, 1.25, 1.25, g);                              // cockpit ball
+      _part(G.ring(), dark, 0, 0, 0.6, 0, 0, 0, 0.85, 0.85, 0.85, g);                            // viewport frame
+      _part(G.cylZ(), glass, 0, 0, 0.58, 0, 0, 0, 0.6, 0.6, 0.06, g);
+      [-1, 1].forEach(function(s) {
+        _part(G.cyl(), hull, s * 0.95, 0, 0, 0, 0, Math.PI / 2, 0.3, 1.0, 0.3, g);               // wing pylon
+        _part(G.hex(), dark, s * 1.55, 0, 0, 0, 0, 0, 0.12, 3.0, 2.6, g);                        // hex solar panel
+        for (var k = -1; k <= 1; k++) _part(G.box(), acc, s * 1.62, k * 0.75, 0, 0, 0, 0, 0.03, 0.05, 2.2, g);
+        _part(G.box(), hull, s * 1.62, 0, 0, 0, 0, 0, 0.05, 2.9, 0.08, g);
+      });
+      engMesh = _part(G.cylZ(), engMat, 0, 0, -0.62, 0, 0, 0, 0.5, 0.5, 0.06, g);
+      [-1, 1].forEach(function(s) { _part(G.cylZ(), _glow(0xff3322), s * 0.25, -0.35, 0.7, 0, 0, 0, 0.08, 0.08, 0.3, g); });
+    } else {
+      _part(G.box(), hull, 0, 0, 0, 0, 0, 0, 0.9, 0.5, 3.2, g);                                  // fuselage
+      _part(G.taper(), hull, 0, 0, 2.2, 0, 0, Math.PI / 4, 1.1, 0.9, 1.6, g);                    // nose
+      _part(G.dome(), glass, 0, 0.28, 1.1, -0.1, 0, 0, 0.55, 0.45, 1.2, g);
+      [-1, 1].forEach(function(s) {
+        _part(G.delta(), hull, s * 0.42, -0.05, -0.2, 0, s < 0 ? Math.PI : 0, 0, 2.2, 1, 1.8, g);  // delta wing
+        _part(G.box(), acc, s * 1.9, 0.02, -0.6, 0, 0, 0, 0.5, 0.03, 0.5, g);                     // wingtip marking
+        _part(G.box(), dark, s * 0.75, 0.75, -1.25, 0, 0, s * 0.35, 0.06, 1.1, 0.9, g);           // canted twin tails
+        _part(G.box(), dark, s * 0.62, 0.05, 0.9, 0, 0, 0, 0.3, 0.35, 0.9, g);                    // intakes
+        _part(G.cylZ(), dark, s * 0.95, -0.15, 0.6, 0, 0, 0, 0.1, 0.1, 1.4, g);                   // wing cannons
+      });
+      _part(G.box(), acc, 0, 0.26, 0.2, 0, 0, 0, 0.92, 0.02, 0.3, g);
+      _part(G.cylZ(), dark, 0, 0, -1.75, 0, 0, 0, 0.8, 0.6, 0.4, g);                             // exhaust
+      engMesh = _part(G.cylZ(), engMat, 0, 0, -1.97, 0, 0, 0, 0.62, 0.48, 0.06, g);
+    }
+    if (scale && scale !== 1) g.scale.setScalar(scale);
+    return { group: g, eng: engMesh };
+  }
+
+  // Random part combinations for AI wingmen, so allies show off the builder
+  function _randomAllyBuild() {
+    function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+    var wings = pick(WINGS);
+    var cores = CORES.filter(function(c) { return !c.campaignReward; });
+    return { core: pick(cores).id, wings: wings.id, engine: pick(ENGINES).id,
+      weapons: wings.mounts.map(function(m) { return pick(WEAPONS.filter(function(w) { return w.size === m.s; })).id; }) };
+  }
+
   // ── Enemy factory ──────────────────────────────────────────────────────────
   function spawnEnemy() {
     var g   = new THREE.Group();
     // In team mode each enemy gets a random squad role (stats + hostile tint)
     var _role = (gameMode === 'team') ? _randRole() : null;
     var eCol  = _role ? _role.eCol : (levelCfg ? levelCfg.col  : 0xcc1111);
-    var eEmit = levelCfg ? levelCfg.emit : 0x440000;
-    if (!_enemyShipMatCache[eCol]) {
-      var _dc = new THREE.Color(eCol).multiplyScalar(0.45).getHex();
-      var _em = new THREE.MeshStandardMaterial({ color: eCol,  emissive: eEmit, emissiveIntensity: 0.28, roughness: 0.52, metalness: 0.74 });
-      var _dm = new THREE.MeshStandardMaterial({ color: _dc,   emissive: eEmit, emissiveIntensity: 0.14, roughness: 0.70, metalness: 0.56 });
-      var _cp = new THREE.MeshStandardMaterial({ color: 0x88ccff, emissive: 0x1133aa, emissiveIntensity: 0.58, roughness: 0.04, metalness: 0.06, transparent: true, opacity: 0.75 });
-      var _pm = new THREE.MeshStandardMaterial({ color: _dc, roughness: 0.78, metalness: 0.52 });
-      _em._shared = true; _dm._shared = true; _cp._shared = true; _pm._shared = true;
-      _enemyShipMatCache[eCol] = { mat: _em, darkMat: _dm, cpMat: _cp, panelMat: _pm, darkCol: _dc };
-    }
-    var _ec  = _enemyShipMatCache[eCol];
-    var mat = _ec.mat, darkMat = _ec.darkMat, darkCol = _ec.darkCol;
-
-    // Two-section fuselage: forward (slender) + aft (wide)
-    var bodyFwd = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.50, 1.55, 10), mat);
-    bodyFwd.rotation.x = Math.PI/2; bodyFwd.position.set(0, 0, -0.55); g.add(bodyFwd);
-    var bodyAft = new THREE.Mesh(new THREE.CylinderGeometry(0.50, 0.64, 1.35, 10), mat);
-    bodyAft.rotation.x = Math.PI/2; bodyAft.position.set(0, 0, 0.85); g.add(bodyAft);
-    // Nose cone
-    var nose = new THREE.Mesh(new THREE.ConeGeometry(0.43, 1.6, 10), mat);
-    nose.rotation.x = Math.PI/2; nose.position.set(0, 0, -2.13); g.add(nose);
-    // Fuselage spine ridge (dorsal)
-    var spine = new THREE.Mesh(new THREE.BoxGeometry(0.10, 2.80, 0.18), darkMat);
-    spine.position.set(0, 0.50, 0.15); g.add(spine);
-    var spineNose = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.30, 0.12), darkMat);
-    spineNose.position.set(0, 0.48, -1.50); g.add(spineNose);
-    // Hull accent stripe (emissive)
-    var stripeCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
-    var stripeMat = new THREE.MeshBasicMaterial({ color: stripeCol, blending: THREE.AdditiveBlending, depthWrite: false });
-    var stripe = new THREE.Mesh(new THREE.BoxGeometry(0.03, 2.90, 0.06), stripeMat);
-    stripe.position.set(0, 0.58, 0.05); g.add(stripe);
-    // Cockpit bubble
-    var cpMat = _ec.cpMat;
-    var cp = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 6, 0, Math.PI*2, 0, Math.PI*0.55), cpMat);
-    cp.position.set(0, 0.38, -0.55); g.add(cp);
-    // Swept wings
-    [-1, 1].forEach(function(s) {
-      var wing = new THREE.Mesh(new THREE.BoxGeometry(0.12, 1.70, 1.55), mat);
-      wing.position.set(s * 1.08, -0.06, 0.28); wing.rotation.z = s * 0.18; g.add(wing);
-      var tip = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.50, 0.55), darkMat);
-      tip.position.set(s * 1.65, -0.06, 0.44); g.add(tip);
-    });
-    // Engine pods
-    [-1, 1].forEach(function(s) {
-      var pod = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.20, 0.95, 6), darkMat);
-      pod.rotation.x = Math.PI/2; pod.position.set(s * 0.65, -0.1, 1.15); g.add(pod);
-    });
-
-    // Fuselage panel lines
-    var ePanelMat = _ec.panelMat;
-    [-1.05, -0.10, 0.85].forEach(function(z) {
-      var pl = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.05, 0.26), ePanelMat);
-      pl.position.set(0, 0, z); g.add(pl);
-    });
-    // Under-wing gun barrels
-    [-1, 1].forEach(function(s) {
-      var barrel = new THREE.Mesh(new THREE.CylinderGeometry(0.050, 0.050, 1.00, 6), darkMat);
-      barrel.rotation.x = Math.PI/2; barrel.position.set(s * 0.90, -0.24, -0.95); g.add(barrel);
-      var muzzle = new THREE.Mesh(new THREE.TorusGeometry(0.056, 0.013, 5, 10), darkMat);
-      muzzle.position.set(s * 0.90, -0.24, -1.48); g.add(muzzle);
-    });
-    // Air intake scoops on fuselage sides
-    [-1, 1].forEach(function(s) {
-      var scoop = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.22, 0.54), darkMat);
-      scoop.position.set(s * 0.52, 0.26, 0.06); g.add(scoop);
-    });
-
+    // Imperial-style hostiles: TIE-style interceptors and twin-tail strike jets
     var engCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
-    var engMatB = new THREE.MeshBasicMaterial({ color: engCol });
-    var eng = new THREE.Mesh(new THREE.CylinderGeometry(0.30, 0.24, 0.45, 8), engMatB);
-    eng.rotation.x = Math.PI/2; eng.position.set(0, 0, 1.6); g.add(eng);
-    var ring = new THREE.Mesh(new THREE.TorusGeometry(0.30, 0.07, 6, 12),
-      new THREE.MeshBasicMaterial({ color: engCol, blending: THREE.AdditiveBlending, depthWrite: false }));
-    ring.position.set(0, 0, 1.6); g.add(ring);
+    var shipType;
+    if (_role) shipType = (_role.role === 'SNIPER' || _role.role === 'SKIRMISH') ? 'interceptor' : 'striker';
+    else if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|VOID/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
+    else shipType = Math.random() < 0.5 ? 'interceptor' : 'striker';
+    var model = buildEnemyShip(shipType, engCol, _role && _role.role === 'TANK' ? 1.25 : 1);
+    g.add(model.group);
+    var eng = model.eng;
     g.add(new THREE.PointLight(engCol, 2.2, 14));
 
     var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
@@ -9212,7 +9329,14 @@
   animate();
 
   // Read-only state probe for automated tests; only exists if a test opts in before load
-  if (window.__SA_DEBUG) window.__SA = { state: function() {
+  if (window.__SA_DEBUG) window.__SA = {
+    // test-only: show an enemy model on the workshop turntable
+    previewEnemy: function(type, col) {
+      if (!_wsPrev) return;
+      if (_wsPrev.ship) _wsPrev.pivot.remove(_wsPrev.ship);
+      _wsPrev.ship = buildEnemyShip(type, col || 0xff3300).group; _wsPrev.pivot.add(_wsPrev.ship); _wsPrev.key = 'enemy';
+    },
+    state: function() {
     return { mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
