@@ -2161,6 +2161,7 @@
     coolMult     = cb.cool;
     evadeChance  = cb.evade;
     ability      = ABILITIES[cb.ability] || null;
+    if (scene) _refreshPlayerShip(b && compileBuild(b, lvlOf) ? b : STARTER_BUILD);
   }
   function applyShip() { applyBuild(build); }
 
@@ -5345,6 +5346,15 @@
       e.preventDefault();
       useAbility();
     }, { passive: false });
+    function tap(id, fn) { document.getElementById(id).addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false }); }
+    tap('touch-msl-btn', function() { _acx.fire(); });
+    tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
+    tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
+    var higBtn = document.getElementById('touch-hig-btn');
+    higBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.highG = true; higBtn.classList.add('on'); }, { passive: false });
+    ['touchend', 'touchcancel'].forEach(function(ev) {
+      higBtn.addEventListener(ev, function(e) { e.preventDefault(); flight.highG = false; higBtn.classList.remove('on'); }, { passive: false });
+    });
 
     // ── Steering: floating joystick ─────────────────────────────────────────
     // Appears where the thumb lands; offset from that point is stick deflection
@@ -5478,6 +5488,8 @@
 
     camera = new THREE.PerspectiveCamera(80, window.innerWidth / window.innerHeight, 0.1, 3000);
     camera.position.set(0, 0, 0);
+    // Third-person chase view (Ace Combat style); `camera` stays the ship itself
+    _chaseCam = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.1, 3000);
 
     renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: true });
     renderer.setSize(window.innerWidth, window.innerHeight);
@@ -5546,11 +5558,12 @@
     }
     try {
       composer = new THREE.EffectComposer(renderer);
-      composer.addPass(new THREE.RenderPass(scene, camera));
+      _renderPass = new THREE.RenderPass(scene, camera);
+      composer.addPass(_renderPass);
       bloomPass = new THREE.UnrealBloomPass(
         new THREE.Vector2(window.innerWidth, window.innerHeight),
-        1.50, 0.65, 0.14
-      );
+        1.50, 0.65, 0.30     // threshold: only genuinely bright things (engines, bolts, suns) bloom,
+      );                     // not sunlit hull plating
       composer.addPass(bloomPass);
       // FXAA anti-aliasing pass — eliminates jagged edges on ships and projectiles
       if (typeof THREE.ShaderPass === 'function' && typeof THREE.FXAAShader !== 'undefined') {
@@ -5763,6 +5776,9 @@
       red:    std(0xa8231f, 0.60, 0.25),
       rubber: std(0x0b0b0c, 0.95, 0.05),
     };
+    // The arena sun is strong (2.4); the cockpit sits mostly in the canopy's
+    // shade, so its plating gets a darker albedo to keep it from glaring white
+    ['hull', 'frame', 'chrome', 'orange', 'red'].forEach(function(k) { M[k].color.multiplyScalar(0.45); M[k].roughness = Math.min(1, M[k].roughness + 0.15); M[k].metalness = Math.min(M[k].metalness, 0.2); });
     function glow(col, op) {
       return new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op === undefined ? 1 : op,
         blending: THREE.AdditiveBlending, depthWrite: false });
@@ -6421,6 +6437,7 @@
       lockTarget = null; lockTimer = 0; lockAcquired = false;
     }
 
+    _acx.onKill(e, wasBoss);
     _sfxExplosion(wasBoss);
     explode(e.position.clone(), wasBoss ? 0xff8800 : 0xff5500, wasBoss ? 100 : 48);
     disposeGroup(e);
@@ -7247,7 +7264,7 @@
       return;
     }
 
-    _projV.copy(lockTarget.position).project(camera);
+    _projV.copy(lockTarget.position).project(_renderCam());
 
     // Behind camera
     if (_projV.z >= 1) { lkIndicator.style.display = 'none'; return; }
@@ -7858,6 +7875,10 @@
     if (e.code === 'KeyA') flight.rollIn = 1;
     if (e.code === 'KeyD') flight.rollIn = -1;
     if (e.code === 'KeyQ' && !e.repeat) useAbility();
+    if (e.code === 'KeyF' && !e.repeat) _acx.fire();
+    if ((e.code === 'KeyE' || e.code === 'Tab') && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
+    if (e.code === 'KeyC' && !e.repeat && gameState === 'playing') toggleCamView();
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = true;
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
@@ -7866,13 +7887,16 @@
   document.addEventListener('keyup', function(e) {
     if (e.code === 'Space') shooting = false;
     if (e.code === 'KeyZ') accelerating = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = false;
     if ((e.code === 'KeyW' && flight.throttleIn > 0) || (e.code === 'KeyS' && flight.throttleIn < 0)) flight.throttleIn = 0;
     if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
   });
   document.addEventListener('mousedown', function(e) {
     if (e.button === 0 && gameState === 'playing') { shooting = true; shootJustPressed = true; }
+    if (e.button === 2 && gameState === 'playing') _acx.fire();
   });
-  document.addEventListener('mouseup', function() { shooting = false; });
+  document.addEventListener('mouseup', function(e) { if (e.button === 0) shooting = false; });
+  document.addEventListener('contextmenu', function(e) { if (gameState === 'playing') e.preventDefault(); });
 
   // ── Flight model ───────────────────────────────────────────────────────────
   // Rate-commanded 6-DOF flight with inertia, in the spirit of Star Wars
@@ -7896,7 +7920,7 @@
   };
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
-    throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null
+    throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false
   };
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
@@ -7936,6 +7960,9 @@
     var tPitch = -S.y * FLIGHT.maxRate.pitch * agility;
     var tYaw   = -S.x * FLIGHT.maxRate.yaw   * agility;
     var tRoll  =  flight.rollIn * FLIGHT.maxRate.roll * agility;
+    // High-G turn: pull much harder at the cost of bleeding speed
+    var hiG = flight.highG && S.lengthSq() > 0.04;
+    if (hiG) { tPitch *= 1.7; tYaw *= 1.5; }
     if (!flight.rollIn) {
       // Bank assist: level the wings (desktop) or bank into the turn (touch),
       // faded out when the nose points near straight up/down
@@ -7957,6 +7984,7 @@
     fwdSpd = flight.vel.dot(_flFwd);
     var target = thr * cruise * (burn ? 2.2 : 1);
     fwdSpd += (target - fwdSpd) * (1 - Math.exp(-FLIGHT.spool * dt));
+    if (hiG) fwdSpd *= Math.exp(-0.55 * dt);
     _flLat.copy(flight.vel).addScaledVector(_flFwd, -flight.vel.dot(_flFwd)).multiplyScalar(Math.exp(-FLIGHT.dampers * dt));
     flight.vel.copy(_flFwd).multiplyScalar(fwdSpd).add(_flLat);
     camera.position.addScaledVector(flight.vel, dt);
@@ -7987,7 +8015,7 @@
     for (var li = 0; li < lists.length; li++) {
       var src = lists[li].arr, cls = lists[li].cls;
       for (var j = 0; j < src.length && shown < _arrowEls.length; j++) {
-        _projV.copy(src[j].position).project(camera);
+        _projV.copy(src[j].position).project(_renderCam());
         var nx = _projV.x, ny = _projV.y;
         var behind = _projV.z > 1.0;
         if (behind) { nx = -nx; ny = -ny; }
@@ -8045,7 +8073,7 @@
     var used = 0;
     for (var j = 0; j < enemies.length && used < _ehpBars.length; j++) {
       var e = enemies[j];
-      _projV.copy(e.position).project(camera);
+      _projV.copy(e.position).project(_renderCam());
       // Skip if behind camera or far off-screen
       if (_projV.z > 1.0) continue;
       if (_projV.x < -1.3 || _projV.x > 1.3 || _projV.y < -1.3 || _projV.y > 1.3) continue;
@@ -8549,6 +8577,7 @@
       }
 
       var fireRange = gameMode === 'campaign' ? 350 : 230;
+      _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
       ud.fireCd -= dt;
       if (ud.fireCd <= 0 && edist < fireRange) {
         fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, ud.fireSpread || 0.22, teamTargetPos);
@@ -8741,7 +8770,7 @@
     planets.forEach(function(p) { p.rotation.y += 0.00022; });
   }
 
-  function showKillFlash() { killMsg.style.opacity='1'; killTimer=0.9; }
+  function showKillFlash() { _acx.callout('DESTROYED', 'kill'); }
   function showDamage()    {
     dmgVig.style.opacity = '1'; vigTimer = 0.32;
     shakeAmount = Math.max(shakeAmount, 1.0);
@@ -8753,14 +8782,19 @@
     update(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
-    if (gameState === 'playing') _cockpitTick(dt);
-    if (composer) composer.render(); else renderer.render(scene, camera);
+    _acx.tick(dt);
+    _updateViewCams(dt);
+    if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
+    var rc = _renderCam();
+    if (_renderPass) _renderPass.camera = rc;
+    if (composer) composer.render(); else renderer.render(scene, rc);
     _jetHud.draw(dt);
   }
 
   window.addEventListener('resize', function() {
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
+    if (_chaseCam) { _chaseCam.aspect = camera.aspect; _chaseCam.updateProjectionMatrix(); }
     renderer.setSize(window.innerWidth, window.innerHeight);
     try {
       if (composer) composer.setSize(window.innerWidth, window.innerHeight);
@@ -8771,6 +8805,314 @@
       );
     } catch(e) {}
   });
+
+  // ── View: chase camera (default) or cockpit ────────────────────────────────
+  // Gameplay always uses `camera` as the ship (position, aim, physics). In chase
+  // view a second camera trails behind and the player's built ship model is
+  // drawn at the ship's pose; the cockpit is hidden.
+  var _chaseCam = null, _renderPass = null, _playerShip = null, _playerShipKey = '', _chaseSnap = true;
+  var camView = (function() { try { return localStorage.getItem('sa_cam') || 'chase'; } catch (e) { return 'chase'; } }());
+  var _cvFwd = new THREE.Vector3(), _cvUp = new THREE.Vector3(), _cvWant = new THREE.Vector3(), _cvLook = new THREE.Vector3();
+  var _cvFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);  // model nose is +Z
+
+  function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
+  function _renderCam() { return _isChase() ? _chaseCam : camera; }
+  function toggleCamView() {
+    camView = camView === 'chase' ? 'cockpit' : 'chase';
+    try { localStorage.setItem('sa_cam', camView); } catch (e) {}
+    _chaseSnap = true;
+  }
+
+  function _refreshPlayerShip(b) {
+    var key = JSON.stringify(b);
+    if (_playerShip && key === _playerShipKey) return;
+    if (_playerShip) scene.remove(_playerShip);
+    _playerShip = buildShipFromBuild(b, 0xc0392b).group;
+    // In the bloom-lit arena the light hull blows out; give this copy its own
+    // darker, rougher materials (the workshop/ally ships keep the shared ones)
+    _playerShip.traverse(function(o) {
+      if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial) return;
+      o.material = o.material.clone();
+      o.material.color.multiplyScalar(0.6);
+      o.material.roughness = Math.min(1, o.material.roughness + 0.15);
+    });
+    _playerShip.visible = false;
+    _playerShipKey = key;
+    scene.add(_playerShip);
+  }
+
+  function _updateViewCams(dt) {
+    var chase = _isChase();
+    if (_cockpit) _cockpit.grp.visible = !chase;
+    if (!_playerShip) return;
+    _playerShip.visible = chase && !playerRespawning;
+    if (!chase) { _chaseSnap = true; return; }
+    _playerShip.position.copy(camera.position);
+    _playerShip.quaternion.copy(camera.quaternion).multiply(_cvFlip);
+    _cvFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    _cvUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+    var back = 15 + Math.min(6, Math.max(0, curThrust) * 0.08);      // pulls back a little at speed
+    _cvWant.copy(camera.position).addScaledVector(_cvFwd, -back).addScaledVector(_cvUp, 4.2);
+    if (_chaseSnap || _chaseCam.position.distanceTo(_cvWant) > 60) {
+      _chaseCam.position.copy(_cvWant); _chaseCam.up.copy(_cvUp); _chaseSnap = false;
+    } else {
+      _chaseCam.position.lerp(_cvWant, 1 - Math.exp(-9 * dt));
+      _chaseCam.up.lerp(_cvUp, 1 - Math.exp(-5 * dt)).normalize();
+    }
+    _cvLook.copy(camera.position).addScaledVector(_cvFwd, 40).addScaledVector(_cvUp, 2.2);
+    _chaseCam.lookAt(_cvLook);
+  }
+
+  // ── Ace Combat-style combat layer ──────────────────────────────────────────
+  // Every build carries standard missiles (STDM) on two pylons, on top of its
+  // own weapons: lock a target (E cycles), fire with F / right mouse / MSL.
+  // Enemies fire homing missiles too -- break hard (Shift = high-G turn) to
+  // shake them. Callouts (HIT / DESTROYED / MISSED) and radio chatter on top.
+  var STDM = {
+    ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
+    spd0: 70, spdMax: 200, accel: 240, turn: 2.7, life: 5, loseAngle: 1.35,
+    eSpd0: 60, eSpdMax: 150, eAccel: 120, eTurn: 1.45, eLife: 7, eLose: 1.2, eRange: 320,
+  };
+  var _acx = (function() {
+    var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
+               msls: [], eMsls: [], alert: false, alertBeep: 0, lastState: '', wasResp: false, lowHpSaid: false };
+    var callEl = document.getElementById('ac-callout'), radioEl = document.getElementById('ac-radio');
+    var callT = 0, radioQ = [], radioT = 0;
+    var tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), fwd = new THREE.Vector3(), rt = new THREE.Vector3();
+    var axis = new THREE.Vector3(), q = new THREE.Quaternion();
+
+    function callout(txt, cls) {
+      callEl.textContent = txt; callEl.className = 'show ' + (cls || ''); callT = txt === 'MISSED' ? 0.9 : 1.1;
+    }
+    function radio(who, line, prio) {
+      if (radioQ.length > 2 && !prio) return;
+      if (prio) radioQ.unshift({ who: who, line: line }); else radioQ.push({ who: who, line: line });
+      if (radioT <= 0) nextRadio();
+    }
+    function nextRadio() {
+      var m = radioQ.shift();
+      if (!m) { radioEl.className = ''; return; }
+      radioEl.innerHTML = '<b></b><span></span>';
+      radioEl.firstChild.textContent = m.who; radioEl.lastChild.textContent = m.line;
+      radioEl.className = 'show'; radioT = 2.6 + m.line.length * 0.03;
+    }
+    function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
+
+    function reset() {
+      st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
+      st.msls = []; st.eMsls = []; st.ammo = STDM.ammo; st.pylon = [0, 0];
+      st.target = null; st.lockT = 0; st.locked = false; st.alert = false; st.lowHpSaid = false;
+      radioQ = []; radioT = 0; radioEl.className = ''; callEl.className = ''; callT = 0;
+    }
+
+    function inFront(e) {
+      tv.subVectors(e.position, camera.position);
+      var d = tv.length(); if (d < 0.01) return { d: d, dot: 1 };
+      return { d: d, dot: tv.divideScalar(d).dot(fwd) };
+    }
+    function autoTarget() {
+      var best = null, bestScore = 1e9;
+      for (var i = 0; i < enemies.length; i++) {
+        var f = inFront(enemies[i]);
+        var score = f.d * (2.2 - f.dot);                     // near the nose first, then close
+        if (score < bestScore) { bestScore = score; best = enemies[i]; }
+      }
+      return best;
+    }
+    function cycleTarget() {
+      if (gameState !== 'playing' || !enemies.length) return;
+      fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      var list = enemies.slice().sort(function(a, b) {
+        var fa = inFront(a), fb = inFront(b);
+        return fa.d * (2.2 - fa.dot) - fb.d * (2.2 - fb.dot);
+      });
+      var i = list.indexOf(st.target);
+      st.target = list[(i + 1) % list.length]; st.lockT = 0; st.locked = false;
+    }
+
+    function fire() {
+      if (gameState !== 'playing' || playerRespawning) return;
+      if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
+      var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
+      if (p < 0) return;                                     // both pylons reloading
+      st.pylon[p] = STDM.reload; st.side = 1 - p; st.ammo--;
+      fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      rt.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      var mesh = createMissileMesh(0xdde6ee); mesh.scale.setScalar(1.8);
+      mesh.position.copy(camera.position).addScaledVector(rt, p ? 1.6 : -1.6).addScaledVector(tv.set(0, 1, 0).applyQuaternion(camera.quaternion), -0.9);
+      var dir = fwd.clone();
+      mesh.quaternion.setFromUnitVectors(_yUp, dir);
+      scene.add(mesh);
+      st.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0 + Math.max(0, curThrust), life: STDM.life,
+                     target: st.locked ? st.target : null, smoke: 0 });
+      _sfxMissile();
+      if (Math.random() < 0.25) radio('YOU', pick(['Fox two!', 'Fox two, fox two!', 'Missile away!']));
+    }
+
+    // Shared player-damage path (mirrors enemy bullet hits)
+    function hurtPlayer(dmg) {
+      hp -= dmg * (_abActive('aegis') ? 0.45 : 1);
+      if (gameMode === 'training') _trainingOnHit(dmg);
+      if (_chActive && _chMods.instantDeath) hp = 0;
+      _sfxHit(); showDamage();
+      explode(camera.position.clone().addScaledVector(fwd, 4), 0xff7a2a, 26);
+      if (hp > 0) return false;
+      hp = 0; refreshHUD();
+      if (gameMode === 'team') startPlayerRespawn();
+      else if (gameMode === 'training') _failTrainingLesson();
+      else if (gameMode === 'challenge') _failChallenge('SHIP DESTROYED');
+      else triggerGameOver();
+      return true;
+    }
+
+    function steer(m, toward, maxTurn, dt) {
+      tv2.subVectors(toward, m.mesh.position).normalize();
+      var ang = m.dir.angleTo(tv2);
+      if (ang > 1e-4) {
+        var step = Math.min(ang, maxTurn * dt);
+        axis.crossVectors(m.dir, tv2).normalize();
+        if (axis.lengthSq() > 0.5) m.dir.applyQuaternion(q.setFromAxisAngle(axis, step)).normalize();
+      }
+      return ang;
+    }
+    function smoke(m, dt) {
+      m.smoke -= dt;
+      if (m.smoke > 0) return;
+      m.smoke = hasTouchScreen ? 0.06 : 0.03;
+      var pm = _getPoolMesh(0x8f99a3, 0.22 + Math.random() * 0.12);
+      pm.position.copy(m.mesh.position).addScaledVector(m.dir, -1.4);
+      scene.add(pm);
+      particles.push({ mesh: pm, vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5 + 0.6, (Math.random() - 0.5) * 1.5),
+                       life: 0.9, max: 0.9, isPool: true });
+    }
+
+    // An enemy considers a missile shot (called from the enemy AI loop)
+    function enemyConsider(e, ud, dist, targetPos, dt) {
+      if (ud.isBoss || playerRespawning || targetPos !== camera.position) return;
+      if (ud.mslCd === undefined) ud.mslCd = 6 + Math.random() * 8;
+      ud.mslCd -= dt;
+      if (ud.mslCd > 0 || dist > STDM.eRange || dist < 40) return;
+      ud.mslCd = (gameMode === 'campaign' ? 13 : 10) + Math.random() * 8;
+      var dir = new THREE.Vector3().subVectors(camera.position, e.position).normalize();
+      var mesh = createMissileMesh(0xff5a3a); mesh.scale.setScalar(1.8);
+      mesh.position.copy(e.position).addScaledVector(dir, 4);
+      mesh.quaternion.setFromUnitVectors(_yUp, dir);
+      scene.add(mesh);
+      st.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0,
+                      dmg: Math.round((ud.fireDmg || 15) * 2.2) });
+      if (st.eMsls.length === 1) radio('OVERWATCH', pick(['Missile, missile! Break!', 'Missile launch — break hard!', 'They fired on you, evade!']), true);
+    }
+
+    function tick(dt) {
+      var playing = gameState === 'playing';
+      if (gameState !== st.lastState) {
+        if (playing && st.lastState !== 'paused') {
+          reset();
+          radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
+        } else if (!playing && gameState !== 'paused') reset();
+        st.lastState = gameState;
+      }
+      if (callT > 0 && (callT -= dt) <= 0) callEl.className = '';
+      if (radioT > 0 && (radioT -= dt) <= 0) nextRadio();
+      if (!playing) return;
+      if (st.wasResp && !playerRespawning) { st.ammo = STDM.ammo; st.pylon = [0, 0]; }
+      st.wasResp = playerRespawning;
+      if (!st.lowHpSaid && maxHp && hp / maxHp < 0.3) { st.lowHpSaid = true; radio('OVERWATCH', "You're trailing smoke — get clear!", true); }
+      if (maxHp && hp / maxHp > 0.6) st.lowHpSaid = false;
+
+      fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      for (var p = 0; p < 2; p++) if (st.pylon[p] > 0) st.pylon[p] = Math.max(0, st.pylon[p] - dt);
+
+      // Target + seeker lock
+      if (st.target && (!st.target.parent || enemies.indexOf(st.target) < 0)) { st.target = null; st.locked = false; st.lockT = 0; }
+      if (!st.target) st.target = autoTarget();
+      if (st.target && !playerRespawning) {
+        var f = inFront(st.target);
+        if (f.dot > STDM.lockCone && f.d < STDM.lockRange) {
+          st.lockT += dt;
+          if (!st.locked && st.lockT >= STDM.lockTime) { st.locked = true; _sfxLockOn(); }
+        } else { st.lockT = 0; st.locked = false; }
+      } else { st.lockT = 0; st.locked = false; }
+
+      // Player missiles
+      for (var i = st.msls.length - 1; i >= 0; i--) {
+        var m = st.msls[i];
+        m.life -= dt; m.spd = Math.min(STDM.spdMax, m.spd + STDM.accel * dt);
+        var tg = m.target && m.target.parent && enemies.indexOf(m.target) >= 0 ? m.target : null;
+        if (m.target && !tg) m.target = null;                         // target died elsewhere: fly on
+        if (tg) {
+          var off = steer(m, tg.position, STDM.turn, dt);
+          if (off > STDM.loseAngle && m.mesh.position.distanceTo(tg.position) > 8) { m.target = null; m.missed = true; }
+        }
+        m.mesh.position.addScaledVector(m.dir, m.spd * dt);
+        m.mesh.quaternion.setFromUnitVectors(_yUp, m.dir);
+        smoke(m, dt);
+        var hit = null;
+        for (var j = 0; j < enemies.length; j++) {
+          var r = enemies[j].userData.isBoss ? 20 : 5;
+          if (m.mesh.position.distanceTo(enemies[j].position) < r) { hit = enemies[j]; break; }
+        }
+        if (hit) {
+          var ud = hit.userData;
+          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * 0.015 : Math.max(40, (ud.maxHp || 100) * 0.55);
+          ud.hp -= dmg * _dmgScale();
+          flashShield(hit);
+          explode(m.mesh.position.clone(), 0xffa040, 40);
+          scene.remove(m.mesh); st.msls.splice(i, 1);
+          if (ud.hp <= 0) { var k = enemies.indexOf(hit); if (k >= 0) killEnemy(k); }
+          else callout('HIT', 'hit');
+          continue;
+        }
+        if (m.life <= 0) {
+          if (m.missed || m.wasGuided) callout('MISSED', 'miss');
+          scene.remove(m.mesh); st.msls.splice(i, 1); continue;
+        }
+        if (tg) m.wasGuided = true;
+      }
+
+      // Enemy missiles
+      var threat = false;
+      for (var i2 = st.eMsls.length - 1; i2 >= 0; i2--) {
+        var em = st.eMsls[i2];
+        em.life -= dt; em.spd = Math.min(STDM.eSpdMax, em.spd + STDM.eAccel * dt);
+        if (em.tracking && !playerRespawning) {
+          var a = steer(em, camera.position, STDM.eTurn, dt);
+          if (a > STDM.eLose) {
+            em.tracking = false;
+            if (Math.random() < 0.5) radio('OVERWATCH', pick(['Missile evaded!', 'It lost you. Nice break.', "You shook it!"]));
+          }
+        }
+        em.mesh.position.addScaledVector(em.dir, em.spd * dt);
+        em.mesh.quaternion.setFromUnitVectors(_yUp, em.dir);
+        smoke(em, dt);
+        var ed = em.mesh.position.distanceTo(camera.position);
+        if (em.tracking && ed < 400) threat = true;
+        if (!playerRespawning && ed < 3.2) {
+          scene.remove(em.mesh); st.eMsls.splice(i2, 1);
+          if (hurtPlayer(em.dmg)) return;
+          continue;
+        }
+        if (em.life <= 0) { scene.remove(em.mesh); st.eMsls.splice(i2, 1); }
+      }
+      st.alert = threat;
+      if (threat && (st.alertBeep -= dt) <= 0) {
+        st.alertBeep = 0.22;
+        try {
+          var ac = _getAC(), o = ac.createOscillator(), g = ac.createGain();
+          o.type = 'square'; o.frequency.value = 1250; g.gain.value = 0.05;
+          o.connect(g); g.connect(_masterGain); o.start(); o.stop(ac.currentTime + 0.09);
+        } catch (e) {}
+      }
+    }
+
+    function onKill(e, wasBoss) {
+      if (wasBoss) radio('OVERWATCH', 'The flagship is going down! Outstanding!', true);
+      else if (Math.random() < 0.45) radio(pick(['WINGMAN', 'OVERWATCH']), pick(['Splash one!', 'Good kill, good kill!', 'Target destroyed.', "That's one less bandit.", 'Nice shooting!']));
+    }
+
+    return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, onKill: onKill,
+             enemyConsider: enemyConsider, state: st };
+  }());
 
   // ── Fighter HUD (canvas) ────────────────────────────────────────────────────
   // Green-phosphor head-up display modelled on modern jets, with an amber
@@ -8795,7 +9137,7 @@
 
     // World point -> screen (CSS px); null if behind the camera
     function toScreen(p) {
-      v.copy(p).project(camera);
+      v.copy(p).project(_renderCam());
       if (v.z > 1) return null;
       return { x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * H };
     }
@@ -8807,6 +9149,7 @@
 
     function pickTarget() {
       if (lockTarget && lockTarget.parent) return lockTarget;
+      if (_acx.state.target && _acx.state.target.parent) return _acx.state.target;
       var best = null, bestScore = 1e9;
       for (var i = 0; i < enemies.length; i++) {
         var e = enemies[i];
@@ -8833,9 +9176,12 @@
       ctx.shadowColor = 'rgba(93,255,156,0.6)'; ctx.shadowBlur = hasTouchScreen ? 0 : 6;
 
       // ── Pitch ladder + horizon, rotated by bank ─────────────────────────
+      // (cockpit view only; the chase view keeps the screen clear like Ace Combat)
+      var chase = _isChase();
       var pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
       var bank = Math.atan2(right.y, up.y);
       var pxPerRad = (H / 2) / Math.tan(camera.fov * Math.PI / 360);
+      if (!chase) {
       ctx.save();
       ctx.beginPath(); ctx.rect(cx - 230 * s, cy - 190 * s, 460 * s, 380 * s); ctx.clip();
       ctx.translate(cx, cy); ctx.rotate(bank);
@@ -8870,8 +9216,15 @@
       ctx.lineTo(bx + Math.cos(ba + 2.6) * 10 * s, by + Math.sin(ba + 2.6) * 10 * s);
       ctx.lineTo(bx + Math.cos(ba - 2.6) * 10 * s, by + Math.sin(ba - 2.6) * 10 * s);
       ctx.closePath(); ctx.stroke();
+      }
 
       // ── Gun cross ("waterline") + heat arc ──────────────────────────────
+      // Drawn where the nose points; in chase view that is ahead of the ship
+      var hudCx = cx, hudCy = cy;
+      if (chase) {
+        var aimP = toScreen(v.copy(camera.position).addScaledVector(fwd, 300));
+        if (aimP) { cx = aimP.x; cy = aimP.y; }
+      }
       ctx.strokeStyle = overheated ? RED : GREEN;
       var g = 10 * s;
       line(cx - 3 * g, cy, cx - g, cy); line(cx - g, cy, cx - g / 2, cy + g / 2); line(cx - g / 2, cy + g / 2, cx, cy);
@@ -8881,9 +9234,10 @@
       ctx.strokeStyle = heat > 80 || overheated ? RED : heat > 55 ? AMBER : GREEN_DIM;
       ctx.beginPath(); ctx.arc(cx, cy, 34 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, heat / 100)); ctx.stroke();
       ctx.lineWidth = Math.max(1, 1.6 * s);
+      cx = hudCx; cy = hudCy;
 
       // ── Flight path marker: where momentum is carrying the ship ─────────
-      if (flight.vel.lengthSq() > 1) {
+      if (flight.vel.lengthSq() > 1 && !chase) {
         var fp = toScreen(v.copy(camera.position).addScaledVector(flight.vel, 40));
         if (fp) {
           ctx.strokeStyle = GREEN; var r = 7 * s;
@@ -8947,6 +9301,72 @@
 
       // G meter + Mach-style readout, lower left of the gun cross
       text('G ' + flight.gLoad.toFixed(1), cx - 250 * s, cy + 150 * s, 'right', 12, flight.gLoad > 6 ? AMBER : GREEN);
+
+      // ── Ace Combat layer: enemy markers, seeker, missiles, alert ─────────
+      var S = _acx.state;
+      ctx.shadowColor = 'rgba(255,179,71,0.6)';
+      for (var mi2 = 0; mi2 < enemies.length; mi2++) {
+        var en = enemies[mi2];
+        if (en === S.target) continue;
+        var es = toScreen(en.position);
+        if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
+        var ed = camera.position.distanceTo(en.position), eb = Math.max(6, Math.min(16, 300 / Math.max(ed, 1))) * s;
+        ctx.strokeStyle = 'rgba(255,179,71,0.75)';
+        line(es.x - eb, es.y - eb, es.x - eb / 2, es.y - eb); line(es.x - eb, es.y - eb, es.x - eb, es.y - eb / 2);
+        line(es.x + eb, es.y + eb, es.x + eb / 2, es.y + eb); line(es.x + eb, es.y + eb, es.x + eb, es.y + eb / 2);
+        line(es.x + eb, es.y - eb, es.x + eb / 2, es.y - eb); line(es.x + eb, es.y - eb, es.x + eb, es.y - eb / 2);
+        line(es.x - eb, es.y + eb, es.x - eb / 2, es.y + eb); line(es.x - eb, es.y + eb, es.x - eb, es.y + eb / 2);
+        if (ed < 700) text(Math.round(ed * 10) + '', es.x, es.y + eb + 12 * s, 'center', 9, 'rgba(255,179,71,0.75)');
+      }
+      // Seeker circle closes on the target while locking; turns red when locked
+      if (S.target && S.target.parent && !playerRespawning) {
+        var sk = toScreen(S.target.position);
+        if (sk) {
+          var lockFrac = Math.min(1, S.lockT / STDM.lockTime);
+          if (S.locked) {
+            ctx.strokeStyle = RED; ctx.lineWidth = Math.max(2, 2.4 * s);
+            var lr = 22 * s;
+            ctx.strokeRect(sk.x - lr, sk.y - lr, 2 * lr, 2 * lr);
+            text('LOCK', sk.x, sk.y - lr - 6 * s, 'center', 11, RED);
+            ctx.lineWidth = Math.max(1, 1.6 * s);
+          } else if (S.lockT > 0) {
+            var sr = (70 - 48 * lockFrac) * s;
+            ctx.strokeStyle = AMBER; ctx.beginPath(); ctx.arc(sk.x, sk.y, sr, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+      }
+      // Stores: missile count and pylon readiness, lower right
+      var mx = cx + 250 * s, my = cy + 150 * s;
+      text('MSL ' + S.ammo, mx, my, 'left', 13, S.ammo ? GREEN : RED);
+      for (var pi = 0; pi < 2; pi++) {
+        var ready = S.pylon[pi] <= 0 && S.ammo > pi;
+        ctx.strokeStyle = GREEN; ctx.strokeRect(mx + pi * 16 * s, my + 8 * s, 10 * s, 20 * s);
+        var fill = S.ammo > pi ? 1 - S.pylon[pi] / STDM.reload : 0;
+        ctx.fillStyle = ready ? GREEN : GREEN_DIM;
+        ctx.fillRect(mx + pi * 16 * s, my + 8 * s + 20 * s * (1 - fill), 10 * s, 20 * s * fill);
+      }
+      if (flight.highG && flight.stick.lengthSq() > 0.04) text('HIGH-G', cx - 250 * s, cy + 168 * s, 'right', 11, AMBER);
+      // Missile warning: flashing banner + arrows toward each tracking missile
+      if (S.alert) {
+        var blink = (performance.now() / 160 | 0) % 2;
+        if (blink) {
+          ctx.strokeStyle = RED; ctx.lineWidth = Math.max(2, 2.5 * s);
+          ctx.strokeRect(cx - 80 * s, cy - 150 * s, 160 * s, 28 * s);
+          text('MISSILE', cx, cy - 130 * s, 'center', 16, RED);
+          ctx.lineWidth = Math.max(1, 1.6 * s);
+        }
+        S.eMsls.forEach(function(em) {
+          if (!em.tracking) return;
+          v.subVectors(em.mesh.position, camera.position);
+          var ang = Math.atan2(-v.dot(up), v.dot(right));
+          var rr = 120 * s, ax2 = cx + Math.cos(ang) * rr, ay2 = cy + Math.sin(ang) * rr;
+          ctx.fillStyle = RED; ctx.beginPath();
+          ctx.moveTo(ax2 + Math.cos(ang) * 14 * s, ay2 + Math.sin(ang) * 14 * s);
+          ctx.lineTo(ax2 + Math.cos(ang + 2.4) * 9 * s, ay2 + Math.sin(ang + 2.4) * 9 * s);
+          ctx.lineTo(ax2 + Math.cos(ang - 2.4) * 9 * s, ay2 + Math.sin(ang - 2.4) * 9 * s);
+          ctx.fill();
+        });
+      }
 
       // ── Target designator + lead pipper ─────────────────────────────────
       ctx.shadowColor = 'rgba(255,179,71,0.6)';
@@ -9345,6 +9765,21 @@
 
   // Read-only state probe for automated tests; only exists if a test opts in before load
   if (window.__SA_DEBUG) window.__SA = {
+    std: function() {
+      var S = _acx.state;
+      return { ammo: S.ammo, pylon: S.pylon.slice(), hasTarget: !!S.target, locked: S.locked, msls: S.msls.length,
+               eMsls: S.eMsls.length, alert: S.alert, cam: camView, chase: _isChase(), shipVisible: !!(_playerShip && _playerShip.visible),
+               callout: document.getElementById('ac-callout').textContent, radio: document.getElementById('ac-radio').textContent };
+    },
+    // test-only: put the nearest enemy dead ahead so the seeker can lock
+    enemyAhead: function(dist) {
+      if (!enemies.length) return false;
+      var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+      enemies[0].position.copy(camera.position).addScaledVector(f, dist || 120);
+      _acx.state.target = enemies[0];
+      return true;
+    },
+    enemyMissileNow: function() { if (!enemies.length) return false; enemies[0].userData.mslCd = 0; enemies[0].position.copy(camera.position).add(new THREE.Vector3(0, 0, 150)); return true; },
     // test-only: show an enemy model on the workshop turntable
     previewEnemy: function(type, col) {
       if (!_wsPrev) return;
