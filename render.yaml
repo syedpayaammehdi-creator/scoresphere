@@ -2,7 +2,7 @@
 # The frontend is uploaded to itch.io separately (tools/build-itch.sh).
 services:
   - type: web
-    name: stellar-assault
+    name: scoresphere
     runtime: node
     plan: free
     buildCommand: npm install
