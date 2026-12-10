@@ -5,6 +5,7 @@ const fs     = require('fs');
 const path   = require('path');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
+const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { createStore } = require('./server/store.js');
 
 const PORT     = process.env.PORT || 8080;
@@ -21,7 +22,7 @@ const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'tex
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 // Only the game itself is public -- server code, data, tools and tests are not
 const PUBLIC_FILES = ['/index.html', '/game.js', '/config.js'];
-const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/'];
+const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/', '/js/'];
 const MAX_WS_BUFFER = 1024*1024;
 
 // ── Persistent data ───────────────────────────────────────────────────────────
@@ -131,12 +132,32 @@ const ranked = createRankedService({
   },
 });
 const rankedReports = new Map();   // username -> { startedAt, lastKills } for the cheat checks
+
+// ── Real-time ship sync (server/netsync.js) ───────────────────────────────────
+// Casual rooms join their humans as 's<socket id>' (the lobby has its own
+// socket); ranked matches join players as 'u:<username>' on their main socket.
+const sync = createSync();
+setInterval(sync.tick, Math.round(1000 / SNAP_HZ));
+function syncId(socket) {
+  if (socket._sid && sync.inGroup('s' + socket._sid)) return 's' + socket._sid;
+  if (socket._user && sync.inGroup('u:' + socket._user)) return 'u:' + socket._user;
+  return null;
+}
+
 setInterval(function () {
   const r = ranked.tick();
   r.started.forEach(function (m) {
     m.teams.a.concat(m.teams.b).forEach(function (u) { rankedReports.set(u, { startedAt: m.startsAt, lastKills: 0 }); });
+    ['a', 'b'].forEach(function (side) {
+      m.teams[side].forEach(function (u) {
+        sync.join('rk:' + m.id, { id: 'u:' + u, name: accounts[u] ? accounts[u].user : u, team: side,
+          out: function (msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); } });
+      });
+    });
   });
-  r.finished.forEach(function (list) { list.forEach(function (res) { rankedReports.delete(res.id); }); });
+  r.finished.forEach(function (list) {
+    list.forEach(function (res) { rankedReports.delete(res.id); if (res.matchId) sync.endGroup('rk:' + res.matchId); });
+  });
   // Live search window for everyone still queued
   userSockets.forEach(function (set, u) {
     const st = ranked.queueStatus(u);
@@ -236,12 +257,22 @@ function findLobby() {
   return null;
 }
 
+// Casual rooms are two teams of 5: even slots are team A, odd slots team B
+function teamOf(slot) { return slot % 2 ? 'b' : 'a'; }
+function roomScore(room) {
+  const s = { a: 0, b: 0 };
+  room.players.forEach(function (p) { s[teamOf(p.slot)] += p.kills || 0; });
+  broadcast(room, { type: 'room_score', a: s.a, b: s.b });
+}
+
 function startBot(room, p) {
   let kills=0;
   function tick() {
     if (room.state!=='playing') return;
     kills+=Math.floor(Math.random()*2);
+    p.kills = kills;
     broadcast(room,{type:'ally_kills',slot:p.slot,kills,hp:70+Math.floor(Math.random()*30)});
+    roomScore(room);
     p.timer=setTimeout(tick,4000+Math.random()*7000);
   }
   p.timer=setTimeout(tick,2000+Math.random()*5000);
@@ -260,9 +291,14 @@ function tryStart(room) {
   fillBots(room);
   room.state='playing';
   room.startedAt=Date.now();
-  const list=room.players.map(p=>({slot:p.slot,name:p.name,isBot:p.isBot}));
+  const list=room.players.map(p=>({slot:p.slot,name:p.name,isBot:p.isBot,team:teamOf(p.slot)}));
   for (const p of room.players) {
-    if (p.socket) { p.socket._match = { startedAt: room.startedAt, lastKills: 0 }; send(p.socket,{type:'start',yourSlot:p.slot,players:list}); }
+    if (p.socket) {
+      p.socket._match = { startedAt: room.startedAt, lastKills: 0 };
+      send(p.socket,{type:'start',yourSlot:p.slot,yourTeam:teamOf(p.slot),players:list});
+      const sock = p.socket;
+      sync.join(room.id, { id: 's' + sock._sid, name: p.name, team: teamOf(p.slot), out: function (msg) { send(sock, msg); } });
+    }
     if (p.isBot) startBot(room,p);
   }
 }
@@ -347,12 +383,16 @@ async function handleAuth(socket, msg) {
 // ── Message handler ───────────────────────────────────────────
 const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
                       signup:1, login:1, login_token:1, logout:1,
-                      ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1 };
+                      ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1,
+                      pvp_state:1, pvp_hit:1, pvp_died:1 };
+// Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
+// general flood counter and has its own per-socket caps in the handlers below
+const HIGH_RATE = { pvp_state:1, pvp_hit:1 };
 
 function handle(socket, raw) {
   let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
   const okShape = msg && typeof msg === 'object' && KNOWN_TYPES[msg.type];
-  enforce(mod.checkTraffic(socket._user, socket, okShape ? 'ok' : 'bad'));
+  if (!(okShape && HIGH_RATE[msg.type])) enforce(mod.checkTraffic(socket._user, socket, okShape ? 'ok' : 'bad'));
   if (mod.shouldDrop(socket)) { socket.destroy(); return; }
   if (!okShape) return;
 
@@ -376,9 +416,29 @@ function handle(socket, raw) {
       if (!room || !player || room.state !== 'playing' || !socket._match) break;
       const pen = mod.checkMatchReport(socket._user, { kills: msg.kills, hp: msg.hp }, socket._match);
       if (pen) { enforce(pen); break; }
+      player.kills = Math.max(player.kills || 0, Math.max(0, msg.kills | 0));
       broadcast(room, { type: 'ally_kills', slot: player.slot, kills: msg.kills, hp: Math.round(msg.hp) }, socket);
+      roomScore(room);
       break;
     }
+    // Real-time ship sync (casual rooms and ranked matches)
+    case 'pvp_state': {
+      const id = syncId(socket); if (!id) break;
+      const t = Date.now();                          // at most 40 updates/s per socket
+      if (t - (socket._pvpT || 0) >= 1000) { socket._pvpT = t; socket._pvpN = 0; }
+      if (++socket._pvpN > 40) break;
+      sync.state(id, msg);
+      break;
+    }
+    case 'pvp_hit': {
+      const id = syncId(socket); if (!id) break;
+      const t = Date.now();                          // at most 30 hit reports/s per socket
+      if (t - (socket._hitT || 0) >= 1000) { socket._hitT = t; socket._hitN = 0; }
+      if (++socket._hitN > 30) break;
+      sync.hit(id, msg);
+      break;
+    }
+    case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
     case 'chat_join':
       socket._chatName = socket._display;
       chatSockets.add(socket);
@@ -430,6 +490,7 @@ function handle(socket, raw) {
     }
     case 'ranked_forfeit':      // quit a running match from the pause menu
       ranked.leave(socket._user);
+      sync.leave('u:' + socket._user);
       break;
     case 'ranked_standing':
       send(socket, { type: 'ranked_standing', rank: ranked.standing(socket._user) });
@@ -442,8 +503,9 @@ function onClose(socket) {
   if (socket._user) {
     socketsOf(socket._user).delete(socket);
     // Last connection gone: leave the ranked queue, or forfeit a running match
-    if (!socketsOf(socket._user).size) ranked.leave(socket._user);
+    if (!socketsOf(socket._user).size) { ranked.leave(socket._user); sync.leave('u:' + socket._user); }
   }
+  if (socket._sid) sync.leave('s' + socket._sid);
   if (chatSockets.has(socket)) {
     chatSockets.delete(socket);
     broadcastChat({type:'chat_presence',count:chatSockets.size});
@@ -456,6 +518,7 @@ function onClose(socket) {
     room.players.forEach(p=>{if(p.timer){clearTimeout(p.timer);p.timer=null;}});
     if(room.fillTimer)clearTimeout(room.fillTimer);
     rooms.delete(room.id);
+    sync.endGroup(room.id);
   }
 }
 
@@ -520,12 +583,13 @@ const server = http.createServer((req,res)=>{
   });
 });
 
+let sidSeq = 0;
 server.on('upgrade',(req,socket)=>{
   if(!originAllowed(req.headers.origin)){socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');socket.destroy();return;}
   if(!wsHandshake(req,socket))return;
   socket._ip = clientIp(req);
   socket._wsBuffer=Buffer.alloc(0);
-  socket._room=null; socket._player=null; socket._user=null;
+  socket._room=null; socket._player=null; socket._user=null; socket._sid=++sidSeq;
   socket.on('data',chunk=>{
     socket._wsBuffer=Buffer.concat([socket._wsBuffer,chunk]);
     if(socket._wsBuffer.length>MAX_WS_BUFFER){socket.destroy();return;}

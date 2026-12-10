@@ -1226,6 +1226,8 @@
   var _stellarReportT  = null;   // interval sending our match stats to the server
   var _stellarOnline   = false;
   var _stellarMySlot   = -1;
+  var _stellarRoomId   = null;
+  var _sunRefs = null;             // { light, sphere } of the main sun (explore tints it per system)
   var _onlineNames     = {};   // slot → display name for ally HUD
   var teamMatchTimer   = 120;  // seconds remaining in team deathmatch
   var playerRespawning = false;
@@ -1331,255 +1333,7 @@
     var delta = winDelta + kdDelta + killBonus;
     _skillRating = Math.max(0, Math.min(100, _skillRating + delta));
   }
-  // ── 5v5 map definitions (15 total) ────────────────────────────────────────
-  // gc=ground, wc=boundary wall, sc=sky/fog, fd=fog density, bnd=half-size
-  // obs: t='b'(box) or 'c'(cylinder), p=[x,y,z], s=[w,h,d], r=[radius,h], c=color
-  var TEAM_MAPS = [
-    // 0 — VOLCANIC CRATER
-    { nm:'VOLCANIC CRATER', gc:0x1a0800, wc:0x2a0e00, sc:0x0a0200, fd:0.009, bnd:100, obs:[
-      {t:'c',p:[-42,7,-32],r:[5,30],c:0x2a0e00},{t:'c',p:[52,7,22],r:[6,30],c:0x2a0e00},
-      {t:'c',p:[-18,7,58],r:[4,28],c:0x2a0e00},{t:'c',p:[35,7,-65],r:[5,30],c:0x2a0e00},
-      {t:'b',p:[-8,4,0],s:[24,18,5],c:0x3a1500},{t:'b',p:[8,4,18],s:[5,18,22],c:0x3a1500},
-      {t:'tun',p:[-50,4,12],s:[14,16,22],c:0x2a0e00,ax:'z'},
-      {t:'tun',p:[50,4,-12],s:[14,16,22],c:0x2a0e00,ax:'z'},
-      {t:'plat',p:[0,20,0],s:[48,3,8],c:0x2a1000},
-      {t:'plat',p:[0,20,25],s:[8,3,32],c:0x2a1000},
-      {t:'arch',p:[0,0,-22],s:[18,20,5],c:0x3a1500,ax:'z'},
-      {t:'b',p:[-58,4,12],s:[20,24,5],c:0x2a0e00},{t:'b',p:[48,4,-52],s:[5,24,20],c:0x2a0e00},
-      {t:'b',p:[18,-2,-24],s:[7,8,7],c:0x1a0800},{t:'b',p:[-36,-2,44],s:[9,8,6],c:0x1a0800},
-      {t:'b',p:[68,2,-20],s:[16,20,5],c:0x3a1500},{t:'b',p:[-75,2,30],s:[5,20,14],c:0x3a1500},
-    ]},
-    // 1 — ARCTIC OUTPOST
-    { nm:'ARCTIC OUTPOST', gc:0x1e2c36, wc:0x18242e, sc:0x050e16, fd:0.009, bnd:105, obs:[
-      {t:'b',p:[-10,5,0],s:[26,12,5],c:0x1e3048},{t:'b',p:[12,5,16],s:[5,12,28],c:0x1e3048},
-      {t:'tun',p:[-45,4,-38],s:[14,16,24],c:0x182840,ax:'z'},
-      {t:'tun',p:[45,4,38],s:[14,16,24],c:0x182840,ax:'z'},
-      {t:'plat',p:[0,20,0],s:[56,3,8],c:0x2a4060},
-      {t:'c',p:[-22,10,0],r:[2,20],c:0x1e3048},{t:'c',p:[22,10,0],r:[2,20],c:0x1e3048},
-      {t:'b',p:[0,-6,32],s:[28,2,20],c:0x3a6080},
-      {t:'b',p:[-55,4,0],s:[5,12,44],c:0x1e3048},{t:'b',p:[55,4,0],s:[5,12,44],c:0x1e3048},
-      {t:'c',p:[0,6,-68],r:[5,26],c:0x1a2838},{t:'c',p:[0,6,68],r:[5,26],c:0x1a2838},
-      {t:'b',p:[-22,3,30],s:[12,8,4],c:0x243248},{t:'b',p:[-28,3,24],s:[4,8,12],c:0x243248},
-      {t:'b',p:[22,3,-30],s:[12,8,4],c:0x243248},{t:'b',p:[28,3,-24],s:[4,8,12],c:0x243248},
-      {t:'b',p:[-38,2,48],s:[8,6,5],c:0x1e3048,ry:0.3},{t:'b',p:[38,2,-48],s:[8,6,5],c:0x1e3048,ry:0.3},
-      {t:'b',p:[-72,3,-28],s:[5,14,28],c:0x1e3048},{t:'b',p:[72,3,28],s:[5,14,28],c:0x1e3048},
-    ]},
-    // 2 — ABANDONED FACTORY
-    { nm:'ABANDONED FACTORY', gc:0x1c1c18, wc:0x282820, sc:0x050506, fd:0.008, bnd:98, obs:[
-      {t:'b',p:[-28,7,-18],s:[16,26,12],c:0x2a2a28},{t:'b',p:[28,7,18],s:[16,26,12],c:0x2a2a28},
-      {t:'plat',p:[0,8,0],s:[52,4,10],c:0x383830},
-      {t:'plat',p:[0,8,-28],s:[10,4,40],c:0x383830},
-      {t:'plat',p:[-22,22,0],s:[28,2,5],c:0x282820},
-      {t:'plat',p:[22,22,0],s:[28,2,5],c:0x282820},
-      {t:'tun',p:[0,4,-52],s:[16,18,24],c:0x222220,ax:'x'},
-      {t:'tun',p:[0,4,52],s:[16,18,24],c:0x222220,ax:'x'},
-      {t:'pipe',p:[0,14,-48],r:[1.4,52],ax:'x',c:0x2a2a28},
-      {t:'pipe',p:[0,10,48],r:[1.0,44],ax:'x',c:0x2a2a28},
-      {t:'pipe',p:[0,18,0],r:[0.8,60],ax:'z',c:0x252522},
-      {t:'gear',p:[-52,2,-45],r:[5,3]},{t:'gear',p:[52,2,45],r:[5,3]},
-      {t:'gear',p:[-28,2,42],r:[4,2.5]},{t:'gear',p:[28,2,-42],r:[4,2.5]},
-      {t:'b',p:[-14,2,14],s:[7,7,7],c:0x303028},{t:'b',p:[14,2,-14],s:[7,7,7],c:0x303028},
-      {t:'b',p:[-30,2,32],s:[5,5,8],c:0x282820},{t:'b',p:[30,2,-32],s:[5,5,8],c:0x282820},
-      {t:'b',p:[-65,2,0],s:[5,22,28],c:0x282820},{t:'b',p:[65,2,0],s:[5,22,28],c:0x282820},
-      {t:'b',p:[0,-2,-65],s:[50,14,5],c:0x222220},{t:'b',p:[0,-2,65],s:[50,14,5],c:0x222220},
-    ]},
-    // 3 — JUNGLE RUINS
-    { nm:'JUNGLE RUINS', gc:0x0c1808, wc:0x102010, sc:0x020804, fd:0.010, bnd:95, obs:[
-      {t:'tree',p:[-30,0,-28],r:[2,22,12],c:0x2d1a0a,ct:'cone'},
-      {t:'tree',p:[30,0,28],r:[2,22,12],c:0x2d1a0a,ct:'cone'},
-      {t:'tree',p:[-28,0,30],r:[1.8,18,10],c:0x2d1a0a,ct:'round'},
-      {t:'tree',p:[28,0,-30],r:[1.8,18,10],c:0x2d1a0a,ct:'round'},
-      {t:'tree',p:[0,0,58],r:[2.5,24,14],c:0x2d1a0a,ct:'cone'},
-      {t:'tree',p:[0,0,-58],r:[2.5,24,14],c:0x2d1a0a,ct:'cone'},
-      {t:'tree',p:[-55,0,20],r:[2,20,11],c:0x2d1a0a,ct:'round'},
-      {t:'tree',p:[55,0,-20],r:[2,20,11],c:0x2d1a0a,ct:'round'},
-      {t:'b',p:[0,3,0],s:[16,12,16],c:0x202e18},
-      {t:'b',p:[-14,4,8],s:[5,16,22],c:0x1a2812},{t:'b',p:[14,4,-8],s:[5,16,22],c:0x1a2812},
-      {t:'plat',p:[0,16,22],s:[38,2,5],c:0x253818},
-      {t:'c',p:[-18,8,22],r:[1.2,16],c:0x1a2a10},{t:'c',p:[18,8,22],r:[1.2,16],c:0x1a2a10},
-      {t:'arch',p:[-48,0,0],s:[14,18,5],c:0x1a2812,ax:'z'},
-      {t:'arch',p:[48,0,0],s:[14,18,5],c:0x1a2812,ax:'z'},
-      {t:'tun',p:[-42,4,28],s:[13,15,22],c:0x1a2812,ax:'z'},
-      {t:'tun',p:[42,4,-28],s:[13,15,22],c:0x1a2812,ax:'z'},
-      {t:'b',p:[-35,1,45],s:[10,5,10],c:0x162410,ry:0.4},
-      {t:'b',p:[35,1,-45],s:[10,5,10],c:0x162410,ry:0.6},
-      {t:'b',p:[-52,-2,-18],s:[28,12,5],c:0x182812},{t:'b',p:[52,-2,18],s:[28,12,5],c:0x182812},
-      {t:'b',p:[18,-2,-56],s:[5,12,28],c:0x182812},{t:'b',p:[-18,-2,56],s:[5,12,28],c:0x182812},
-    ]},
-    // 4 — DESERT CANYON
-    { nm:'DESERT CANYON', gc:0x281a08, wc:0x3a2610, sc:0x120c04, fd:0.007, bnd:110, obs:[
-      {t:'b',p:[-42,8,-10],s:[5,32,55],c:0x4a3018},{t:'b',p:[42,8,10],s:[5,32,55],c:0x4a3018},
-      {t:'b',p:[0,8,-62],s:[55,32,5],c:0x4a3018},{t:'b',p:[0,8,62],s:[55,32,5],c:0x4a3018},
-      {t:'plat',p:[0,24,0],s:[48,3,8],c:0x3a2810},
-      {t:'plat',p:[-65,20,-50],s:[22,4,18],c:0x3a2810},
-      {t:'plat',p:[65,20,50],s:[22,4,18],c:0x3a2810},
-      {t:'arch',p:[0,4,-20],s:[18,22,5],c:0x4a3018,ax:'z'},
-      {t:'tun',p:[-68,4,0],s:[14,18,26],c:0x3a2810,ax:'z'},
-      {t:'tun',p:[68,4,0],s:[14,18,26],c:0x3a2810,ax:'z'},
-      {t:'c',p:[-78,4,-52],r:[8,26],c:0x3a2810},{t:'c',p:[78,4,52],r:[8,26],c:0x3a2810},
-      {t:'c',p:[78,4,-52],r:[6,22],c:0x3a2810},{t:'c',p:[-78,4,52],r:[6,22],c:0x3a2810},
-      {t:'b',p:[0,-3,0],s:[14,8,14],c:0x3a2610},
-      {t:'b',p:[-20,1,-30],s:[8,10,5],c:0x4a3018},{t:'b',p:[20,1,30],s:[8,10,5],c:0x4a3018},
-      {t:'b',p:[-18,1,32],s:[5,8,8],c:0x3a2810},{t:'b',p:[18,1,-32],s:[5,8,8],c:0x3a2810},
-    ]},
-    // 5 — UNDERGROUND BUNKER
-    { nm:'UNDERGROUND BUNKER', gc:0x101010, wc:0x181818, sc:0x020202, fd:0.012, bnd:90, obs:[
-      {t:'b',p:[-20,3,-20],s:[22,24,5],c:0x1e1e1e},{t:'b',p:[20,3,20],s:[22,24,5],c:0x1e1e1e},
-      {t:'b',p:[-20,3,20],s:[5,24,22],c:0x1e1e1e},{t:'b',p:[20,3,-20],s:[5,24,22],c:0x1e1e1e},
-      {t:'tun',p:[0,4,-42],s:[14,18,22],c:0x1c1c1c,ax:'x'},
-      {t:'tun',p:[0,4,42],s:[14,18,22],c:0x1c1c1c,ax:'x'},
-      {t:'pipe',p:[0,16,-38],r:[1.2,40],ax:'x',c:0x181818},
-      {t:'pipe',p:[0,14,38],r:[1.0,36],ax:'x',c:0x1a1a1a},
-      {t:'pipe',p:[0,18,0],r:[0.9,56],ax:'z',c:0x181818},
-      {t:'b',p:[0,3,0],s:[10,24,10],c:0x242424},
-      {t:'plat',p:[0,20,0],s:[42,2,6],c:0x1e1e1e},
-      {t:'b',p:[-52,-2,-28],s:[22,14,5],c:0x1c1c1c},{t:'b',p:[52,-2,28],s:[22,14,5],c:0x1c1c1c},
-      {t:'b',p:[-52,-2,28],s:[5,14,22],c:0x1c1c1c},{t:'b',p:[52,-2,-28],s:[5,14,22],c:0x1c1c1c},
-      {t:'c',p:[-65,6,0],r:[4,28],c:0x181818},{t:'c',p:[65,6,0],r:[4,28],c:0x181818},
-      {t:'b',p:[-12,2,12],s:[6,6,6],c:0x222222},{t:'b',p:[12,2,-12],s:[6,6,6],c:0x222222},
-      {t:'b',p:[0,3,-65],s:[30,24,5],c:0x1e1e1e},{t:'b',p:[0,3,65],s:[30,24,5],c:0x1e1e1e},
-    ]},
-    // 6 — CRYSTAL CAVES
-    { nm:'CRYSTAL CAVES', gc:0x0a0514, wc:0x140a20, sc:0x050310, fd:0.010, bnd:95, obs:[
-      {t:'c',p:[0,8,0],r:[6,34],c:0x3020a0},
-      {t:'c',p:[-35,6,-35],r:[4,28],c:0x2010a0},{t:'c',p:[35,6,35],r:[4,28],c:0x2010a0},
-      {t:'c',p:[-35,6,35],r:[5,30],c:0x4020b0},{t:'c',p:[35,6,-35],r:[5,30],c:0x4020b0},
-      {t:'arch',p:[-28,0,-15],s:[16,20,5],c:0x3020a0,ax:'z'},
-      {t:'arch',p:[28,0,15],s:[16,20,5],c:0x3020a0,ax:'z'},
-      {t:'plat',p:[0,18,0],s:[44,3,7],c:0x2818a0},
-      {t:'tun',p:[-48,4,0],s:[14,18,28],c:0x1a1050,ax:'z'},
-      {t:'tun',p:[48,4,0],s:[14,18,28],c:0x1a1050,ax:'z'},
-      {t:'b',p:[-55,3,0],s:[5,24,32],c:0x1a1050},{t:'b',p:[55,3,0],s:[5,24,32],c:0x1a1050},
-      {t:'b',p:[0,3,-55],s:[32,24,5],c:0x1a1050},{t:'b',p:[0,3,55],s:[32,24,5],c:0x1a1050},
-      {t:'c',p:[-65,4,-60],r:[3,22],c:0x2010a0},{t:'c',p:[65,4,60],r:[3,22],c:0x2010a0},
-      {t:'b',p:[-18,1,-14],s:[5,8,5],c:0x281890},{t:'b',p:[18,1,14],s:[5,8,5],c:0x281890},
-    ]},
-    // 7 — TOXIC WASTELAND
-    { nm:'TOXIC WASTELAND', gc:0x0c1202, wc:0x141e04, sc:0x040802, fd:0.011, bnd:100, obs:[
-      {t:'c',p:[-30,6,20],r:[5,28],c:0x1a2a08},{t:'c',p:[30,6,-20],r:[5,28],c:0x1a2a08},
-      {t:'c',p:[55,6,50],r:[4,24],c:0x1a2a08},{t:'c',p:[-55,6,-50],r:[4,24],c:0x1a2a08},
-      {t:'tun',p:[0,4,0],s:[14,16,24],c:0x1c2c08,ax:'x'},
-      {t:'tun',p:[0,4,-30],s:[12,14,20],c:0x141e04,ax:'z'},
-      {t:'pipe',p:[0,12,-40],r:[1.4,48],ax:'x',c:0x1a2a08},
-      {t:'pipe',p:[0,8,48],r:[1.1,44],ax:'x',c:0x1a2a08},
-      {t:'plat',p:[0,18,28],s:[40,3,12],c:0x1c2c08},
-      {t:'b',p:[-18,-6,0],s:[22,2,18],c:0x0a2204},{t:'b',p:[18,-6,0],s:[22,2,18],c:0x0a2204},
-      {t:'b',p:[0,3,0],s:[24,22,5],c:0x1c2c08},{t:'b',p:[0,3,-26],s:[5,22,24],c:0x1c2c08},
-      {t:'b',p:[-50,-2,-40],s:[22,12,5],c:0x141e04},{t:'b',p:[50,-2,40],s:[22,12,5],c:0x141e04},
-      {t:'b',p:[72,3,0],s:[5,22,18],c:0x1a2a08},{t:'b',p:[-72,3,0],s:[18,22,5],c:0x1a2a08},
-      {t:'b',p:[25,-4,58],s:[10,8,10],c:0x283808},{t:'b',p:[-25,-4,-58],s:[10,8,10],c:0x283808},
-    ]},
-    // 8 — URBAN RUBBLE
-    { nm:'URBAN RUBBLE', gc:0x181818, wc:0x202020, sc:0x040404, fd:0.009, bnd:100, obs:[
-      {t:'b',p:[-25,4,-25],s:[18,24,18],c:0x222222},{t:'b',p:[25,4,25],s:[14,20,14],c:0x1e1e1e},
-      {t:'b',p:[-25,2,25],s:[12,18,12],c:0x242424},{t:'b',p:[25,2,-25],s:[16,22,10],c:0x1a1a1a},
-      {t:'b',p:[0,-2,0],s:[8,14,8],c:0x282828},
-      {t:'b',p:[-55,1,-15],s:[22,16,5],c:0x1e1e1e,ry:0.1},{t:'b',p:[55,1,15],s:[22,16,5],c:0x1e1e1e,ry:0.1},
-      {t:'b',p:[-15,1,-55],s:[5,16,22],c:0x1e1e1e},{t:'b',p:[15,1,55],s:[5,16,22],c:0x1e1e1e},
-      {t:'plat',p:[-15,16,0],s:[22,3,8],c:0x222222},
-      {t:'plat',p:[15,14,18],s:[18,3,6],c:0x1e1e1e},
-      {t:'tun',p:[0,4,0],s:[12,14,22],c:0x1c1c1c,ax:'z'},
-      {t:'tun',p:[38,4,-38],s:[12,14,20],c:0x1c1c1c,ax:'x'},
-      {t:'pipe',p:[0,10,-50],r:[1.0,44],ax:'x',c:0x202020},
-      {t:'b',p:[-70,-4,40],s:[8,8,14],c:0x242424,ry:0.2},{t:'b',p:[70,-4,-40],s:[8,8,14],c:0x242424,ry:0.2},
-      {t:'b',p:[42,-4,60],s:[14,6,8],c:0x1e1e1e},{t:'b',p:[-42,-4,-60],s:[14,6,8],c:0x1e1e1e},
-    ]},
-    // 9 — MINE SHAFTS
-    { nm:'MINE SHAFTS', gc:0x180e06, wc:0x241408, sc:0x070402, fd:0.010, bnd:95, obs:[
-      {t:'b',p:[-30,3,-8],s:[5,24,48],c:0x2a1a08},{t:'b',p:[30,3,8],s:[5,24,48],c:0x2a1a08},
-      {t:'b',p:[0,3,-50],s:[48,24,5],c:0x2a1a08},{t:'b',p:[0,3,50],s:[48,24,5],c:0x2a1a08},
-      {t:'arch',p:[-22,0,-28],s:[14,18,5],c:0x241408,ax:'z'},
-      {t:'arch',p:[22,0,28],s:[14,18,5],c:0x241408,ax:'z'},
-      {t:'arch',p:[0,0,0],s:[14,20,5],c:0x2a1a08,ax:'x'},
-      {t:'tun',p:[-52,4,-42],s:[13,16,22],c:0x1e1408,ax:'z'},
-      {t:'tun',p:[52,4,42],s:[13,16,22],c:0x1e1408,ax:'z'},
-      {t:'plat',p:[0,18,0],s:[48,3,8],c:0x241408},
-      {t:'c',p:[-52,4,-45],r:[3,24],c:0x1e1408},{t:'c',p:[52,4,45],r:[3,24],c:0x1e1408},
-      {t:'c',p:[-15,4,52],r:[3,22],c:0x1e1408},{t:'c',p:[15,4,-52],r:[3,22],c:0x1e1408},
-      {t:'b',p:[0,-2,0],s:[12,12,12],c:0x241a0c},
-      {t:'b',p:[-62,2,22],s:[5,22,24],c:0x2a1a08},{t:'b',p:[62,2,-22],s:[24,22,5],c:0x2a1a08},
-      {t:'b',p:[-20,-4,28],s:[8,6,8],c:0x1e1408},{t:'b',p:[20,-4,-28],s:[8,6,8],c:0x1e1408},
-    ]},
-    // 10 — MILITARY BASE
-    { nm:'MILITARY BASE', gc:0x101408, wc:0x181e0c, sc:0x040604, fd:0.008, bnd:105, obs:[
-      {t:'b',p:[-30,1,-30],s:[16,18,16],c:0x1e2810},{t:'b',p:[30,1,30],s:[16,18,16],c:0x1e2810},
-      {t:'b',p:[-30,1,30],s:[12,14,12],c:0x202a12},{t:'b',p:[30,1,-30],s:[12,14,12],c:0x202a12},
-      {t:'tun',p:[-42,4,0],s:[14,18,24],c:0x181e0c,ax:'z'},
-      {t:'tun',p:[42,4,0],s:[14,18,24],c:0x181e0c,ax:'z'},
-      {t:'b',p:[0,3,0],s:[10,22,10],c:0x1e2810},
-      {t:'plat',p:[0,22,0],s:[36,3,8],c:0x1e2810},
-      {t:'c',p:[-78,6,0],r:[3,28],c:0x1a2410},{t:'c',p:[78,6,0],r:[3,28],c:0x1a2410},
-      {t:'b',p:[-52,-2,-15],s:[28,14,5],c:0x181e0c},{t:'b',p:[52,-2,15],s:[28,14,5],c:0x181e0c},
-      {t:'b',p:[-15,-2,-55],s:[5,14,28],c:0x181e0c},{t:'b',p:[15,-2,55],s:[5,14,28],c:0x181e0c},
-      {t:'b',p:[0,3,-80],s:[30,22,5],c:0x1e2810},{t:'b',p:[0,3,80],s:[30,22,5],c:0x1e2810},
-      {t:'b',p:[-18,-2,14],s:[10,8,4],c:0x181e0c},{t:'b',p:[18,-2,-14],s:[10,8,4],c:0x181e0c},
-    ]},
-    // 11 — LAVA FIELDS
-    { nm:'LAVA FIELDS', gc:0x080400, wc:0x100800, sc:0x050200, fd:0.010, bnd:100, obs:[
-      {t:'c',p:[-20,8,-20],r:[7,32],c:0x1a0800},{t:'c',p:[20,8,20],r:[7,32],c:0x1a0800},
-      {t:'c',p:[-60,6,30],r:[5,26],c:0x1a0800},{t:'c',p:[60,6,-30],r:[5,26],c:0x1a0800},
-      {t:'c',p:[0,6,62],r:[6,28],c:0x180600},{t:'c',p:[0,6,-62],r:[6,28],c:0x180600},
-      {t:'arch',p:[0,0,0],s:[18,20,5],c:0x1a0800,ax:'z'},
-      {t:'plat',p:[0,20,0],s:[44,3,8],c:0x180400},
-      {t:'tun',p:[-42,4,0],s:[14,18,26],c:0x120600,ax:'z'},
-      {t:'tun',p:[42,4,0],s:[14,18,26],c:0x120600,ax:'z'},
-      {t:'b',p:[-45,4,0],s:[5,26,32],c:0x120600},{t:'b',p:[45,4,0],s:[5,26,32],c:0x120600},
-      {t:'b',p:[0,4,-38],s:[28,24,5],c:0x120600},{t:'b',p:[0,4,38],s:[28,24,5],c:0x120600},
-      {t:'b',p:[-75,3,-42],s:[5,22,18],c:0x1a0800},{t:'b',p:[75,3,42],s:[18,22,5],c:0x1a0800},
-      {t:'b',p:[-24,1,38],s:[8,8,6],c:0x140600},{t:'b',p:[24,1,-38],s:[8,8,6],c:0x140600},
-    ]},
-    // 12 — FROZEN TUNDRA
-    { nm:'FROZEN TUNDRA', gc:0x1a2530, wc:0x1e3048, sc:0x060e18, fd:0.008, bnd:110, obs:[
-      {t:'b',p:[0,6,0],s:[28,28,5],c:0x243a5a},{t:'b',p:[0,6,-28],s:[5,28,28],c:0x243a5a},
-      {t:'b',p:[30,6,15],s:[5,28,24],c:0x1e3048},{t:'b',p:[-30,6,-15],s:[5,28,24],c:0x1e3048},
-      {t:'tun',p:[-55,4,0],s:[14,16,24],c:0x1e3048,ax:'z'},
-      {t:'tun',p:[55,4,0],s:[14,16,24],c:0x1e3048,ax:'z'},
-      {t:'plat',p:[0,20,28],s:[40,3,10],c:0x2a4060},
-      {t:'arch',p:[0,0,-42],s:[16,20,5],c:0x243a5a,ax:'z'},
-      {t:'c',p:[-55,4,50],r:[5,24],c:0x2a4060},{t:'c',p:[55,4,-50],r:[5,24],c:0x2a4060},
-      {t:'c',p:[-82,4,0],r:[4,22],c:0x1e3048},{t:'c',p:[82,4,0],r:[4,22],c:0x1e3048},
-      {t:'b',p:[-40,-2,-62],s:[22,14,5],c:0x243a5a},{t:'b',p:[40,-2,62],s:[22,14,5],c:0x243a5a},
-      {t:'b',p:[58,-2,-32],s:[5,14,22],c:0x243a5a},{t:'b',p:[-58,-2,32],s:[5,14,22],c:0x243a5a},
-      {t:'b',p:[-22,2,35],s:[8,6,5],c:0x1e3048},{t:'b',p:[22,2,-35],s:[8,6,5],c:0x1e3048},
-    ]},
-    // 13 — MOUNTAIN PASS
-    { nm:'MOUNTAIN PASS', gc:0x1a1e22, wc:0x282e34, sc:0x060810, fd:0.008, bnd:100, obs:[
-      {t:'b',p:[-35,6,0],s:[5,30,68],c:0x303840},{t:'b',p:[35,6,0],s:[5,30,68],c:0x303840},
-      {t:'b',p:[-20,6,-62],s:[34,30,5],c:0x282e34},{t:'b',p:[20,6,62],s:[34,30,5],c:0x282e34},
-      {t:'plat',p:[0,22,0],s:[38,3,8],c:0x303840},
-      {t:'plat',p:[-50,18,0],s:[20,3,22],c:0x282e34},
-      {t:'plat',p:[50,16,0],s:[20,3,18],c:0x282e34},
-      {t:'tun',p:[-58,4,-38],s:[14,18,24],c:0x282e34,ax:'z'},
-      {t:'tun',p:[58,4,38],s:[14,18,24],c:0x282e34,ax:'z'},
-      {t:'arch',p:[0,0,0],s:[20,22,5],c:0x303840,ax:'z'},
-      {t:'c',p:[-68,6,-48],r:[7,28],c:0x282e34},{t:'c',p:[68,6,48],r:[7,28],c:0x282e34},
-      {t:'c',p:[-78,4,22],r:[5,24],c:0x303840},{t:'c',p:[78,4,-22],r:[5,24],c:0x303840},
-      {t:'b',p:[0,-2,0],s:[10,14,10],c:0x383e48},
-      {t:'b',p:[-15,1,-22],s:[6,14,6],c:0x2e3440},{t:'b',p:[15,1,22],s:[6,14,6],c:0x2e3440},
-      {t:'b',p:[60,2,-62],s:[14,22,5],c:0x303840},{t:'b',p:[-60,2,62],s:[5,22,14],c:0x303840},
-    ]},
-    // 14 — SHIPYARD RUINS
-    { nm:'SHIPYARD RUINS', gc:0x0e0a08, wc:0x1a1210, sc:0x050302, fd:0.009, bnd:105, obs:[
-      {t:'b',p:[-35,6,-15],s:[26,30,6],c:0x1e1610},{t:'b',p:[35,6,15],s:[26,30,6],c:0x1e1610},
-      {t:'b',p:[-15,6,-42],s:[6,30,24],c:0x181210},{t:'b',p:[15,6,42],s:[6,30,24],c:0x181210},
-      {t:'arch',p:[0,0,-20],s:[20,22,6],c:0x1e1610,ax:'z'},
-      {t:'arch',p:[0,0,20],s:[20,22,6],c:0x181210,ax:'z'},
-      {t:'plat',p:[0,24,0],s:[50,3,8],c:0x181210},
-      {t:'plat',p:[-25,18,-30],s:[22,3,6],c:0x1a1410},
-      {t:'tun',p:[-58,4,0],s:[14,18,24],c:0x161210,ax:'z'},
-      {t:'tun',p:[58,4,0],s:[14,18,24],c:0x161210,ax:'z'},
-      {t:'pipe',p:[0,14,-60],r:[1.4,52],ax:'x',c:0x181210},
-      {t:'pipe',p:[0,10,62],r:[1.1,46],ax:'x',c:0x1a1410},
-      {t:'c',p:[-62,8,0],r:[5,30],c:0x1a1410},{t:'c',p:[62,8,0],r:[5,30],c:0x1a1410},
-      {t:'c',p:[0,8,-68],r:[4,28],c:0x181210},{t:'c',p:[0,8,68],r:[4,28],c:0x181210},
-      {t:'b',p:[0,3,0],s:[18,22,18],c:0x201810},
-      {t:'b',p:[-72,-2,-46],s:[16,14,5],c:0x1e1610},{t:'b',p:[72,-2,46],s:[16,14,5],c:0x1e1610},
-      {t:'b',p:[50,-2,-55],s:[5,14,18],c:0x1a1410},{t:'b',p:[-50,-2,55],s:[18,14,5],c:0x1a1410},
-    ]},
-  ];
-
   // Map state
-  var _teamMapIdx       = 0;
   var _teamMapObjs      = [];
   var _teamMapBoundary  = 0;
   var _teamMapFogSaved;
@@ -1772,6 +1526,14 @@
   // Particle pool — reuse sphere meshes instead of creating/destroying each frame
   var _spPoolGeo = new THREE.SphereGeometry(1, 4, 4); // unit sphere, scaled per particle
   var _spPool    = [];
+  // Particle records and explosion rings are recycled too: no garbage per shot
+  var _partPool = [], _ringPool = [];
+  function _particle(mesh, vx, vy, vz, life, max, isPool) {
+    var p = _partPool.pop() || { mesh: null, vel: new THREE.Vector3(), life: 0, max: 0, isPool: false, ringMaxScale: undefined };
+    p.mesh = mesh; p.vel.set(vx, vy, vz); p.life = life; p.max = max; p.isPool = !!isPool; p.ringMaxScale = undefined;
+    particles.push(p);
+    return p;
+  }
 
   // Reusable Vector3s — eliminate per-frame heap allocations in hot paths
   var _toTarget  = new THREE.Vector3();
@@ -1886,10 +1648,7 @@
     eng.rotation.x = Math.PI; // face rearward
     g.add(eng);
 
-    // Engine point light
-    var eLight = new THREE.PointLight(col, 2.2, 10);
-    eLight.position.y = -0.45;
-    g.add(eLight);
+    // (no per-missile light: a light per object forces shader recompiles)
 
     return g;
   }
@@ -1907,6 +1666,15 @@
     _uiScale = Math.max(0.5, Math.min(1.4, Math.min(w / 1280, h / 760)));
     document.documentElement.style.setProperty('--ui', _uiScale.toFixed(3));
     document.body.classList.toggle('portrait', h > w && hasTouchScreen);
+    if (hasTouchScreen) {
+      // Mirror the touch-control sizes from index.html so HUD readouts sit beside them
+      var cl = function(a, v, b) { return Math.max(a, Math.min(b, v)); };
+      var sm = cl(44, h * 0.12, 60), thr = cl(52, h * 0.14, 68), fire = cl(76, h * 0.25, 124);
+      var mid = cl(54, h * 0.16, 84), gap = cl(8, h * 0.024, 14), st = document.documentElement.style;
+      st.setProperty('--tc-hud-l', ((12 + thr + 16) / _uiScale).toFixed(1) + 'px');
+      st.setProperty('--tc-hud-r', ((14 + sm + 16) / _uiScale).toFixed(1) + 'px');
+      st.setProperty('--tc-hud-b', ((12 + fire + mid + sm + gap * 3 + 12) / _uiScale).toFixed(1) + 'px');
+    }
   }
   _applyUiScale();
   if (hasTouchScreen) document.body.classList.add('touch');
@@ -2010,11 +1778,11 @@
     document.getElementById('controls-close').addEventListener('click', function() { sheet.classList.remove('show'); });
   }());
 
-  document.getElementById('start-btn').addEventListener('click',       startSurvival);
+  document.getElementById('start-btn').addEventListener('click',       startExplore);
   document.getElementById('campaign-btn').addEventListener('click',    openCampaign);
   document.getElementById('retry-btn').addEventListener('click',       function() {
     if (gameMode === 'campaign') startCampaignLevel(campaignLevel); // retry skips lore
-    else startSurvival();
+    else startExplore();
   });
   document.getElementById('home-btn').addEventListener('click',        goHome);
   document.getElementById('resume-btn').addEventListener('click',      resumeGame);
@@ -3890,7 +3658,6 @@
     _respawnQueue = [];
     playerRespOverlay.style.display = 'none';
 
-    camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
     var allObjs = enemies.concat(pBullets).concat(eBullets).concat(particles)
                          .concat(allies).concat(allyBullets);
     allObjs.forEach(function(o) { var m=o.mesh||o; if(m.parent) m.parent.remove(m); });
@@ -3898,12 +3665,15 @@
 
     _randomizeAllyConfig();
     levelCfg = _adaptedTeamEnemyCfg();
-    _teamMapIdx = Math.floor(Math.random() * TEAM_MAPS.length);
-    _buildTeamMap(_teamMapIdx);
+    var _seed = _teamSeed !== null ? _teamSeed : ((Math.random() * 4294967296) >>> 0);
+    _teamSeed = null;
+    var _map = _buildPlanetMap(_seed);
+    _placePlayerAtSpawn();
     for (var i = 0; i < 4; i++) spawnAlly(i);
     spawnQ = 5; spawnCd = 0.4; spawnInt = 0.5;
+    _pvp.begin();            // online: real players take their slots; AI fills the rest
     var _tier = _skillTier();
-    showWaveMsg('⚔  ' + TEAM_MAPS[_teamMapIdx].nm + '  ·  TIER ' + _tier + ' ENEMIES');
+    showWaveMsg(_map.name + '  ·  TIER ' + _tier + ' ENEMIES');
     allyHudEl.style.display = 'flex';
     teamMatchHudEl.style.display = 'flex';
     updateTeamMatchHUD();
@@ -3921,6 +3691,7 @@
   document.getElementById('sa-battle-ai').addEventListener('click', function() {
     document.getElementById('sa-battle-dialog').style.display = 'none';
     _stellarOnline = false; _onlineNames = {};
+    _pvp.end();
     startTeamBattle();
   });
   document.getElementById('sa-battle-cancel').addEventListener('click', function() {
@@ -3949,9 +3720,13 @@
 
     var wsUrl = _serverWsUrl();
 
+    // Two teams of 5: even slots are team A, odd slots team B (same rule as the server)
     function renderLobby(players) {
-      var html = '';
-      for (var i = 0; i < 5; i++) {
+      var html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;">';
+      var order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
+      html += '<div style="font-size:.66em;letter-spacing:.2em;color:#7cc4ff;">TEAM A</div><div style="font-size:.66em;letter-spacing:.2em;color:#ff8a7a;">TEAM B</div>';
+      for (var oi = 0; oi < order.length; oi++) {
+        var i = order[oi];
         var p = null;
         for (var k = 0; k < players.length; k++) if (players[k].slot === i) { p = players[k]; break; }
         if (p) {
@@ -3961,7 +3736,7 @@
           html += '<div style="padding:6px 12px;border:1px solid #1a2a3a;font-size:.72em;letter-spacing:.12em;color:#1a2a3a;">[ WAITING… ]</div>';
         }
       }
-      lobbyList.innerHTML = html;
+      lobbyList.innerHTML = html + '</div>';
     }
 
     try { _stellarWS = new WebSocket(wsUrl); } catch(e) { _stellarFallbackLocal(); return; }
@@ -3994,20 +3769,23 @@
           break;
         case 'lobby':
           _stellarMySlot = msg.yourSlot;
+          _stellarRoomId = msg.roomId;
           roomIdEl.textContent = 'ROOM: ' + msg.roomId.toUpperCase();
           renderLobby(msg.players);
-          lobbyStatus.textContent = 'WAITING… (' + msg.players.length + '/5)';
+          lobbyStatus.textContent = 'WAITING… (' + msg.players.length + '/10)  ·  EMPTY SLOTS FILL WITH AI';
           break;
         case 'joined':
           lobbyStatus.textContent = 'PLAYER JOINED…';
           break;
         case 'start':
           _stellarOnline = true;
-          _onlineNames = {};
+          _onlineNames = {}; _roomScore = null;
+          _pvp.prepare(function(m) { if (_stellarWS && _stellarWS.readyState === 1) _stellarWS.send(JSON.stringify(m)); }, msg.yourTeam);
           msg.players.forEach(function(p) {
             if (p.slot !== _stellarMySlot) _onlineNames[p.slot - (_stellarMySlot > 0 ? 1 : 0)] = p.name;
           });
           lobbyEl.style.display = 'none';
+          _teamSeed = 'room:' + _stellarRoomId;
           startTeamBattle();
           // Report our kills/hull every 2s: feeds teammates' scoreboards and lets
           // the server sanity-check the numbers (impossible kill rates = cheating)
@@ -4024,6 +3802,9 @@
             updateTeamMatchHUD();
           }
           break;
+        case 'room_score': _roomScore = { a: msg.a, b: msg.b }; updateTeamMatchHUD(); break;
+        case 'pvp_hello': case 'pvp_roster': case 'pvp_snap': case 'pvp_hurt': case 'pvp_kill':
+          _pvp.onMsg(msg); break;
         case 'ping': _stellarWS.send(JSON.stringify({type:'pong'})); break;
       }
     };
@@ -4047,7 +3828,6 @@
     g.add(model.group);
     var eng = model.eng;
     eng.material.color.setHex(col);
-    g.add(new THREE.PointLight(col, 1.8, 11));
 
     var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
@@ -4058,6 +3838,7 @@
       new THREE.Vector3(-18, 0, 16), new THREE.Vector3( 18, 0, 16)
     ];
     g.position.copy(offsets[idx]);
+    if (_planet) { var _sa = _planet.map.spawnPoint(_pvp.side()); g.position.add(_tempV.set(_sa.x, _sa.y, _sa.z)); }
     var _as = _roleStats(ALLY_BASE, cfg.role || AI_ROLES[0], col);
     g.userData = {
       hp: _as.hp, maxHp: _as.hp, isAlly: true, allyIdx: idx,
@@ -4070,1070 +3851,93 @@
     allies.push(g);
   }
 
-  // ── Theme decoration helpers ─────────────────────────────────────────────
-  // ── theme-decoration primitives ───────────────────────────────────────────
-  function _tmAdd(m) { scene.add(m); _teamMapObjs.push(m); }
-  function _placePenguin(x, y, z) {
-    var bk = new THREE.MeshStandardMaterial({color:0x080810,roughness:0.7,metalness:0.1});
-    var wh = new THREE.MeshStandardMaterial({color:0xd0e4ee,roughness:0.8,metalness:0.0});
-    var or = new THREE.MeshStandardMaterial({color:0xff7700,roughness:0.6,metalness:0.0});
-    var body=new THREE.Mesh(new THREE.SphereGeometry(0.55,8,6),bk); body.scale.y=1.4; body.position.set(x,y+0.8,z); _tmAdd(body);
-    var belly=new THREE.Mesh(new THREE.SphereGeometry(0.38,8,6),wh); belly.scale.set(0.7,1.0,0.3); belly.position.set(x,y+0.75,z-0.44); _tmAdd(belly);
-    var head=new THREE.Mesh(new THREE.SphereGeometry(0.36,8,6),bk); head.position.set(x,y+1.72,z); _tmAdd(head);
-    var beak=new THREE.Mesh(new THREE.ConeGeometry(0.06,0.24,6),or); beak.rotation.x=Math.PI/2; beak.position.set(x,y+1.76,z-0.40); _tmAdd(beak);
-    [-1,1].forEach(function(s){var f=new THREE.Mesh(new THREE.BoxGeometry(0.12,0.06,0.24),or);f.position.set(x+s*0.18,y+0.02,z-0.04);_tmAdd(f);});
-    _teamMapColliders.push({t:'c',cx:x,cy:y+0.9,cz:z,r:0.65,hh:0.95});
-  }
-  function _placeSnowMound(x,y,z,r){
-    var m=new THREE.Mesh(new THREE.SphereGeometry(r,8,4),new THREE.MeshStandardMaterial({color:0xd0e0ec,roughness:0.92,metalness:0.0}));
-    m.scale.y=0.28; m.position.set(x,y+r*0.14,z); _tmAdd(m);
-    if(r>1.5) _teamMapColliders.push({t:'c',cx:x,cy:y+r*0.14,cz:z,r:r*0.9,hh:r*0.18});
-  }
-  function _placeIcicle(x,y,z){
-    var m=new THREE.Mesh(new THREE.ConeGeometry(0.10+Math.random()*0.07,0.9+Math.random()*1.2,5),
-      new THREE.MeshStandardMaterial({color:0xbce8f8,transparent:true,opacity:0.65,roughness:0.08,metalness:0.35}));
-    m.rotation.x=Math.PI; m.position.set(x,y,z); _tmAdd(m);
-  }
-  function _placeSteamVent(x,y,z){
-    var m=new THREE.Mesh(new THREE.ConeGeometry(1.2,5.5,6),
-      new THREE.MeshBasicMaterial({color:0xbbbbbb,transparent:true,opacity:0.11,blending:THREE.AdditiveBlending,depthWrite:false}));
-    m.position.set(x,y+2.8,z); _tmAdd(m);
-  }
-  function _placeFireVent(x,y,z){
-    var m=new THREE.Mesh(new THREE.ConeGeometry(1.0,5.0,6),
-      new THREE.MeshBasicMaterial({color:0xff5500,transparent:true,opacity:0.15,blending:THREE.AdditiveBlending,depthWrite:false}));
-    m.position.set(x,y+2.5,z); _tmAdd(m);
-  }
-  function _placeLavaPool(x,y,z,r){
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.18,16),
-      new THREE.MeshStandardMaterial({color:0xff2200,emissive:0xff3300,emissiveIntensity:1.2,roughness:0.7,metalness:0.0}));
-    m.position.set(x,y,z); _tmAdd(m);
-  }
-  function _placeToxicPool(x,y,z,r){
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(r,r,0.18,14),
-      new THREE.MeshStandardMaterial({color:0x22cc00,emissive:0x44ff00,emissiveIntensity:0.9,roughness:0.6,metalness:0.0}));
-    m.position.set(x,y,z); _tmAdd(m);
-  }
-  function _placeRock(x,y,z,r,col){
-    var sy=0.6+Math.random()*0.5;
-    var m=new THREE.Mesh(new THREE.DodecahedronGeometry(r,0),
-      new THREE.MeshStandardMaterial({color:col||0x3a3028,roughness:0.88,metalness:0.08}));
-    m.scale.set(1,sy,1+Math.random()*0.4);
-    m.rotation.y=Math.random()*Math.PI; m.position.set(x,y,z); _tmAdd(m);
-    _teamMapColliders.push({t:'c',cx:x,cy:y,cz:z,r:r*0.85,hh:r*sy});
-  }
-  function _placeBush(x,y,z,r){
-    var m=new THREE.Mesh(new THREE.SphereGeometry(r,7,5),
-      new THREE.MeshStandardMaterial({color:0x0a1c06,emissive:0x010400,emissiveIntensity:0.4,roughness:0.92,metalness:0.0}));
-    m.scale.set(1,0.72,1); m.position.set(x,y+r*0.35,z); _tmAdd(m);
-    if(r>1.5) _teamMapColliders.push({t:'c',cx:x,cy:y+r*0.35,cz:z,r:r*0.85,hh:r*0.45});
-  }
-  function _placeCactus(x,y,z){
-    var gn=new THREE.MeshStandardMaterial({color:0x1a4010,roughness:0.8,metalness:0.02});
-    var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.5,0.65,5.5,8),gn); trunk.position.set(x,y+2.75,z); _tmAdd(trunk);
-    var arm1=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.38,2.5,8),gn); arm1.rotation.z=Math.PI/2; arm1.position.set(x+1.4,y+3.5,z); _tmAdd(arm1);
-    var tip1=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.32,1.6,8),gn); tip1.position.set(x+2.4,y+4.3,z); _tmAdd(tip1);
-    var arm2=new THREE.Mesh(new THREE.CylinderGeometry(0.3,0.38,2.2,8),gn); arm2.rotation.z=-Math.PI/2; arm2.position.set(x-1.3,y+2.8,z); _tmAdd(arm2);
-    var tip2=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.32,1.4,8),gn); tip2.position.set(x-2.2,y+3.5,z); _tmAdd(tip2);
-    _teamMapColliders.push({t:'c',cx:x,cy:y+2.75,cz:z,r:1.5,hh:3.2});
-  }
-  function _placeCrystalSpire(x,y,z,h,col){
-    var mat=new THREE.MeshStandardMaterial({color:col,emissive:col,emissiveIntensity:0.5,roughness:0.12,metalness:0.5,transparent:true,opacity:0.82});
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(0.08,h*0.18,h,6),mat);
-    m.position.set(x,y+h/2,z); _tmAdd(m);
-    if(h>4) _teamMapColliders.push({t:'c',cx:x,cy:y+h/2,cz:z,r:h*0.18,hh:h/2});
-  }
-  function _placeStump(x,y,z){
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(0.9,1.1,2.2,8),
-      new THREE.MeshStandardMaterial({color:0x1a1008,roughness:0.95,metalness:0.0}));
-    m.position.set(x,y+1.1,z); _tmAdd(m);
-    _teamMapColliders.push({t:'c',cx:x,cy:y+1.1,cz:z,r:1.1,hh:1.1});
-  }
-  function _placeMineCart(x,y,z,ry){
-    var bm=new THREE.MeshStandardMaterial({color:0x2a2010,roughness:0.7,metalness:0.55});
-    var wm=new THREE.MeshStandardMaterial({color:0x1a1a1a,roughness:0.5,metalness:0.8});
-    var body=new THREE.Mesh(new THREE.BoxGeometry(3.2,1.8,2.0),bm); body.position.set(x,y+1.3,z); body.rotation.y=ry||0; _tmAdd(body);
-    [[1.1,-0.2,0.8],[1.1,-0.2,-0.8],[-1.1,-0.2,0.8],[-1.1,-0.2,-0.8]].forEach(function(wp){
-      var w=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,0.25,10),wm);
-      w.rotation.x=Math.PI/2; w.position.set(x+wp[0],y+0.5,z+wp[2]); _tmAdd(w);
-    });
-    _teamMapColliders.push({t:'b',cx:x,cy:y+1.3,cz:z,hw:1.6,hh:0.9,hd:1.0});
-  }
-  function _placeSandbagRow(x,y,z,ry,count){
-    var sm=new THREE.MeshStandardMaterial({color:0x4a3a18,roughness:0.94,metalness:0.0});
-    var cnt=count||4;
-    for(var i=0;i<cnt;i++){
-      var s=new THREE.Mesh(new THREE.SphereGeometry(0.6,8,5),sm);
-      s.scale.set(1.1,0.72,1.0); var off=(i-(cnt-1)*0.5)*1.2;
-      s.position.set(x+Math.cos(ry||0)*off, y+0.43, z+Math.sin(ry||0)*off); _tmAdd(s);
-      if(i<cnt-1){
-        var s2=new THREE.Mesh(new THREE.SphereGeometry(0.6,8,5),sm);
-        s2.scale.set(1.1,0.72,1.0); s2.position.set(x+Math.cos(ry||0)*off+Math.cos(ry||0)*0.6, y+1.1, z+Math.sin(ry||0)*off+Math.sin(ry||0)*0.6); _tmAdd(s2);
-      }
-    }
-    var rowLen=cnt*1.2; var rsin=Math.sin(ry||0), rcos=Math.cos(ry||0);
-    _teamMapColliders.push({t:'b',cx:x,cy:y+0.85,cz:z,hw:Math.abs(rcos)*rowLen*0.5+Math.abs(rsin)*0.8,hh:0.85,hd:Math.abs(rsin)*rowLen*0.5+Math.abs(rcos)*0.8});
-  }
-  function _placeRadarDish(x,y,z){
-    var pm=new THREE.MeshStandardMaterial({color:0x303030,roughness:0.5,metalness:0.75});
-    var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.28,0.35,7,8),pm); pole.position.set(x,y+3.5,z); _tmAdd(pole);
-    var dish=new THREE.Mesh(new THREE.ConeGeometry(3.5,2.0,16,1,true),pm); dish.rotation.x=-0.7; dish.position.set(x,y+7.5,z+1.0); _tmAdd(dish);
-    var hub=new THREE.Mesh(new THREE.SphereGeometry(0.4,8,6),pm); hub.position.set(x,y+7.5,z+1.0); _tmAdd(hub);
-    _teamMapColliders.push({t:'c',cx:x,cy:y+3.5,cz:z,r:1.4,hh:3.5});
-    _teamMapColliders.push({t:'c',cx:x,cy:y+7.5,cz:z+1.0,r:3.2,hh:1.6});
-  }
-  function _placePiling(x,y,z,h){
-    var ph=h||8;
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.9,ph,8),
-      new THREE.MeshStandardMaterial({color:0x1a1008,roughness:0.88,metalness:0.12}));
-    var cy=y+ph/2-8; m.position.set(x,cy,z); _tmAdd(m);
-    _teamMapColliders.push({t:'c',cx:x,cy:cy,cz:z,r:0.9,hh:ph/2});
-  }
-  function _placeAnchorChain(x,y,z){
-    var lm=new THREE.MeshStandardMaterial({color:0x282828,roughness:0.4,metalness:0.9});
-    for(var ci=0;ci<6;ci++){
-      var link=new THREE.Mesh(new THREE.TorusGeometry(0.5,0.18,6,8),lm);
-      if(ci%2===0) link.rotation.y=Math.PI/2;
-      link.position.set(x,y-ci*0.9,z); _tmAdd(link);
-    }
-  }
-  function _placeSupportFrame(x,y,z,ry){
-    var wm=new THREE.MeshStandardMaterial({color:0x281808,roughness:0.88,metalness:0.08});
-    var post1=new THREE.Mesh(new THREE.BoxGeometry(0.5,10,0.5),wm); post1.rotation.y=ry||0; post1.position.set(x-3,y+5,z); _tmAdd(post1);
-    var post2=new THREE.Mesh(new THREE.BoxGeometry(0.5,10,0.5),wm); post2.rotation.y=ry||0; post2.position.set(x+3,y+5,z); _tmAdd(post2);
-    var beam=new THREE.Mesh(new THREE.BoxGeometry(7,0.5,0.5),wm); beam.rotation.y=ry||0; beam.position.set(x,y+10,z); _tmAdd(beam);
-    var diag=new THREE.Mesh(new THREE.BoxGeometry(7.2,0.4,0.4),wm); diag.rotation.set(0,(ry||0),0.95); diag.position.set(x,y+5.5,z); _tmAdd(diag);
-    _teamMapColliders.push({t:'c',cx:x-3,cy:y+5,cz:z,r:1.2,hh:5});
-    _teamMapColliders.push({t:'c',cx:x+3,cy:y+5,cz:z,r:1.2,hh:5});
-  }
-  function _placeControlPanel(x,y,z,ry){
-    var bm=new THREE.MeshStandardMaterial({color:0x181818,roughness:0.6,metalness:0.7});
-    var em=new THREE.MeshBasicMaterial({color:0x00ffaa,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.28});
-    var box=new THREE.Mesh(new THREE.BoxGeometry(3,2,0.5),bm); box.rotation.y=ry||0; box.position.set(x,y+1,z); _tmAdd(box);
-    var screen=new THREE.Mesh(new THREE.BoxGeometry(2.2,1.2,0.06),em); screen.rotation.y=ry||0;
-    screen.position.set(x,y+1.1,z+(Math.cos(ry||0))*0.28); _tmAdd(screen);
-    var rc=Math.cos(ry||0), rs=Math.sin(ry||0);
-    _teamMapColliders.push({t:'b',cx:x,cy:y+1,cz:z,hw:Math.abs(rc)*1.5+Math.abs(rs)*0.35,hh:1.0,hd:Math.abs(rs)*1.5+Math.abs(rc)*0.35});
-  }
-  function _placeLantern(x,y,z){
-    var pm=new THREE.MeshStandardMaterial({color:0x2a2010,roughness:0.6,metalness:0.7});
-    var gm=new THREE.MeshBasicMaterial({color:0xffaa00,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.5});
-    var pole=new THREE.Mesh(new THREE.CylinderGeometry(0.12,0.14,8,6),pm); pole.position.set(x,y+4,z); _tmAdd(pole);
-    var cage=new THREE.Mesh(new THREE.SphereGeometry(0.55,8,6),gm); cage.position.set(x,y+8.4,z); _tmAdd(cage);
-    var pl=new THREE.PointLight(0xffaa00,0.35,14); pl.position.set(x,y+8.4,z); _tmAdd(pl);
-    _teamMapColliders.push({t:'c',cx:x,cy:y+4,cz:z,r:1.4,hh:5});
-  }
+  // ── 5v5 planet battlefields (terrain from js/terrain.js) ──────────────────
+  // A seeded planet surface: mountains, a river valley, rock tunnels, crash
+  // sites. Same seed = same planet, so ranked/online squads share the map.
+  var _planet = null;           // { map, built } while a 5v5 runs
+  var _planetHidden = [];       // space backdrop hidden while on the surface
+  var _planetSaved = null;      // background + bloom to restore afterwards
+  var _teamSeed = null;         // set by ranked / online lobbies before a match
+  var _crashCd = 0, _gpwsT = 0;
 
-  function _placeWall(x,y,z,w,h,ry,col){
-    var m=new THREE.Mesh(new THREE.BoxGeometry(w,h,0.8),
-      new THREE.MeshStandardMaterial({color:col,roughness:0.82,metalness:0.28}));
-    m.rotation.y=ry||0; m.position.set(x,y+h/2,z); _tmAdd(m);
-    var rc=Math.abs(Math.cos(ry||0)),rs=Math.abs(Math.sin(ry||0));
-    _teamMapColliders.push({t:'b',cx:x,cy:y+h/2,cz:z,hw:rc*w/2+rs*0.4,hh:h/2,hd:rs*w/2+rc*0.4});
-  }
-  function _placePillar(x,y,z,r,h,col){
-    var m=new THREE.Mesh(new THREE.CylinderGeometry(r,r*1.15,h,10),
-      new THREE.MeshStandardMaterial({color:col,roughness:0.75,metalness:0.35}));
-    m.position.set(x,y+h/2,z); _tmAdd(m);
-    _teamMapColliders.push({t:'c',cx:x,cy:y+h/2,cz:z,r:r*1.2,hh:h/2});
-  }
-  function _placeCrate(x,y,z,s,col){
-    var m=new THREE.Mesh(new THREE.BoxGeometry(s,s,s),
-      new THREE.MeshStandardMaterial({color:col,roughness:0.80,metalness:0.25}));
-    m.position.set(x,y+s/2,z); _tmAdd(m);
-    _teamMapColliders.push({t:'b',cx:x,cy:y+s/2,cz:z,hw:s/2,hh:s/2,hd:s/2});
-  }
-
-  function _addThemeProps(mapIdx, MS) {
-    if (mapIdx === 0) {
-      // VOLCANIC CRATER — lava pools, fire vents, obsidian rocks
-      [[-35,-7.8,-30],[35,-7.8,30],[50,-7.8,-18],[-50,-7.8,18],[0,-7.8,55],[0,-7.8,-55]].forEach(function(p){
-        _placeLavaPool(p[0],p[1],p[2],6+Math.random()*5);
-      });
-      [[-55,-8,20],[55,-8,-20],[-20,-8,-62],[20,-8,62],[38,-8,-45],[-38,-8,45]].forEach(function(p){
-        _placeFireVent(p[0],p[1],p[2]);
-      });
-      for(var ri=0;ri<14;ri++){
-        var ra=Math.random()*Math.PI*2,rd=12+Math.random()*60;
-        _placeRock(Math.cos(ra)*rd,-7.5,Math.sin(ra)*rd,1.8+Math.random()*2.8,0x1a0600);
-      }
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x120600); _placeWall(22,-8,0,10,7,Math.PI/2,0x120600);
-      _placeWall(0,-8,-22,10,7,0,0x120600);          _placeWall(0,-8,22,10,7,0,0x120600);
-      // Pillars
-      _placePillar(-36,-8,-10,1.8,9,0x0e0400); _placePillar(36,-8,10,1.8,9,0x0e0400);
-      _placePillar(-10,-8,36,1.8,9,0x0e0400);  _placePillar(10,-8,-36,1.8,9,0x0e0400);
-      // Crates
-      _placeCrate(-13,-8,13,3.5,0x180600); _placeCrate(13,-8,-13,3.5,0x180600);
-      _placeCrate(-13,-8,-13,3,0x180600);   _placeCrate(13,-8,13,3,0x180600);
-      // Centerpiece: obsidian monolith with lava glow ring
-      _placePillar(0,-8,0,2.8,20,0x0a0300);
-      var vlg=new THREE.Mesh(new THREE.TorusGeometry(3.5,0.35,8,16),new THREE.MeshBasicMaterial({color:0xff3300,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.85}));
-      vlg.rotation.x=Math.PI/2; vlg.position.set(0,-8+10,0); _tmAdd(vlg);
-      var vlg2=new THREE.Mesh(new THREE.TorusGeometry(3.5,0.35,8,16),new THREE.MeshBasicMaterial({color:0xff3300,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.55}));
-      vlg2.rotation.x=Math.PI/2; vlg2.position.set(0,-8+5,0); _tmAdd(vlg2);
-      new THREE.PointLight(0xff2200,0.6,20); // lava glow — added via scene for atmosphere
-
-    } else if (mapIdx === 1) {
-      // ARCTIC OUTPOST — penguins, snow mounds, icicles
-      [[-12,-8,22],[12,-8,24],[0,-8,30],[-20,-8,16],[20,-8,28],[-28,-8,14],[28,-8,-14]].forEach(function(pp){
-        _placePenguin(pp[0],pp[1],pp[2]);
-      });
-      for(var si=0;si<22;si++){var sa=Math.random()*Math.PI*2,sd=16+Math.random()*56;_placeSnowMound(Math.cos(sa)*sd,-8,Math.sin(sa)*sd,2.5+Math.random()*3.5);}
-      for(var ii=0;ii<18;ii++){var ia=Math.random()*Math.PI*2,id=22+Math.random()*48;_placeIcicle(Math.cos(ia)*id,13+Math.random()*5,Math.sin(ia)*id);}
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x5577aa); _placeWall(22,-8,0,10,7,Math.PI/2,0x5577aa);
-      _placeWall(0,-8,-22,10,7,0,0x5577aa);          _placeWall(0,-8,22,10,7,0,0x5577aa);
-      // Pillars
-      _placePillar(-36,-8,-10,1.8,9,0x88aacc); _placePillar(36,-8,10,1.8,9,0x88aacc);
-      _placePillar(-10,-8,36,1.8,9,0x88aacc);  _placePillar(10,-8,-36,1.8,9,0x88aacc);
-      // Ice crates
-      _placeCrate(-13,-8,13,3.5,0x6688aa); _placeCrate(13,-8,-13,3.5,0x6688aa);
-      _placeCrate(-13,-8,-13,3,0x6688aa);   _placeCrate(13,-8,13,3,0x6688aa);
-      // Centerpiece: ice obelisk
-      var aom=new THREE.MeshStandardMaterial({color:0x88ccee,emissive:0x4499cc,emissiveIntensity:0.5,roughness:0.06,metalness:0.15,transparent:true,opacity:0.88});
-      var aob=new THREE.Mesh(new THREE.CylinderGeometry(0.5,2.8,20,6),aom); aob.position.set(0,-8+10,0); _tmAdd(aob);
-      _teamMapColliders.push({t:'c',cx:0,cy:-8+10,cz:0,r:3,hh:10});
-      var agl=new THREE.PointLight(0x44aaff,0.5,18); agl.position.set(0,-3,0); _tmAdd(agl);
-
-    } else if (mapIdx === 2) {
-      // ABANDONED FACTORY — steam vents, warning stripes, oil barrels
-      [[-35,-8,-35],[35,-8,35],[-35,-8,35],[35,-8,-35],[-55,-8,0],[55,-8,0],[-22,-8,45],[22,-8,-45]].forEach(function(vp){
-        _placeSteamVent(vp[0],vp[1],vp[2]);
-      });
-      var wm=new THREE.MeshBasicMaterial({color:0xffcc00,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.22});
-      [[-28,-7.9,-18],[28,-7.9,18],[0,-7.9,0],[42,-7.9,-35],[-42,-7.9,35]].forEach(function(wp){
-        var wa=new THREE.Mesh(new THREE.BoxGeometry(9,0.05,2),wm); wa.position.set(wp[0],wp[1],wp[2]); _tmAdd(wa);
-        var wb=new THREE.Mesh(new THREE.BoxGeometry(2,0.05,9),wm); wb.position.set(wp[0],wp[1],wp[2]); _tmAdd(wb);
-      });
-      var bm=new THREE.MeshStandardMaterial({color:0x181818,roughness:0.5,metalness:0.8});
-      var bnd=new THREE.MeshBasicMaterial({color:0x00ff44,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.18});
-      [[-48,-6,28],[48,-6,-28],[-28,-6,-48],[28,-6,48]].forEach(function(bp){
-        for(var bi2=0;bi2<3;bi2++){
-          var b=new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.1,3.0,8),bm);
-          b.position.set(bp[0]+bi2*2.4,bp[1]+1.5,bp[2]); _tmAdd(b);
-          var ring=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.15,0.3,8),bnd);
-          ring.position.set(bp[0]+bi2*2.4,bp[1]+2.2,bp[2]); _tmAdd(ring);
-          _teamMapColliders.push({t:'c',cx:bp[0]+bi2*2.4,cy:bp[1]+1.5,cz:bp[2],r:1.2,hh:1.5});
-        }
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x141c14); _placeWall(22,-8,0,10,7,Math.PI/2,0x141c14);
-      _placeWall(0,-8,-22,10,7,0,0x141c14);          _placeWall(0,-8,22,10,7,0,0x141c14);
-      // Pillars
-      _placePillar(-36,-8,-10,1.8,9,0x202820); _placePillar(36,-8,10,1.8,9,0x202820);
-      _placePillar(-10,-8,36,1.8,9,0x202820);  _placePillar(10,-8,-36,1.8,9,0x202820);
-      // Metal crates
-      _placeCrate(-13,-8,13,3.5,0x181818); _placeCrate(13,-8,-13,3.5,0x181818);
-      _placeCrate(-13,-8,-13,3,0x181818);   _placeCrate(13,-8,13,3,0x181818);
-      // Centerpiece: industrial reactor — stacked cylinders with glowing ring
-      var irm=new THREE.MeshStandardMaterial({color:0x181818,roughness:0.5,metalness:0.85});
-      [0,3.8,7.2].forEach(function(h,i){
-        var cy2=new THREE.Mesh(new THREE.CylinderGeometry(2.6-i*0.3,2.8-i*0.3,3.5,10),irm);
-        cy2.position.set(0,-8+h+1.75,0); _tmAdd(cy2);
-      });
-      _teamMapColliders.push({t:'c',cx:0,cy:-8+5.5,cz:0,r:3.0,hh:5.5});
-      var irg=new THREE.Mesh(new THREE.TorusGeometry(3.2,0.22,8,16),new THREE.MeshBasicMaterial({color:0x00ff44,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.75}));
-      irg.rotation.x=Math.PI/2; irg.position.set(0,-8+5.5,0); _tmAdd(irg);
-      var igl=new THREE.PointLight(0x00ff44,0.4,16); igl.position.set(0,-3,0); _tmAdd(igl);
-
-    } else if (mapIdx === 3) {
-      // JUNGLE RUINS — bushes, fallen logs, vine curtains, flowers
-      for(var bi=0;bi<16;bi++){var ba=Math.random()*Math.PI*2,bd=12+Math.random()*44;_placeBush(Math.cos(ba)*bd,-8,Math.sin(ba)*bd,2.2+Math.random()*3.2);}
-      var lm=new THREE.MeshStandardMaterial({color:0x2a1208,roughness:0.9,metalness:0.02});
-      [[-40,-7,10],[40,-7,-10],[18,-7,44],[-18,-7,-44],[55,-7,30],[-55,-7,-30]].forEach(function(lp){
-        var log=new THREE.Mesh(new THREE.CylinderGeometry(0.7,0.9,10,8),lm);
-        log.rotation.z=Math.PI/2+Math.random()*0.4; log.position.set(lp[0],lp[1],lp[2]); _tmAdd(log);
-        _teamMapColliders.push({t:'b',cx:lp[0],cy:lp[1],cz:lp[2],hw:5,hh:0.9,hd:0.9});
-      });
-      // Hanging vines (thin cylinders from height)
-      var vnm=new THREE.MeshStandardMaterial({color:0x0c2004,roughness:0.94,metalness:0.0});
-      [[-22,24,35],[22,24,-35],[0,22,55],[0,22,-55],[-50,18,0],[50,18,0]].forEach(function(vp){
-        for(var vi=0;vi<3;vi++){
-          var vh=4+Math.random()*8;
-          var vine=new THREE.Mesh(new THREE.CylinderGeometry(0.08,0.05,vh,4),vnm);
-          vine.position.set(vp[0]+(Math.random()-0.5)*5,vp[1]-vh/2,vp[2]+(Math.random()-0.5)*5); _tmAdd(vine);
-        }
-      });
-      // Small flowers (sphere on thin stick)
-      var fm=new THREE.MeshStandardMaterial({color:0xff6600,emissive:0xaa2200,emissiveIntensity:0.5,roughness:0.8,metalness:0.0});
-      for(var fi=0;fi<12;fi++){
-        var fa=Math.random()*Math.PI*2,fd=8+Math.random()*35;
-        var f=new THREE.Mesh(new THREE.SphereGeometry(0.4,6,5),fm);
-        f.position.set(Math.cos(fa)*fd,-7.2,Math.sin(fa)*fd); _tmAdd(f);
-      }
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x1a1006); _placeWall(22,-8,0,10,7,Math.PI/2,0x1a1006);
-      _placeWall(0,-8,-22,10,7,0,0x1a1006);          _placeWall(0,-8,22,10,7,0,0x1a1006);
-      // Vine-wrapped pillars
-      _placePillar(-36,-8,-10,1.8,9,0x0c1808); _placePillar(36,-8,10,1.8,9,0x0c1808);
-      _placePillar(-10,-8,36,1.8,9,0x0c1808);  _placePillar(10,-8,-36,1.8,9,0x0c1808);
-      // Stone crates
-      _placeCrate(-13,-8,13,3.5,0x1a2008); _placeCrate(13,-8,-13,3.5,0x1a2008);
-      _placeCrate(-13,-8,-13,3,0x1a2008);   _placeCrate(13,-8,13,3,0x1a2008);
-      // Centerpiece: tiered stone altar
-      var stm=new THREE.MeshStandardMaterial({color:0x1a1208,roughness:0.88,metalness:0.05});
-      [[6,2],[4,2],[2.4,2]].forEach(function(d,i){
-        var tier=new THREE.Mesh(new THREE.BoxGeometry(d[0],d[1],d[0]),stm);
-        tier.position.set(0,-8+d[1]/2+i*2,0); _tmAdd(tier);
-        _teamMapColliders.push({t:'b',cx:0,cy:-8+d[1]/2+i*2,cz:0,hw:d[0]/2,hh:d[1]/2,hd:d[0]/2});
-      });
-      var idol=new THREE.Mesh(new THREE.ConeGeometry(0.7,2.5,6),new THREE.MeshStandardMaterial({color:0x887722,emissive:0x664400,emissiveIntensity:0.5,roughness:0.4,metalness:0.8}));
-      idol.position.set(0,-8+7.25,0); _tmAdd(idol);
-
-    } else if (mapIdx === 4) {
-      // DESERT CANYON — cacti, sand dunes, rocks, heat shimmer
-      [[-28,-8,20],[28,-8,-20],[-60,-8,-30],[60,-8,30],[-15,-8,-55],[15,-8,55],[50,-8,60],[-50,-8,-60]].forEach(function(cp){
-        _placeCactus(cp[0],cp[1],cp[2]);
-      });
-      var dm=new THREE.MeshStandardMaterial({color:0x8a6030,roughness:0.96,metalness:0.0});
-      for(var di=0;di<16;di++){var da=Math.random()*Math.PI*2,dd=10+Math.random()*65;
-        var dune=new THREE.Mesh(new THREE.SphereGeometry(4+Math.random()*5,8,4),dm);
-        dune.scale.set(1+Math.random()*0.6,0.18+Math.random()*0.1,1+Math.random()*0.5);
-        dune.position.set(Math.cos(da)*dd,-7.8,Math.sin(da)*dd); _tmAdd(dune);
-      }
-      for(var ri=0;ri<10;ri++){var ra=Math.random()*Math.PI*2,rd=15+Math.random()*55;_placeRock(Math.cos(ra)*rd,-7,Math.sin(ra)*rd,2.5+Math.random()*4,0x6a4820);}
-      // Heat shimmer (upward translucent cone)
-      var hm=new THREE.MeshBasicMaterial({color:0xffeedd,transparent:true,opacity:0.04,blending:THREE.AdditiveBlending,depthWrite:false});
-      for(var hi=0;hi<6;hi++){var hc=new THREE.Mesh(new THREE.ConeGeometry(2,12,6),hm);
-        hc.position.set((Math.random()-0.5)*80,-4,(Math.random()-0.5)*80); _tmAdd(hc);}
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x6a4820); _placeWall(22,-8,0,10,7,Math.PI/2,0x6a4820);
-      _placeWall(0,-8,-22,10,7,0,0x6a4820);          _placeWall(0,-8,22,10,7,0,0x6a4820);
-      // Crumbling sandstone pillars
-      _placePillar(-36,-8,-10,1.8,9,0x583818); _placePillar(36,-8,10,1.8,9,0x583818);
-      _placePillar(-10,-8,36,1.8,9,0x583818);  _placePillar(10,-8,-36,1.8,9,0x583818);
-      // Sand crates
-      _placeCrate(-13,-8,13,3.5,0x7a5830); _placeCrate(13,-8,-13,3.5,0x7a5830);
-      _placeCrate(-13,-8,-13,3,0x7a5830);   _placeCrate(13,-8,13,3,0x7a5830);
-      // Centerpiece: sandstone arch
-      var sam=new THREE.MeshStandardMaterial({color:0x6a4820,roughness:0.88,metalness:0.08});
-      var slp=new THREE.Mesh(new THREE.BoxGeometry(2,12,2.5),sam); slp.position.set(-5,-8+6,0); _tmAdd(slp);
-      _teamMapColliders.push({t:'b',cx:-5,cy:-8+6,cz:0,hw:1,hh:6,hd:1.25});
-      var srp=new THREE.Mesh(new THREE.BoxGeometry(2,12,2.5),sam); srp.position.set(5,-8+6,0); _tmAdd(srp);
-      _teamMapColliders.push({t:'b',cx:5,cy:-8+6,cz:0,hw:1,hh:6,hd:1.25});
-      var stop=new THREE.Mesh(new THREE.BoxGeometry(14,2.5,2.5),sam); stop.position.set(0,-8+12.75,0); _tmAdd(stop);
-      _teamMapColliders.push({t:'b',cx:0,cy:-8+12.75,cz:0,hw:7,hh:1.25,hd:1.25});
-
-    } else if (mapIdx === 5) {
-      // UNDERGROUND BUNKER — control panels, support pillars, lanterns, cables
-      _placeControlPanel(-15,-8,30,0); _placeControlPanel(15,-8,-30,Math.PI);
-      _placeControlPanel(-40,-8,15,Math.PI/2); _placeControlPanel(40,-8,-15,-Math.PI/2);
-      _placeLantern(-30,-8,-30); _placeLantern(30,-8,30); _placeLantern(0,-8,55); _placeLantern(0,-8,-55);
-      // Overhead cable runs
-      var cm=new THREE.MeshStandardMaterial({color:0x181818,roughness:0.5,metalness:0.7});
-      [[-40,14,0],[40,14,0],[0,14,-40],[0,14,40]].forEach(function(cp){
-        var cable=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.15,50,6),cm);
-        if(Math.abs(cp[0])>5) cable.rotation.z=Math.PI/2; else cable.rotation.x=Math.PI/2;
-        cable.position.set(cp[0],cp[1],cp[2]); _tmAdd(cable);
-      });
-      // Emergency light strips
-      var elm=new THREE.MeshBasicMaterial({color:0xff2200,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.35});
-      [[-50,2,-15],[-50,2,15],[50,2,-15],[50,2,15],[0,2,-62],[0,2,62]].forEach(function(ep){
-        var el=new THREE.Mesh(new THREE.BoxGeometry(0.2,2.5,0.2),elm); el.position.set(ep[0],ep[1],ep[2]); _tmAdd(el);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x181818); _placeWall(22,-8,0,10,7,Math.PI/2,0x181818);
-      _placeWall(0,-8,-22,10,7,0,0x181818);          _placeWall(0,-8,22,10,7,0,0x181818);
-      // Concrete pillars
-      _placePillar(-36,-8,-10,1.8,9,0x202020); _placePillar(36,-8,10,1.8,9,0x202020);
-      _placePillar(-10,-8,36,1.8,9,0x202020);  _placePillar(10,-8,-36,1.8,9,0x202020);
-      // Supply crates
-      _placeCrate(-13,-8,13,3.5,0x1a1a1a); _placeCrate(13,-8,-13,3.5,0x1a1a1a);
-      _placeCrate(-13,-8,-13,3,0x1a1a1a);   _placeCrate(13,-8,13,3,0x1a1a1a);
-      // Centerpiece: server rack cluster
-      var srm2=new THREE.MeshStandardMaterial({color:0x101010,roughness:0.5,metalness:0.8});
-      var sem2=new THREE.MeshBasicMaterial({color:0x00ff88,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.35});
-      [-3.5,0,3.5].forEach(function(xo){
-        var rack=new THREE.Mesh(new THREE.BoxGeometry(2.5,8,1.2),srm2);
-        rack.position.set(xo,-8+4,0); _tmAdd(rack);
-        _teamMapColliders.push({t:'b',cx:xo,cy:-8+4,cz:0,hw:1.25,hh:4,hd:0.6});
-        var scr=new THREE.Mesh(new THREE.BoxGeometry(2,5,0.1),sem2);
-        scr.position.set(xo,-8+4,-0.65); _tmAdd(scr);
-      });
-
-    } else if (mapIdx === 6) {
-      // CRYSTAL CAVES — crystal spires, stalactites, glowing pools
-      var cols=[0x8844ff,0x4488ff,0xcc44ff,0x44ccff,0xff44cc];
-      for(var ci=0;ci<22;ci++){
-        var ca=Math.random()*Math.PI*2,cd=10+Math.random()*52;
-        _placeCrystalSpire(Math.cos(ca)*cd,-8,Math.sin(ca)*cd,3+Math.random()*10,cols[ci%cols.length]);
-      }
-      // Hanging stalactites
-      for(var si=0;si<18;si++){
-        var sa=Math.random()*Math.PI*2,sd=8+Math.random()*48;
-        _placeIcicle(Math.cos(sa)*sd,18+Math.random()*8,Math.sin(sa)*sd);
-        // replace icicle mat color with purple
-      }
-      // Small glowing pools
-      [[-30,-7.8,-25],[30,-7.8,25],[0,-7.8,55],[0,-7.8,-55],[-55,-7.8,30],[55,-7.8,-30]].forEach(function(p){
-        var pm2=new THREE.Mesh(new THREE.CylinderGeometry(4+Math.random()*3,4,0.2,14),
-          new THREE.MeshStandardMaterial({color:0x6633aa,emissive:0x8844ff,emissiveIntensity:1.0,roughness:0.4,metalness:0.0}));
-        pm2.position.set(p[0],p[1],p[2]); _tmAdd(pm2);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x200830); _placeWall(22,-8,0,10,7,Math.PI/2,0x200830);
-      _placeWall(0,-8,-22,10,7,0,0x200830);          _placeWall(0,-8,22,10,7,0,0x200830);
-      // Crystal pillars
-      _placePillar(-36,-8,-10,1.8,9,0x300840); _placePillar(36,-8,10,1.8,9,0x300840);
-      _placePillar(-10,-8,36,1.8,9,0x300840);  _placePillar(10,-8,-36,1.8,9,0x300840);
-      // Crystal crates (gem shards)
-      _placeCrate(-13,-8,13,3.5,0x180828); _placeCrate(13,-8,-13,3.5,0x180828);
-      _placeCrate(-13,-8,-13,3,0x180828);   _placeCrate(13,-8,13,3,0x180828);
-      // Centerpiece: mega crystal cluster
-      var ccols=[0x8844ff,0x4488ff,0xcc44ff,0x44ccff,0xff44cc];
-      _placeCrystalSpire(0,-8,0,22,0xcc88ff);
-      [[-3,-8,2],[3,-8,-2],[-2,-8,-3],[2,-8,3],[0,-8,-4]].forEach(function(p,i){
-        _placeCrystalSpire(p[0],p[1],p[2],8+i*2,ccols[i%ccols.length]);
-      });
-      var cgl=new THREE.PointLight(0xaa44ff,0.6,22); cgl.position.set(0,2,0); _tmAdd(cgl);
-
-    } else if (mapIdx === 7) {
-      // TOXIC WASTELAND — toxic pools, waste barrels, dead stumps
-      [[-30,-7.8,15],[30,-7.8,-15],[0,-7.8,50],[0,-7.8,-50],[-55,-7.8,-25],[55,-7.8,25],[-20,-7.8,-30],[20,-7.8,30]].forEach(function(p){
-        _placeToxicPool(p[0],p[1],p[2],5+Math.random()*6);
-      });
-      for(var ti=0;ti<12;ti++){var ta=Math.random()*Math.PI*2,td=10+Math.random()*55;_placeStump(Math.cos(ta)*td,-8,Math.sin(ta)*td);}
-      var wbm=new THREE.MeshStandardMaterial({color:0x1a1a12,roughness:0.6,metalness:0.6});
-      var wgm=new THREE.MeshBasicMaterial({color:0x44ff00,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.22});
-      [[-45,-6,-20],[45,-6,20],[-20,-6,-50],[20,-6,50],[60,-6,-40],[-60,-6,40]].forEach(function(bp){
-        for(var bi2=0;bi2<2;bi2++){
-          var b=new THREE.Mesh(new THREE.CylinderGeometry(1.0,1.1,3.2,8),wbm); b.position.set(bp[0]+bi2*2.5,bp[1]+1.6,bp[2]); _tmAdd(b);
-          var r=new THREE.Mesh(new THREE.CylinderGeometry(1.15,1.15,0.3,8),wgm); r.position.set(bp[0]+bi2*2.5,bp[1]+2.5,bp[2]); _tmAdd(r);
-          _teamMapColliders.push({t:'c',cx:bp[0]+bi2*2.5,cy:bp[1]+1.6,cz:bp[2],r:1.2,hh:1.6});
-        }
-      });
-      // Bubbling effect cones
-      for(var pi=0;pi<8;pi++){
-        var pa=Math.random()*Math.PI*2,pd=14+Math.random()*42;
-        var bub=new THREE.Mesh(new THREE.SphereGeometry(0.6,6,4),
-          new THREE.MeshBasicMaterial({color:0x88ff00,transparent:true,opacity:0.18,blending:THREE.AdditiveBlending,depthWrite:false}));
-        bub.position.set(Math.cos(pa)*pd,-7.2,Math.sin(pa)*pd); _tmAdd(bub);
-      }
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x0c1c08); _placeWall(22,-8,0,10,7,Math.PI/2,0x0c1c08);
-      _placeWall(0,-8,-22,10,7,0,0x0c1c08);          _placeWall(0,-8,22,10,7,0,0x0c1c08);
-      // Corroded pillars
-      _placePillar(-36,-8,-10,1.8,9,0x081408); _placePillar(36,-8,10,1.8,9,0x081408);
-      _placePillar(-10,-8,36,1.8,9,0x081408);  _placePillar(10,-8,-36,1.8,9,0x081408);
-      // Waste crates
-      _placeCrate(-13,-8,13,3.5,0x0a1a08); _placeCrate(13,-8,-13,3.5,0x0a1a08);
-      _placeCrate(-13,-8,-13,3,0x0a1a08);   _placeCrate(13,-8,13,3,0x0a1a08);
-      // Centerpiece: toxic reactor core
-      var trm2=new THREE.MeshStandardMaterial({color:0x0a1408,roughness:0.6,metalness:0.7});
-      var tc2=new THREE.Mesh(new THREE.CylinderGeometry(3,3.8,10,12),trm2);
-      tc2.position.set(0,-8+5,0); _tmAdd(tc2);
-      _teamMapColliders.push({t:'c',cx:0,cy:-8+5,cz:0,r:4,hh:5});
-      var tglow=new THREE.Mesh(new THREE.CylinderGeometry(2.8,2.8,0.5,12),new THREE.MeshBasicMaterial({color:0x44ff00,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.8}));
-      tglow.position.set(0,-8+10.5,0); _tmAdd(tglow);
-      [-1,1].forEach(function(s){
-        var pipe=new THREE.Mesh(new THREE.CylinderGeometry(0.4,0.4,6,8),trm2);
-        pipe.rotation.z=Math.PI/2; pipe.position.set(s*6.5,-8+3,0); _tmAdd(pipe);
-      });
-      var tgl=new THREE.PointLight(0x44ff00,0.5,18); tgl.position.set(0,-3,0); _tmAdd(tgl);
-
-    } else if (mapIdx === 8) {
-      // URBAN RUBBLE — rubble piles, broken slabs, street lamps
-      var rm=new THREE.MeshStandardMaterial({color:0x1e1e1c,roughness:0.92,metalness:0.08});
-      [[-45,-7,20],[45,-7,-20],[20,-7,-58],[-20,-7,58],[62,-7,45],[-62,-7,-45]].forEach(function(rp){
-        for(var ri=0;ri<5;ri++){
-          var rs=0.6+Math.random()*1.4;
-          var rb=new THREE.Mesh(new THREE.BoxGeometry(rs,rs*0.6,rs+Math.random()),rm);
-          rb.rotation.set(Math.random()*0.5,Math.random()*Math.PI,Math.random()*0.4);
-          rb.position.set(rp[0]+(Math.random()-0.5)*5,rp[1]+rs*0.3,rp[2]+(Math.random()-0.5)*5); _tmAdd(rb);
-        }
-      });
-      // Broken concrete slabs (tilted boxes)
-      var sm2=new THREE.MeshStandardMaterial({color:0x1a1a18,roughness:0.88,metalness:0.1});
-      [[-60,-6,0],[60,-6,0],[0,-6,-65],[0,-6,65]].forEach(function(sp){
-        var slab=new THREE.Mesh(new THREE.BoxGeometry(8,0.6,4),sm2);
-        slab.rotation.set(0.3+Math.random()*0.4,Math.random()*Math.PI,0.2);
-        slab.position.set(sp[0],sp[1],sp[2]); _tmAdd(slab);
-        _teamMapColliders.push({t:'b',cx:sp[0],cy:sp[1],cz:sp[2],hw:4,hh:1.2,hd:2});
-      });
-      // Street lamp poles
-      _placeLantern(-38,-8,-50); _placeLantern(38,-8,50); _placeLantern(-72,-8,15); _placeLantern(72,-8,-15);
-      // Puddle reflections (flat emissive circles)
-      var pm3=new THREE.MeshStandardMaterial({color:0x202020,emissive:0x101010,emissiveIntensity:0.6,roughness:0.1,metalness:0.0});
-      for(var pli=0;pli<6;pli++){var pla=Math.random()*Math.PI*2,pld=10+Math.random()*55;
-        var pd2=new THREE.Mesh(new THREE.CylinderGeometry(1.5+Math.random()*2,1.5,0.08,10),pm3);
-        pd2.position.set(Math.cos(pla)*pld,-7.9,Math.sin(pla)*pld); _tmAdd(pd2);
-      }
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x181818); _placeWall(22,-8,0,10,7,Math.PI/2,0x181818);
-      _placeWall(0,-8,-22,10,7,0,0x181818);          _placeWall(0,-8,22,10,7,0,0x181818);
-      // Broken columns
-      _placePillar(-36,-8,-10,1.8,9,0x202018); _placePillar(36,-8,10,1.8,9,0x202018);
-      _placePillar(-10,-8,36,1.8,9,0x202018);  _placePillar(10,-8,-36,1.8,9,0x202018);
-      // Rubble crates
-      _placeCrate(-13,-8,13,3.5,0x1a1a18); _placeCrate(13,-8,-13,3.5,0x1a1a18);
-      _placeCrate(-13,-8,-13,3,0x1a1a18);   _placeCrate(13,-8,13,3,0x1a1a18);
-      // Centerpiece: collapsed building corner — L-shaped broken walls
-      var ubm2=new THREE.MeshStandardMaterial({color:0x181818,roughness:0.88,metalness:0.12});
-      var uwall1=new THREE.Mesh(new THREE.BoxGeometry(1.2,14,9),ubm2);
-      uwall1.rotation.z=0.08; uwall1.position.set(-4.5,-8+6,0); _tmAdd(uwall1);
-      _teamMapColliders.push({t:'b',cx:-4.5,cy:-8+6,cz:0,hw:1.0,hh:7,hd:4.5});
-      var uwall2=new THREE.Mesh(new THREE.BoxGeometry(9,12,1.2),ubm2);
-      uwall2.rotation.z=-0.04; uwall2.position.set(0,-8+5,4.5); _tmAdd(uwall2);
-      _teamMapColliders.push({t:'b',cx:0,cy:-8+5,cz:4.5,hw:4.5,hh:6,hd:1.0});
-      var ufloor=new THREE.Mesh(new THREE.BoxGeometry(10,0.7,1.2),ubm2); ufloor.position.set(-1,-8+9,4.5); _tmAdd(ufloor);
-
-    } else if (mapIdx === 9) {
-      // MINE SHAFTS — mine carts, support frames, lanterns, rail tracks
-      _placeMineCart(-22,-8,-8,0.2); _placeMineCart(22,-8,8,0.2+Math.PI);
-      _placeMineCart(-45,-8,-40,0); _placeMineCart(45,-8,40,Math.PI);
-      _placeSupportFrame(-8,-8,0,0); _placeSupportFrame(8,-8,0,0);
-      _placeSupportFrame(0,-8,-25,Math.PI/2); _placeSupportFrame(0,-8,25,Math.PI/2);
-      _placeLantern(-25,-8,10); _placeLantern(25,-8,-10); _placeLantern(0,-8,45); _placeLantern(0,-8,-45);
-      // Rail tracks (flat thin boxes)
-      var trm=new THREE.MeshStandardMaterial({color:0x303028,roughness:0.5,metalness:0.85});
-      [[-30,-7.9,0],[30,-7.9,0],[0,-7.9,-30],[0,-7.9,30]].forEach(function(tp){
-        var rail1=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.25,40),trm); rail1.position.set(tp[0]-0.8,tp[1],tp[2]); _tmAdd(rail1);
-        var rail2=new THREE.Mesh(new THREE.BoxGeometry(0.25,0.25,40),trm); rail2.position.set(tp[0]+0.8,tp[1],tp[2]); _tmAdd(rail2);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x1a1008); _placeWall(22,-8,0,10,7,Math.PI/2,0x1a1008);
-      _placeWall(0,-8,-22,10,7,0,0x1a1008);          _placeWall(0,-8,22,10,7,0,0x1a1008);
-      // Mine support pillars
-      _placePillar(-36,-8,-10,1.8,9,0x281808); _placePillar(36,-8,10,1.8,9,0x281808);
-      _placePillar(-10,-8,36,1.8,9,0x281808);  _placePillar(10,-8,-36,1.8,9,0x281808);
-      // Ore crates
-      _placeCrate(-13,-8,13,3.5,0x302010); _placeCrate(13,-8,-13,3.5,0x302010);
-      _placeCrate(-13,-8,-13,3,0x302010);   _placeCrate(13,-8,13,3,0x302010);
-      // Centerpiece: mine shaft elevator
-      var mhm=new THREE.MeshStandardMaterial({color:0x1a1008,roughness:0.7,metalness:0.55});
-      var mshaft=new THREE.Mesh(new THREE.BoxGeometry(4.5,12,4.5),mhm); mshaft.position.set(0,-8+6,0); _tmAdd(mshaft);
-      _teamMapColliders.push({t:'b',cx:0,cy:-8+6,cz:0,hw:2.25,hh:6,hd:2.25});
-      var mhead=new THREE.Mesh(new THREE.BoxGeometry(8,1.5,1.8),mhm); mhead.position.set(0,-8+13,0); _tmAdd(mhead);
-      var mcable=new THREE.Mesh(new THREE.CylinderGeometry(0.18,0.18,14,6),mhm); mcable.position.set(0,-8+7,0); _tmAdd(mcable);
-      var mogl=new THREE.Mesh(new THREE.SphereGeometry(1.4,8,6),new THREE.MeshBasicMaterial({color:0xff8800,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.45}));
-      mogl.position.set(0,-8+3,0); _tmAdd(mogl);
-
-    } else if (mapIdx === 10) {
-      // MILITARY BASE — sandbags, radar dishes, crates, floodlights
-      _placeSandbagRow(-20,-8,18,0.2,5); _placeSandbagRow(20,-8,-18,0.2+Math.PI,5);
-      _placeSandbagRow(-45,-8,0,Math.PI/2,4); _placeSandbagRow(45,-8,0,Math.PI/2,4);
-      _placeSandbagRow(0,-8,-45,0,5); _placeSandbagRow(0,-8,45,0,5);
-      _placeRadarDish(-65,-8,55); _placeRadarDish(65,-8,-55);
-      // Military crates (dark green boxes)
-      var cmt=new THREE.MeshStandardMaterial({color:0x141e0a,roughness:0.8,metalness:0.3});
-      [[-38,-6,28],[38,-6,-28],[-28,-6,-38],[28,-6,38],[60,-6,25],[-60,-6,-25]].forEach(function(cp){
-        for(var ci=0;ci<2;ci++){
-          var crate=new THREE.Mesh(new THREE.BoxGeometry(2.5,2.5,2.5),cmt);
-          crate.position.set(cp[0]+(ci*2.8),cp[1]+1.25,cp[2]); _tmAdd(crate);
-          _teamMapColliders.push({t:'b',cx:cp[0]+(ci*2.8),cy:cp[1]+1.25,cz:cp[2],hw:1.25,hh:1.25,hd:1.25});
-        }
-      });
-      // Floodlight poles
-      var fpm=new THREE.MeshStandardMaterial({color:0x282820,roughness:0.5,metalness:0.8});
-      var fgm=new THREE.MeshBasicMaterial({color:0xeeeedd,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.35});
-      [[-75,-8,-70],[75,-8,70],[-75,-8,70],[75,-8,-70]].forEach(function(fp){
-        var fpole=new THREE.Mesh(new THREE.CylinderGeometry(0.25,0.3,12,6),fpm); fpole.position.set(fp[0],fp[1]+6,fp[2]); _tmAdd(fpole);
-        _teamMapColliders.push({t:'c',cx:fp[0],cy:fp[1]+6,cz:fp[2],r:1.8,hh:6});
-        var fhead=new THREE.Mesh(new THREE.BoxGeometry(3,0.6,0.6),fpm); fhead.position.set(fp[0],fp[1]+12.3,fp[2]); _tmAdd(fhead);
-        var fglow=new THREE.Mesh(new THREE.BoxGeometry(2.5,0.3,0.4),fgm); fglow.position.set(fp[0],fp[1]+12.0,fp[2]); _tmAdd(fglow);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x141e0a); _placeWall(22,-8,0,10,7,Math.PI/2,0x141e0a);
-      _placeWall(0,-8,-22,10,7,0,0x141e0a);          _placeWall(0,-8,22,10,7,0,0x141e0a);
-      // Reinforced concrete pillars
-      _placePillar(-36,-8,-10,1.8,9,0x1a2810); _placePillar(36,-8,10,1.8,9,0x1a2810);
-      _placePillar(-10,-8,36,1.8,9,0x1a2810);  _placePillar(10,-8,-36,1.8,9,0x1a2810);
-      // Ammo crates
-      _placeCrate(-13,-8,13,3.5,0x141e0a); _placeCrate(13,-8,-13,3.5,0x141e0a);
-      _placeCrate(-13,-8,-13,3,0x141e0a);   _placeCrate(13,-8,13,3,0x141e0a);
-      // Centerpiece: command bunker + radar dish
-      var mbm2=new THREE.MeshStandardMaterial({color:0x141e0a,roughness:0.8,metalness:0.4});
-      var bunker=new THREE.Mesh(new THREE.BoxGeometry(12,4,9),mbm2); bunker.position.set(0,-8+2,0); _tmAdd(bunker);
-      _teamMapColliders.push({t:'b',cx:0,cy:-8+2,cz:0,hw:6,hh:2,hd:4.5});
-      var ant2=new THREE.Mesh(new THREE.CylinderGeometry(0.15,0.18,8,6),mbm2); ant2.position.set(4,-8+8,0); _tmAdd(ant2);
-      _teamMapColliders.push({t:'c',cx:4,cy:-8+8,cz:0,r:1.2,hh:4});
-      _placeRadarDish(-3,-8,0);
-      var bdoor=new THREE.Mesh(new THREE.BoxGeometry(3,2.8,0.4),new THREE.MeshStandardMaterial({color:0x202818,roughness:0.6,metalness:0.8}));
-      bdoor.position.set(0,-8+1.4,-4.7); _tmAdd(bdoor);
-
-    } else if (mapIdx === 11) {
-      // LAVA FIELDS — lava pools, fire vents, obsidian rock clusters
-      [[-28,-7.8,-22],[28,-7.8,22],[0,-7.8,55],[0,-7.8,-55],[-55,-7.8,30],[55,-7.8,-30],[-42,-7.8,42],[42,-7.8,-42]].forEach(function(p){
-        _placeLavaPool(p[0],p[1],p[2],7+Math.random()*6);
-      });
-      [[-40,-8,0],[40,-8,0],[0,-8,-42],[0,-8,42],[-60,-8,-20],[60,-8,20],[-22,-8,58],[22,-8,-58]].forEach(function(p){
-        _placeFireVent(p[0],p[1],p[2]);
-      });
-      for(var ri=0;ri<14;ri++){var ra=Math.random()*Math.PI*2,rd=12+Math.random()*55;
-        _placeRock(Math.cos(ra)*rd,-7.2,Math.sin(ra)*rd,2.0+Math.random()*3.5,0x0e0400);
-      }
-      // Orange glow light near lava pools
-      [[-28,0,-22],[28,0,22],[0,0,55]].forEach(function(lp){
-        var lvl=new THREE.PointLight(0xff4400,0.28,22); lvl.position.set(lp[0],lp[1],lp[2]); _tmAdd(lvl);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x180400); _placeWall(22,-8,0,10,7,Math.PI/2,0x180400);
-      _placeWall(0,-8,-22,10,7,0,0x180400);          _placeWall(0,-8,22,10,7,0,0x180400);
-      // Obsidian pillars
-      _placePillar(-36,-8,-10,1.8,9,0x200600); _placePillar(36,-8,10,1.8,9,0x200600);
-      _placePillar(-10,-8,36,1.8,9,0x200600);  _placePillar(10,-8,-36,1.8,9,0x200600);
-      // Lava-stone crates
-      _placeCrate(-13,-8,13,3.5,0x160800); _placeCrate(13,-8,-13,3.5,0x160800);
-      _placeCrate(-13,-8,-13,3,0x160800);   _placeCrate(13,-8,13,3,0x160800);
-      // Centerpiece: giant lava column
-      var lcm2=new THREE.MeshStandardMaterial({color:0x180400,emissive:0xff2200,emissiveIntensity:0.45,roughness:0.6,metalness:0.3});
-      var lc2=new THREE.Mesh(new THREE.CylinderGeometry(3,4.5,22,10),lcm2); lc2.position.set(0,-8+11,0); _tmAdd(lc2);
-      _teamMapColliders.push({t:'c',cx:0,cy:-8+11,cz:0,r:5,hh:11});
-      var lr2=new THREE.Mesh(new THREE.TorusGeometry(5,0.6,8,16),new THREE.MeshBasicMaterial({color:0xff4400,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.8}));
-      lr2.rotation.x=Math.PI/2; lr2.position.set(0,-8+22,0); _tmAdd(lr2);
-      var lgl2=new THREE.PointLight(0xff4400,0.7,24); lgl2.position.set(0,3,0); _tmAdd(lgl2);
-
-    } else if (mapIdx === 12) {
-      // FROZEN TUNDRA — snow mounds, icicles, frozen lake patches
-      for(var fsi=0;fsi<22;fsi++){var fsa=Math.random()*Math.PI*2,fsd=12+Math.random()*72;_placeSnowMound(Math.cos(fsa)*fsd,-8,Math.sin(fsa)*fsd,3.0+Math.random()*4.5);}
-      for(var fii=0;fii<14;fii++){var fia=Math.random()*Math.PI*2,fid=20+Math.random()*50;_placeIcicle(Math.cos(fia)*fid,16+Math.random()*6,Math.sin(fia)*fid);}
-      // Frozen lake (flat emissive blue-white patches)
-      var flm=new THREE.MeshStandardMaterial({color:0x8ad4f0,emissive:0x4488aa,emissiveIntensity:0.4,roughness:0.08,metalness:0.0,transparent:true,opacity:0.7});
-      [[-30,-7.9,0],[30,-7.9,0],[0,-7.9,-40],[0,-7.9,40]].forEach(function(lk){
-        var lake=new THREE.Mesh(new THREE.CylinderGeometry(12+Math.random()*6,12,0.15,14),flm);
-        lake.position.set(lk[0],lk[1],lk[2]); _tmAdd(lake);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x404858); _placeWall(22,-8,0,10,7,Math.PI/2,0x404858);
-      _placeWall(0,-8,-22,10,7,0,0x404858);          _placeWall(0,-8,22,10,7,0,0x404858);
-      // Frozen pillars
-      _placePillar(-36,-8,-10,1.8,9,0x5060a0); _placePillar(36,-8,10,1.8,9,0x5060a0);
-      _placePillar(-10,-8,36,1.8,9,0x5060a0);  _placePillar(10,-8,-36,1.8,9,0x5060a0);
-      // Ice crates
-      _placeCrate(-13,-8,13,3.5,0x404870); _placeCrate(13,-8,-13,3.5,0x404870);
-      _placeCrate(-13,-8,-13,3,0x404870);   _placeCrate(13,-8,13,3,0x404870);
-      // Centerpiece: frozen monolith
-      var fim2=new THREE.MeshStandardMaterial({color:0x88c8e8,emissive:0x336688,emissiveIntensity:0.45,roughness:0.05,metalness:0.15,transparent:true,opacity:0.88});
-      var fimo=new THREE.Mesh(new THREE.CylinderGeometry(0.5,3.2,22,5),fim2); fimo.position.set(0,-8+11,0); _tmAdd(fimo);
-      _teamMapColliders.push({t:'c',cx:0,cy:-8+11,cz:0,r:3.5,hh:11});
-      var figb=new THREE.Mesh(new THREE.CylinderGeometry(4.5,4.5,0.5,12),new THREE.MeshBasicMaterial({color:0x88ddff,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.5}));
-      figb.position.set(0,-7.5,0); _tmAdd(figb);
-      var figl=new THREE.PointLight(0x44aaff,0.55,20); figl.position.set(0,-3,0); _tmAdd(figl);
-
-    } else if (mapIdx === 13) {
-      // MOUNTAIN PASS — pine trees, rock formations, snow caps, cliff face markings
-      var pineCols=[0x0a1c06,0x081a04,0x0c2008];
-      [[-50,-8,-42],[50,-8,42],[-42,-8,50],[42,-8,-50],[-70,-8,-20],[70,-8,20],[-20,-8,70],[20,-8,-70]].forEach(function(tp,ti){
-        var tc=new THREE.MeshStandardMaterial({color:0x1e1008,roughness:0.9,metalness:0.02});
-        var cn=new THREE.MeshStandardMaterial({color:pineCols[ti%pineCols.length],roughness:0.9,metalness:0.0});
-        var trunk=new THREE.Mesh(new THREE.CylinderGeometry(0.55,0.75,6,8),tc); trunk.position.set(tp[0],tp[1]+3,tp[2]); _tmAdd(trunk);
-        _teamMapColliders.push({t:'c',cx:tp[0],cy:tp[1]+3,cz:tp[2],r:0.75,hh:3});
-        [0.4,0.62,0.84].forEach(function(frac,i){
-          var cone=new THREE.Mesh(new THREE.ConeGeometry((3-i)*2.2,7,10),cn);
-          cone.position.set(tp[0],tp[1]+6+frac*14,tp[2]); _tmAdd(cone);
-        });
-      });
-      for(var ri=0;ri<14;ri++){var ra=Math.random()*Math.PI*2,rd=12+Math.random()*60;_placeRock(Math.cos(ra)*rd,-7,Math.sin(ra)*rd,2.2+Math.random()*4,0x2a2e32);}
-      // Snow caps on rock tops
-      var scm=new THREE.MeshStandardMaterial({color:0xd8e8f0,roughness:0.92,metalness:0.0});
-      for(var sci=0;sci<10;sci++){var sca=Math.random()*Math.PI*2,scd=15+Math.random()*55;
-        var sc2=new THREE.Mesh(new THREE.SphereGeometry(2+Math.random()*2.5,8,4),scm);
-        sc2.scale.y=0.22; sc2.position.set(Math.cos(sca)*scd,-4+Math.random()*4,Math.sin(sca)*scd); _tmAdd(sc2);
-      }
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x1e2428); _placeWall(22,-8,0,10,7,Math.PI/2,0x1e2428);
-      _placeWall(0,-8,-22,10,7,0,0x1e2428);          _placeWall(0,-8,22,10,7,0,0x1e2428);
-      // Rocky pillars
-      _placePillar(-36,-8,-10,1.8,9,0x282c30); _placePillar(36,-8,10,1.8,9,0x282c30);
-      _placePillar(-10,-8,36,1.8,9,0x282c30);  _placePillar(10,-8,-36,1.8,9,0x282c30);
-      // Stone crates
-      _placeCrate(-13,-8,13,3.5,0x202428); _placeCrate(13,-8,-13,3.5,0x202428);
-      _placeCrate(-13,-8,-13,3,0x202428);   _placeCrate(13,-8,13,3,0x202428);
-      // Centerpiece: jagged rocky peak
-      [[4.5,0],[3.2,3],[2,5.5],[1.2,7.2],[0.6,8.8]].forEach(function(p,i){
-        _placeRock(0,-8+p[1],0,p[0],0x2a2e32);
-      });
-      var frostcap=new THREE.Mesh(new THREE.SphereGeometry(2.2,8,6),new THREE.MeshStandardMaterial({color:0xd0e0f0,roughness:0.92,metalness:0.0,transparent:true,opacity:0.85}));
-      frostcap.scale.y=0.45; frostcap.position.set(0,-8+9.5,0); _tmAdd(frostcap);
-
-    } else if (mapIdx === 14) {
-      // SHIPYARD RUINS — dock pilings, anchor chains, hull fragments, cranes
-      // Dock pilings along edges
-      for(var pi=0;pi<12;pi++){
-        var pa=pi/12*Math.PI*2;
-        _placePiling(Math.cos(pa)*85,-8,Math.sin(pa)*85,10+Math.random()*4);
-      }
-      // Anchor chains
-      _placeAnchorChain(-35,8,-20); _placeAnchorChain(35,8,20);
-      _placeAnchorChain(-55,6,45); _placeAnchorChain(55,6,-45);
-      // Rusty hull fragments (large tilted plates)
-      var hm=new THREE.MeshStandardMaterial({color:0x1a0e08,roughness:0.88,metalness:0.55});
-      [[-40,-4,-30],[40,-4,30],[-30,-4,42],[30,-4,-42]].forEach(function(hp){
-        var hull=new THREE.Mesh(new THREE.BoxGeometry(12,0.8,7),hm);
-        hull.rotation.set(0.25+Math.random()*0.3,Math.random()*Math.PI,0.15);
-        hull.position.set(hp[0],hp[1],hp[2]); _tmAdd(hull);
-        _teamMapColliders.push({t:'b',cx:hp[0],cy:hp[1],cz:hp[2],hw:6,hh:1.5,hd:3.5});
-      });
-      // Crane structure (L-shaped)
-      var crm=new THREE.MeshStandardMaterial({color:0x282018,roughness:0.6,metalness:0.75});
-      [[-68,-8,-55],[68,-8,55]].forEach(function(cp){
-        var cvert=new THREE.Mesh(new THREE.BoxGeometry(1.5,18,1.5),crm); cvert.position.set(cp[0],cp[1]+9,cp[2]); _tmAdd(cvert);
-        _teamMapColliders.push({t:'b',cx:cp[0],cy:cp[1]+9,cz:cp[2],hw:0.75,hh:9,hd:0.75});
-        var chorz=new THREE.Mesh(new THREE.BoxGeometry(14,1.2,1.2),crm); chorz.position.set(cp[0]+7,cp[1]+18,cp[2]); _tmAdd(chorz);
-        _teamMapColliders.push({t:'b',cx:cp[0]+7,cy:cp[1]+18,cz:cp[2],hw:7,hh:0.6,hd:0.6});
-        var ccable=new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.1,10,4),crm); ccable.position.set(cp[0]+14,cp[1]+13,cp[2]); _tmAdd(ccable);
-      });
-      // Water reflections / oil slicks
-      var wslm=new THREE.MeshStandardMaterial({color:0x0a1418,emissive:0x081018,emissiveIntensity:0.5,roughness:0.05,metalness:0.0,transparent:true,opacity:0.6});
-      [[-45,-7.9,0],[45,-7.9,0],[0,-7.9,-50],[0,-7.9,50]].forEach(function(wp){
-        var ws=new THREE.Mesh(new THREE.CylinderGeometry(9+Math.random()*5,9,0.1,12),wslm);
-        ws.position.set(wp[0],wp[1],wp[2]); _tmAdd(ws);
-      });
-      // Cover walls
-      _placeWall(-22,-8,0,10,7,Math.PI/2,0x1e1208); _placeWall(22,-8,0,10,7,Math.PI/2,0x1e1208);
-      _placeWall(0,-8,-22,10,7,0,0x1e1208);          _placeWall(0,-8,22,10,7,0,0x1e1208);
-      // Dock pillars
-      _placePillar(-36,-8,-10,1.8,9,0x281a10); _placePillar(36,-8,10,1.8,9,0x281a10);
-      _placePillar(-10,-8,36,1.8,9,0x281a10);  _placePillar(10,-8,-36,1.8,9,0x281a10);
-      // Supply crates
-      _placeCrate(-13,-8,13,3.5,0x221408); _placeCrate(13,-8,-13,3.5,0x221408);
-      _placeCrate(-13,-8,-13,3,0x221408);   _placeCrate(13,-8,13,3,0x221408);
-      // Centerpiece: beached ship prow
-      var shm2=new THREE.MeshStandardMaterial({color:0x1a0e08,roughness:0.75,metalness:0.6});
-      var sbow=new THREE.Mesh(new THREE.BoxGeometry(15,10,2),shm2);
-      sbow.rotation.x=0.2; sbow.position.set(0,-8+4,0); _tmAdd(sbow);
-      _teamMapColliders.push({t:'b',cx:0,cy:-8+4,cz:0,hw:7.5,hh:5,hd:1.5});
-      [-1,1].forEach(function(s){
-        var sside=new THREE.Mesh(new THREE.BoxGeometry(2,8,9),shm2);
-        sside.rotation.set(0,0,s*0.15); sside.position.set(s*8.5,-8+3,2.5); _tmAdd(sside);
-        _teamMapColliders.push({t:'b',cx:s*8.5,cy:-8+3,cz:2.5,hw:1.2,hh:4,hd:4.5});
-      });
-      [3,0,-3].forEach(function(h){
-        var phole=new THREE.Mesh(new THREE.TorusGeometry(0.85,0.15,6,12),new THREE.MeshBasicMaterial({color:0x88aacc,blending:THREE.AdditiveBlending,depthWrite:false,transparent:true,opacity:0.5}));
-        phole.position.set(0,-8+4+h*0.5,-1.1); _tmAdd(phole);
-      });
-    }
-  }
-
-  function _buildTeamMap(idx) {
+  function _buildPlanetMap(seed) {
     _clearTeamMap();
-    var cfg = TEAM_MAPS[idx];
-    var MS  = 1.58;                         // runtime scale — maps 58% bigger
-    _teamMapBoundary = cfg.bnd * MS;
+    var map = AegisTerrain.generate(seed, { res: hasTouchScreen ? 112 : 160, lite: hasTouchScreen });
+    var built = AegisTerrain.build(THREE, map);
+    built.objects.forEach(function(o) { scene.add(o); _teamMapObjs.push(o); });
+    _teamMapColliders = built.colliders.slice();
+    _teamMapBoundary = map.B;
+    var top = 0;
+    for (var x = -map.B; x <= map.B; x += 8) for (var z = -map.B; z <= map.B; z += 8) top = Math.max(top, map.heightAt(x, z));
+    map.ceiling = Math.max(map.ceiling, top + 45);
+    _planet = { map: map, built: built };
 
-    // ── Ground (solid base + grid overlay) ──────────────────────────────────
-    var gW = _teamMapBoundary * 2 + 130;
-    var gnd = new THREE.Mesh(
-      new THREE.BoxGeometry(gW, 10, gW),
-      new THREE.MeshStandardMaterial({ color: cfg.gc, roughness: 0.86, metalness: 0.18 })
-    );
-    gnd.position.set(0, -13, 0);
-    scene.add(gnd); _teamMapObjs.push(gnd);
-
-    var gridPlane = new THREE.Mesh(
-      new THREE.PlaneGeometry(gW - 20, gW - 20, 30, 30),
-      new THREE.MeshBasicMaterial({
-        color: new THREE.Color(cfg.gc).multiplyScalar(2.2).getHex(),
-        wireframe: true, transparent: true, opacity: 0.08, depthWrite: false
-      })
-    );
-    gridPlane.rotation.x = -Math.PI / 2; gridPlane.position.y = -7.95;
-    scene.add(gridPlane); _teamMapObjs.push(gridPlane);
-
-    // ── Boundary walls with top ledge ────────────────────────────────────────
-    var bH = 62;
-    var bW = _teamMapBoundary * 2 + 18;
-    var bndMat  = new THREE.MeshStandardMaterial({ color: cfg.wc, roughness: 0.70, metalness: 0.52 });
-    var ledgeMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color(cfg.wc).multiplyScalar(1.12).getHex(), roughness: 0.32, metalness: 0.80
+    _planetHidden = [];
+    scene.children.forEach(function(o) {
+      if (o.visible && (o.isPoints || nebulaObjs.indexOf(o) >= 0 || planets.indexOf(o) >= 0)) { o.visible = false; _planetHidden.push(o); }
     });
-    [
-      [ _teamMapBoundary + 3,  bH/2 - 13, 0,    6, bH, bW ],
-      [-(_teamMapBoundary+3),  bH/2 - 13, 0,    6, bH, bW ],
-      [ 0, bH/2 - 13,  _teamMapBoundary + 3, bW, bH, 6   ],
-      [ 0, bH/2 - 13, -(_teamMapBoundary+3), bW, bH, 6   ],
-    ].forEach(function(w) {
-      var m = new THREE.Mesh(new THREE.BoxGeometry(w[3], w[4], w[5]), bndMat);
-      m.position.set(w[0], w[1], w[2]);
-      scene.add(m); _teamMapObjs.push(m);
-      var ledge = new THREE.Mesh(new THREE.BoxGeometry(w[3]+1.0, 2.2, w[5]+1.0), ledgeMat);
-      ledge.position.set(w[0], w[1] + w[4]/2 + 1.1, w[2]);
-      scene.add(ledge); _teamMapObjs.push(ledge);
-    });
-
-    // ── Interior obstacles: scaled + detailed ────────────────────────────────
-    _teamMapColliders = [];
-    cfg.obs.forEach(function(o) {
-      var px = o.p[0] * MS, py = o.p[1], pz = o.p[2] * MS;
-      var oCol = (o.c !== undefined) ? o.c : 0x303030;
-      var oc      = new THREE.Color(oCol);
-      var mainMat = new THREE.MeshStandardMaterial({ color: oCol, roughness: 0.66, metalness: 0.54 });
-      var trimHex = oc.clone().multiplyScalar(1.06).getHex();
-      var trimEmit = oc.clone().multiplyScalar(0.18).getHex();
-      var trimMat = new THREE.MeshStandardMaterial({ color: trimHex, emissive: trimEmit, emissiveIntensity: 1.0, roughness: 0.28, metalness: 0.80 });
-
-      if (o.t === 'c') {
-        var r = o.r[0] * 1.22, h = o.r[1];
-        var m = new THREE.Mesh(new THREE.CylinderGeometry(r, r * 1.08, h, 12), mainMat);
-        m.position.set(px, py, pz);
-        scene.add(m); _teamMapObjs.push(m);
-        _teamMapColliders.push({ t:'c', cx:px, cy:py, cz:pz, r:r, hh:h/2 });
-        var cap = new THREE.Mesh(new THREE.CylinderGeometry(r+0.65, r+0.45, 1.2, 12), trimMat);
-        cap.position.set(px, py + h/2 + 0.6, pz);
-        scene.add(cap); _teamMapObjs.push(cap);
-        var band = new THREE.Mesh(new THREE.CylinderGeometry(r+0.25, r+0.25, 1.1, 12), trimMat);
-        band.position.set(px, py, pz);
-        scene.add(band); _teamMapObjs.push(band);
-
-      } else if (o.t === 'tun') {
-        var tw = o.s[0] * 1.22, th = o.s[1], tl = o.s[2] * 1.22, wallT = 1.6;
-        if (o.ax === 'x') {
-          var wl = new THREE.Mesh(new THREE.BoxGeometry(tl, th, wallT), mainMat);
-          wl.position.set(px, py, pz - tw/2);
-          scene.add(wl); _teamMapObjs.push(wl);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz-tw/2, hw:tl/2, hh:th/2, hd:wallT/2 });
-          var wr = new THREE.Mesh(new THREE.BoxGeometry(tl, th, wallT), mainMat);
-          wr.position.set(px, py, pz + tw/2);
-          scene.add(wr); _teamMapObjs.push(wr);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz+tw/2, hw:tl/2, hh:th/2, hd:wallT/2 });
-          var roof = new THREE.Mesh(new THREE.BoxGeometry(tl, wallT, tw + wallT*2), trimMat);
-          roof.position.set(px, py + th/2 + wallT/2, pz);
-          scene.add(roof); _teamMapObjs.push(roof);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py+th/2+wallT/2, cz:pz, hw:tl/2, hh:wallT/2, hd:(tw+wallT*2)/2 });
-        } else {
-          var wl = new THREE.Mesh(new THREE.BoxGeometry(wallT, th, tl), mainMat);
-          wl.position.set(px - tw/2, py, pz);
-          scene.add(wl); _teamMapObjs.push(wl);
-          _teamMapColliders.push({ t:'b', cx:px-tw/2, cy:py, cz:pz, hw:wallT/2, hh:th/2, hd:tl/2 });
-          var wr = new THREE.Mesh(new THREE.BoxGeometry(wallT, th, tl), mainMat);
-          wr.position.set(px + tw/2, py, pz);
-          scene.add(wr); _teamMapObjs.push(wr);
-          _teamMapColliders.push({ t:'b', cx:px+tw/2, cy:py, cz:pz, hw:wallT/2, hh:th/2, hd:tl/2 });
-          var roof = new THREE.Mesh(new THREE.BoxGeometry(tw + wallT*2, wallT, tl), trimMat);
-          roof.position.set(px, py + th/2 + wallT/2, pz);
-          scene.add(roof); _teamMapObjs.push(roof);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py+th/2+wallT/2, cz:pz, hw:(tw+wallT*2)/2, hh:wallT/2, hd:tl/2 });
-        }
-
-      } else if (o.t === 'plat') {
-        var pw = o.s[0] * 1.22, ph = o.s[1], pd2 = o.s[2] * 1.22;
-        var platM = new THREE.Mesh(new THREE.BoxGeometry(pw, ph, pd2), mainMat);
-        platM.position.set(px, py, pz);
-        if (o.ry) platM.rotation.y = o.ry;
-        scene.add(platM); _teamMapObjs.push(platM);
-        _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz, hw:pw/2, hh:ph/2, hd:pd2/2 });
-        var railMat = trimMat;
-        var rail1 = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.6, 0.5, 0.4), railMat);
-        rail1.position.set(px, py + ph/2 + 0.25, pz - pd2/2);
-        scene.add(rail1); _teamMapObjs.push(rail1);
-        var rail2 = new THREE.Mesh(new THREE.BoxGeometry(pw + 0.6, 0.5, 0.4), railMat);
-        rail2.position.set(px, py + ph/2 + 0.25, pz + pd2/2);
-        scene.add(rail2); _teamMapObjs.push(rail2);
-        if (py > 6) {
-          var groundY = -8, platBot = py - ph/2, pilH = platBot - groundY;
-          if (pilH > 2) {
-            var pilMat = new THREE.MeshStandardMaterial({ color: oc.clone().multiplyScalar(0.72).getHex(), roughness: 0.7, metalness: 0.6 });
-            var pSpan = pw >= pd2 ? pw : pd2;
-            var pCount = Math.max(2, Math.floor(pSpan / 18));
-            for (var pi2 = 0; pi2 < pCount; pi2++) {
-              var pOff = (pCount === 1) ? 0 : (pi2 / (pCount-1) - 0.5) * pSpan * 0.7;
-              var pil = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.9, pilH, 8), pilMat);
-              if (pw >= pd2) pil.position.set(px + pOff, groundY + pilH/2, pz);
-              else pil.position.set(px, groundY + pilH/2, pz + pOff);
-              scene.add(pil); _teamMapObjs.push(pil);
-            }
-          }
-        }
-
-      } else if (o.t === 'tree') {
-        var tr = o.r[0] * 1.1, tHeight = o.r[1], cr = o.r[2] * 1.1;
-        var trunkMat = new THREE.MeshStandardMaterial({ color: oCol, roughness: 0.88, metalness: 0.02 });
-        var canopyMat = new THREE.MeshStandardMaterial({ color: 0x0e2008, roughness: 0.90, metalness: 0.0 });
-        var trunk = new THREE.Mesh(new THREE.CylinderGeometry(tr * 0.6, tr, tHeight * 0.55, 8), trunkMat);
-        trunk.position.set(px, py + tHeight * 0.275, pz);
-        scene.add(trunk); _teamMapObjs.push(trunk);
-        _teamMapColliders.push({ t:'c', cx:px, cy:py + tHeight*0.275, cz:pz, r:tr, hh:tHeight*0.275 });
-        if (o.ct === 'cone') {
-          [0.38, 0.60, 0.82].forEach(function(frac, i) {
-            var coneR = cr * (1.0 - i * 0.28);
-            var cone = new THREE.Mesh(new THREE.ConeGeometry(coneR, tHeight * 0.4, 10), canopyMat);
-            cone.position.set(px, py + tHeight * frac, pz);
-            scene.add(cone); _teamMapObjs.push(cone);
-          });
-        } else {
-          var canopy = new THREE.Mesh(new THREE.SphereGeometry(cr, 10, 7), canopyMat);
-          canopy.position.set(px, py + tHeight * 0.75, pz);
-          scene.add(canopy); _teamMapObjs.push(canopy);
-        }
-
-      } else if (o.t === 'arch') {
-        var aw = o.s[0] * 1.22, ah = o.s[1], ad = o.s[2] * 1.22;
-        var pilW = Math.max(2.2, ad * 0.7);
-        if (o.ax === 'x') {
-          var pa = new THREE.Mesh(new THREE.BoxGeometry(ad, ah, pilW), mainMat);
-          pa.position.set(px, py + ah/2, pz - aw/2);
-          scene.add(pa); _teamMapObjs.push(pa);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py+ah/2, cz:pz-aw/2, hw:ad/2, hh:ah/2, hd:pilW/2 });
-          var pb = new THREE.Mesh(new THREE.BoxGeometry(ad, ah, pilW), mainMat);
-          pb.position.set(px, py + ah/2, pz + aw/2);
-          scene.add(pb); _teamMapObjs.push(pb);
-          _teamMapColliders.push({ t:'b', cx:px, cy:py+ah/2, cz:pz+aw/2, hw:ad/2, hh:ah/2, hd:pilW/2 });
-          var lintel = new THREE.Mesh(new THREE.BoxGeometry(ad, 2.2, aw + pilW), trimMat);
-          lintel.position.set(px, py + ah + 1.1, pz);
-          scene.add(lintel); _teamMapObjs.push(lintel);
-        } else {
-          var pa = new THREE.Mesh(new THREE.BoxGeometry(pilW, ah, ad), mainMat);
-          pa.position.set(px - aw/2, py + ah/2, pz);
-          scene.add(pa); _teamMapObjs.push(pa);
-          _teamMapColliders.push({ t:'b', cx:px-aw/2, cy:py+ah/2, cz:pz, hw:pilW/2, hh:ah/2, hd:ad/2 });
-          var pb = new THREE.Mesh(new THREE.BoxGeometry(pilW, ah, ad), mainMat);
-          pb.position.set(px + aw/2, py + ah/2, pz);
-          scene.add(pb); _teamMapObjs.push(pb);
-          _teamMapColliders.push({ t:'b', cx:px+aw/2, cy:py+ah/2, cz:pz, hw:pilW/2, hh:ah/2, hd:ad/2 });
-          var lintel = new THREE.Mesh(new THREE.BoxGeometry(aw + pilW, 2.2, ad), trimMat);
-          lintel.position.set(px, py + ah + 1.1, pz);
-          scene.add(lintel); _teamMapObjs.push(lintel);
-        }
-
-      } else if (o.t === 'pipe') {
-        var pr2 = o.r[0] * 1.1, pLen = o.r[1] * 1.22;
-        var pipeMat = new THREE.MeshStandardMaterial({ color: oCol, roughness: 0.42, metalness: 0.82 });
-        var flangeMat = new THREE.MeshStandardMaterial({ color: trimHex, roughness: 0.35, metalness: 0.88 });
-        var pm = new THREE.Mesh(new THREE.CylinderGeometry(pr2, pr2, pLen, 10), pipeMat);
-        if (o.ax === 'x') pm.rotation.z = Math.PI/2; else pm.rotation.x = Math.PI/2;
-        pm.position.set(px, py, pz);
-        scene.add(pm); _teamMapObjs.push(pm);
-        [-1, 1].forEach(function(side) {
-          var fl = new THREE.Mesh(new THREE.CylinderGeometry(pr2 + 0.6, pr2 + 0.6, 0.7, 10), flangeMat);
-          if (o.ax === 'x') { fl.rotation.z = Math.PI/2; fl.position.set(px + side * pLen/2, py, pz); }
-          else { fl.rotation.x = Math.PI/2; fl.position.set(px, py, pz + side * pLen/2); }
-          scene.add(fl); _teamMapObjs.push(fl);
-        });
-        if (o.ax === 'x') _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz, hw:pLen/2, hh:pr2, hd:pr2 });
-        else _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz, hw:pr2, hh:pr2, hd:pLen/2 });
-
-      } else if (o.t === 'gear') {
-        var gr = o.r[0] * 1.1, gH = o.r[1];
-        var gearMat = new THREE.MeshStandardMaterial({ color: 0x2a2a28, roughness: 0.38, metalness: 0.90 });
-        var gearEmit = new THREE.MeshStandardMaterial({ color: 0x181812, emissive: 0x302820, emissiveIntensity: 0.6, roughness: 0.28, metalness: 0.95 });
-        var disk = new THREE.Mesh(new THREE.CylinderGeometry(gr, gr, gH, 16), gearMat);
-        disk.position.set(px, py + gH/2, pz);
-        scene.add(disk); _teamMapObjs.push(disk);
-        var teeth = new THREE.Mesh(new THREE.TorusGeometry(gr + 0.55, 0.55, 4, 14), gearEmit);
-        teeth.rotation.x = Math.PI/2; teeth.position.set(px, py + gH/2, pz);
-        scene.add(teeth); _teamMapObjs.push(teeth);
-        var hub = new THREE.Mesh(new THREE.CylinderGeometry(gr*0.22, gr*0.22, gH + 0.2, 8), gearEmit);
-        hub.position.set(px, py + gH/2, pz);
-        scene.add(hub); _teamMapObjs.push(hub);
-
-      } else {
-        var sw = o.s[0] * 1.22, sh = o.s[1], sd = o.s[2] * 1.22;
-        var m = new THREE.Mesh(new THREE.BoxGeometry(sw, sh, sd), mainMat);
-        m.position.set(px, py, pz);
-        if (o.ry) m.rotation.y = o.ry;
-        scene.add(m); _teamMapObjs.push(m);
-        _teamMapColliders.push({ t:'b', cx:px, cy:py, cz:pz, hw:sw/2, hh:sh/2, hd:sd/2 });
-        var base = new THREE.Mesh(new THREE.BoxGeometry(sw+1.8, 1.5, sd+1.8), trimMat);
-        base.position.set(px, py - sh/2 + 0.75, pz);
-        scene.add(base); _teamMapObjs.push(base);
-        var top = new THREE.Mesh(new THREE.BoxGeometry(sw+1.8, 1.2, sd+1.8), trimMat);
-        top.position.set(px, py + sh/2 + 0.6, pz);
-        scene.add(top); _teamMapObjs.push(top);
-        if (sh > 16 && sw > 7 && sd > 7) {
-          [[1,1],[1,-1],[-1,1],[-1,-1]].forEach(function(c) {
-            var pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, sh+0.6, 1.1), trimMat);
-            pillar.position.set(px + c[0]*sw/2, py, pz + c[1]*sd/2);
-            scene.add(pillar); _teamMapObjs.push(pillar);
-          });
-        }
-        if (sh > 10) {
-          var winMat = new THREE.MeshBasicMaterial({
-            color: new THREE.Color(cfg.wc).multiplyScalar(0.75).getHex(),
-            blending: THREE.AdditiveBlending, depthWrite: false,
-            transparent: true, opacity: 0.20
-          });
-          var floors = Math.min(5, Math.floor(sh / 5));
-          for (var fi = 0; fi < floors; fi++) {
-            var wy = py - sh/2 + 4 + fi * 5;
-            [-1, 1].forEach(function(fz) {
-              var ws = new THREE.Mesh(new THREE.BoxGeometry(sw * 0.65, 0.28, 0.06), winMat);
-              ws.position.set(px, wy, pz + fz * (sd/2 + 0.04));
-              scene.add(ws); _teamMapObjs.push(ws);
-            });
-          }
-        }
-      }
-      // Vertical light strip on cylinders
-      if (o.t === 'c') {
-        var cylWinMat = new THREE.MeshBasicMaterial({
-          color: new THREE.Color(cfg.wc).multiplyScalar(0.65).getHex(),
-          blending: THREE.AdditiveBlending, depthWrite: false,
-          transparent: true, opacity: 0.16
-        });
-        var cR = o.r[0] * 1.22, cH = o.r[1];
-        [0, Math.PI * 0.5, Math.PI, Math.PI * 1.5].forEach(function(angle) {
-          var vs = new THREE.Mesh(new THREE.BoxGeometry(0.14, cH * 0.55, 0.08), cylWinMat);
-          vs.position.set(px + Math.cos(angle) * (cR + 0.05), py, pz + Math.sin(angle) * (cR + 0.05));
-          scene.add(vs); _teamMapObjs.push(vs);
-        });
-      }
-    });
-
-    // ── Zone lights (atmospheric colour from theme) ───────────────────────────
-    var lc = new THREE.Color(cfg.wc);
-    lc.r = Math.min(1, lc.r * 1.6); lc.g = Math.min(1, lc.g * 1.6); lc.b = Math.min(1, lc.b * 1.6);
-    var lcHex = lc.getHex();
-    var zr = _teamMapBoundary * 0.52;
-    [[zr,12,0],[-zr,12,0],[0,12,zr],[0,12,-zr]].forEach(function(lp) {
-      var pl = new THREE.PointLight(lcHex, 0.18, _teamMapBoundary * 0.42);
-      pl.position.set(lp[0], lp[1], lp[2]);
-      scene.add(pl); _teamMapObjs.push(pl);
-    });
-    var centerPl = new THREE.PointLight(lcHex, 0.24, _teamMapBoundary * 0.32);
-    centerPl.position.set(0, 18, 0);
-    scene.add(centerPl); _teamMapObjs.push(centerPl);
-
-    // ── Scatter props (crates, boulders, barrels) ────────────────────────────
-    for (var si = 0; si < 24; si++) {
-      var sAng  = Math.random() * Math.PI * 2;
-      var sDist = 12 + Math.random() * (_teamMapBoundary * 0.72);
-      var spx = Math.cos(sAng) * sDist, spz = Math.sin(sAng) * sDist;
-      if (Math.abs(spx) > _teamMapBoundary * 0.86 || Math.abs(spz) > _teamMapBoundary * 0.86) continue;
-      var pType = si % 3, sProp;
-      if (pType === 0) {
-        var cs = 0.70 + Math.random() * 1.10;
-        sProp = new THREE.Mesh(new THREE.BoxGeometry(cs, cs, cs),
-          new THREE.MeshStandardMaterial({ color: cfg.wc, roughness: 0.66, metalness: 0.52 }));
-        sProp.position.set(spx, -7.5 + cs * 0.5, spz);
-        sProp.rotation.y = Math.random() * Math.PI;
-        _teamMapColliders.push({t:'b', cx:spx, cy:-7.5+cs*0.5, cz:spz, hw:cs/2, hh:cs/2, hd:cs/2});
-      } else if (pType === 1) {
-        var rr = 0.5 + Math.random() * 1.3;
-        sProp = new THREE.Mesh(new THREE.DodecahedronGeometry(rr, 0),
-          new THREE.MeshStandardMaterial({ color: new THREE.Color(cfg.gc).multiplyScalar(1.1).getHex(), roughness: 0.88, metalness: 0.08 }));
-        sProp.position.set(spx, -7.5 + rr * 0.6, spz);
-        sProp.rotation.set(Math.random() * Math.PI, Math.random() * Math.PI, 0);
-        _teamMapColliders.push({t:'c', cx:spx, cy:-7.5+rr*0.6, cz:spz, r:rr, hh:rr*0.6});
-      } else {
-        var bh = 1.0 + Math.random() * 0.7;
-        sProp = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.42, bh, 8),
-          new THREE.MeshStandardMaterial({ color: cfg.wc, roughness: 0.48, metalness: 0.68 }));
-        sProp.position.set(spx, -7.5 + bh * 0.5, spz);
-        sProp.rotation.y = Math.random() * Math.PI;
-        _teamMapColliders.push({t:'c', cx:spx, cy:-7.5+bh*0.5, cz:spz, r:1.2, hh:bh*0.5});
-      }
-      scene.add(sProp); _teamMapObjs.push(sProp);
-    }
-
-    _addThemeProps(idx, MS);
-
+    _planetSaved = { bg: scene.background, bloomT: bloomPass ? bloomPass.threshold : 0, bloomS: bloomPass ? bloomPass.strength : 0 };
     _teamMapFogSaved = scene.fog;
-    scene.fog = new THREE.FogExp2(cfg.sc, cfg.fd);
+    scene.fog = built.fog;
+    scene.background = new THREE.Color(map.biome.fog);
+    // Daylight terrain would bloom at the space threshold
+    if (bloomPass) { bloomPass.threshold = 0.88; bloomPass.strength = 0.9; }
+    return map;
+  }
+
+  function _placePlayerAtSpawn() {
+    camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+    if (_planet) {
+      var s = _planet.map.spawnPoint(_pvp.side());
+      camera.position.set(s.x + (Math.random() - 0.5) * 24, s.y, s.z);   // team A noses -z, at the enemy side
+      if (_pvp.side() === 'b') camera.quaternion.setFromAxisAngle(_yUp, Math.PI);
+    } else camera.position.set(0, 0, 0);
+  }
+
+  // Ground proximity: PULL UP warning, crash damage, bounce off the surface
+  function _planetGroundCheck(dt) {
+    var m = _planet.map, p = camera.position;
+    var gy = m.heightAt(p.x, p.z), agl = p.y - gy, sink = -flight.vel.y;
+    _crashCd -= dt; _gpwsT -= dt;
+    if (!playerRespawning && agl < 40 && sink > 5 && agl / sink < 2.4 && _gpwsT <= 0) {
+      _acx.callout('PULL UP', 'miss'); _gpwsT = 1.4;
+    }
+    if (agl >= 2.4) return;
+    p.y = gy + 2.4;
+    if (flight.vel.y < 0) flight.vel.y = -flight.vel.y * 0.3;
+    if (sink > 3 && _crashCd <= 0 && !playerRespawning) {
+      _crashCd = 0.6;
+      explode(p.clone().add(new THREE.Vector3(0, -2, 0)), 0x8a7a66, 22);
+      _acx.hurt(6 + sink * 2.4);
+    }
   }
 
   function _clearTeamMap() {
     _teamMapObjs.forEach(function(o) {
       scene.remove(o);
-      if (o.geometry) o.geometry.dispose();
-      if (o.material)  o.material.dispose();
+      o.traverse(function(c) {
+        if (c.geometry) c.geometry.dispose();
+        if (c.material) c.material.dispose();
+      });
     });
     _teamMapObjs = []; _teamMapColliders = [];
     _teamMapBoundary = 0;
     if (_teamMapFogSaved !== undefined) { scene.fog = _teamMapFogSaved; _teamMapFogSaved = undefined; }
+    _planetHidden.forEach(function(o) { o.visible = true; });
+    _planetHidden = [];
+    if (_planetSaved) {
+      scene.background = _planetSaved.bg;
+      if (bloomPass) { bloomPass.threshold = _planetSaved.bloomT; bloomPass.strength = _planetSaved.bloomS; }
+      _planetSaved = null;
+    }
+    _planet = null;
   }
 
   function _pushOutOfObstacles(pos, pr) {
+    if (_planet) {
+      var _gy = _planet.map.heightAt(pos.x, pos.z) + pr;
+      if (pos.y < _gy) pos.y = _gy;
+    }
     for (var i = 0; i < _teamMapColliders.length; i++) {
       var c = _teamMapColliders[i];
       if (c.t === 'b') {
@@ -5158,6 +3962,7 @@
   }
 
   function _bulletHitsMapCol(pos) {
+    if (_planet && pos.y < _planet.map.heightAt(pos.x, pos.z)) return true;
     for (var i = 0; i < _teamMapColliders.length; i++) {
       var c = _teamMapColliders[i];
       if (c.t === 'b') {
@@ -5173,7 +3978,7 @@
   function killAlly(idx) {
     var a = allies[idx];
     var allyIdx = a.userData.allyIdx;
-    explode(a.position.clone(), a.userData.col, 45);
+    explode(a.position, a.userData.col, 45);
     disposeGroup(a); scene.remove(a);
     allies.splice(idx, 1);
     if (gameMode === 'team') {
@@ -5216,16 +4021,24 @@
       if (!nearest) continue;
       _toPlayerV.subVectors(nearest.position, a.position).normalize();
       if (nearestDist > 55) {
-        a.position.addScaledVector(_toPlayerV, ud.spd * dt);
+        _mvV.copy(_toPlayerV).multiplyScalar(ud.spd);
       } else if (nearestDist > 30) {
         ud.strafeAngle += dt * 0.6;
-        _mvV.set(Math.sin(ud.strafeAngle), 0, Math.cos(ud.strafeAngle));
-        a.position.addScaledVector(_mvV, ud.spd * 0.7 * dt);
+        _mvV.set(Math.sin(ud.strafeAngle), 0, Math.cos(ud.strafeAngle)).multiplyScalar(ud.spd * 0.7);
       } else {
         // too close — back off
-        a.position.addScaledVector(_toPlayerV, -ud.spd * 0.5 * dt);
+        _mvV.copy(_toPlayerV).multiplyScalar(-ud.spd * 0.5);
       }
-      a.lookAt(nearest.position);
+      if (!ud.vel) ud.vel = _mvV.clone();
+      ud.vel.lerp(_mvV, 1 - Math.exp(-2.6 * dt));
+      a.position.addScaledVector(ud.vel, dt);
+      if (_planet) {
+        _pushOutOfObstacles(a.position, 1.8);
+        var _ag = _planet.map.heightAt(a.position.x, a.position.z) + 4;
+        if (a.position.y < _ag) a.position.y = _ag;
+      }
+      _aiQa.copy(a.quaternion); a.lookAt(nearest.position);
+      a.quaternion.copy(_aiQa.slerp(a.quaternion, 1 - Math.exp(-7 * dt)));
       ud.fireTimer -= dt;
       if (ud.fireTimer <= 0) {
         ud.fireTimer = ud.fireInt * (0.8 + Math.random() * 0.5);
@@ -5273,11 +4086,11 @@
     var sec = Math.max(0, Math.ceil(teamMatchTimer));
     var m = Math.floor(sec / 60), s = sec % 60;
     teamTimerEl.textContent = m + ':' + (s < 10 ? '0' : '') + s;
-    var rk = _ranked.isActive();
-    teamScoreOurEl.textContent   = rk ? _ranked.scores().ours   : teamPlayerKills;
-    teamScoreTheirEl.textContent = rk ? _ranked.scores().theirs : teamEnemyKills;
+    var rk = _ranked.isActive(), os = _onlineScore();
+    teamScoreOurEl.textContent   = rk ? _ranked.scores().ours   : os ? os.ours   : teamPlayerKills;
+    teamScoreTheirEl.textContent = rk ? _ranked.scores().theirs : os ? os.theirs : teamEnemyKills;
     var lbls = teamMatchHudEl.querySelectorAll('.team-score-lbl');
-    if (lbls.length === 2) { lbls[0].textContent = rk ? 'YOUR TEAM' : 'OUR KILLS'; lbls[1].textContent = rk ? 'RIVALS' : 'ENEMY KILLS'; }
+    if (lbls.length === 2) { lbls[0].textContent = rk || os ? 'YOUR TEAM' : 'OUR KILLS'; lbls[1].textContent = rk || os ? 'RIVALS' : 'ENEMY KILLS'; }
     if (dt !== undefined) {
       _allyHudThrottle -= dt;
       if (_allyHudThrottle <= 0) { _allyHudThrottle = 0.5; refreshAllyHUD(); }
@@ -5285,12 +4098,12 @@
   }
 
   function startPlayerRespawn() {
+    _pvp.died();
     teamEnemyKills++;
     playerRespawning = true;
     playerRespTimer  = 15;
     hp = maxHp;
-    camera.position.set(0, 0, 0);
-    camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+    _placePlayerAtSpawn();
     refreshHUD();
     playerRespOverlay.style.display = 'flex';
     playerRespCountEl.textContent = '15';
@@ -5298,6 +4111,7 @@
   }
 
   function teamMatchEnd() {
+    _pvp.end();
     _clearTeamMap();
     gameState = 'levelcomplete';
     allyHudEl.style.display   = 'none';
@@ -5315,6 +4129,8 @@
       lvlcompEl.style.display = 'flex';
       return;
     }
+    var _os = _onlineScore();
+    if (_os) { teamPlayerKills = _os.ours; teamEnemyKills = _os.theirs; }
     var weWon = teamPlayerKills >= teamEnemyKills;
     var earned = weWon ? 1200 + teamPlayerKills * 50 : 200 + teamPlayerKills * 20;
     var _prevRating = _skillRating;
@@ -5363,6 +4179,17 @@
   });
 
   // ── Touch controls ─────────────────────────────────────────────────────────
+  var _touchFireHeld = false;
+  // Short vibration on phones that support it (Android; iOS ignores it)
+  var _buzzT = 0;
+  function _buzz(ms) {
+    if (!hasTouchScreen || !navigator.vibrate) return;
+    var now = performance.now();
+    if (now - _buzzT < 250) return;
+    _buzzT = now;
+    try { navigator.vibrate(ms); } catch (e) {}
+  }
+
   function initTouchControls() {
     if (!hasTouchScreen) return;
 
@@ -5375,7 +4202,7 @@
       useAbility();
     }, { passive: false });
     function tap(id, fn) { document.getElementById(id).addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false }); }
-    tap('touch-msl-btn', function() { _acx.fire(); });
+    tap('touch-msl-btn', function() { _acx.fire(); _buzz(25); });
     tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
     tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
     var higBtn = document.getElementById('touch-hig-btn');
@@ -5390,7 +4217,15 @@
     var jBase = document.getElementById('touch-joystick-base');
     var jKnob = document.getElementById('touch-joystick-knob');
     var steerOX = 0, steerOY = 0;
-    function stickRadius() { return 60 * _uiScale; }
+    // Stick travel follows the screen height, not the (shrunken) HUD scale
+    function stickRadius() { return Math.max(48, Math.min(90, window.innerHeight * 0.16)); }
+    // Dead zone + expo: small thumb moves give fine aim, full deflection still pulls hard
+    function shape(v) {
+      var a = Math.abs(v);
+      if (a < 0.08) return 0;
+      a = (a - 0.08) / 0.92;
+      return Math.sign(v) * (0.45 * a + 0.55 * a * a * a);
+    }
     steerZone.addEventListener('touchstart', function(e) {
       e.preventDefault();
       if (gameState !== 'playing' || steerTouchId !== null) return;
@@ -5398,6 +4233,8 @@
       steerTouchId = t.identifier;
       steerOX = t.clientX; steerOY = t.clientY;
       flight.touchStick = new THREE.Vector2(0, 0);
+      var d2 = stickRadius() * 2;
+      jBase.style.width = jBase.style.height = d2 + 'px';
       jBase.style.left = jKnob.style.left = steerOX + 'px';
       jBase.style.top  = jKnob.style.top  = steerOY + 'px';
       jBase.style.display = jKnob.style.display = 'block';
@@ -5414,7 +4251,7 @@
         var dx = (t.clientX - steerOX) / r, dy = (t.clientY - steerOY) / r;
         var len = Math.sqrt(dx * dx + dy * dy);
         if (len > 1) { dx /= len; dy /= len; }
-        flight.touchStick.set(dx, dy);
+        flight.touchStick.set(shape(dx), shape(dy));
         jKnob.style.left = (steerOX + dx * r) + 'px';
         jKnob.style.top  = (steerOY + dy * r) + 'px';
       }
@@ -5438,13 +4275,13 @@
     fireBtn.addEventListener('touchstart', function(e) {
       e.preventDefault();
       if (gameState !== 'playing') return;
-      shooting = true; shootJustPressed = true;
+      shooting = true; shootJustPressed = true; _touchFireHeld = true;
       fireBtn.classList.add('fire-active');
     }, { passive: false });
 
     function stopFire(e) {
       e.preventDefault();
-      shooting = false;
+      shooting = false; _touchFireHeld = false;
       fireBtn.classList.remove('fire-active');
     }
     fireBtn.addEventListener('touchend',    stopFire, { passive: false });
@@ -5469,8 +4306,17 @@
     function stopThrottle(e) { e.preventDefault(); throttleBtn.classList.remove('throttle-active'); }
     throttleBtn.addEventListener('touchend',    stopThrottle, { passive: false });
     throttleBtn.addEventListener('touchcancel', stopThrottle, { passive: false });
+    var throttleKnob = document.getElementById('touch-throttle-knob');
+    var throttlePct  = document.getElementById('touch-throttle-pct');
+    var lastPct = -1;
     (function syncLever() {
-      throttleFill.style.height = Math.round(flight.throttle * 100) + '%';
+      var pct = Math.round(((accelerating || _abActive('afterburner')) ? 1 : flight.throttle) * 100);
+      if (pct !== lastPct) {
+        lastPct = pct;
+        throttleFill.style.height = pct + '%';
+        throttleKnob.style.bottom = pct + '%';
+        throttlePct.textContent = pct + '%';
+      }
       requestAnimationFrame(syncLever);
     }());
 
@@ -5531,6 +4377,7 @@
     // Lighting
     scene.add(new THREE.AmbientLight(0x12122a, 1.8));
     var sun = new THREE.DirectionalLight(0xfff5e0, 2.4);
+    _sunRefs = { light: sun };
     sun.position.set(400, 300, -500);
     scene.add(sun);
     // Rim fill — blue from below
@@ -5549,6 +4396,8 @@
     );
     sunSphere.position.set(400, 300, -500);
     scene.add(sunSphere);
+    _sunRefs.sphere = sunSphere;
+    _initFlashPool();
     // Sun corona
     var corona = new THREE.Mesh(
       new THREE.SphereGeometry(36, 16, 16),
@@ -5586,6 +4435,14 @@
     }
     try {
       composer = new THREE.EffectComposer(renderer);
+      // 24-bit depth: the composer's default 16-bit depth buffer makes distant
+      // terrain, water and rocks z-fight into stripes
+      if (renderer.capabilities.isWebGL2 || renderer.extensions.get('WEBGL_depth_texture')) {
+        [composer.renderTarget1, composer.renderTarget2].forEach(function(rt) {
+          rt.depthTexture = new THREE.DepthTexture(rt.width, rt.height);
+          rt.depthTexture.type = THREE.UnsignedIntType;
+        });
+      }
       _renderPass = new THREE.RenderPass(scene, camera);
       composer.addPass(_renderPass);
       bloomPass = new THREE.UnrealBloomPass(
@@ -6268,13 +5125,16 @@
     var model = buildEnemyShip(shipType, engCol, _role && _role.role === 'TANK' ? 1.25 : 1);
     g.add(model.group);
     var eng = model.eng;
-    g.add(new THREE.PointLight(engCol, 2.2, 14));
 
     var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
       new THREE.MeshBasicMaterial({ color: eCol, transparent: true, opacity: 0 }));
     g.add(shield);
 
-    if (gameMode === 'team' && _teamMapBoundary > 0) {
+    if (gameMode === 'team' && _planet) {
+      var _sb = _planet.map.spawnPoint(_pvp.side() === 'b' ? 'a' : 'b');
+      var _ex = _sb.x + (Math.random() - 0.5) * 140, _ez = _sb.z + (Math.random() - 0.5) * 70;
+      g.position.set(_ex, _planet.map.heightAt(_ex, _ez) + 16 + Math.random() * 30, _ez);
+    } else if (gameMode === 'team' && _teamMapBoundary > 0) {
       var sr = _teamMapBoundary * 0.75;
       g.position.set((Math.random()-0.5)*2*sr, 4 + Math.random()*18, (Math.random()-0.5)*2*sr);
     } else {
@@ -6458,6 +5318,7 @@
   function killEnemy(idx) {
     var e = enemies[idx];
     if (!e) return;
+    if (e.userData.isRemote) return;      // players die on their own client; the server tells us who got the kill
     var wasBoss = !!e.userData.isBoss;
 
     // Clear missile lock if this was the tracked target
@@ -6467,7 +5328,7 @@
 
     _acx.onKill(e, wasBoss);
     _sfxExplosion(wasBoss);
-    explode(e.position.clone(), wasBoss ? 0xff8800 : 0xff5500, wasBoss ? 100 : 48);
+    explode(e.position, wasBoss ? 0xff8800 : 0xff5500, wasBoss ? 100 : 48);
     disposeGroup(e);
     scene.remove(e);
     enemies.splice(idx, 1);
@@ -6660,20 +5521,59 @@
     }
   }
 
+  // ── Flash lights ──────────────────────────────────────────────────────────
+  // Adding or removing a light makes three.js recompile every lit material's
+  // shader (a visible hitch). So muzzle flashes, explosions and beams borrow
+  // from a fixed set of lights that live in the scene the whole time.
+  var _flashPool = [];
+  function _initFlashPool() {
+    for (var i = 0; i < 3; i++) {
+      var l = new THREE.PointLight(0xffffff, 0, 1);
+      l.userData = { t: 0, max: 1, peak: 0, held: false };
+      scene.add(l); _flashPool.push(l);
+    }
+  }
+  function _flashAt(col, intensity, dist, pos, ms) {
+    var best = null;
+    for (var i = 0; i < _flashPool.length; i++) {
+      var l = _flashPool[i];
+      if (l.userData.held) continue;
+      if (!best || l.userData.t < best.userData.t) best = l;   // the one closest to fading out
+    }
+    if (!best) return;
+    best.color.setHex(col); best.distance = dist; best.position.copy(pos);
+    best.userData.peak = intensity; best.userData.t = best.userData.max = Math.max(0.016, ms / 1000);
+    best.intensity = intensity;
+  }
+  function _tickFlashes(dt) {
+    for (var i = 0; i < _flashPool.length; i++) {
+      var u = _flashPool[i].userData;
+      if (u.held || u.t <= 0) continue;
+      u.t -= dt;
+      _flashPool[i].intensity = u.t > 0 ? u.peak * (u.t / u.max) : 0;
+    }
+  }
+  // A light kept on for a continuous effect (beams); give it back with _releaseLight
+  function _holdLight(col, intensity, dist) {
+    for (var i = _flashPool.length - 1; i >= 0; i--) {
+      var l = _flashPool[i];
+      if (l.userData.held) continue;
+      l.userData.held = true; l.userData.t = 0;
+      l.color.setHex(col); l.intensity = intensity; l.distance = dist;
+      return l;
+    }
+    return null;
+  }
+  function _releaseLight(l) { if (l) { l.userData.held = false; l.intensity = 0; } }
+
   // ── Muzzle flash helpers ──────────────────────────────────────────────────
+  var _mfPos = new THREE.Vector3();
   function _muzzleFlash(col, intensity, dist, duration) {
-    var fl = new THREE.PointLight(col, intensity, dist);
-    fl.position.copy(camera.position).addScaledVector(_fwd, 2);
-    scene.add(fl);
-    setTimeout(function() { scene.remove(fl); }, duration);
+    _flashAt(col, intensity, dist, _mfPos.copy(camera.position).addScaledVector(_fwd, 2), duration);
   }
   function _secondFlash(col, intensity, dist, delay, duration, fwdC, camC, fwdDist) {
-    setTimeout(function() {
-      var fl = new THREE.PointLight(col, intensity, dist);
-      fl.position.copy(camC).addScaledVector(fwdC, fwdDist);
-      scene.add(fl);
-      setTimeout(function() { scene.remove(fl); }, duration);
-    }, delay);
+    var at = camC.clone().addScaledVector(fwdC, fwdDist);
+    setTimeout(function() { _flashAt(col, intensity, dist, at, duration); }, delay);
   }
 
   // ── ARSENIC: venom burst (3 charges, area damage + DoT) ──────────────────
@@ -6732,7 +5632,7 @@
     _venomBursts.push({ mesh: sphere, mat: sphereMat, age: 0, maxAge: 0.6 });
 
     _muzzleFlash(wep.col, 30, 70, 280);
-    explode(camera.position.clone(), wep.col, 40);
+    explode(camera.position, wep.col, 40);
 
     for (var i = enemies.length - 1; i >= 0; i--) {
       var e = enemies[i];
@@ -7026,14 +5926,13 @@
       scene.add(core); scene.add(glow);
       _beamMeshes.push(core, glow);
     }
-    _beamLight = new THREE.PointLight(col, 5, 22);
-    scene.add(_beamLight);
+    _beamLight = _holdLight(col, 5, 22);
   }
 
   function _removeBeamMeshes() {
     for (var i = 0; i < _beamMeshes.length; i++) scene.remove(_beamMeshes[i]);
     _beamMeshes = [];
-    if (_beamLight) { scene.remove(_beamLight); _beamLight = null; }
+    if (_beamLight) { _releaseLight(_beamLight); _beamLight = null; }
     _beamDmgTimer = 0;
   }
 
@@ -7121,7 +6020,7 @@
     _sfxBeamStop();
     for (var i = 0; i < _apexBeamMeshes.length; i++) scene.remove(_apexBeamMeshes[i]);
     _apexBeamMeshes = [];
-    if (_apexBeamLight) { scene.remove(_apexBeamLight); _apexBeamLight = null; }
+    if (_apexBeamLight) { _releaseLight(_apexBeamLight); _apexBeamLight = null; }
     if (_apexLineMesh) { scene.remove(_apexLineMesh); _apexLineMesh = null; _apexLineGeo = null; }
   }
 
@@ -7177,8 +6076,7 @@
         _apexBeamMeshes.push(nm);
       }
 
-      _apexBeamLight = new THREE.PointLight(0x2266ff, 10, 60);
-      scene.add(_apexBeamLight);
+      _apexBeamLight = _holdLight(0x2266ff, 10, 60);
     }
 
     // ── Update LINE geometry ───────────────────────────────────────────────
@@ -7199,9 +6097,11 @@
       _apexBeamMeshes[ni].material.opacity = (ni % 2 === 0 ? 0.85 : 0.45) * flicker;
     }
 
+    if (_apexBeamLight) {
     _apexBeamLight.position.copy(endPt);
     _apexBeamLight.intensity = isCrit ? (12 + flicker * 8) : (7 + flicker * 5);
     _apexBeamLight.color.setHex(isCrit ? 0xaaddff : 0x2266ff);
+    }
 
     // Apply DPS — crit doubles it
     var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
@@ -7272,10 +6172,7 @@
       });
     }
 
-    var fl = new THREE.PointLight(wep.col, 6 + count, 18 + count * 2);
-    fl.position.copy(camera.position).addScaledVector(_fwd, 2);
-    scene.add(fl);
-    setTimeout(function() { scene.remove(fl); }, 60);
+    _muzzleFlash(wep.col, 6 + count, 18 + count * 2, 60);
 
     if (missileAmmo === 0) reloadTimer = RELOAD_TIME;
     refreshMissileHUD();
@@ -7398,9 +6295,7 @@
     m.position.copy(boss.position).addScaledVector(dir, 18);
     scene.add(m);
     eBullets.push({ mesh: m, dir: dir, life: 6, spd: 28, dmg: 40 * BOSS_DMG_MULT });
-    var fl = new THREE.PointLight(0xff2200, 6, 30);
-    fl.position.copy(m.position); scene.add(fl);
-    setTimeout(function() { scene.remove(fl); }, 80);
+    _flashAt(0xff2200, 6, 30, m.position, 80);
   }
 
   function fireBossSpread(boss) {
@@ -7430,9 +6325,7 @@
     m.position.copy(boss.position).addScaledVector(dir, 18);
     m.quaternion.setFromUnitVectors(_yUp, dir);
     scene.add(m);
-    var fl = new THREE.PointLight(0x8800ff, 3, 20);
-    fl.position.copy(m.position); scene.add(fl);
-    setTimeout(function() { scene.remove(fl); }, 100);
+    _flashAt(0x8800ff, 3, 20, m.position, 100);
     eBullets.push({ mesh: m, dir: dir, life: 8, spd: 32, dmg: 35 * BOSS_DMG_MULT, homing: true });
   }
 
@@ -7529,32 +6422,25 @@
       var m    = _getPoolMesh(col, size);
       m.position.copy(pos);
       var spd = spread * (0.5 + Math.random());
-      var v = new THREE.Vector3((Math.random()-0.5)*spd, (Math.random()-0.5)*spd, (Math.random()-0.5)*spd);
       scene.add(m);
-      particles.push({ mesh: m, vel: v, life: 0.35 + Math.random()*0.8, max: 1.15, isPool: true });
+      _particle(m, (Math.random()-0.5)*spd, (Math.random()-0.5)*spd, (Math.random()-0.5)*spd, 0.35 + Math.random()*0.8, 1.15, true);
     }
 
     // Shockwave ring — reuses cached _ringGeo, unique material per ring (cheap)
     if (n > 8) {
-      var ring = new THREE.Mesh(
-        _ringGeo,
-        new THREE.MeshBasicMaterial({
-          color: color, transparent: true, opacity: 0.85,
-          side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
-        })
-      );
+      var ring = _ringPool.pop() || new THREE.Mesh(_ringGeo, new THREE.MeshBasicMaterial({
+        transparent: true, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, depthWrite: false,
+      }));
+      ring.material.color.setHex(color); ring.material.opacity = 0.85; ring.scale.setScalar(1);
       ring.position.copy(pos);
       ring.lookAt(camera.position);
       scene.add(ring);
       var maxScale = n > 30 ? 28 : 14;
-      particles.push({ mesh: ring, vel: new THREE.Vector3(), life: 0.45, max: 0.45, ringMaxScale: maxScale });
+      _particle(ring, 0, 0, 0, 0.45, 0.45, false).ringMaxScale = maxScale;
     }
 
     // Flash light
-    var strength = n > 30 ? 12 : 6;
-    var fl = new THREE.PointLight(color, strength, 70);
-    fl.position.copy(pos); scene.add(fl);
-    setTimeout(function() { scene.remove(fl); }, 200);
+    _flashAt(color, n > 30 ? 12 : 6, 70, pos, 200);
   }
 
   // ── Survival wave logic ────────────────────────────────────────────────────
@@ -7694,39 +6580,15 @@
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
-  function startSurvival() {
-    gameMode = 'survival'; levelCfg = null;
-    homeEl.style.display    = 'none'; goEl.style.display  = 'none';
-    pauseEl.style.display   = 'none'; hudEl.style.display = 'block';
-    crosshair.style.display = 'block';
-    bossHpWrap.style.display = 'none'; bossRef = null;
-
-    score = 0; kills = 0; wave = 1;
-    _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0;
-    waveTimer = 0; mouseDx = 0; mouseDy = 0;
-    missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false;
-    venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
-    burstQueue = [];
-
-    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _resetFlight();
-    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
-      var m=o.mesh||o; if(m.parent) m.parent.remove(m);
-    });
-    enemies=[]; pBullets=[]; eBullets=[]; particles=[];
-
-    gameState = 'playing';
-    startWave(); refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
-    showTouchControls();
-    try { document.body.requestPointerLock(); } catch(e) {}
-  }
-
   function goHome() {
     if (gameMode === 'trial') { exitTrial(); return; }
+    if (gameMode === 'explore') _explore.leave();
     if (gameState !== 'levelcomplete') _ranked.forfeit();
     allyHudEl.style.display      = 'none';
     teamMatchHudEl.style.display = 'none';
     playerRespOverlay.style.display = 'none';
     playerRespawning = false; _respawnQueue = [];
+    _pvp.end();
     _clearTeamMap();
     allies.concat(allyBullets).forEach(function(o){ var m=o.mesh||o; if(m.parent) m.parent.remove(m); });
     allies=[]; allyBullets=[];
@@ -7781,6 +6643,7 @@
 
   function triggerGameOver() {
     if (gameMode === 'trial') { exitTrial(); return; }
+    if (gameMode === 'explore') { _explore.onDeath(); return; }
     if (gameMode === 'team')  { startPlayerRespawn(); return; }
     allyHudEl.style.display = 'none';
     _sfxGameOver(); _removeApexBeam();
@@ -7936,7 +6799,7 @@
   // the sideways drift off.
   var FLIGHT = {
     maxRate: { pitch: 1.9, yaw: 1.15, roll: 2.8 }, // rad/s at full stick
-    angResponse: 3.2,       // 1/s: how fast rotation reaches the commanded rate
+    angResponse: 6.5,       // 1/s: how fast rotation reaches the commanded rate (3.2 felt laggy: ~0.3 s to respond)
     stickCenter: 1.6,       // 1/s: mouse stick auto-centring
     mouseStickGain: 0.0045, // stick deflection per CSS pixel of mouse movement
     throttleRate: 0.7,      // throttle change per second while W/S are held
@@ -7951,6 +6814,7 @@
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false
   };
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
+  var _aiQa = new THREE.Quaternion();   // scratch for eased AI turning
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
 
   function _resetFlight() {
@@ -8139,17 +7003,19 @@
     mouseDx = 0; mouseDy = 0;
 
     if (!playerRespawning) {
-    _updateFlight(dt, _mdx, _mdy);
+    if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
+    if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
+      if (_planet) _planetGroundCheck(dt);
       _pushOutOfObstacles(camera.position, 2.2);
       var pb = _teamMapBoundary - 2;
       if (camera.position.x >  pb) camera.position.x =  pb;
       if (camera.position.x < -pb) camera.position.x = -pb;
       if (camera.position.z >  pb) camera.position.z =  pb;
       if (camera.position.z < -pb) camera.position.z = -pb;
-      camera.position.y = Math.max(-4, Math.min(55, camera.position.y));
-    } else {
+      camera.position.y = _planet ? Math.min(_planet.map.ceiling, camera.position.y) : Math.max(-4, Math.min(55, camera.position.y));
+    } else if (gameMode !== 'explore') {
       var dist = camera.position.length();
       if (dist > ARENA_R - 30) {
         var push = (dist - (ARENA_R - 30)) * 1.5;
@@ -8317,9 +7183,7 @@
           var tp = _getPoolMesh(b.col, 0.11 + Math.random() * 0.06);
           tp.position.copy(b.mesh.position).addScaledVector(b.dir, -0.55);
           scene.add(tp);
-          particles.push({ mesh: tp, vel: new THREE.Vector3(
-            (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4
-          ), life: 0.22, max: 0.22, isPool: true });
+          _particle(tp, (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4, (Math.random()-0.5)*1.4, 0.22, 0.22, true);
           b.trailTimer = 0.025;
         }
       }
@@ -8331,9 +7195,7 @@
           var tp2 = _getPoolMesh(b.col, 0.12 + Math.random() * 0.08);
           tp2.position.copy(b.mesh.position);
           scene.add(tp2);
-          particles.push({ mesh: tp2, vel: new THREE.Vector3(
-            (Math.random()-0.5)*0.8, (Math.random()-0.5)*0.8, (Math.random()-0.5)*0.8
-          ), life: 0.20, max: 0.20, isPool: true });
+          _particle(tp2, (Math.random()-0.5)*0.8, (Math.random()-0.5)*0.8, (Math.random()-0.5)*0.8, 0.20, 0.20, true);
           b.trailTimer = 0.038;
         }
       }
@@ -8360,7 +7222,7 @@
       }
 
       if (b.life <= 0) {
-        if (b.isMissile) explode(b.mesh.position.clone(), b.col, 12);
+        if (b.isMissile) explode(b.mesh.position, b.col, 12);
         if (b.isRevoker) _revokerActive = false;
         if (b.isPlasmOrb) {
           var spPos = b.mesh.position.clone();
@@ -8416,7 +7278,7 @@
         flashShield(hitEnemy);
 
         if (!hitEnemy.userData.isBoss) {
-          explode(b.mesh.position.clone(), b.isMissile ? b.col : 0xff8800, b.isMissile ? 28 : 10);
+          explode(b.mesh.position, b.isMissile ? b.col : 0xff8800, b.isMissile ? 28 : 10);
         }
 
         // Plasma: split into 10 shards; others: area splash
@@ -8464,7 +7326,7 @@
       if (bHit) continue;
       // Stop bullets that hit map obstacles
       if (gameMode === 'team' && _bulletHitsMapCol(b.mesh.position)) {
-        explode(b.mesh.position.clone(), b.col, 6);
+        explode(b.mesh.position, b.col, 6);
         scene.remove(b.mesh); pBullets.splice(i,1); continue;
       }
     }
@@ -8521,6 +7383,7 @@
     var _now = performance.now(); // cache once per frame
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
+      if (e.userData.isRemote) continue;            // another player: moved by _pvp, not AI
       if (e.userData.isBoss) { updateBoss(e, dt); continue; }
 
       var ud = e.userData;
@@ -8572,17 +7435,29 @@
 
       if (ud.slowTimer > 0) { ud.slowTimer -= dt; }
       var _effSpd = ud.speed * (ud.slowTimer > 0 ? ud.slowMult : 1);
-      e.position.addScaledVector(_mvV, _effSpd * dt);
-      e.lookAt(teamTargetPos);
+      // Momentum + eased turning: switching approach/strafe/flee used to flip
+      // direction and facing in a single frame, which read as ships jumping
+      if (!ud.vel) ud.vel = _mvV.clone().multiplyScalar(_effSpd);
+      ud.vel.lerp(_mvV.multiplyScalar(_effSpd), 1 - Math.exp(-2.6 * dt));
+      e.position.addScaledVector(ud.vel, dt);
+      _aiQa.copy(e.quaternion); e.lookAt(teamTargetPos);
+      e.quaternion.copy(_aiQa.slerp(e.quaternion, 1 - Math.exp(-7 * dt)));
       if (gameMode === 'team' && _teamMapBoundary > 0) {
         var bm = _teamMapBoundary - 4;
         if (e.position.x >  bm) { e.position.x =  bm; ud.strafeDir.x *= -1; }
         if (e.position.x < -bm) { e.position.x = -bm; ud.strafeDir.x *= -1; }
         if (e.position.z >  bm) { e.position.z =  bm; ud.strafeDir.z *= -1; }
         if (e.position.z < -bm) { e.position.z = -bm; ud.strafeDir.z *= -1; }
-        e.position.y = Math.max(-6, Math.min(50, e.position.y));
-        _pushOutOfObstacles(e.position, 1.8);
-      } else if (e.position.length() > ARENA_R - 40) {
+        if (_planet) {
+          e.position.y = Math.min(_planet.map.ceiling - 5, e.position.y);
+          _pushOutOfObstacles(e.position, 1.8);
+          var _eg = _planet.map.heightAt(e.position.x, e.position.z) + 4;
+          if (e.position.y < _eg) { e.position.y = _eg; ud.strafeDir.y = Math.abs(ud.strafeDir.y); if (ud.vel && ud.vel.y < 0) ud.vel.y = 0; }
+        } else {
+          e.position.y = Math.max(-6, Math.min(50, e.position.y));
+          _pushOutOfObstacles(e.position, 1.8);
+        }
+      } else if (gameMode !== 'explore' && e.position.length() > ARENA_R - 40) {
         e.position.normalize().multiplyScalar(ARENA_R - 40);
       }
 
@@ -8620,14 +7495,14 @@
         var b = allyBullets[i];
         b.life -= dt;
         b.mesh.position.addScaledVector(b.dir, b.spd * dt);
-        if (b.life <= 0) { scene.remove(b.mesh); allyBullets.splice(i,1); continue; }
+        if (b.life <= 0 || (_planet && _bulletHitsMapCol(b.mesh.position))) { scene.remove(b.mesh); allyBullets.splice(i,1); continue; }
         var abHit = false;
         for (var j = enemies.length-1; j >= 0; j--) {
           var hitR = enemies[j].userData.isBoss ? 18 : 2.4;
           if (b.mesh.position.distanceTo(enemies[j].position) >= hitR) continue;
           enemies[j].userData.hp -= b.dmg;
           flashShield(enemies[j]);
-          explode(b.mesh.position.clone(), b.col || 0x00ccff, 10);
+          explode(b.mesh.position, b.col || 0x00ccff, 10);
           if (enemies[j].userData.hp <= 0) killEnemy(j);
           scene.remove(b.mesh); allyBullets.splice(i,1); abHit = true; break;
         }
@@ -8654,11 +7529,10 @@
       var p = particles[i]; p.life -= dt;
       if (p.life <= 0) {
         if (p.isPool)              { _returnPoolMesh(p.mesh); }
-        else if (p.ringMaxScale !== undefined) {
-          p.mesh.material.dispose(); // ring has unique material per instance
-          scene.remove(p.mesh);
-        } else                     { scene.remove(p.mesh); }
+        else if (p.ringMaxScale !== undefined) { scene.remove(p.mesh); _ringPool.push(p.mesh); }
+        else                       { scene.remove(p.mesh); }
         particles.splice(i, 1);
+        p.mesh = null; _partPool.push(p);
         continue;
       }
       if (p.ringMaxScale !== undefined) {
@@ -8686,8 +7560,7 @@
           playerRespawning = false;
           playerRespOverlay.style.display = 'none';
           hp = maxHp; refreshHUD();
-          camera.position.set(0, 0, 0);
-          camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+          _placePlayerAtSpawn();
         }
       }
 
@@ -8723,8 +7596,8 @@
         if (gameMode === 'campaign') {
           if (campaignLevel < CAMPAIGN_MAX) levelComplete();
           // level 100 (boss) handled via killEnemy → triggerVictory
-        } else if (gameMode === 'team') {
-          // Enemies respawn via _respawnQueue — nothing to do here
+        } else if (gameMode === 'team' || gameMode === 'explore') {
+          // Team: enemies respawn via _respawnQueue. Explore: sites spawn their own
         } else if (gameMode === 'trial') {
           // Keep spawning fresh waves of easy bots
           spawnQ   = 3;
@@ -8756,18 +7629,11 @@
       var ud = e.userData;
       ud.trailTimer = (ud.trailTimer || 0) - dt;
       if (ud.trailTimer <= 0) {
-        var tp = new THREE.Vector3();
-        ud.eng.getWorldPosition(tp);
-        var tm = new THREE.Mesh(
-          new THREE.SphereGeometry(0.14, 4, 4),
-          new THREE.MeshBasicMaterial({
-            color: ud.fireCol || 0xff5500, transparent: true,
-            blending: THREE.AdditiveBlending, depthWrite: false,
-          })
-        );
-        tm.position.copy(tp);
+        // Pooled mesh (was a new sphere + material every 32 ms per enemy, never disposed)
+        var tm = _getPoolMesh(ud.fireCol || 0xff5500, 0.14);
+        ud.eng.getWorldPosition(tm.position);
         scene.add(tm);
-        particles.push({ mesh: tm, vel: new THREE.Vector3((Math.random()-0.5)*1.5,(Math.random()-0.5)*1.5,(Math.random()-0.5)*1.5), life: 0.28, max: 0.28 });
+        _particle(tm, (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.5, (Math.random()-0.5)*1.5, 0.28, 0.28, true);
         ud.trailTimer = 0.032;
       }
     }
@@ -8802,18 +7668,22 @@
   function showDamage()    {
     dmgVig.style.opacity = '1'; vigTimer = 0.32;
     shakeAmount = Math.max(shakeAmount, 1.0);
+    _buzz(35);
   }
 
   function animate() {
     requestAnimationFrame(animate);
     var dt = Math.min(clock.getDelta(), 0.05);
+    _tickFlashes(dt);
     update(dt);
+    if (gameMode === 'team') _pvp.tick(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
     _acx.tick(dt);
     _updateViewCams(dt);
     if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
     var rc = _renderCam();
+    if (_planet) _planet.built.update(dt, rc.position);
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
     _jetHud.draw(dt);
@@ -8907,6 +7777,10 @@
     } else {
       _chaseCam.position.lerp(_cvWant, 1 - Math.exp(-9 * dt));
       _chaseCam.up.lerp(_cvUp, 1 - Math.exp(-5 * dt)).normalize();
+    }
+    if (_planet) {
+      var _cg = _planet.map.heightAt(_chaseCam.position.x, _chaseCam.position.z) + 1.5;
+      if (_chaseCam.position.y < _cg) _chaseCam.position.y = _cg;
     }
     _cvLook.copy(camera.position).addScaledVector(_cvFwd, 40).addScaledVector(_cvUp, 2.2);
     _chaseCam.lookAt(_cvLook);
@@ -9031,8 +7905,7 @@
       var pm = _getPoolMesh(0x8f99a3, 0.22 + Math.random() * 0.12);
       pm.position.copy(m.mesh.position).addScaledVector(m.dir, -1.4);
       scene.add(pm);
-      particles.push({ mesh: pm, vel: new THREE.Vector3((Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5 + 0.6, (Math.random() - 0.5) * 1.5),
-                       life: 0.9, max: 0.9, isPool: true });
+      _particle(pm, (Math.random() - 0.5) * 1.5, (Math.random() - 0.5) * 1.5 + 0.6, (Math.random() - 0.5) * 1.5, 0.9, 0.9, true);
     }
 
     // An enemy considers a missile shot (called from the enemy AI loop)
@@ -9057,7 +7930,7 @@
       if (gameState !== st.lastState) {
         if (playing && st.lastState !== 'paused') {
           reset();
-          radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
+          if (gameMode !== 'explore') radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
         } else if (!playing && gameState !== 'paused') reset();
         st.lastState = gameState;
       }
@@ -9079,7 +7952,7 @@
         var f = inFront(st.target);
         if (f.dot > STDM.lockCone && f.d < STDM.lockRange) {
           st.lockT += dt;
-          if (!st.locked && st.lockT >= STDM.lockTime) { st.locked = true; _sfxLockOn(); }
+          if (!st.locked && st.lockT >= STDM.lockTime) { st.locked = true; _sfxLockOn(); _buzz(15); }
         } else { st.lockT = 0; st.locked = false; }
       } else { st.lockT = 0; st.locked = false; }
 
@@ -9096,6 +7969,11 @@
         m.mesh.position.addScaledVector(m.dir, m.spd * dt);
         m.mesh.quaternion.setFromUnitVectors(_yUp, m.dir);
         smoke(m, dt);
+        if (_planet && _bulletHitsMapCol(m.mesh.position)) {
+          explode(m.mesh.position, 0xffa040, 30);
+          if (m.wasGuided) callout('MISSED', 'miss');
+          scene.remove(m.mesh); st.msls.splice(i, 1); continue;
+        }
         var hit = null;
         for (var j = 0; j < enemies.length; j++) {
           var r = enemies[j].userData.isBoss ? 20 : 5;
@@ -9106,7 +7984,7 @@
           var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * 0.015 : Math.max(40, (ud.maxHp || 100) * 0.55);
           ud.hp -= dmg * _dmgScale();
           flashShield(hit);
-          explode(m.mesh.position.clone(), 0xffa040, 40);
+          explode(m.mesh.position, 0xffa040, 40);
           scene.remove(m.mesh); st.msls.splice(i, 1);
           if (ud.hp <= 0) { var k = enemies.indexOf(hit); if (k >= 0) killEnemy(k); }
           else callout('HIT', 'hit');
@@ -9134,6 +8012,11 @@
         em.mesh.position.addScaledVector(em.dir, em.spd * dt);
         em.mesh.quaternion.setFromUnitVectors(_yUp, em.dir);
         smoke(em, dt);
+        if (_planet && _bulletHitsMapCol(em.mesh.position)) {
+          explode(em.mesh.position, 0xff7a3a, 30);
+          if (em.tracking) radio('OVERWATCH', pick(['Missile hit the deck. Nice terrain masking!', 'It went into the ground!']));
+          scene.remove(em.mesh); st.eMsls.splice(i2, 1); continue;
+        }
         var ed = em.mesh.position.distanceTo(camera.position);
         if (em.tracking && ed < 400) threat = true;
         if (!playerRespawning && ed < 3.2) {
@@ -9160,8 +8043,1054 @@
     }
 
     return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, onKill: onKill,
-             enemyConsider: enemyConsider, state: st };
+             enemyConsider: enemyConsider, hurt: hurtPlayer, state: st };
   }());
+
+  // ── Exploration mode ───────────────────────────────────────────────────────
+  // A persistent star cluster per pilot. Each system has a security level, a
+  // station (in safer space), jump gates to its neighbours, an asteroid field
+  // and hidden signatures. Scan (R) to find signatures; repeated scans from
+  // closer in pin them down. Resolved sites: derelict wrecks (salvage), data
+  // relays (hack by holding position) and pirate dens (fight, then loot).
+  // Warp (X) to anything on the nav list (N cycles), G docks / jumps. Cargo
+  // sells for chips at stations; dying loses the cargo, never the chips.
+  var _explore = (function() {
+    var SYS_R = 2600, SAVE_V = 1;
+    var UP = {
+      scanner: { name: 'SCANNER ARRAY', cost: [0, 2500, 7000], range: [1800, 2600, 3600], power: [0.3, 0.42, 0.58],
+                 desc: function(l) { return 'Range ' + (this.range[l] / 1000).toFixed(1) + ' km · ' + Math.round(this.power[l] * 100) + '% per scan'; } },
+      warp:    { name: 'WARP DRIVE', cost: [0, 2000, 6000], speed: [900, 1400, 2000], spool: [1.6, 1.2, 0.8],
+                 desc: function(l) { return (this.speed[l] / 1000).toFixed(1) + ' km/s · ' + this.spool[l] + ' s spool'; } },
+      cargo:   { name: 'CARGO HOLD', cost: [0, 3000, 8000], cap: [6, 10, 16],
+                 desc: function(l) { return this.cap[l] + ' slots'; } }
+    };
+    var STAR_COLS = [0xfff2d8, 0xffc89a, 0xc8dcff, 0xff9f7f, 0xfff8f0];
+    var PLANET_COLS = [0x3a6ea5, 0xa5643a, 0x5f8f4a, 0x8a5fa8, 0x9aa5ad, 0xb08a4a];
+    var SYL_A = ['Ka', 'Ve', 'Or', 'Tal', 'Myr', 'Zen', 'Ash', 'Bel', 'Cor', 'Dra', 'Eth', 'Hal', 'Ix', 'Ny', 'Ser', 'Ul', 'Var', 'Tor'];
+    var SYL_B = ['ris', 'dun', 'eth', 'ora', 'ux', 'an', 'ell', 'is', 'ok', 'ara', 'ium', 'os', 'yn', 'ae'];
+    var STN_NAMES = ['Waystation', 'Exchange', 'Outpost', 'Anchorage', 'Relay Hub'];
+    var SALVAGE = ['Salvaged armour plate', 'Burnt-out reactor coil', 'Navigation core', 'Sensor cluster', 'Hull alloy scrap', 'Thruster nozzle'];
+
+    var cl = null, save = null, st = null;           // cluster, persisted progress, live state
+    var sysObjs = [], backdrop = [], rocks = [];
+    var dom = null, markPool = [];
+    var savedView = null;
+    var tv = new THREE.Vector3(), tv2 = new THREE.Vector3(), tq = new THREE.Quaternion(), tm = new THREE.Matrix4(), upV = new THREE.Vector3(0, 1, 0);
+
+    function rng(a) {
+      return function() {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        var t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+    function hashStr(s) { var h = 2166136261; s = String(s); for (var i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
+    function pickR(r, arr) { return arr[Math.floor(r() * arr.length)]; }
+    function secClass(s) { return s >= 0.65 ? 'PATROLLED' : s >= 0.35 ? 'FRONTIER' : 'DEEP SPACE'; }
+    function secCol(s) { return s >= 0.65 ? '#5dff9c' : s >= 0.35 ? '#ffd65a' : '#ff5a5a'; }
+    function fmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'; }
+    function E(id) { return document.getElementById(id); }
+
+    // ── Cluster: 8 named systems on a map, linked by gates ──────────────────
+    function genCluster(seed) {
+      var r = rng(seed), N = 8, sys = [], names = {};
+      while (sys.length < N) {
+        var x = 10 + r() * 80, y = 12 + r() * 76, ok = true;
+        for (var i = 0; i < sys.length; i++) if (Math.hypot(sys[i].x - x, sys[i].y - y) < 20) ok = false;
+        if (!ok) continue;
+        var nm; do { nm = pickR(r, SYL_A) + pickR(r, SYL_B); } while (names[nm]);
+        names[nm] = 1;
+        sys.push({ id: sys.length, name: nm.toUpperCase(), x: x, y: y, links: [], seed: (r() * 4294967296) >>> 0,
+                   star: pickR(r, STAR_COLS), planet: pickR(r, PLANET_COLS) });
+      }
+      // Minimum spanning tree, then two extra short links for loops
+      var inT = [0], edges = [];
+      while (inT.length < N) {
+        var best = null;
+        inT.forEach(function(a) { sys.forEach(function(b) {
+          if (inT.indexOf(b.id) >= 0) return;
+          var d = Math.hypot(sys[a].x - b.x, sys[a].y - b.y);
+          if (!best || d < best.d) best = { a: a, b: b.id, d: d };
+        }); });
+        inT.push(best.b); edges.push([best.a, best.b]);
+      }
+      var extra = [];
+      for (var a = 0; a < N; a++) for (var b = a + 1; b < N; b++) {
+        if (edges.some(function(e) { return (e[0] === a && e[1] === b) || (e[0] === b && e[1] === a); })) continue;
+        extra.push([a, b, Math.hypot(sys[a].x - sys[b].x, sys[a].y - sys[b].y)]);
+      }
+      extra.sort(function(p, q) { return p[2] - q[2]; });
+      edges = edges.concat(extra.slice(0, 2).map(function(e) { return [e[0], e[1]]; }));
+      edges.forEach(function(e) { sys[e[0]].links.push(e[1]); sys[e[1]].links.push(e[0]); });
+      // Security falls off with jumps from the home system
+      var hops = [0], q = [0], seen = { 0: 1 };
+      while (q.length) { var c = q.shift(); sys[c].links.forEach(function(n) { if (!seen[n]) { seen[n] = 1; hops[n] = hops[c] + 1; q.push(n); } }); }
+      sys.forEach(function(s, i) {
+        s.sec = i === 0 ? 1 : Math.max(0, Math.min(0.95, 1 - hops[i] * 0.27 + (r() - 0.5) * 0.12));
+        s.sec = Math.round(s.sec * 10) / 10;
+        s.station = i === 0 || s.sec >= 0.35;
+        s.stationName = s.name.charAt(0) + s.name.slice(1).toLowerCase() + ' ' + pickR(r, STN_NAMES);
+      });
+      return { sys: sys, edges: edges };
+    }
+
+    // ── Persistence ─────────────────────────────────────────────────────────
+    function saveKey() { return 'stellar_explore_v' + SAVE_V + (_currentUser ? '_' + _currentUser : ''); }
+    function loadSave() {
+      var d = null;
+      try { d = JSON.parse(localStorage.getItem(saveKey()) || 'null'); } catch (e) {}
+      if (!d || typeof d !== 'object') d = {};
+      var seed = d.seed >>> 0 || hashStr('cluster:' + (_currentUser || 'guest'));
+      function lvl(u, k) { var v = u && typeof u[k] === 'number' ? Math.floor(u[k]) : 0; return Math.max(0, Math.min(2, v)); }
+      return {
+        seed: seed, sys: d.sys | 0, home: d.home | 0,
+        up: { scanner: lvl(d.up, 'scanner'), warp: lvl(d.up, 'warp'), cargo: lvl(d.up, 'cargo') },
+        cargo: Array.isArray(d.cargo) ? d.cargo.filter(function(c) { return c && typeof c.v === 'number'; }).slice(0, 16) : [],
+        visited: Array.isArray(d.visited) ? d.visited : [0],
+        earned: d.earned | 0, sites: d.sites | 0
+      };
+    }
+    function persist() { try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch (e) {} }
+    function cap() { return UP.cargo.cap[save.up.cargo]; }
+    function cargoValue() { return save.cargo.reduce(function(s, c) { return s + c.v; }, 0); }
+
+    // ── Meshes ──────────────────────────────────────────────────────────────
+    function add(o) { scene.add(o); sysObjs.push(o); return o; }
+    // Colours scaled down: sunlit plating otherwise blooms to white
+    function metal(c, r, m) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.5), roughness: r === undefined ? 0.6 : r, metalness: m === undefined ? 0.45 : m }); }
+    function glow(c) { return new THREE.MeshBasicMaterial({ color: c }); }
+
+    function buildStation(pos) {
+      var g = new THREE.Group(), hull = metal(0x7d8590), dark = metal(0x3a3f46, 0.6), lamp = glow(0xffc46a);
+      var hub = new THREE.Mesh(new THREE.CylinderGeometry(10, 12, 70, 16), hull); g.add(hub);
+      var cap1 = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), dark); cap1.position.y = 35; g.add(cap1);
+      var ring = new THREE.Group(); g.add(ring);
+      var torus = new THREE.Mesh(new THREE.TorusGeometry(48, 6, 10, 56), hull); torus.rotation.x = Math.PI / 2; ring.add(torus);
+      for (var i = 0; i < 4; i++) {
+        var sp = new THREE.Mesh(new THREE.BoxGeometry(44, 3, 3), dark); sp.rotation.y = i * Math.PI / 4 * 2; sp.position.y = 0;
+        sp.position.x = Math.cos(i * Math.PI / 2) * 24; sp.position.z = -Math.sin(i * Math.PI / 2) * 24;
+        sp.rotation.y = i * Math.PI / 2; ring.add(sp);
+      }
+      for (i = 0; i < 12; i++) {
+        var l = new THREE.Mesh(new THREE.SphereGeometry(1.2, 6, 4), lamp);
+        l.position.set(Math.cos(i / 12 * Math.PI * 2) * 48, 6.5, Math.sin(i / 12 * Math.PI * 2) * 48); ring.add(l);
+      }
+      var arm = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 40), dark); arm.position.set(0, -22, 28); g.add(arm);
+      var mouth = new THREE.Mesh(new THREE.TorusGeometry(6, 1, 8, 20), glow(0x5dff9c)); mouth.position.set(0, -22, 48); g.add(mouth);
+      var dish = new THREE.Mesh(new THREE.CylinderGeometry(9, 2, 4, 16), hull); dish.position.y = 52; dish.rotation.x = 0.4; g.add(dish);
+      var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 6), dark); mast.position.y = 44; g.add(mast);
+      g.position.copy(pos);
+      g.userData.spin = ring;
+      return add(g);
+    }
+    function buildGate(pos) {
+      var g = new THREE.Group(), frame = metal(0x6a717a), core = glow(0x58d6ff);
+      var outer = new THREE.Mesh(new THREE.TorusGeometry(28, 2.6, 10, 48), frame); g.add(outer);
+      var inner = new THREE.Mesh(new THREE.TorusGeometry(23.5, 0.9, 8, 48), core); g.add(inner);
+      var disc = new THREE.Mesh(new THREE.CircleGeometry(23, 40), new THREE.MeshBasicMaterial({
+        color: 0x3aa8ff, transparent: true, opacity: 0.22, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending }));
+      g.add(disc);
+      for (var i = 0; i < 6; i++) {
+        var a = i / 6 * Math.PI * 2, s = new THREE.Mesh(new THREE.BoxGeometry(4, 10, 6), frame);
+        s.position.set(Math.cos(a) * 30, Math.sin(a) * 30, 0); s.rotation.z = a; g.add(s);
+      }
+      g.position.copy(pos); g.lookAt(0, pos.y, 0);
+      g.userData.disc = disc;
+      return add(g);
+    }
+    function rockGeo(r, seed) {
+      var geo = new THREE.IcosahedronGeometry(r, 1), p = geo.attributes.position, rr = rng(seed);
+      var bumps = []; for (var b = 0; b < 6; b++) bumps.push([rr() - 0.5, rr() - 0.5, rr() - 0.5, 0.15 + rr() * 0.25]);
+      for (var i = 0; i < p.count; i++) {
+        tv.set(p.getX(i), p.getY(i), p.getZ(i)); var n = tv.clone().normalize(), s = 1;
+        bumps.forEach(function(bp) { tv2.set(bp[0], bp[1], bp[2]).normalize(); s += bp[3] * Math.max(0, n.dot(tv2)) - bp[3] * 0.4; });
+        tv.multiplyScalar(s); p.setXYZ(i, tv.x, tv.y * 0.85, tv.z);
+      }
+      geo.computeVertexNormals();
+      return geo;
+    }
+    function buildBelt(r, center) {
+      var n = hasTouchScreen ? 140 : 260, geo = rockGeo(1, 99), mat = new THREE.MeshStandardMaterial({ color: 0x2c2824, roughness: 1, metalness: 0.05, flatShading: true });
+      var im = new THREE.InstancedMesh(geo, mat, n), sc = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (var i = 0; i < n; i++) {
+        var a = r() * Math.PI * 2, d = Math.sqrt(r()) * 520, s = 3 + Math.pow(r(), 3) * 26;
+        tv.set(center.x + Math.cos(a) * d, center.y + (r() - 0.5) * 160, center.z + Math.sin(a) * d * 0.6);
+        q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)); sc.set(s, s * (0.7 + r() * 0.5), s);
+        tm.compose(tv, q, sc); im.setMatrixAt(i, tm);
+        rocks.push({ x: tv.x, y: tv.y, z: tv.z, r: s * 0.95 });
+      }
+      add(im);
+    }
+    function container(pos) {
+      var c = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.6, 4), new THREE.MeshStandardMaterial({ color: 0x3a3226, emissive: 0xffa53a, emissiveIntensity: 0.55, roughness: 0.5, metalness: 0.6 }));
+      c.position.copy(pos); c.rotation.set(Math.random() * 3, Math.random() * 3, 0);
+      return add(c);
+    }
+    function buildSite(s, r) {
+      var g = new THREE.Group(); g.position.copy(s.pos); g.visible = false; add(g); s.group = g; s.items = [];
+      if (s.type === 'wreck') {
+        var hull = metal(0x4a4f56, 0.6), burnt = metal(0x221e1b, 0.9, 0.3);
+        for (var i = 0; i < 5; i++) {
+          var m = new THREE.Mesh(new THREE.BoxGeometry(6 + r() * 16, 3 + r() * 6, 10 + r() * 26), r() < 0.5 ? hull : burnt);
+          m.position.set((r() - 0.5) * 60, (r() - 0.5) * 30, (r() - 0.5) * 60); m.rotation.set(r() * 3, r() * 3, r() * 3); g.add(m);
+        }
+        var nC = 2 + Math.floor(r() * 3);
+        for (i = 0; i < nC; i++) s.items.push({ pos: s.pos.clone().add(tv.set((r() - 0.5) * 70, (r() - 0.5) * 30, (r() - 0.5) * 70)) });
+      } else if (s.type === 'relay') {
+        var frame = metal(0x8a9099), mast = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 2.2, 40, 8), frame); g.add(mast);
+        var dish = new THREE.Mesh(new THREE.SphereGeometry(9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 3), frame);
+        dish.position.y = 16; dish.rotation.x = Math.PI * 0.75; g.add(dish);
+        var panel = new THREE.Mesh(new THREE.BoxGeometry(26, 0.5, 8), metal(0x1d2a44, 0.3, 0.8)); panel.position.y = -8; g.add(panel);
+        var blink = new THREE.Mesh(new THREE.SphereGeometry(1.6, 8, 6), glow(0xff4a4a)); blink.position.y = 21; g.add(blink);
+        var zone = new THREE.Mesh(new THREE.TorusGeometry(45, 0.4, 4, 64), new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.35 }));
+        zone.rotation.x = Math.PI / 2; g.add(zone);
+        s.blink = blink; s.hack = 0;
+      } else {
+        var rock = new THREE.Mesh(rockGeo(38, s.seed), new THREE.MeshStandardMaterial({ color: 0x2e2924, roughness: 1, flatShading: true })); g.add(rock);
+        var mod = metal(0x3d3a37, 0.5);
+        for (i = 0; i < 4; i++) {
+          var b = new THREE.Mesh(new THREE.BoxGeometry(14, 8, 10), mod), a = i / 4 * Math.PI * 2;
+          b.position.set(Math.cos(a) * 36, 10 + (r() - 0.5) * 20, Math.sin(a) * 36); b.lookAt(0, b.position.y, 0); g.add(b);
+          var lt = new THREE.Mesh(new THREE.SphereGeometry(1.4, 6, 4), glow(0xff3a2a)); lt.position.copy(b.position).multiplyScalar(1.12); g.add(lt);
+        }
+        rocks.push({ x: s.pos.x, y: s.pos.y, z: s.pos.z, r: 36 });
+      }
+    }
+
+    // ── System build / teardown ─────────────────────────────────────────────
+    function clearSystem() {
+      sysObjs.forEach(function(o) {
+        scene.remove(o);
+        o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
+      });
+      sysObjs = []; rocks = [];
+      backdrop = backdrop.filter(function(b) { return !b.sys; });
+    }
+    function sysRand(s) { return rng(s.seed); }
+    function enterSystem(idx, arriveFrom) {
+      clearSystem(); navCache = null;
+      var s = cl.sys[idx], r = sysRand(s);
+      save.sys = idx;
+      if (save.visited.indexOf(idx) < 0) save.visited.push(idx);
+      st.sys = s; st.sigs = []; st.navSel = null; st.warp = null;
+      levelCfg = pirateCfg(s.sec);
+
+      // Star tint + a planet on the skyline (both ride along with the camera)
+      if (_sunRefs) {
+        _sunRefs.sphere.material.color.setHex(s.star);
+        _sunRefs.light.color.setHex(s.star);
+      }
+      // Kept dark: anything bright on screen blooms at the space threshold
+      var pl = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.MeshStandardMaterial({ color: new THREE.Color(s.planet).multiplyScalar(0.22), roughness: 1, metalness: 0 }));
+      var pa = r() * Math.PI * 2;
+      var pbase = new THREE.Vector3(Math.cos(pa) * 2400, -300 + r() * 500, Math.sin(pa) * 2400);
+      pl.position.copy(pbase).add(camera.position); add(pl);
+      backdrop.push({ obj: pl, base: pbase, sys: true });
+
+      // Station, gates, belt
+      st.station = null;
+      if (s.station) {
+        var sa = r() * Math.PI * 2, sd = 400 + r() * 500;
+        var sp = new THREE.Vector3(Math.cos(sa) * sd, (r() - 0.5) * 120, Math.sin(sa) * sd);
+        st.station = { kind: 'station', name: s.stationName, pos: sp, mesh: buildStation(sp) };
+      }
+      st.gates = s.links.map(function(j) {
+        var o = cl.sys[j], dx = o.x - s.x, dy = o.y - s.y, l = Math.hypot(dx, dy) || 1;
+        var gp = new THREE.Vector3(dx / l * 2100, (r() - 0.5) * 240, dy / l * 2100);
+        return { kind: 'gate', to: j, name: 'GATE → ' + o.name, pos: gp, mesh: buildGate(gp) };
+      });
+      var ba = r() * Math.PI * 2;
+      buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
+
+      // Signatures: fresh every visit; deeper space has more and nastier ones
+      var nSig = 3 + Math.round((1 - s.sec) * 3), vr = rng((Date.now() ^ (idx * 7919)) >>> 0);
+      for (var i = 0; i < nSig; i++) {
+        var pirateW = 0.15 + (1 - s.sec) * 0.35, roll = vr();
+        var type = roll < pirateW ? 'pirate' : roll < pirateW + (1 - pirateW) / 2 ? 'wreck' : 'relay';
+        var p, tries = 0;
+        do {
+          p = new THREE.Vector3((vr() - 0.5) * 2 * 2300, (vr() - 0.5) * 600, (vr() - 0.5) * 2 * 2300);
+          tries++;
+        } while (tries < 30 && (p.length() > 2400 || (st.station && p.distanceTo(st.station.pos) < 350) ||
+                 st.gates.some(function(g) { return p.distanceTo(g.pos) < 300; })));
+        var sig = { id: 'S' + i + '-' + Math.floor(vr() * 1e6), type: type, pos: p, strength: 0, resolved: false, done: false,
+                    seed: (vr() * 1e9) >>> 0, off: new THREE.Vector3(vr() - 0.5, (vr() - 0.5) * 0.4, vr() - 0.5).normalize(),
+                    code: String.fromCharCode(65 + Math.floor(vr() * 26)) + String.fromCharCode(65 + Math.floor(vr() * 26)) + '-' + (100 + Math.floor(vr() * 900)) };
+        buildSite(sig, rng(sig.seed));
+        st.sigs.push(sig);
+      }
+
+      // Arrival point: beside the gate we came through, else off the station
+      var arrive = null;
+      if (arriveFrom !== undefined) st.gates.forEach(function(g) { if (g.to === arriveFrom) arrive = g; });
+      var anchor = arrive ? arrive.pos : (st.station ? st.station.pos : new THREE.Vector3(0, 0, 400));
+      tv.copy(anchor).multiplyScalar(-1).normalize();             // toward the system centre
+      camera.position.copy(anchor).addScaledVector(tv, 120);
+      tm.lookAt(camera.position, tv2.set(0, camera.position.y, 0), upV);
+      camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
+
+      persist();
+      updateHudStatic();
+      _acx.radio('NAV', 'Entering ' + s.name + '. Security ' + s.sec.toFixed(1) + ' — ' + secClass(s.sec).toLowerCase() + '.' +
+                  (s.station ? '' : ' No station here. Watch yourself.'), s.sec < 0.35);
+    }
+    function pirateCfg(sec) {
+      var t = 1 - sec;
+      return { col: 0x8a2a1a, emit: 0x2a0800, fireCol: 0xff6a2a, hp: Math.round(80 + t * 360), speed: 11 + t * 13,
+               fireInt: 2.3 - t * 1.4, fireDmg: Math.round(7 + t * 32), fireSpd: 40 + t * 28, fireSpread: 0.3 - t * 0.16, tierName: 'PIRATES' };
+    }
+    function spawnPirates(n, at, siteId, spread) {
+      for (var i = 0; i < n; i++) {
+        spawnEnemy();
+        var e = enemies[enemies.length - 1];
+        e.position.copy(at).add(tv.set((Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread * 0.4, (Math.random() - 0.5) * spread));
+        e.userData.exSite = siteId;
+      }
+    }
+
+    // ── Backdrop: stars, nebulae and the sun ride with the camera (skybox) ──
+    function grabBackdrop() {
+      backdrop = [];
+      scene.children.forEach(function(o) {
+        if (o.isPoints || nebulaObjs.indexOf(o) >= 0 || (_sunRefs && o === _sunRefs.sphere)) backdrop.push({ obj: o, base: o.position.clone() });
+        if (planets.indexOf(o) >= 0 && o.visible) { o.visible = false; backdrop.push({ obj: o, base: o.position.clone(), hidden: true }); }
+      });
+    }
+    function releaseBackdrop() {
+      backdrop.forEach(function(b) { if (!b.sys) { b.obj.position.copy(b.base); if (b.hidden) b.obj.visible = true; } });
+      backdrop = [];
+    }
+
+    // ── Live actions ────────────────────────────────────────────────────────
+    var navCache = null, navCacheT = 0;
+    function navList() {
+      var t = performance.now();
+      if (navCache && t - navCacheT < 100) return navCache;
+      navCacheT = t;
+      var L = navCache = [];
+      if (st.station) L.push(st.station);
+      st.gates.forEach(function(g) { L.push(g); });
+      st.sigs.forEach(function(s) {
+        if (s.done) return;
+        if (s.resolved) L.push({ kind: 'site', sig: s, name: siteName(s), pos: s.pos });
+        else if (s.strength > 0) L.push({ kind: 'signal', sig: s, name: 'UNKNOWN SIGNAL ' + s.code, pct: s.strength, pos: estPos(s) });
+      });
+      return L;
+    }
+    function siteName(s) { return (s.type === 'wreck' ? 'DERELICT WRECK ' : s.type === 'relay' ? 'DATA RELAY ' : 'PIRATE DEN ') + s.code; }
+    function estPos(s) { return (s._est || (s._est = new THREE.Vector3())).copy(s.pos).addScaledVector(s.off, (1 - s.strength) * 700); }
+    function keyOf(n) { return n.kind === 'gate' ? 'g' + n.to : n.kind === 'station' ? 'st' : n.sig.id; }
+    function navTarget() {
+      if (!st.navSel) return null;
+      var L = navList();
+      for (var i = 0; i < L.length; i++) if (keyOf(L[i]) === st.navSel) return L[i];
+      return null;
+    }
+    function cycleNav() {
+      var L = navList(); if (!L.length) return;
+      var cur = -1;
+      for (var i = 0; i < L.length; i++) if (keyOf(L[i]) === st.navSel) cur = i;
+      st.navSel = keyOf(L[(cur + 1) % L.length]);
+      renderNav(true);
+    }
+    function msg(t, cls) { _acx.callout(t, cls || 'miss'); }
+
+    function scan() {
+      if (!st || gameState !== 'playing') return;
+      if (st.scanCd > 0) { msg('SCANNER RECHARGING'); return; }
+      if (st.warp) return;
+      var lv = save.up.scanner, range = UP.scanner.range[lv], power = UP.scanner.power[lv];
+      st.scanCd = 4; st.pulse = { t: 0, range: range };
+      var hits = 0, resolved = 0;
+      st.sigs.forEach(function(s) {
+        if (s.resolved || s.done) return;
+        var d = s.pos.distanceTo(camera.position);
+        if (d > range) return;
+        hits++;
+        s.strength = Math.min(1, s.strength + power * Math.max(0.2, 1 - d / range) + 0.03);
+        if (s.strength >= 0.999) { s.strength = 1; s.resolved = true; resolved++; st.navSel = s.id; }
+      });
+      if (resolved) { msg('SIGNAL RESOLVED', 'hit'); _sfxLockOn(); _buzz(20); }
+      else if (hits) msg(hits + (hits === 1 ? ' SIGNAL' : ' SIGNALS') + ' IN RANGE');
+      else msg('NO SIGNALS IN RANGE');
+      if (resolved) _acx.radio('NAV', 'Signal locked: ' + siteName(st.sigs.filter(function(s) { return s.id === st.navSel; })[0]) + '. Warp when ready.');
+      renderNav(true);
+    }
+    function nearestEnemyDist() {
+      var best = 1e9;
+      for (var i = 0; i < enemies.length; i++) best = Math.min(best, enemies[i].position.distanceTo(camera.position));
+      return best;
+    }
+    function warp() {
+      if (!st || gameState !== 'playing') return;
+      if (st.warp) { st.warp = null; endWarpFx(); msg('WARP CANCELLED'); return; }
+      var t = navTarget();
+      if (!t) { msg(hasTouchScreen ? 'PICK A DESTINATION' : 'PICK A DESTINATION [N]'); return; }
+      var d = t.pos.distanceTo(camera.position);
+      if (d < 220) { msg('TOO CLOSE TO WARP'); return; }
+      if (nearestEnemyDist() < 420) { msg('WARP DISRUPTED — HOSTILES CLOSE', 'kill'); return; }
+      st.warp = { target: t, phase: 'align', t: 0, spool: UP.warp.spool[save.up.warp], speed: UP.warp.speed[save.up.warp] };
+      _acx.radio('NAV', 'Warp drive spooling. Destination ' + t.name + ', ' + fmtDist(d) + '.');
+    }
+    function endWarpFx() {
+      camera.fov = 80; camera.updateProjectionMatrix();
+      if (_chaseCam) { _chaseCam.fov = 68; _chaseCam.updateProjectionMatrix(); }
+      if (st && st.streaks) st.streaks.visible = false;
+    }
+    function tickWarp(dt) {
+      var w = st.warp, tp = w.target.kind === 'signal' ? estPos(w.target.sig) : w.target.pos;
+      tv.subVectors(tp, camera.position); var d = tv.length(); tv.divideScalar(d);
+      if (w.phase === 'align') {
+        tm.lookAt(camera.position, tp, upV); tq.setFromRotationMatrix(tm);
+        camera.quaternion.slerp(tq, 1 - Math.exp(-3.5 * dt));
+        flight.vel.multiplyScalar(Math.exp(-1.5 * dt));
+        w.t += dt;
+        if (w.t >= w.spool) {
+          if (nearestEnemyDist() < 420) { st.warp = null; msg('WARP DISRUPTED — HOSTILES CLOSE', 'kill'); return; }
+          w.phase = 'warp'; camera.quaternion.copy(tq); _sfxMissile();
+        }
+        return;
+      }
+      var stop = w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? 160 : 90;
+      var step = Math.min(w.speed * dt * Math.min(1, 0.25 + d / 600), Math.max(0, d - stop));
+      camera.position.addScaledVector(tv, step);
+      flight.vel.copy(tv).multiplyScalar(THRUST * speedMult);
+      var k = Math.min(1, d / 400);
+      camera.fov = 80 + 22 * k; camera.updateProjectionMatrix();
+      if (_chaseCam) { _chaseCam.fov = 68 + 22 * k; _chaseCam.updateProjectionMatrix(); }
+      if (st.streaks) { st.streaks.visible = true; st.streaks.position.copy(camera.position); st.streaks.quaternion.copy(camera.quaternion); }
+      if (d - step <= stop + 1) {
+        st.warp = null; endWarpFx();
+        msg('ARRIVED');
+        // Ambushes get likelier the further from the law you are
+        if (st.sys.sec < 0.6 && w.target.kind !== 'station' && Math.random() < (0.6 - st.sys.sec) * 0.6) {
+          tv2.copy(camera.position).add(tv.multiplyScalar(260));
+          spawnPirates(2 + Math.floor(Math.random() * 2), tv2, 'ambush', 180);
+          _acx.radio('OVERWATCH', 'Contacts decloaking ahead — it\'s an ambush!', true);
+        }
+      }
+    }
+    function interact() {
+      if (!st || gameState !== 'playing' || st.warp) return;
+      if (st.station && st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
+      for (var i = 0; i < st.gates.length; i++) {
+        if (st.gates[i].pos.distanceTo(camera.position) < 90) { jump(st.gates[i]); return; }
+      }
+      msg('NOTHING IN RANGE');
+    }
+    function jump(g) {
+      if (nearestEnemyDist() < 300) { msg('GATE LOCKED — HOSTILES CLOSE', 'kill'); return; }
+      var from = st.sys.id;
+      dom.fade.style.opacity = '1';
+      gameState = 'jumping';
+      setTimeout(function() {
+        enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
+        eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+        enterSystem(g.to, from);
+        gameState = 'playing';
+        dom.fade.style.opacity = '0';
+      }, 650);
+    }
+
+    // ── Station ─────────────────────────────────────────────────────────────
+    function dock(note) {
+      gameState = 'docked'; st.warp = null; endWarpFx();
+      save.home = st.sys.id; persist();
+      shooting = false; hideTouchControls();
+      try { document.exitPointerLock(); } catch (e) {}
+      hp = maxHp; refreshHUD();
+      dom.note.textContent = note || '';
+      dom.note.style.display = note ? '' : 'none';
+      renderStation();
+      dom.station.style.display = 'flex';
+    }
+    function undock() {
+      dom.station.style.display = 'none';
+      var sp = st.station.pos;
+      tv.set(0, 0, 1).applyQuaternion(st.station.mesh.quaternion);
+      camera.position.copy(sp).add(tv.set(0, -22, 140));
+      tm.lookAt(camera.position, tv2.copy(camera.position).add(tv.set(0, 0, 1)), upV);
+      camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
+      flight.throttle = 0.5;
+      gameState = 'playing'; showTouchControls();
+      if (!hasTouchScreen) { try { document.body.requestPointerLock(); } catch (e) {} }
+    }
+    function renderStation() {
+      var s = st.sys;
+      E('exs-title').textContent = st.station ? st.station.name.toUpperCase() : s.name;
+      E('exs-sub').innerHTML = s.name + ' · <span style="color:' + secCol(s.sec) + '">SEC ' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
+      E('exs-chips').textContent = '✦ ' + chips.toLocaleString();
+      var v = cargoValue();
+      E('exs-cargo').innerHTML = save.cargo.length
+        ? save.cargo.map(function(c) { return '<div class="exs-row"><span>' + _esc(c.n) + '</span><b>✦ ' + c.v.toLocaleString() + '</b></div>'; }).join('')
+        : '<div class="exs-empty">Hold empty. Scan for signals and bring back salvage.</div>';
+      E('exs-cargo-h').textContent = 'CARGO ' + save.cargo.length + '/' + cap();
+      var sell = E('exs-sell');
+      sell.textContent = v ? 'SELL ALL  ·  ✦ ' + v.toLocaleString() : 'NOTHING TO SELL';
+      sell.disabled = !v;
+      E('exs-ups').innerHTML = Object.keys(UP).map(function(k) {
+        var u = UP[k], l = save.up[k], next = l < 2 ? u.cost[l + 1] : 0;
+        return '<div class="exs-up"><div><b>' + u.name + '</b> <i>' + ['I', 'II', 'III'][l] + '</i><small>' + u.desc(l) + '</small></div>' +
+          (l < 2 ? '<button class="btn exs-buy" data-k="' + k + '"' + (chips < next ? ' disabled' : '') + '>MK ' + ['II', 'III'][l] + ' · ✦ ' + next.toLocaleString() + '</button>'
+                 : '<span class="exs-max">MAX</span>') + '</div>';
+      }).join('');
+      Array.prototype.forEach.call(document.querySelectorAll('.exs-buy'), function(b) {
+        b.addEventListener('click', function() {
+          var k = b.getAttribute('data-k'), l = save.up[k], c = UP[k].cost[l + 1];
+          if (l >= 2 || chips < c) return;
+          chips -= c; save.up[k] = l + 1; saveProgress(); persist(); renderStation();
+        });
+      });
+      E('exs-map').innerHTML = mapSvg();
+      E('exs-stats').textContent = 'Sites cleared ' + save.sites + ' · earned ✦ ' + save.earned.toLocaleString();
+    }
+    function mapSvg() {
+      var h = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">';
+      cl.edges.forEach(function(e) {
+        var a = cl.sys[e[0]], b = cl.sys[e[1]];
+        h += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="rgba(160,180,200,.35)" stroke-width=".5"/>';
+      });
+      cl.sys.forEach(function(s) {
+        var seen = save.visited.indexOf(s.id) >= 0, cur = s.id === st.sys.id;
+        if (cur) h += '<circle cx="' + s.x + '" cy="' + s.y + '" r="4.2" fill="none" stroke="#fff" stroke-width=".6"/>';
+        h += '<circle cx="' + s.x + '" cy="' + s.y + '" r="2.4" fill="' + (seen ? secCol(s.sec) : '#1b2430') + '" stroke="' + secCol(s.sec) + '" stroke-width=".6"/>';
+        if (s.station) h += '<rect x="' + (s.x + 2.6) + '" y="' + (s.y - 4.4) + '" width="1.8" height="1.8" fill="#ffc46a"/>';
+        h += '<text x="' + s.x + '" y="' + (s.y + 7) + '" text-anchor="middle" font-size="3.6" fill="' + (seen ? '#dfe7ee' : '#6c7a88') + '">' + (seen ? s.name : '???') +
+             (seen ? ' ' + s.sec.toFixed(1) : '') + '</text>';
+      });
+      return h + '</svg>';
+    }
+    function sell() {
+      var v = cargoValue(); if (!v) return;
+      chips += v; save.earned += v; save.cargo = []; saveProgress(); persist(); renderStation();
+      _sfxLockOn();
+    }
+
+    // ── Sites (run every frame) ─────────────────────────────────────────────
+    function loot(name, value) {
+      if (save.cargo.length >= cap()) {
+        var t = performance.now();
+        if (!st.fullT || t - st.fullT > 2500) { st.fullT = t; msg('CARGO HOLD FULL', 'kill'); _acx.radio('NAV', 'Hold is full. Dock and sell before you take more.'); }
+        return false;
+      }
+      save.cargo.push({ n: name, v: value }); persist();
+      msg('+ ' + name.toUpperCase(), 'hit');
+      return true;
+    }
+    function mult() { return 1 + (1 - st.sys.sec) * 2; }
+    function finish(s) {
+      s.done = true; save.sites++; persist();
+      _acx.radio('NAV', 'Site cleared. ' + (cap() - save.cargo.length) + ' cargo slots left.');
+      if (st.navSel === s.id) st.navSel = null;
+      renderNav(true);
+    }
+    function tickSites(dt, now) {
+      st.sigs.forEach(function(s) {
+        var d = s.pos.distanceTo(camera.position);
+        if (s.group) s.group.visible = s.resolved || d < 600;
+        if (!s.resolved && d < 260) { s.resolved = true; s.strength = 1; if (!st.navSel) st.navSel = s.id; msg('SIGNAL FOUND', 'hit'); renderNav(true); }
+        if (s.done) return;
+        if (s.type === 'wreck') {
+          if (!s.guards && d < 380 && st.sys.sec < 0.6) { s.guards = true; spawnPirates(1 + Math.round((0.6 - st.sys.sec) * 3), s.pos, s.id, 120); _acx.radio('OVERWATCH', 'Scavengers on the wreck. Weapons free.', true); }
+          showItems(s);
+          pickup(s, function() { return loot(pickR(Math.random, SALVAGE), Math.round((150 + Math.random() * 250) * mult())); });
+        } else if (s.type === 'relay') {
+          if (s.blink) s.blink.visible = Math.floor(now / 400) % 2 === 0;
+          if (d < 45) {
+            s.hack = Math.min(1, s.hack + dt / 6);
+            st.hackShow = s;
+            if (!s.alarm && s.hack > 0.3 && st.sys.sec < 0.7) {
+              s.alarm = true; tv.copy(s.pos).add(tv2.set(300, 60, 0));
+              spawnPirates(2, tv, s.id, 100);
+              _acx.radio('OVERWATCH', 'Relay tripped an alarm. Bandits inbound!', true);
+            }
+            if (s.hack >= 1 && loot('Encrypted data core', Math.round((450 + Math.random() * 450) * mult()))) finish(s);
+          } else s.hack = Math.max(0, s.hack - dt * 0.08);
+        } else {
+          if (!s.triggered && d < 520) {
+            s.triggered = true;
+            spawnPirates(3 + Math.round((1 - st.sys.sec) * 4), s.pos, s.id, 160);
+            _acx.radio('OVERWATCH', 'Pirate den is waking up. Clear them out and the cache is yours.', true);
+          }
+          if (s.triggered && !s.items.length && !s.cache && !enemies.some(function(e) { return e.userData.exSite === s.id; })) {
+            s.cache = true;
+            s.items.push({ pos: s.pos.clone().add(tv.set(0, 48, 0)), value: Math.round((1200 + Math.random() * 1300) * mult()) });
+            msg('DEN CLEARED', 'kill');
+          }
+          if (s.cache) { showItems(s); pickup(s, function(it) { return loot('Pirate strongbox', it.value); }); }
+        }
+      });
+    }
+    function showItems(s) {
+      s.items.forEach(function(it) { if (!it.mesh && !it.taken) it.mesh = container(it.pos); });
+      s.items.forEach(function(it) { if (it.mesh) it.mesh.rotation.y += 0.01; });
+    }
+    function pickup(s, give) {
+      var left = 0;
+      s.items.forEach(function(it) {
+        if (it.taken) return;
+        left++;
+        if (it.mesh && it.mesh.position.distanceTo(camera.position) < 16 && give(it)) {
+          it.taken = true; left--;
+          explode(it.mesh.position, 0xffb35a, 18);
+          scene.remove(it.mesh);
+        }
+      });
+      if (!left && s.items.length) finish(s);
+    }
+
+    // ── HUD ────────────────────────────────────────────────────────────────
+    function updateHudStatic() {
+      var s = st.sys;
+      dom.sys.innerHTML = '<b>' + s.name + '</b> <span style="color:' + secCol(s.sec) + '">' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
+      renderNav(true);
+    }
+    var lastNavKey = '';
+    function renderNav(force) {
+      if (!st) return;
+      if (force) navCache = null;
+      var L = navList(), lines = [], rows = [];
+      L.forEach(function(n) {
+        var d = n.pos.distanceTo(camera.position), sel = keyOf(n) === st.navSel;
+        var icon = n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
+        var extra = n.kind === 'signal' ? '<i style="width:' + Math.round(n.pct * 100) + '%"></i>' : '';
+        rows.push({ k: keyOf(n), html: '<div class="exn-row' + (sel ? ' sel' : '') + (n.kind === 'signal' ? ' sig' : '') + '" data-k="' + keyOf(n) + '"><span class="exn-ic">' + icon + '</span><span class="exn-nm">' +
+          n.name + (n.kind === 'signal' ? ' ' + Math.round(n.pct * 100) + '%' : '') + '</span><span class="exn-d">' + fmtDist(d) + '</span>' + extra + '</div>' });
+        lines.push(keyOf(n) + (sel ? '*' : '') + Math.round(d / 50) + (n.pct || ''));
+      });
+      var key = lines.join('|') + save.cargo.length;
+      if (!force && key === lastNavKey) return;
+      lastNavKey = key;
+      var lv = save.up.scanner;
+      dom.navHead.innerHTML = 'NAV <span>' + (st.scanCd > 0 ? 'SCAN ' + Math.ceil(st.scanCd) + 's' : 'SCAN READY') + (hasTouchScreen ? '' : ' [R]') + '</span>';
+      dom.navRows.innerHTML = rows.map(function(r) { return r.html; }).join('');
+      dom.cargo.textContent = 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  ✦ ' + cargoValue().toLocaleString();
+    }
+    function tickHud() {
+      renderNav(false);
+      // Context prompt
+      var p = '';
+      if (st.warp) p = st.warp.phase === 'align' ? 'WARP DRIVE SPOOLING…' : 'IN WARP';
+      else if (st.hackShow) p = 'HACKING RELAY  ' + Math.round(st.hackShow.hack * 100) + '%  ·  HOLD POSITION';
+      else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'G') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
+      else {
+        var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
+        if (g) p = (hasTouchScreen ? 'ACT' : 'G') + '  ·  JUMP TO ' + cl.sys[g.to].name;
+        else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
+      }
+      st.hackShow = null;
+      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'R SCAN  ·  N NEXT  ·  X WARP  ·  G DOCK / JUMP';
+      if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
+      dom.prompt.style.display = p ? '' : 'none';
+      // On-screen markers
+      var L = navList(), W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
+      L.forEach(function(n) {
+        tv.copy(n.pos).project(rc);
+        if (tv.z > 1 || tv.x < -1.05 || tv.x > 1.05 || tv.y < -1.05 || tv.y > 1.05) return;
+        var el = markPool[used];
+        if (!el) { el = document.createElement('div'); el.className = 'exm'; dom.marks.appendChild(el); markPool.push(el); }
+        used++;
+        var sel = keyOf(n) === st.navSel;
+        el.className = 'exm ' + n.kind + (sel ? ' sel' : '');
+        el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
+        var txt = (sel ? n.name + '  ' : '') + fmtDist(n.pos.distanceTo(camera.position));
+        if (el.textContent !== txt) el.textContent = txt;
+        el.style.display = '';
+      });
+      for (var i = used; i < markPool.length; i++) markPool[i].style.display = 'none';
+    }
+
+    function buildStreaks() {
+      var n = 160, pos = new Float32Array(n * 6);
+      for (var i = 0; i < n; i++) {
+        var a = Math.random() * Math.PI * 2, r = 8 + Math.random() * 60, z = -Math.random() * 300;
+        var x = Math.cos(a) * r, y = Math.sin(a) * r;
+        pos.set([x, y, z, x, y, z - 30 - Math.random() * 40], i * 6);
+      }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      var ls = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: 0xa8d8ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false }));
+      ls.visible = false; ls.frustumCulled = false;
+      return ls;
+    }
+
+    function initDom() {
+      if (dom) return;
+      dom = { hud: E('ex-hud'), sys: E('ex-sys'), cargo: E('ex-cargo'), navHead: E('ex-nav-h'), navRows: E('ex-nav-rows'),
+              prompt: E('ex-prompt'), marks: E('ex-marks'), station: E('ex-station'), note: E('exs-note'), fade: E('ex-fade') };
+      dom.navRows.addEventListener('click', function(e) {
+        var r = e.target.closest('.exn-row'); if (!r || !st) return;
+        st.navSel = r.getAttribute('data-k'); renderNav(true);
+      });
+      E('exs-sell').addEventListener('click', sell);
+      E('exs-undock').addEventListener('click', undock);
+      E('exs-leave').addEventListener('click', function() { dom.station.style.display = 'none'; goHome(); });
+      function tap(id, fn) {
+        var b = E(id);
+        b.addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false });
+        b.addEventListener('click', fn);
+      }
+      tap('touch-scan-btn', scan); tap('touch-nav-btn', cycleNav); tap('touch-warp-btn', warp); tap('touch-act-btn', interact);
+      document.addEventListener('keydown', function(e) {
+        if (gameMode !== 'explore' || gameState !== 'playing' || e.repeat) return;
+        if (e.code === 'KeyR') scan();
+        else if (e.code === 'KeyN') cycleNav();
+        else if (e.code === 'KeyX') warp();
+        else if (e.code === 'KeyG') interact();
+      });
+    }
+
+    // ── Public ─────────────────────────────────────────────────────────────
+    return {
+      enter: function() {
+        initDom();
+        save = loadSave();
+        cl = genCluster(save.seed);
+        if (save.sys >= cl.sys.length) save.sys = 0;
+        if (!cl.sys[save.home] || !cl.sys[save.home].station) save.home = 0;
+        st = { sys: null, sigs: [], gates: [], station: null, navSel: null, warp: null, scanCd: 0, pulse: null };
+        savedView = { far: camera.far, fog: scene.fog, star: _sunRefs ? _sunRefs.sphere.material.color.getHex() : 0, light: _sunRefs ? _sunRefs.light.color.getHex() : 0 };
+        camera.far = 9000; camera.updateProjectionMatrix();
+        if (_chaseCam) { _chaseCam.far = 9000; _chaseCam.updateProjectionMatrix(); }
+        scene.fog = new THREE.FogExp2(0x000008, 0.00011);
+        grabBackdrop();
+        st.streaks = buildStreaks(); scene.add(st.streaks);
+        st.pulseMesh = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), new THREE.MeshBasicMaterial({ color: 0x5dff9c, wireframe: true, transparent: true, opacity: 0.25, depthWrite: false }));
+        st.pulseMesh.visible = false; scene.add(st.pulseMesh);
+        document.body.classList.add('explore');
+        dom.hud.style.display = 'block';
+        // Start docked at your home station: first-timers see the services and the map
+        var startSys = cl.sys[save.sys].station ? save.sys : save.home;
+        enterSystem(startSys);
+        dock(save.sites ? '' : 'Welcome, pilot. Undock, press SCAN to sweep for hidden signals, warp to what you find and bring the haul back here to sell.');
+      },
+      leave: function() {
+        if (!st) return;
+        persist();
+        clearSystem(); releaseBackdrop();
+        endWarpFx();
+        [st.streaks, st.pulseMesh].forEach(function(o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); });
+        camera.far = savedView.far; camera.updateProjectionMatrix();
+        if (_chaseCam) { _chaseCam.far = savedView.far; _chaseCam.updateProjectionMatrix(); }
+        scene.fog = savedView.fog;
+        if (_sunRefs) { _sunRefs.sphere.material.color.setHex(savedView.star); _sunRefs.light.color.setHex(savedView.light); }
+        document.body.classList.remove('explore');
+        dom.hud.style.display = 'none'; dom.station.style.display = 'none';
+        markPool.forEach(function(m) { m.style.display = 'none'; });
+        camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+        st = null; levelCfg = null;
+      },
+      flightLocked: function() { return !!(st && st.warp); },
+      tick: function(dt) {
+        if (!st) return;
+        var now = performance.now();
+        if (st.scanCd > 0) st.scanCd = Math.max(0, st.scanCd - dt);
+        if (st.warp) tickWarp(dt);
+        // Asteroids and den rocks are solid
+        for (var i = 0; i < rocks.length; i++) {
+          var k = rocks[i], dx = camera.position.x - k.x, dy = camera.position.y - k.y, dz = camera.position.z - k.z;
+          var rr = k.r + 2.5, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rr * rr) continue;
+          var d = Math.sqrt(d2) || 1;
+          camera.position.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr);
+          tv.set(dx / d, dy / d, dz / d);
+          var into = flight.vel.dot(tv);
+          if (into < 0) { flight.vel.addScaledVector(tv, -into * 1.3); if (into < -12) _acx.hurt(-into * 0.8); }
+        }
+        // Backdrop rides with the camera
+        for (i = 0; i < backdrop.length; i++) backdrop[i].obj.position.copy(backdrop[i].base).add(camera.position);
+        // Moving parts
+        if (st.station) st.station.mesh.userData.spin.rotation.y += dt * 0.08;
+        st.gates.forEach(function(g) { g.mesh.userData.disc.material.opacity = 0.18 + Math.sin(now * 0.003) * 0.08; });
+        if (st.pulse) {
+          st.pulse.t += dt;
+          var f = st.pulse.t / 1.3;
+          st.pulseMesh.visible = f < 1;
+          st.pulseMesh.position.copy(camera.position);
+          st.pulseMesh.scale.setScalar(Math.max(1, f * st.pulse.range));
+          st.pulseMesh.material.opacity = 0.3 * (1 - f);
+          if (f >= 1) st.pulse = null;
+        }
+        tickSites(dt, now);
+        tickHud();
+      },
+      onDeath: function() {
+        var lost = save.cargo.length;
+        save.cargo = []; persist();
+        enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
+        eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+        hp = maxHp;
+        var home = save.home;
+        if (st.sys.id !== home) enterSystem(home);
+        dock('Ship destroyed. ' + (lost ? lost + ' cargo item' + (lost > 1 ? 's' : '') + ' lost. ' : '') + 'Your chips are safe; a replacement hull is ready.');
+      },
+      // test hooks
+      _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
+                                           nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
+                                           station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }) }; },
+      _scan: scan, _warp: warp, _nav: cycleNav, _act: interact, _undock: undock, _sell: sell,
+      _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); }
+    };
+  }());
+
+  // ── Real-time PvP sync (server/netsync.js) ─────────────────────────────────
+  // Your own ship never waits for the network: it flies locally and its state
+  // goes out 15x/s. Other players' ships are drawn INTERP_MS in the past,
+  // interpolated between the two server snapshots around that moment (lerp for
+  // position, slerp for rotation), extrapolating briefly from velocity if a
+  // snapshot is late. Enemy players live in `enemies` (flagged isRemote, no AI)
+  // so guns, missiles, lock-on and arrows all work on them; damage your weapons
+  // do to them is sent to the server instead of being applied locally.
+  // All scratch vectors/quaternions are allocated once, here.
+  var _pvp = (function() {
+    var INTERP_MS = 110, MAX_EXTRAP_MS = 250, SEND_EVERY = 1 / 15, BUF_MAX = 30;
+    var tx = null, hello = null, live = false, ships = {}, clockOff = null, sendT = 0, hitT = 0, preTeam = 'a';
+    var labelsEl = null, labelPool = [];
+    var tA = new THREE.Vector3(), tB = new THREE.Vector3(), qA = new THREE.Quaternion(), qB = new THREE.Quaternion();
+    var proj = new THREE.Vector3(), flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    var out = { type: 'pvp_state', p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0], hp: 0, mhp: 0, alive: true };   // reused every send
+
+    function myTeam() { return hello ? hello.team : tx ? preTeam : 'a'; }
+    function humans(team) {
+      if (!hello) return team === 'a' ? 1 : 0;
+      var n = 0; hello.roster.forEach(function(r) { if (r.team === team) n++; });
+      return n;
+    }
+    function send(m) { if (tx) { try { tx(m); } catch (e) {} } }
+
+    function makeShip(r) {
+      var mine = r.team === myTeam(), col = mine ? 0x4aa8ff : 0xff4a3a;
+      var root = new THREE.Group();
+      var model = buildShipFromBuild(_randomAllyBuild(), col);
+      model.group.quaternion.copy(flip);                    // model nose is +Z, flight nose is -Z
+      root.add(model.group);
+      var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
+      root.add(shield);
+      root.userData = { isRemote: true, nid: r.nid, name: r.name, team: r.team, hp: 1, maxHp: 1, reportedHp: 1,
+                        shield: shield, eng: model.eng, fireCol: col, col: col, speed: 0 };
+      root.visible = false;
+      scene.add(root);
+      return { nid: r.nid, name: r.name, team: r.team, enemy: !mine, root: root, buf: [], alive: false, label: null };
+    }
+    function dropShip(s) {
+      var i = enemies.indexOf(s.root);
+      if (i >= 0) enemies.splice(i, 1);
+      disposeGroup(s.root); scene.remove(s.root);
+      if (s.label) s.label.style.display = 'none';
+    }
+    function syncRoster() {
+      if (!hello || !live) return;
+      var want = {};
+      hello.roster.forEach(function(r) { if (r.nid !== hello.you) want[r.nid] = r; });
+      Object.keys(ships).forEach(function(k) { if (!want[k]) { dropShip(ships[k]); delete ships[k]; } });
+      Object.keys(want).forEach(function(k) { if (!ships[k]) ships[k] = makeShip(want[k]); });
+      fitAI();
+    }
+    // AI only fills the slots no human holds: 4 wingmen + you, 5 enemies
+    function fitAI() {
+      if (gameMode !== 'team') return;
+      var mine = myTeam(), other = mine === 'a' ? 'b' : 'a';
+      var wantAllies = Math.max(0, 5 - humans(mine)), wantEnemies = Math.max(0, 5 - humans(other));
+      var pendA = 0, pendE = 0;
+      _respawnQueue.forEach(function(q) { if (q.type === 'ally') pendA++; else pendE++; });
+      while (allies.length + pendA > wantAllies && allies.length) {
+        var a = allies.pop(); disposeGroup(a); scene.remove(a);
+      }
+      while (allies.length + pendA > wantAllies && pendA) {
+        for (var i = _respawnQueue.length - 1; i >= 0; i--) if (_respawnQueue[i].type === 'ally') { _respawnQueue.splice(i, 1); pendA--; break; }
+      }
+      var used = {}; allies.forEach(function(a) { used[a.userData.allyIdx] = 1; });
+      _respawnQueue.forEach(function(q) { if (q.type === 'ally') used[q.allyIdx] = 1; });
+      for (var idx = 0; idx < 4 && allies.length + pendA < wantAllies; idx++) if (!used[idx]) spawnAlly(idx);
+      var aiEnemies = enemies.filter(function(e) { return !e.userData.isRemote; });
+      var have = aiEnemies.length + pendE + spawnQ;
+      while (have > wantEnemies && spawnQ > 0) { spawnQ--; have--; }
+      while (have > wantEnemies && aiEnemies.length) {
+        var e = aiEnemies.pop(), k = enemies.indexOf(e);
+        if (k >= 0) enemies.splice(k, 1);
+        disposeGroup(e); scene.remove(e); have--;
+      }
+      if (have < wantEnemies) spawnQ += wantEnemies - have;
+      refreshAllyHUD();
+    }
+
+    function onSnap(m) {
+      var t = performance.now(), off = m.t - t;
+      // Server clock offset: smoothed, and biased toward the earliest arrivals
+      clockOff = clockOff === null ? off : (off > clockOff ? clockOff + (off - clockOff) * 0.05 : clockOff + (off - clockOff) * 0.3);
+      for (var i = 0; i < m.s.length; i++) {
+        var r = m.s[i], s = ships[r[0]];
+        if (!s) continue;
+        setAlive(s, r[13] === 1);                 // first: a respawn clears the buffer
+        var e = s.buf.length >= BUF_MAX ? s.buf.shift() : { t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3() };
+        e.t = m.t; e.p.set(r[1], r[2], r[3]); e.q.set(r[4], r[5], r[6], r[7]); e.v.set(r[8], r[9], r[10]);
+        s.buf.push(e);
+        var ud = s.root.userData;
+        var unsent = Math.max(0, ud.reportedHp - ud.hp);   // damage we dealt but haven't reported yet
+        ud.reportedHp = r[11]; ud.hp = r[11] - unsent; ud.maxHp = Math.max(1, r[12]);
+      }
+    }
+    function setAlive(s, alive) {
+      if (alive === s.alive) return;
+      s.alive = alive;
+      s.root.visible = alive;
+      if (alive) { s.buf.length = 0; }
+      if (!s.enemy) return;
+      var i = enemies.indexOf(s.root);
+      if (alive && i < 0) enemies.push(s.root);
+      if (!alive && i >= 0) {
+        enemies.splice(i, 1);
+        explode(s.root.position, 0xff5a3a, 45);
+      }
+    }
+
+    // Position every remote ship for this frame. The render clock slews toward
+    // the server-clock estimate (at most 8% fast/slow) instead of jumping when
+    // the estimate is corrected, so ships never visibly speed up or stall.
+    var renderOff = null;
+    function place(dt) {
+      if (clockOff === null) return;
+      if (renderOff === null || Math.abs(clockOff - renderOff) > 400) renderOff = clockOff;
+      else {
+        var step = dt * 1000 * 0.08;
+        renderOff += Math.max(-step, Math.min(step, clockOff - renderOff));
+      }
+      var rt = performance.now() + renderOff - INTERP_MS;
+      Object.keys(ships).forEach(function(k) {
+        var s = ships[k], b = s.buf, n = b.length;
+        if (!n || !s.alive) return;
+        var root = s.root;
+        if (rt <= b[0].t) { root.position.copy(b[0].p); root.quaternion.copy(b[0].q); return; }
+        var last = b[n - 1];
+        if (rt >= last.t) {
+          var ex = Math.min(rt - last.t, MAX_EXTRAP_MS) / 1000;
+          root.position.copy(last.p).addScaledVector(last.v, ex);
+          root.quaternion.copy(last.q);
+          return;
+        }
+        for (var i = n - 2; i >= 0; i--) {
+          if (b[i].t <= rt) {
+            var a = b[i], c = b[i + 1], f = (rt - a.t) / Math.max(1, c.t - a.t);
+            root.position.copy(tA.copy(a.p).lerp(tB.copy(c.p), f));
+            root.quaternion.copy(qA.copy(a.q).slerp(qB.copy(c.q), f));
+            return;
+          }
+        }
+      });
+    }
+
+    function labels() {
+      if (!labelsEl) labelsEl = document.getElementById('pvp-labels');
+      var W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
+      Object.keys(ships).forEach(function(k) {
+        var s = ships[k];
+        if (!s.alive) return;
+        proj.copy(s.root.position); proj.y += 3.2; proj.project(rc);
+        if (proj.z > 1 || Math.abs(proj.x) > 1.02 || Math.abs(proj.y) > 1.02) return;
+        var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
+        used++;
+        var cls = 'pvp-tag ' + (s.enemy ? 'foe' : 'friend');
+        if (el.className !== cls) el.className = cls;
+        if (el.textContent !== s.name) el.textContent = s.name;
+        el.style.transform = 'translate(' + Math.round((proj.x + 1) / 2 * W) + 'px,' + Math.round((1 - proj.y) / 2 * H) + 'px)';
+        el.style.display = '';
+      });
+      for (var i = used; i < labelPool.length; i++) labelPool[i].style.display = 'none';
+    }
+
+    return {
+      // Called when a lobby/ranked match is about to start, with the socket to talk on
+      prepare: function(transport, team) { tx = transport; preTeam = team === 'b' ? 'b' : 'a'; hello = null; clockOff = renderOff = null; },
+      active: function() { return live && !!hello; },
+      team: myTeam,
+      side: myTeam,
+      begin: function() { if (!tx) return; live = true; syncRoster(); },
+      onMsg: function(m) {
+        if (m.type === 'pvp_hello') { hello = { you: m.you, team: m.team, roster: m.roster }; if (live) syncRoster(); }
+        else if (m.type === 'pvp_roster') { if (hello) { hello.roster = m.roster; syncRoster(); } }
+        else if (!live) return;
+        else if (m.type === 'pvp_snap') onSnap(m);
+        else if (m.type === 'pvp_hurt') {
+          if (playerRespawning || gameState !== 'playing') return;
+          hp -= m.dmg * (_abActive('aegis') ? 0.45 : 1);
+          _sfxHit(); showDamage(); refreshHUD();
+          if (hp <= 0) { hp = 0; startPlayerRespawn(); }
+        }
+        else if (m.type === 'pvp_kill') {
+          var who = function(n) { var s = ships[n]; return s ? s.name : 'A pilot'; };
+          if (hello && m.killer === hello.you) {
+            kills++; score += 100 * wave; showKillFlash(); _acx.callout('DESTROYED', 'kill');
+            _acx.radio('OVERWATCH', 'Splash one! ' + who(m.victim) + ' is down.');
+            refreshHUD();
+          } else if (hello && m.victim !== hello.you && m.killer) {
+            _acx.radio('OVERWATCH', who(m.killer) + ' took out ' + who(m.victim) + '.');
+          }
+        }
+      },
+      // Your death (any cause) goes to the server so the last player who hit you gets the kill
+      died: function() { if (live && hello) send({ type: 'pvp_died' }); },
+      tick: function(dt) {
+        if (!live || !hello) return;
+        place(dt);
+        labels();
+        if (gameState !== 'playing') return;
+        // Damage our weapons did to enemy players -> server, batched to 10 reports/s
+        if ((hitT -= dt) <= 0) {
+          hitT = 0.1;
+          for (var i = 0; i < enemies.length; i++) {
+            var ud = enemies[i].userData;
+            if (!ud.isRemote || ud.hp >= ud.reportedHp - 0.01) continue;
+            send({ type: 'pvp_hit', to: ud.nid, dmg: Math.round((ud.reportedHp - Math.max(0, ud.hp)) * 10) / 10 });
+            ud.reportedHp = ud.hp;
+          }
+        }
+        if ((sendT -= dt) > 0) return;
+        sendT = SEND_EVERY;
+        var p = camera.position, q = camera.quaternion, v = flight.vel;
+        out.p[0] = p.x; out.p[1] = p.y; out.p[2] = p.z;
+        out.q[0] = q.x; out.q[1] = q.y; out.q[2] = q.z; out.q[3] = q.w;
+        out.v[0] = v.x; out.v[1] = v.y; out.v[2] = v.z;
+        out.hp = Math.max(0, hp); out.mhp = maxHp; out.alive = !playerRespawning;
+        send(out);
+      },
+      end: function() {
+        Object.keys(ships).forEach(function(k) { dropShip(ships[k]); });
+        ships = {}; live = false; hello = null; tx = null; clockOff = renderOff = null;
+        labelPool.forEach(function(l) { l.style.display = 'none'; });
+      },
+      // test hook
+      _ships: function() { return Object.keys(ships).map(function(k) { var s = ships[k]; return { nid: s.nid, name: s.name, enemy: s.enemy, alive: s.alive, buf: s.buf.length, pos: s.root.position.toArray() }; }); },
+      _hello: function() { return hello; }
+    };
+  }());
+
+  // Casual online room score (sent by the server); null when not in an online room
+  var _roomScore = null;
+  function _onlineScore() {
+    if (!_stellarOnline || !_roomScore) return null;
+    var mine = _pvp.team();
+    return { ours: _roomScore[mine] || 0, theirs: _roomScore[mine === 'a' ? 'b' : 'a'] || 0 };
+  }
+
+  function startExplore() {
+    gameMode = 'explore'; levelCfg = null;
+    homeEl.style.display    = 'none'; goEl.style.display  = 'none';
+    pauseEl.style.display   = 'none'; hudEl.style.display = 'block';
+    crosshair.style.display = 'block';
+    bossHpWrap.style.display = 'none'; bossRef = null;
+    score = 0; kills = 0; wave = 1;
+    _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0;
+    waveTimer = 0; mouseDx = 0; mouseDy = 0; spawnQ = 0;
+    missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false;
+    venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
+    burstQueue = [];
+    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
+      var m = o.mesh || o; if (m.parent) m.parent.remove(m);
+    });
+    enemies = []; pBullets = []; eBullets = []; particles = [];
+    _explore.enter();          // starts docked; undocking sets gameState = 'playing'
+    refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
+  }
 
   // ── Fighter HUD (canvas) ────────────────────────────────────────────────────
   // Green-phosphor head-up display modelled on modern jets, with an amber
@@ -9613,6 +9542,7 @@
     });
 
     _net.on('ranked_match', function(m) {
+      _pvp.prepare(function(msg) { _net.send(msg); }, m.team);   // the server joins us to the match's ship sync now
       show('found');
       el('rq-title').textContent = 'MATCH FOUND';
       el('rq-window').textContent = 'TEAM SCORE RACE · MOST COMBINED KILLS IN 2:00 WINS';
@@ -9631,6 +9561,7 @@
         hide();
         state.active = true; state.ours = 0; state.theirs = 0;
         document.getElementById('hangar-screen').style.display = 'none';
+        _teamSeed = 'ranked:' + m.matchId;
         startTeamBattle();
         if (state.reportT) clearInterval(state.reportT);
         state.reportT = setInterval(function() {
@@ -9640,6 +9571,7 @@
     });
 
     _net.on('ranked_score', function(m) { state.ours = m.ours; state.theirs = m.theirs; });
+    ['pvp_hello', 'pvp_roster', 'pvp_snap', 'pvp_hurt', 'pvp_kill'].forEach(function(t) { _net.on(t, _pvp.onMsg); });
 
     _net.on('ranked_result', function(r) {
       state.standing = r.standing; renderBadge();
@@ -9827,6 +9759,23 @@
       enemies[0].position.copy(camera.position).addScaledVector(f, dist || 120);
       _acx.state.target = enemies[0];
       return true;
+    },
+    // test-only: start a 5v5 on a given planet seed, inspect / pose the ship
+    teamStart: function(seed) { _teamSeed = seed; startTeamBattle(); return _planet && _planet.map.name; },
+    planet: function() {
+      if (!_planet) return null;
+      var p = camera.position, m = _planet.map;
+      return { name: m.name, seed: m.seed, agl: p.y - m.heightAt(p.x, p.z), pos: [p.x, p.y, p.z], ceiling: m.ceiling,
+               caves: m.caves.map(function(c) { return [c.x, c.floor, c.z, c.ang, c.len]; }), objs: _teamMapObjs.length,
+               cols: _teamMapColliders.length, enemiesAboveGround: enemies.every(function(e) { return e.position.y >= m.heightAt(e.position.x, e.position.z); }) };
+    },
+    raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
+    explore: _explore,
+    pvp: _pvp,
+    pose: function(x, y, z, yaw, pitch, spd) {
+      camera.position.set(x, y, z);
+      camera.quaternion.setFromEuler(new THREE.Euler(pitch || 0, yaw || 0, 0, 'YXZ'));
+      flight.vel.set(0, 0, -(spd || 0)).applyQuaternion(camera.quaternion);
     },
     enemyMissileNow: function() { if (!enemies.length) return false; enemies[0].userData.mslCd = 0; enemies[0].position.copy(camera.position).add(new THREE.Vector3(0, 0, 150)); return true; },
     // test-only: show an enemy model on the workshop turntable
