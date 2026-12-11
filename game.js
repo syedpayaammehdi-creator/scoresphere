@@ -2087,7 +2087,7 @@
     _abHudKey = key;
     document.getElementById('ability-icon').textContent  = ability.icon;
     document.getElementById('ability-name').textContent  = ability.name;
-    document.getElementById('ability-state').textContent = state === 'READY' ? '[Q] READY' : state;
+    document.getElementById('ability-state').textContent = state === 'READY' ? '[C] READY' : state;
     el.classList.toggle('ab-ready',  _abCd <= 0);
     el.classList.toggle('ab-active', _abT > 0);
   }
@@ -3440,7 +3440,7 @@
       '<div class="ws-stat"><span>SPEED</span><b>' + _pct(c.speed) + '</b></div>' +
       '<div class="ws-stat"><span>EVASION</span><b>' + _pct(c.evade) + '</b></div>' +
       '<div class="ws-stat"><span>COOLING</span><b>' + _pct(c.cool) + '</b></div>' +
-      '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [Q]<br><span>' + ab.desc + ' ' + ab.cd + 's cooldown.</span></div>' +
+      '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [C]<br><span>' + ab.desc + ' ' + ab.cd + 's cooldown.</span></div>' +
       '<div class="ws-note">Sustained DPS is what you deal holding the trigger through overheats. More guns hit harder in bursts but overheat sooner.</div>';
   }
 
@@ -6986,31 +6986,33 @@
     }
   });
   document.addEventListener('keydown', function(e) {
-    if (e.code === 'Space') { e.preventDefault(); shooting = true; if (!e.repeat) shootJustPressed = true; }
-    if (e.code === 'KeyZ') { accelerating = true; }
-    // Cursor steers; W/S or J/N throttle, A/D roll, F boost
-    if (e.code === 'KeyW' || e.code === 'KeyJ') flight.throttleIn = 1;
-    if (e.code === 'KeyS' || e.code === 'KeyN') flight.throttleIn = -1;
+    // Standard PC flight layout (mouse-aim jet games): mouse steers, LMB guns,
+    // RMB / F missile, W/S throttle, A/D roll, Q/E yaw, Shift afterburner,
+    // Space high-G, T / Tab target, C ability, V camera. No Ctrl bindings:
+    // Ctrl+W would close the browser tab mid-flight.
+    if (e.code === 'Space') { if (gameState === 'playing') e.preventDefault(); flight.highG = true; }
+    if (e.code === 'KeyW') flight.throttleIn = 1;
+    if (e.code === 'KeyS') flight.throttleIn = -1;
     if (e.code === 'KeyA') flight.rollIn = 1;
     if (e.code === 'KeyD') flight.rollIn = -1;
-    if (e.code === 'KeyF') flight.boost = true;
-    if (e.code === 'KeyQ' && !e.repeat) useAbility();
-    if (e.code === 'KeyE' && !e.repeat) _acx.fire();
-    if (e.code === 'Tab' && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
-    if (e.code === 'KeyC' && !e.repeat && gameState === 'playing') toggleCamView();
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = true;
+    if (e.code === 'KeyQ') flight.yawIn = 1;
+    if (e.code === 'KeyE') flight.yawIn = -1;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = true;
+    if (e.code === 'KeyF' && !e.repeat) _acx.fire();
+    if (e.code === 'KeyC' && !e.repeat) useAbility();
+    if ((e.code === 'KeyT' || e.code === 'Tab') && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
+    if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
     }
   });
   document.addEventListener('keyup', function(e) {
-    if (e.code === 'Space') shooting = false;
-    if (e.code === 'KeyZ') accelerating = false;
-    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.highG = false;
-    if (((e.code === 'KeyW' || e.code === 'KeyJ') && flight.throttleIn > 0) || ((e.code === 'KeyS' || e.code === 'KeyN') && flight.throttleIn < 0)) flight.throttleIn = 0;
+    if (e.code === 'Space') flight.highG = false;
+    if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = false;
+    if ((e.code === 'KeyW' && flight.throttleIn > 0) || (e.code === 'KeyS' && flight.throttleIn < 0)) flight.throttleIn = 0;
     if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
-    if (e.code === 'KeyF') flight.boost = false;
+    if ((e.code === 'KeyQ' && flight.yawIn > 0) || (e.code === 'KeyE' && flight.yawIn < 0)) flight.yawIn = 0;
   });
   document.addEventListener('mousedown', function(e) {
     if (e.button === 0 && gameState === 'playing') { shooting = true; shootJustPressed = true; }
@@ -7018,7 +7020,7 @@
   });
   document.addEventListener('mouseup', function(e) { if (e.button === 0) shooting = false; });
   window.addEventListener('blur', function() {
-    flight.throttleIn = flight.rollIn = 0; flight.boost = false;
+    flight.throttleIn = flight.rollIn = flight.yawIn = 0; flight.boost = false;
     shooting = false; accelerating = false; flight.highG = false;
   });
   document.addEventListener('contextmenu', function(e) { if (gameState === 'playing') e.preventDefault(); });
@@ -7047,7 +7049,7 @@
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
-    boost: false, boostFuel: 1      // F boost
+    yawIn: 0, boost: false, boostFuel: 1      // Q/E rudder, Shift afterburner
   };
   var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -7092,10 +7094,10 @@
     }
     if (S.lengthSq() > 1) S.normalize();
 
-    // Throttle lever: wheel / J/N set it, Z / F boost / afterburner push it to the stop
+    // Throttle lever: W/S or the wheel set it; Shift afterburner pushes it to the stop
     var burn = _abActive('afterburner');
     flight.throttle = Math.max(0, Math.min(1, flight.throttle + flight.throttleIn * FLIGHT.throttleRate * dt));
-    // F boost: limited fuel, refills when you let go
+    // Shift afterburner: limited fuel, refills when you let go
     var boosting = flight.boost && flight.boostFuel > (flight.boosting ? 0 : BOOST.min);
     flight.boosting = boosting;
     flight.boostFuel = Math.max(0, Math.min(1, flight.boostFuel + (boosting ? -BOOST.drain : BOOST.refill) * dt));
@@ -7114,7 +7116,7 @@
     var agility = Math.pow(speedMult, 0.8) * perf;
 
     var tPitch = -S.y * FLIGHT.maxRate.pitch * agility;
-    var tYaw   = -S.x * FLIGHT.maxRate.yaw   * agility;
+    var tYaw   = (-S.x + flight.yawIn * 0.7) * FLIGHT.maxRate.yaw * agility;
     var tRoll  =  flight.rollIn * FLIGHT.maxRate.roll * agility;
     // High-G turn: pull much harder at the cost of bleeding speed
     var hiG = flight.highG && S.lengthSq() > 0.04;
@@ -7339,7 +7341,7 @@
         // ── SWARM MISSILES: replace the standard missiles on the MISSILE button (see _acx.fire) ──
         if (shootJustPressed && !mounts.some(function(mm, k) { return k !== primaryMount && !mm.w.homing; })) {
           var _t = performance.now();
-          if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON E / RIGHT CLICK', 'miss'); }
+          if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON RIGHT CLICK / F', 'miss'); }
         }
       }
 
@@ -8015,7 +8017,7 @@
   // ── Ace Combat-style combat layer ──────────────────────────────────────────
   // Every build carries standard missiles (STDM) on two pylons, on top of its
   // own weapons: lock a target (E cycles), fire with F / right mouse / MSL.
-  // Enemies fire homing missiles too -- break hard (Shift = high-G turn) to
+  // Enemies fire homing missiles too -- break hard (Space = high-G turn) to
   // shake them. Callouts (HIT / DESTROYED / MISSED) and radio chatter on top.
   var STDM = {
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
@@ -10258,7 +10260,7 @@
       _wsPrev.ship = buildEnemyShip(type, col || 0xff3300).group; _wsPrev.pivot.add(_wsPrev.ship); _wsPrev.key = 'enemy';
     },
     state: function() {
-    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel, stick: flight.stick.toArray(),
+    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel, stick: flight.stick.toArray(), boost: flight.boost, yawIn: flight.yawIn, highG: flight.highG,
       mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
