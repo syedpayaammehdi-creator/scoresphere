@@ -5390,6 +5390,8 @@
     var e = enemies[idx];
     if (!e) return;
     if (e.userData.isRemote) return;      // players die on their own client; the server tells us who got the kill
+    // The Aegis doesn't just explode: it goes down and waits for the finisher
+    if (e.userData.isBoss && gameMode === 'campaign') { _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
 
     // Clear missile lock if this was the tracked target
@@ -6762,6 +6764,274 @@
     startCampaignLevel(campaignLevel + 1);
   }
 
+  // ── The Aegis finisher ─────────────────────────────────────────────────────
+  // When the Aegis's hull hits zero it stops fighting and a prompt appears.
+  // Pressing it plays a ~15 s in-engine cutscene on a set built far from the
+  // battle: your ship sets down in the core chamber, your pilot climbs out,
+  // walks to the power core and rips it out. Then the victory screen.
+  var _finisher = (function() {
+    var O = new THREE.Vector3(0, -20000, 0);            // the set lives far below the battle
+    var FLOOR = -18, LEN = 15.5;
+    var phase = 'off', t = 0, boss = null, set = [], held = [], root = null, saved = null;
+    var cam = null, ship = null, canopy = null, pilot = null, core = null, rings = [], conduits = [], wallMats = [];
+    var socket = new THREE.Vector3(), tv = new THREE.Vector3(), tl = new THREE.Vector3();
+    var dom = null, subIdx = -1, lastSpark = 0, shake = 0, conduitBlown = 0;
+    var SUBS = [
+      [4.8, 7.4, 'THE AEGIS', 'Arden. Stop. I can give you your brother back.'],
+      [7.6, 9.6, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.'],
+      [10.0, 11.4, 'THE AEGIS', 'Arden—'],
+      [11.8, 14.2, 'OVERWATCH · MIRA SOL', "Core's out. It's over. Come home."]
+    ];
+
+    function E(id) { return document.getElementById(id); }
+    function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+    function seg(a, b) { return ease((t - a) / (b - a)); }
+    // Everything lives in one group placed at O, so set pieces use set-local coordinates
+    function add(o) { root.add(o); return o; }
+    function std(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.6, metalness: 0.5 }); }
+
+    function buildPilot() {
+      var g = new THREE.Group(), suit = std(0x2b3340), dark = std(0x15181d), visor = std(0x221a10, 0xffb347, 0.9);
+      function part(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }
+      part(new THREE.CylinderGeometry(0.26, 0.22, 0.7, 10), suit, 0, 1.05, 0);                 // torso
+      part(new THREE.BoxGeometry(0.36, 0.42, 0.16), dark, 0, 1.08, -0.2);                       // life-support pack
+      part(new THREE.SphereGeometry(0.2, 14, 10), suit, 0, 1.6, 0);                             // helmet
+      var v = part(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), visor, 0, 1.61, 0.08);
+      v.rotation.x = Math.PI / 2;
+      function limb(len, w, x, y) {
+        var pivot = new THREE.Group(); pivot.position.set(x, y, 0); g.add(pivot);
+        var m = new THREE.Mesh(new THREE.BoxGeometry(w, len, w), suit); m.position.y = -len / 2; pivot.add(m);
+        return pivot;
+      }
+      g.userData = { armL: limb(0.6, 0.11, -0.33, 1.36), armR: limb(0.6, 0.11, 0.33, 1.36),
+                     legL: limb(0.72, 0.14, -0.12, 0.72), legR: limb(0.72, 0.14, 0.12, 0.72) };
+      return g;
+    }
+
+    function buildSet() {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); set = [root];
+      // Chamber: a ringed cylinder, lit from the core
+      var wall = std(0x1f242b); wall.side = THREE.BackSide;
+      add(new THREE.Mesh(new THREE.CylinderGeometry(46, 46, 44, 40, 1, true), wall)).position.y = 4;
+      var floor = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x23272d)));
+      floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR;
+      var ceil = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x0e1013)));
+      ceil.rotation.x = Math.PI / 2; ceil.position.y = 26;
+      for (var r = 0; r < 4; r++) {
+        var m = std(0x111111, r % 2 ? 0x2a8cff : 0xff7a2a, 1.2); wallMats.push(m);
+        var ring = add(new THREE.Mesh(new THREE.TorusGeometry(45.5, 0.35, 6, 64), m));
+        ring.rotation.x = Math.PI / 2; ring.position.y = FLOOR + 6 + r * 9;
+      }
+      // The core: a white-hot crystal in a socket, ringed by spinning bands
+      var ped = add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 1.1, 14), std(0x2a2f36)));
+      ped.position.y = FLOOR + 0.55;
+      socket.set(0, FLOOR + 1.95, 0).add(O);                         // chest height for the pilot
+      core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), std(0x88ffff, 0x9ff6ff, 2.4)));
+      core.position.copy(socket).sub(O);
+      for (var k = 0; k < 3; k++) {
+        var rm = std(0x223344, 0x4fd6ff, 1.4); wallMats.push(rm);
+        var band = add(new THREE.Mesh(new THREE.TorusGeometry(0.95 + k * 0.28, 0.05, 6, 40), rm));
+        band.position.copy(core.position); band.userData.spin = 0.9 + k * 0.5; band.rotation.x = k * 0.9;
+        rings.push(band);
+      }
+      // Overhead: a hub above the core, a feed pipe down into it, conduits out to the walls
+      var hub = add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.2, 16), std(0x22262c)));
+      hub.position.set(0, FLOOR + 12, 0);
+      var feedM = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(feedM);
+      var feed = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 9.4, 8), feedM));
+      feed.position.set(0, FLOOR + 7.0, 0);
+      for (var c = 0; c < 6; c++) {
+        var a = c / 6 * Math.PI * 2, cm = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(cm);
+        var cd = add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 44, 6), cm));
+        cd.position.set(Math.cos(a) * 23, FLOOR + 12, Math.sin(a) * 23);
+        cd.rotation.z = Math.PI / 2; cd.rotation.y = -a;
+        conduits.push(cd);
+      }
+      // Your ship and your pilot
+      ship = buildShipFromBuild(build, 0xc0392b).group;
+      ship.traverse(function(o) {                 // own darker materials (shared ones bloom to white)
+        if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); }
+      });
+      add(ship);
+      canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.3 }));
+      canopy.position.set(0, 0.55, 0.6); ship.add(canopy);
+      pilot = buildPilot(); add(pilot); pilot.visible = false;
+      // Light (borrowed from the flash pool: no shader recompile)
+      var l1 = _holdLight(0x9ff6ff, 2.2, 60), l2 = _holdLight(0xffb070, 0.7, 120);
+      // A small lit room: bloom tuned like the planet maps, and the outside sun dimmed
+      saved = { bt: bloomPass ? bloomPass.threshold : 0, bs: bloomPass ? bloomPass.strength : 0, sun: _sunRefs ? _sunRefs.light.intensity : 0 };
+      if (bloomPass) { bloomPass.threshold = 0.82; bloomPass.strength = 0.85; }
+      if (_sunRefs) _sunRefs.light.intensity = 0.35;
+      if (l1) { l1.position.copy(socket); held.push(l1); }
+      if (l2) { l2.position.copy(O).add(tv.set(0, 20, 30)); held.push(l2); }
+      cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
+    }
+
+    function clearSet() {
+      set.forEach(function(o) { scene.remove(o); o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); });
+      set = []; rings = []; conduits = []; wallMats = [];
+      held.forEach(_releaseLight); held = [];
+      if (saved) {
+        if (bloomPass) { bloomPass.threshold = saved.bt; bloomPass.strength = saved.bs; }
+        if (_sunRefs) _sunRefs.light.intensity = saved.sun;
+        saved = null;
+      }
+    }
+
+    function look(px, py, pz, tx, ty, tz) {
+      cam.position.set(px, py, pz).add(O);
+      if (shake > 0) cam.position.add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
+      cam.lookAt(tl.set(tx, ty, tz).add(O));
+    }
+    function walk(phaseT, amp) {
+      var u = pilot.userData, s = Math.sin(phaseT * 7) * amp;
+      u.legL.rotation.x = s; u.legR.rotation.x = -s; u.armL.rotation.x = -s * 0.7; u.armR.rotation.x = s * 0.7;
+    }
+
+    // Each frame of the cutscene, by time t
+    function frame(dt) {
+      var Lx = -14, Ly = FLOOR + 1.1, Lz = 10;                     // landing spot (set-local)
+      shake = Math.max(0, shake - dt * 2);
+      rings.forEach(function(r) { r.rotation.y += dt * r.userData.spin * (t < 10 ? 1 : Math.max(0, 1 - (t - 10) / 2)); });
+      var pulse = 1.6 + Math.sin(t * (t < 7.5 ? 4 : 14)) * 0.5;
+      // 0–2.6 s: the ship glides in and sets down
+      var k = seg(0, 2.6);
+      ship.position.set(Lx - 40 * (1 - k), Ly + 16 * (1 - k) * (1 - k), Lz + 46 * (1 - k));
+      ship.rotation.set(0, Math.atan2(14, -10) + 0.0, -0.4 * (1 - k));
+      if (t < 2.6) look(Lx + 18, Ly + 9, Lz + 26, Lx + (0 - Lx) * 0.4 * (1 - k), Ly + 2, Lz * (1 - k * 0.6));
+      // 2.6–4.6 s: canopy opens, the pilot climbs out and drops to the deck.
+      // Waypoints (set-local): in the cockpit -> standing on the ship -> deck -> at the core
+      canopy.rotation.x = -1.3 * seg(2.8, 3.6);
+      if (t >= 3.2) pilot.visible = true;
+      var cx = socket.x - O.x, cz = socket.z - O.z;
+      var c0 = [Lx, Ly + 0.1, Lz], c1 = [Lx, Ly + 1.0, Lz], f0 = [Lx + 2.8, FLOOR, Lz - 1.0], st = [cx - 1.5, FLOOR, cz + 0.9];
+      var climb = seg(3.2, 3.9), hop = seg(3.9, 4.6), walkK = seg(4.6, 7.4), px, py, pz;
+      if (t < 3.9)      { px = c0[0]; pz = c0[2]; py = c0[1] + (c1[1] - c0[1]) * climb; }
+      else if (t < 4.6) { px = c1[0] + (f0[0] - c1[0]) * hop; pz = c1[2] + (f0[2] - c1[2]) * hop; py = c1[1] + (f0[1] - c1[1]) * hop + Math.sin(hop * Math.PI) * 0.9; }
+      else              { px = f0[0] + (st[0] - f0[0]) * walkK; pz = f0[2] + (st[2] - f0[2]) * walkK; py = FLOOR; }
+      pilot.position.set(px, py, pz);
+      pilot.lookAt(tl.copy(socket).setY(py + O.y));          // lookAt takes world coordinates
+      if (t >= 2.6 && t < 4.6) look(Lx + 7, Ly + 4.5, Lz + 9, px, py + 1.2, pz);
+      // 4.6–7.4 s: walk to the core (over the shoulder)
+      if (t >= 4.6 && t < 7.4) {
+        walk(t, 0.55);
+        var bx = px - (cx - px) * 0.35, bz = pz - (cz - pz) * 0.35;
+        look(bx - 2.2, FLOOR + 2.6, bz + 3.2, cx, FLOOR + 1.8, cz);
+      }
+      // 7.4–9.8 s: reach up, hands on the core
+      if (t >= 7.4) {
+        var reach = seg(7.4, 8.4);
+        pilot.userData.armL.rotation.x = pilot.userData.armR.rotation.x = -2.6 * reach;
+        pilot.userData.legL.rotation.x = pilot.userData.legR.rotation.x = 0;
+      }
+      if (t >= 7.4 && t < 9.8) look(cx - 4.5, FLOOR + 2.2, cz + 4.2, cx - 0.7, FLOOR + 1.7, cz + 0.4);
+      // 9.8–12 s: rip it out — sparks, rings die, the chamber goes dark
+      var rip = seg(9.8, 11.2);
+      core.position.copy(socket).sub(O).add(tl.set(-1.0, 0.05, 0.55).multiplyScalar(rip));
+      if (t >= 9.8 && t < 12) {
+        if (t - lastSpark > 0.12) { lastSpark = t; explode(tl.copy(socket).add(tv.set((Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 8); }
+        if (t < 10.05) { shake = 0.8; _sfxExplosion(false); }
+        look(cx - 6, FLOOR + 2.6, cz + 5.5, cx - 0.8, FLOOR + 1.6, cz + 0.4);
+      }
+      // conduits blow one after another
+      var nBlown = t < 10.4 ? 0 : Math.min(conduits.length, Math.floor((t - 10.4) / 0.28) + 1);
+      while (conduitBlown < nBlown) {
+        var cd = conduits[conduitBlown++];
+        cd.material.emissiveIntensity = 0;
+        explode(tl.copy(cd.position).add(O).add(tv.set(0, 0, 0)), 0xff6a2a, 26);
+        shake = Math.max(shake, 0.4);
+      }
+      var dark = seg(10.2, 12.4);
+      wallMats.forEach(function(m) { if (m.emissiveIntensity > 0) m.emissiveIntensity = Math.max(0, m.emissiveIntensity * (1 - dark * 0.06)); });
+      core.material.emissiveIntensity = t < 9.8 ? pulse : Math.max(0.35, 2.4 * (1 - dark * 0.8));
+      if (held[0]) held[0].intensity = t < 9.8 ? 1.6 + pulse * 0.4 : Math.max(0.3, 2.6 * (1 - dark));
+      if (held[0]) held[0].position.copy(core.position).add(O);
+      if (held[1]) held[1].intensity = 0.7 * (1 - dark * 0.7);
+      // 12–15.5 s: wide, low: the pilot holds the dying core up in the dark
+      if (t >= 12) {
+        core.position.copy(pilot.position).add(tl.set(0, 2.25, 0.1));
+        look(px + 6.5, FLOOR + 0.9, pz + 7.5, px, FLOOR + 1.9, pz);
+      }
+      core.rotation.y += dt * (t < 10 ? 1.4 : 0.4); core.rotation.x += dt * 0.6;
+      // Fades + subtitles
+      dom.fade.style.background = t < 1 ? '#000' : '#fff';
+      dom.fade.style.opacity = t < 0.8 ? String(1 - t / 0.8) : t > 14.2 ? String(Math.min(1, (t - 14.2) / 1.2)) : '0';
+      var si = -1;
+      for (var i = 0; i < SUBS.length; i++) if (t >= SUBS[i][0] && t < SUBS[i][1]) si = i;
+      if (si !== subIdx) {
+        subIdx = si;
+        dom.sub.innerHTML = si < 0 ? '' : '<b>' + SUBS[si][2] + '</b>' + _esc(SUBS[si][3]);
+        dom.sub.style.opacity = si < 0 ? '0' : '1';
+      }
+      dom.skip.style.display = t > 1.5 && t < LEN - 1.2 ? '' : 'none';
+    }
+
+    function finish() {
+      phase = 'off';
+      clearSet();
+      dom.overlay.style.display = 'none'; dom.fade.style.opacity = '0';
+      if (boss) {
+        var i = enemies.indexOf(boss);
+        if (i >= 0) enemies.splice(i, 1);
+        disposeGroup(boss); scene.remove(boss);
+      }
+      boss = null; bossRef = null; bossHpWrap.style.display = 'none';
+      score += 50000; chips += 5000; kills++;
+      saveProgress();
+      gameState = 'playing';
+      triggerVictory();
+    }
+
+    function initDom() {
+      if (dom) return;
+      dom = { prompt: E('fin-prompt'), overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade') };
+      E('fin-go').addEventListener('click', start);
+      E('fin-go').addEventListener('touchstart', function(e) { e.preventDefault(); start(); }, { passive: false });
+      dom.skip.addEventListener('click', function() { if (phase === 'movie') t = Math.max(t, LEN - 1.3); });
+      document.addEventListener('keydown', function(e) {
+        if (phase === 'prompt' && (e.code === 'KeyF' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); start(); }
+        else if (phase === 'movie' && e.code === 'Escape' && t > 1.5) t = Math.max(t, LEN - 1.3);
+      });
+    }
+
+    // The Aegis is beaten: freeze the fight and offer the finisher
+    function prompt(e) {
+      if (phase !== 'off') return;
+      initDom();
+      boss = e; e.userData.hp = 0;
+      phase = 'prompt'; gameState = 'finisher';
+      shooting = false; hideTouchControls();
+      hudEl.style.display = 'none'; crosshair.style.display = 'none'; bossHpWrap.style.display = 'none';
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      try { document.exitPointerLock(); } catch (err) {}
+      dom.prompt.style.display = 'flex';
+      _sfxExplosion(true);
+    }
+    function start() {
+      if (phase !== 'prompt') return;
+      dom.prompt.style.display = 'none';
+      buildSet();
+      t = 0; subIdx = -1; lastSpark = 0; shake = 0; conduitBlown = 0;
+      dom.sub.innerHTML = ''; dom.sub.style.opacity = '0';
+      dom.overlay.style.display = 'block';
+      phase = 'movie';
+      _buzz(40);
+    }
+    function tick(dt) {
+      if (phase !== 'movie') return;
+      t += dt;
+      frame(dt);
+      if (t >= LEN) finish();
+    }
+    return {
+      prompt: prompt, tick: tick,
+      camera: function() { return phase === 'movie' ? cam : null; },
+      active: function() { return phase !== 'off'; },
+      _skipTo: function(x) { if (phase === 'movie') t = x; }, _phase: function() { return phase; }, _t: function() { return t; }
+    };
+  }());
+
   function triggerVictory() {
     if (gameState !== 'playing') return;
     gameState = 'over';
@@ -7917,6 +8187,7 @@
     requestAnimationFrame(animate);
     var dt = Math.min(clock.getDelta(), 0.05);
     _tickFlashes(dt);
+    _finisher.tick(dt);
     update(dt);
     if (gameMode === 'team') _pvp.tick(dt);
     _updateTargetArrows();
@@ -7958,7 +8229,11 @@
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
   // Main menu: the pilot's own ship turns slowly on the right of the screen
   function _isShowcase() { return gameState === 'home' && !!_chaseCam && !!_playerShip && homeEl.style.display !== 'none'; }
-  function _renderCam() { return (_isChase() || _isShowcase()) ? _chaseCam : camera; }
+  function _renderCam() {
+    var fc = _finisher.camera();
+    if (fc) return fc;                                   // the Aegis cutscene
+    return (_isChase() || _isShowcase()) ? _chaseCam : camera;
+  }
   var _showT = 0, _scRight = new THREE.Vector3();
   function toggleCamView() {
     camView = camView === 'chase' ? 'cockpit' : 'chase';
@@ -10235,6 +10510,9 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    finisher: _finisher,
+    campaign200: function() { startCampaignLevel(200); },
+    killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { enemies[i].userData.hp = 0; killEnemy(i); return true; } return false; },
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
     fit: function() { return _shipFit(); },

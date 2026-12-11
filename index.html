@@ -1096,6 +1096,27 @@
     .soc-toast-btns button { background: transparent; border: 1px solid var(--line-2); color: var(--ink-2); padding: 6px 12px; font: 600 13px 'Barlow Condensed', sans-serif; letter-spacing: 1px; cursor: pointer; }
     .soc-toast-btns button.hi { border-color: var(--accent); color: var(--accent); }
     @media (max-width: 560px) { .fr-row { flex-wrap: wrap; } .fr-name { flex-basis: calc(100% - 20px); } .fr-act { padding: 8px 10px; } }
+    /* ── Aegis finisher ── */
+    #fin-prompt { position: fixed; inset: 0; z-index: 80; display: none; align-items: flex-end; justify-content: center; padding-bottom: 12vh;
+      background: radial-gradient(ellipse at center, rgba(0,0,0,0) 40%, rgba(0,0,0,0.55) 100%); font-family: 'Barlow Condensed', sans-serif; }
+    .fin-box { text-align: center; color: var(--ink); animation: fin-in .5s ease-out; }
+    .fin-kicker { font-size: 15px; letter-spacing: 6px; color: var(--accent); }
+    .fin-line { font: 500 16px 'Barlow', sans-serif; color: var(--ink-2); margin: 6px 0 18px; }
+    #fin-go { display: inline-flex; align-items: center; gap: 14px; padding: 18px 34px; background: rgba(240,168,58,0.16); border: 2px solid var(--accent);
+      color: #fff; font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: 4px; cursor: pointer; animation: fin-pulse 1.2s ease-in-out infinite; }
+    #fin-go kbd { font: 700 16px 'Barlow Condensed', sans-serif; padding: 2px 9px; border: 1px solid var(--accent); color: var(--accent); }
+    body.touch #fin-go { padding: 22px 40px; font-size: 28px; }
+    @keyframes fin-pulse { 50% { background: rgba(240,168,58,0.32); box-shadow: 0 0 28px rgba(240,168,58,0.35); } }
+    @keyframes fin-in { from { opacity: 0; transform: translateY(14px); } }
+    #fin-overlay { position: fixed; inset: 0; z-index: 81; display: none; pointer-events: none; }
+    .fin-bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
+    .fin-bar.top { top: 0; } .fin-bar.bottom { bottom: 0; }
+    #fin-sub { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(760px, 90vw); text-align: center;
+      font: 500 20px/1.35 'Barlow', sans-serif; color: #f2f4f6; text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .3s; }
+    #fin-sub b { display: block; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: 4px; color: var(--accent); margin-bottom: 4px; }
+    #fin-skip { position: absolute; right: 22px; bottom: calc(11vh + 14px); pointer-events: auto; background: rgba(0,0,0,0.4); border: 1px solid var(--line-2);
+      color: var(--ink-2); font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 2px; padding: 8px 14px; cursor: pointer; }
+    #fin-fade { position: fixed; inset: 0; z-index: 82; pointer-events: none; opacity: 0; background: #000; }
     /* ── PvP name tags ── */
     #pvp-labels { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
     .pvp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: -18px 0 0 -40px; width: 80px; text-align: center;
@@ -1648,6 +1669,20 @@
   <!-- Three.js core -->
   <!-- Touch controls (shown only on touch-capable devices during gameplay) -->
   <div id="pvp-labels"></div>
+  <!-- The Aegis finisher: prompt, then an in-engine cutscene -->
+  <div id="fin-prompt">
+    <div class="fin-box">
+      <div class="fin-kicker">THE AEGIS IS DOWN</div>
+      <div class="fin-line">Its shields are gone. The power core is exposed.</div>
+      <button id="fin-go"><span>RIP OUT THE CORE</span><kbd class="hint-desk">F</kbd></button>
+    </div>
+  </div>
+  <div id="fin-overlay">
+    <div class="fin-bar top"></div><div class="fin-bar bottom"></div>
+    <div id="fin-sub"></div>
+    <button id="fin-skip">SKIP ›</button>
+  </div>
+  <div id="fin-fade"></div>
   <div id="friends-panel" role="dialog" aria-label="Friends">
     <div class="fr-head"><span>Friends</span><button id="fr-close" class="foot-btn">Close</button></div>
     <div id="fr-main">
