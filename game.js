@@ -6864,6 +6864,27 @@
   };
   var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
+  // Mouse / trackpad sensitivity multiplier (pause menu + controls sheet), saved per device
+  var _mouseSens = (function() { try { var v = parseFloat(localStorage.getItem('sa_sens')); return v >= 0.3 && v <= 3 ? v : 1; } catch (e) { return 1; } }());
+  (function() {
+    var sliders = Array.prototype.slice.call(document.querySelectorAll('.sens-slider'));
+    function show() {
+      sliders.forEach(function(sl) {
+        sl.value = _mouseSens;
+        sl.parentNode.querySelector('.sens-val').textContent = _mouseSens.toFixed(2) + '×';
+      });
+    }
+    sliders.forEach(function(sl) {
+      sl.addEventListener('input', function() {
+        _mouseSens = Math.max(0.3, Math.min(3, parseFloat(sl.value) || 1));
+        try { localStorage.setItem('sa_sens', String(_mouseSens)); } catch (e) {}
+        show();
+      });
+      // keep arrow keys / Esc on the slider from reaching the game
+      sl.addEventListener('keydown', function(e) { if (e.key !== 'Escape') e.stopPropagation(); });
+    });
+    show();
+  }());
   var _aiQa = new THREE.Quaternion();   // scratch for eased AI turning
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
 
@@ -6878,8 +6899,8 @@
     else {
       // The cursor is a stick that stays where you leave it: hold it off-centre
       // and the ship keeps turning; it only drifts back to centre very slowly
-      S.x += mdx * FLIGHT.mouseStickGain;
-      S.y += mdy * FLIGHT.mouseStickGain;
+      S.x += mdx * FLIGHT.mouseStickGain * _mouseSens;
+      S.y += mdy * FLIGHT.mouseStickGain * _mouseSens;
       S.multiplyScalar(Math.exp(-FLIGHT.stickCenter * dt));
     }
     if (S.lengthSq() > 1) S.normalize();

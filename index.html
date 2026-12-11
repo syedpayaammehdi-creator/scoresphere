@@ -1028,6 +1028,14 @@
       border-radius: 2px !important; box-shadow: none !important; text-shadow: none !important; color: var(--ink) !important; letter-spacing: .08em !important; }
     #ability-hud.ab-active { border-left-color: var(--accent) !important; color: var(--accent) !important; }
 
+    /* ── Mouse / trackpad sensitivity (desktop only) ── */
+    .sens-row { display: flex; align-items: center; gap: 12px; margin: 10px 0; font: 600 13px 'Barlow Condensed', sans-serif;
+      letter-spacing: 2px; color: var(--ink-2, #a9b1ba); }
+    .sens-row span { white-space: nowrap; }
+    .sens-slider { flex: 1; min-width: 140px; accent-color: var(--accent, #f0a83a); }
+    .sens-val { min-width: 48px; color: var(--accent, #f0a83a); font-variant-numeric: tabular-nums; }
+    #pause-screen .sens-row { width: min(420px, 86vw); }
+    body.touch .hint-desk-block { display: none !important; }
     /* ── PvP name tags ── */
     #pvp-labels { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
     .pvp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: -18px 0 0 -40px; width: 80px; text-align: center;
@@ -1221,6 +1229,8 @@
         <tr><td>X</td><td>Exploration: warp to destination</td></tr>
         <tr><td>G</td><td>Exploration: dock / use jump gate</td></tr>
       </table>
+      <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
+      <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
       <p class="cs-touch">On touch screens: drag the left half to fly, slide the throttle on the left edge for speed, and use the buttons on the right for guns, missiles, ability and high-G. In Exploration, SCAN / NAV / WARP / ACT sit beside them, and you can tap a row in the nav list to pick it.</p>
     </div>
 
@@ -1286,6 +1296,8 @@
   <div id="pause-screen" class="screen">
     <div class="pause-title">— PAUSED —</div>
     <button class="btn"         id="resume-btn">RESUME</button>
+    <label class="sens-row hint-desk-block" for="sens-pause"><span>MOUSE / TRACKPAD SENSITIVITY</span>
+      <input type="range" class="sens-slider" id="sens-pause" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
     <button class="btn btn-yellow" id="leave-campaign-btn" style="display:none">LEAVE CAMPAIGN</button>
     <button class="btn btn-red" id="quit-btn">QUIT TO MENU</button>
   </div>
