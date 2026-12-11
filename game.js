@@ -6884,6 +6884,15 @@
       if (shake > 0) cam.position.add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
       cam.lookAt(tl.set(tx, ty, tz).add(O));
     }
+    // Small, fast sparks sized for a close-up (explode() is sized for space battles)
+    function sparks(pos, col, n) {
+      for (var i = 0; i < n; i++) {
+        var m = _getPoolMesh(i % 3 ? col : 0xffffff, 0.035 + Math.random() * 0.05);
+        m.position.copy(pos);
+        scene.add(m);
+        _particle(m, (Math.random() - 0.5) * 9, Math.random() * 6 - 1, (Math.random() - 0.5) * 9, 0.25 + Math.random() * 0.45, 0.7, true);
+      }
+    }
     function walk(phaseT, amp) {
       var u = pilot.userData, s = Math.sin(phaseT * 7) * amp;
       u.legL.rotation.x = s; u.legR.rotation.x = -s; u.armL.rotation.x = -s * 0.7; u.armR.rotation.x = s * 0.7;
@@ -6930,7 +6939,7 @@
       var rip = seg(9.8, 11.2);
       core.position.copy(socket).sub(O).add(tl.set(-1.0, 0.05, 0.55).multiplyScalar(rip));
       if (t >= 9.8 && t < 12) {
-        if (t - lastSpark > 0.12) { lastSpark = t; explode(tl.copy(socket).add(tv.set((Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 1.4)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 8); }
+        if (t - lastSpark > 0.06) { lastSpark = t; sparks(tl.copy(core.position).add(O).add(tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 14); }
         if (t < 10.05) { shake = 0.8; _sfxExplosion(false); }
         look(cx - 6, FLOOR + 2.6, cz + 5.5, cx - 0.8, FLOOR + 1.6, cz + 0.4);
       }
@@ -6939,7 +6948,8 @@
       while (conduitBlown < nBlown) {
         var cd = conduits[conduitBlown++];
         cd.material.emissiveIntensity = 0;
-        explode(tl.copy(cd.position).add(O).add(tv.set(0, 0, 0)), 0xff6a2a, 26);
+        sparks(tl.copy(cd.position).add(O), 0xff6a2a, 40);
+        _flashAt(0xff6a2a, 3, 40, tl, 220);
         shake = Math.max(shake, 0.4);
       }
       var dark = seg(10.2, 12.4);
@@ -7022,6 +7032,7 @@
       if (phase !== 'movie') return;
       t += dt;
       frame(dt);
+      _tickParticles(dt);            // the main update is paused during the cutscene
       if (t >= LEN) finish();
     }
     return {
@@ -8037,27 +8048,7 @@
     }
 
     // ── Particles ──────────────────────────────────────────────────────────
-    for (var i = particles.length-1; i >= 0; i--) {
-      var p = particles[i]; p.life -= dt;
-      if (p.life <= 0) {
-        if (p.isPool)              { _returnPoolMesh(p.mesh); }
-        else if (p.ringMaxScale !== undefined) { scene.remove(p.mesh); _ringPool.push(p.mesh); }
-        else                       { scene.remove(p.mesh); }
-        particles.splice(i, 1);
-        p.mesh = null; _partPool.push(p);
-        continue;
-      }
-      if (p.ringMaxScale !== undefined) {
-        var prog = 1 - p.life / p.max;
-        p.mesh.scale.setScalar(1 + prog * p.ringMaxScale);
-        p.mesh.material.opacity = (1 - prog) * 0.85;
-        p.mesh.lookAt(camera.position);
-      } else {
-        p.mesh.position.addScaledVector(p.vel, dt);
-        p.vel.multiplyScalar(0.91);
-        p.mesh.material.opacity = p.life / p.max;
-      }
-    }
+    _tickParticles(dt);
 
     // ── Team deathmatch: match timer + respawn queue ───────────────────────
     if (gameMode === 'team') {
@@ -8183,9 +8174,40 @@
     _buzz(35);
   }
 
+  // Particles (debris, sparks, rings). Also run by the Aegis cutscene, while
+  // the main update is paused.
+  function _tickParticles(dt) {
+    var faceCam = _renderCam();
+    for (var i = particles.length-1; i >= 0; i--) {
+      var p = particles[i]; p.life -= dt;
+      if (p.life <= 0) {
+        if (p.isPool)              { _returnPoolMesh(p.mesh); }
+        else if (p.ringMaxScale !== undefined) { scene.remove(p.mesh); _ringPool.push(p.mesh); }
+        else                       { scene.remove(p.mesh); }
+        particles.splice(i, 1);
+        p.mesh = null; _partPool.push(p);
+        continue;
+      }
+      if (p.ringMaxScale !== undefined) {
+        var prog = 1 - p.life / p.max;
+        p.mesh.scale.setScalar(1 + prog * p.ringMaxScale);
+        p.mesh.material.opacity = (1 - prog) * 0.85;
+        p.mesh.lookAt(faceCam.position);
+      } else {
+        p.mesh.position.addScaledVector(p.vel, dt);
+        p.vel.multiplyScalar(0.91);
+        p.mesh.material.opacity = p.life / p.max;
+      }
+    }
+  }
+
   function animate() {
     requestAnimationFrame(animate);
     var dt = Math.min(clock.getDelta(), 0.05);
+    if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
+    _frame(dt);
+  }
+  function _frame(dt) {
     _tickFlashes(dt);
     _finisher.tick(dt);
     update(dt);
@@ -10510,6 +10532,7 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    frame: function(dt) { _frame(dt); },
     finisher: _finisher,
     campaign200: function() { startCampaignLevel(200); },
     killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { enemies[i].userData.hp = 0; killEnemy(i); return true; } return false; },
