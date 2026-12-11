@@ -283,7 +283,7 @@
   // ── Campaign config ────────────────────────────────────────────────────────
   // Final boss at sector 200: player damage is scaled ~16.9x there (see _dmgScale),
   // so this is roughly a 20s burst / 40s sustained fight for a balanced build.
-  var BOSS_HP   = 180000;
+  var BOSS_HP   = 300000;   // a capital ship: big target, long fight
   var BOSS_DMG_MULT = 4;   // boss bullets were tuned for 2000+ HP legacy ships
   var BOSS_NAME = 'THE AEGIS';
 
@@ -1724,6 +1724,8 @@
   var touchCtrlEl  = document.getElementById('touch-controls');
   var bossHpWrap     = document.getElementById('boss-hp-wrap');
   var bossHpFill     = document.getElementById('boss-hp-fill');
+  var bossHpTrail    = document.getElementById('boss-hp-trail');
+  var bossHpPct      = document.getElementById('boss-hp-pct');
   var bossHpTxt      = document.getElementById('boss-hp-txt');
   var enemyHpWrap    = document.getElementById('hud-enemy-hp');
   var enemyHpFill    = document.getElementById('enemy-hp-fill');
@@ -5242,133 +5244,254 @@
   }
 
   // ── Boss factory ───────────────────────────────────────────────────────────
+  // ── The Aegis: capital-ship boss ──────────────────────────────────────────
+  // ~300 m long (your fighter is ~7 m): a slow warship that turns toward you
+  // and keeps its distance. Eight cannon turrets track you; two bow emitters
+  // charge (glow + aim line) and then sweep a heavy beam toward you; a spinal
+  // gun lobs heavy shells. Every 33% of hull lost, more of it wakes up.
+  // Shots hit its real shape (hull boxes), and you can't fly through it.
+  var AEGIS = { len: 300, scale: 2, speed: 10, turn: 0.08, keep: 520,
+                turretDmg: 15, turretSpd: 72, beamDps: 110, beamR: 4.5, beamLen: 900, beamSweep: 0.32 };   // x BOSS_DMG_MULT
+  var _bTmp = new THREE.Vector3(), _bTmp2 = new THREE.Vector3(), _bTmp3 = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bM = new THREE.Matrix4();
+
+  var _lastBoss = null;
   function spawnBoss() {
-    var g       = new THREE.Group();
-    var metal   = new THREE.MeshPhongMaterial({ color: 0x223344, shininess: 80, emissive: 0x0a1018 });
-    var dark    = new THREE.MeshPhongMaterial({ color: 0x111a22, shininess: 60 });
-    var red     = new THREE.MeshPhongMaterial({ color: 0x881100, emissive: 0x330800, shininess: 90 });
+    if (_lastBoss) _clearBossBeams(_lastBoss);
+    var g = new THREE.Group();
+    _lastBoss = g;
+    // Dark, matte plating: anything brighter blooms to white in sunlight up close
+    function M(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.85, metalness: 0.25 }); }
+    var hull = M(0x1c2026), hull2 = M(0x15181d), trim = M(0x262b32), glowBlue = M(0x0a1622, 0x3fb8ff, 1.3), glowRed = M(0x220806, 0xff3a1a, 1.4);
+    function box(w, h, d, x, y, z, mat) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || hull); m.position.set(x, y, z); g.add(m); return m; }
+    var hit = [];
+    function hb(w, h, d, x, y, z) { hit.push({ c: [x, y, z], h: [w / 2, h / 2, d / 2] }); }
 
-    // Main hull
-    g.add(mesh(new THREE.BoxGeometry(8, 3, 22), metal));
-
-    // Bridge on top
-    var bridge = mesh(new THREE.BoxGeometry(3.5, 2.2, 5), dark);
-    bridge.position.set(0, 2.6, 2); g.add(bridge);
-
-    // Bridge windows
-    [-0.9, 0, 0.9].forEach(function(x) {
-      var win = mesh(new THREE.BoxGeometry(0.5, 0.4, 0.05), new THREE.MeshBasicMaterial({ color: 0x00ccff }));
-      win.position.set(x, 2.7, -0.3); g.add(win);
+    // Spine: stepped hull tapering to the bow (-z is forward)
+    box(28, 16, 70, 0, 0, 30); hb(28, 16, 70, 0, 0, 30);
+    box(24, 14, 40, 0, 0, -25, hull2); hb(24, 14, 40, 0, 0, -25);
+    box(16, 11, 26, 0, -1, -57); hb(16, 11, 26, 0, -1, -57);
+    box(8, 7, 14, 0, -2, -76, hull2); hb(8, 7, 14, 0, -2, -76);
+    // Side sponsons (hangars) and their glowing bays
+    [-1, 1].forEach(function(s) {
+      box(10, 10, 66, s * 19, -2, 18, hull2); hb(10, 10, 66, s * 19, -2, 18);
+      for (var k = 0; k < 4; k++) box(0.6, 5, 9, s * 24.3, -2, -4 + k * 15, glowBlue);
     });
-
-    // Wings
-    [-1, 1].forEach(function(side) {
-      var wing = mesh(new THREE.BoxGeometry(13, 0.5, 9), metal);
-      wing.position.set(side * 10.5, -0.5, 2); wing.rotation.z = side * 0.10; g.add(wing);
-
-      // Wing tip fin
-      var fin = mesh(new THREE.BoxGeometry(0.4, 2.5, 5), dark);
-      fin.position.set(side * 16.5, 0.5, 2); g.add(fin);
-
-      // Wing gun pods (3 per side)
-      [-2, 0, 2].forEach(function(zo) {
-        var pod = mesh(new THREE.CylinderGeometry(0.35, 0.35, 4, 8), dark);
-        pod.rotation.x = Math.PI/2; pod.position.set(side * 10.5, -1.2, zo); g.add(pod);
-      });
-
-      // Engine pods on wings
-      var eng = mesh(new THREE.CylinderGeometry(1.0, 1.4, 5, 10), dark);
-      eng.rotation.x = Math.PI/2; eng.position.set(side * 7.5, -0.8, -11); g.add(eng);
-      var engGlow = mesh(new THREE.CircleGeometry(1.0, 12), new THREE.MeshBasicMaterial({ color: 0xff5500 }));
-      engGlow.position.set(side * 7.5, -0.8, -13.6); g.add(engGlow);
-    });
-
-    // Main engine triad
-    [[-2, 0, -11], [2, 0, -11], [0, -1.4, -11]].forEach(function(p) {
-      var e2 = mesh(new THREE.CylinderGeometry(1.2, 1.6, 5, 10), dark);
-      e2.rotation.x = Math.PI/2; e2.position.set(p[0], p[1], p[2]); g.add(e2);
-      var eg = mesh(new THREE.CircleGeometry(1.2, 12), new THREE.MeshBasicMaterial({ color: 0xff7700 }));
-      eg.position.set(p[0], p[1], -13.6); g.add(eg);
-      var el = new THREE.PointLight(0xff4400, 2.5, 25);
-      el.position.set(p[0], p[1], -14); g.add(el);
-    });
-
-    // Forward sensor dome
-    var sensorDome = mesh(new THREE.SphereGeometry(1.2, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), dark);
-    sensorDome.rotation.x = Math.PI * 0.5; sensorDome.position.set(0, 1.1, -11); g.add(sensorDome);
-    var sensorRing = mesh(new THREE.TorusGeometry(1.15, 0.10, 5, 20),
-      new THREE.MeshBasicMaterial({ color: 0x00aaff, blending: THREE.AdditiveBlending, depthWrite: false }));
-    sensorRing.position.set(0, 1.0, -11); g.add(sensorRing);
-
-    // Ventral turrets (two, symmetric)
-    [-2.8, 2.8].forEach(function(x) {
-      var tBase = mesh(new THREE.CylinderGeometry(0.75, 0.75, 0.55, 10), dark);
-      tBase.position.set(x, -2.0, -1); g.add(tBase);
-      var tBarrel = mesh(new THREE.CylinderGeometry(0.18, 0.18, 2.6, 8), red);
-      tBarrel.rotation.x = Math.PI / 2; tBarrel.position.set(x, -2.3, -2.2); g.add(tBarrel);
-      var tMuzzle = mesh(new THREE.TorusGeometry(0.22, 0.06, 5, 12),
-        new THREE.MeshBasicMaterial({ color: 0xff2200 }));
-      tMuzzle.position.set(x, -2.3, -3.6); g.add(tMuzzle);
-    });
-
-    // Hull-to-wing support struts
-    [-1, 1].forEach(function(side) {
-      var strut = mesh(new THREE.BoxGeometry(1.8, 0.35, 0.28), metal);
-      strut.position.set(side * 4.8, -0.25, 1.5); strut.rotation.z = side * 0.12; g.add(strut);
-    });
-
-    // Forward super cannon
-    var cannon = mesh(new THREE.CylinderGeometry(0.6, 1.0, 10, 8), dark);
-    cannon.rotation.x = Math.PI/2; cannon.position.set(0, 0.8, -17); g.add(cannon);
-    var cannonMuzzle = mesh(new THREE.TorusGeometry(0.75, 0.15, 6, 18), new THREE.MeshBasicMaterial({ color: 0xff2200 }));
-    cannonMuzzle.position.set(0, 0.8, -22); g.add(cannonMuzzle);
-
-    // Armor plating strips
-    for (var i = 0; i < 6; i++) {
-      var plate = mesh(new THREE.BoxGeometry(6, 0.28, 2.5), red);
-      plate.position.set(0, 1.65, -6 + i * 2.5); g.add(plate);
+    // Bridge tower with window bands
+    box(14, 16, 22, 0, 15, 38, trim); hb(14, 16, 22, 0, 15, 38);
+    box(9, 7, 12, 0, 26, 42, hull2); hb(9, 7, 12, 0, 26, 42);
+    [18, 21].forEach(function(y) { box(14.2, 0.8, 0.4, 0, y, 26.8, glowBlue); });
+    // The Aegis's eye: a lit sensor at the bow
+    var eye = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), M(0x101820, 0x9ff6ff, 2.2)); eye.position.set(0, 1.5, -83); g.add(eye);
+    // Spinal light strip + greebles (seeded so it's the same every time)
+    box(1.4, 0.5, 120, 0, 8.3, -8, glowBlue);
+    var r = 7;
+    function rnd() { r = (r * 9301 + 49297) % 233280; return r / 233280; }
+    for (var gi = 0; gi < 60; gi++) {
+      var gx = (rnd() - 0.5) * 24, gz = -60 + rnd() * 120, gw = 1.5 + rnd() * 4, gh = 0.6 + rnd() * 2.2, gd = 2 + rnd() * 8;
+      box(gw, gh, gd, gx, 8 + gh / 2, gz, rnd() < 0.5 ? trim : hull2);
     }
-
-    // Warning lights (blink red in fight)
-    var warnLights = [];
-    [-3.5, 0, 3.5].forEach(function(x) {
-      var wl = mesh(new THREE.SphereGeometry(0.22, 6, 6), new THREE.MeshBasicMaterial({ color: 0xff0000 }));
-      wl.position.set(x, 4.0, 2); g.add(wl);
-      warnLights.push(wl);
+    // Engines: four big nozzles at the stern
+    [[-8, 3], [8, 3], [-8, -4], [8, -4]].forEach(function(p) {
+      var n = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 10, 16), hull2); n.rotation.x = Math.PI / 2; n.position.set(p[0], p[1], 69); g.add(n);
+      var gl = new THREE.Mesh(new THREE.CircleGeometry(3.8, 20), M(0x220a04, 0xff7a2a, 2.0)); gl.position.set(p[0], p[1], 74.2); g.add(gl);
     });
 
-    // Boss glow light
-    var bLight = new THREE.PointLight(0xff2200, 4, 80);
-    bLight.position.set(0, 0, 0); g.add(bLight);
+    // Cannon turrets: base yaws, barrels pitch. 'up' says which way the deck faces.
+    var turrets = [];
+    [[-9, 8, -40, 1], [9, 8, -40, 1], [-9, 8, 0, 1], [9, 8, 0, 1], [0, 8, 16, 1],
+     [-19, -7, -6, -1], [19, -7, -6, -1], [0, -8, 30, -1]].forEach(function(p, i) {
+      var base = new THREE.Group(); base.position.set(p[0], p[1], p[2]);
+      if (p[3] < 0) base.rotation.x = Math.PI;               // underside turrets hang upside down
+      g.add(base);
+      var ring = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 3, 1.4, 14), trim); ring.position.y = 0.7; base.add(ring);
+      var head = new THREE.Group(); head.position.y = 2.2; base.add(head);
+      head.add(new THREE.Mesh(new THREE.BoxGeometry(4.2, 2.4, 4.6), hull2));
+      var gun = new THREE.Group(); gun.position.set(0, 0.3, -1.5); head.add(gun);
+      [-0.9, 0.9].forEach(function(bx) {
+        var bar = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.45, 6, 8), trim); bar.rotation.x = Math.PI / 2; bar.position.set(bx, 0, -3); gun.add(bar);
+      });
+      var tip = new THREE.Mesh(new THREE.SphereGeometry(0.55, 8, 6), M(0x220806, 0xff3a1a, 0)); tip.position.set(0, 0, -6.2); gun.add(tip);
+      turrets.push({ head: head, gun: gun, tip: tip, up: p[3], cd: 1.5 + i * 0.35, order: i });
+    });
 
-    // Shield flash sphere
-    var shield = mesh(
-      new THREE.SphereGeometry(24, 16, 16),
-      new THREE.MeshBasicMaterial({ color: 0xff3300, transparent: true, opacity: 0 })
-    );
-    g.add(shield);
+    // Bow beam emitters
+    var emitters = [-1, 1].map(function(s) {
+      var arm = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 22), hull2); arm.position.set(s * 11, -1, -62); g.add(arm);
+      var lens = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 10), M(0x200606, 0xff2a1a, 0.4)); lens.position.set(s * 11, -1, -73.5); g.add(lens);
+      // Charge line (thin) + beam (core + glow), hidden until used
+      var aim = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.6, depthWrite: false }));
+      var core = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 10), new THREE.MeshBasicMaterial({ color: 0xffeeee }));
+      var glow = new THREE.Mesh(new THREE.CylinderGeometry(AEGIS.beamR, AEGIS.beamR, 1, 14), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      [aim, core, glow].forEach(function(m) { m.visible = false; m.frustumCulled = false; scene.add(m); });
+      return { lens: lens, aim: aim, core: core, glow: glow, state: 'idle', t: 0, dir: new THREE.Vector3(0, 0, -1) };
+    });
 
-    g.position.set(0, 0, -120);
-    g.scale.set(1.4, 1.4, 1.4);
+    // Hit flash: a faint shell around the hull
+    var shield = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0, depthWrite: false }));
+    shield.scale.set(30, 20, 88); g.add(shield);
 
+    g.scale.setScalar(AEGIS.scale);                            // modelled at 150 m, flown at 300 m
+    g.position.set(0, 40, -780);
+    var hp = Math.round(BOSS_HP * _shipFit().hp);
     g.userData = {
-      hp: Math.round(BOSS_HP * _shipFit().hp), maxHp: Math.round(BOSS_HP * _shipFit().hp), isBoss: true,
-      phase: 1,
-      shield: shield, bossLight: bLight, warnLights: warnLights,
-      attackTimer: 3.0,     // first attack after 3s
-      barrageActive: false,
-      barrageTimer: 0,
-      barrageCount: 0,
-      orbitAngle: 0, orbitSpeed: 0.28,
-      warnTimer: 0.5, warnState: false,
+      hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
+      turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1
     };
-
+    g.lookAt(0, 40, 0);                                       // nose (-z) toward the player
+    g.rotateY(Math.PI);
     scene.add(g);
     enemies.push(g);
     bossRef = g;
-
     bossHpWrap.style.display = 'block';
-    bossHpTxt.textContent    = BOSS_NAME;
+    bossHpTxt.textContent = BOSS_NAME;
+    _bossTrail = 100;
+    _acx.radio('THE AEGIS', 'You came all this way, Arden. Look at me. Look how small you are.', true);
+  }
+
+  // Is a world point inside (or within pad of) the Aegis's hull?
+  function _bossHit(boss, pos, pad) {
+    var p = boss.worldToLocal(_bTmp3.copy(pos)), B = boss.userData.hitBoxes;
+    pad = pad || 0;
+    for (var i = 0; i < B.length; i++) {
+      var c = B[i].c, h = B[i].h;
+      if (Math.abs(p.x - c[0]) < h[0] + pad && Math.abs(p.y - c[1]) < h[1] + pad && Math.abs(p.z - c[2]) < h[2] + pad) return true;
+    }
+    return false;
+  }
+  // Push a world point out of the hull (player collision)
+  function _bossPushOut(boss, pos, pad) {
+    var p = boss.worldToLocal(_bTmp3.copy(pos)), B = boss.userData.hitBoxes, moved = false;
+    for (var i = 0; i < B.length; i++) {
+      var c = B[i].c, h = B[i].h, dx = p.x - c[0], dy = p.y - c[1], dz = p.z - c[2];
+      var ox = h[0] + pad - Math.abs(dx), oy = h[1] + pad - Math.abs(dy), oz = h[2] + pad - Math.abs(dz);
+      if (ox <= 0 || oy <= 0 || oz <= 0) continue;
+      if (ox <= oy && ox <= oz) p.x += dx >= 0 ? ox : -ox; else if (oy <= oz) p.y += dy >= 0 ? oy : -oy; else p.z += dz >= 0 ? oz : -oz;
+      moved = true;
+    }
+    if (moved) pos.copy(boss.localToWorld(p));
+    return moved;
+  }
+
+  var _bossTrail = 100;
+  function updateBoss(boss, dt) {
+    var ud = boss.userData, hpPct = Math.max(0, ud.hp / ud.maxHp);
+    ud.phase = hpPct > 0.66 ? 1 : hpPct > 0.33 ? 2 : 3;
+    if (ud.phase > ud.saidPhase) {
+      ud.saidPhase = ud.phase;
+      _acx.radio('THE AEGIS', ud.phase === 2 ? 'Hull integrity failing. Waking the lower batteries.' : 'Every gun. Every beam. Silence will fire, Arden.', true);
+      _acx.callout(ud.phase === 2 ? 'BATTERIES ONLINE' : 'ALL WEAPONS FREE', 'kill');
+    }
+    var toP = _bTmp.subVectors(camera.position, boss.position), dist = toP.length();
+
+    // ── Movement: a slow capital ship. It turns toward you and creeps forward;
+    //    it never runs, so you can always close in to hit it ──
+    var desired = _bTmp2.copy(toP).normalize();
+    if (boss.position.length() > ARENA_R * 0.6) desired.addScaledVector(_bTmp3.copy(boss.position).normalize(), -1.5).normalize();
+    // nose is local -z
+    _bM.lookAt(_bTmp3.set(0, 0, 0), desired, _yUp);          // matrix -z axis = desired = the nose
+    _bQ.setFromRotationMatrix(_bM);
+    boss.quaternion.rotateTowards(_bQ, AEGIS.turn * dt);
+    var fwd = ud.fwd.set(0, 0, -1).applyQuaternion(boss.quaternion);
+    var spd = dist > AEGIS.keep ? AEGIS.speed : AEGIS.speed * 0.3;
+    boss.position.addScaledVector(fwd, spd * dt);
+
+    // ── Turrets: track with lead, fire when the deck can see you ──
+    var live = ud.phase === 1 ? 4 : ud.phase === 2 ? 6 : 8, rate = ud.phase === 1 ? 1.9 : ud.phase === 2 ? 1.35 : 0.95;
+    var lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / AEGIS.turretSpd) * 0.8);
+    for (var i = 0; i < ud.turrets.length; i++) {
+      var T = ud.turrets[i];
+      // aim the head (yaw) and gun (pitch) at the lead point, in the turret's own frame
+      var lp = T.head.parent.worldToLocal(_bTmp3.copy(lead));
+      var yaw = Math.atan2(-lp.x, -lp.z);
+      T.head.rotation.y += Math.max(-1.2 * dt, Math.min(1.2 * dt, ((yaw - T.head.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
+      var lp2 = T.head.worldToLocal(_bTmp3.copy(lead));
+      T.gun.rotation.x = Math.max(-0.15, Math.min(1.2, Math.atan2(lp2.y, Math.hypot(lp2.x, lp2.z))));
+      T.tip.material.emissiveIntensity = Math.max(0, T.tip.material.emissiveIntensity - dt * 3);
+      if (T.order >= live) continue;
+      T.cd -= dt;
+      if (T.cd > 0 || dist > 900) continue;
+      var tipW = T.tip.getWorldPosition(_bTmp3);
+      var up = _bTmp2.set(0, T.up, 0).applyQuaternion(boss.quaternion);
+      var toward = new THREE.Vector3().subVectors(lead, tipW).normalize();
+      if (toward.dot(up) < -0.05) { T.cd = 0.4; continue; }   // the hull is in the way
+      T.cd = rate * (0.8 + Math.random() * 0.5);
+      toward.x += (Math.random() - 0.5) * 0.03; toward.y += (Math.random() - 0.5) * 0.03; toward.normalize();
+      var m = new THREE.Mesh(_bossBarrageGeo, _bossBarrageMat);
+      m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, toward); scene.add(m);
+      eBullets.push({ mesh: m, dir: toward, life: 5, spd: AEGIS.turretSpd, dmg: AEGIS.turretDmg * BOSS_DMG_MULT * _shipFit().dmg });
+      T.tip.material.emissiveIntensity = 3;
+      lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / AEGIS.turretSpd) * 0.8);
+    }
+
+    // ── Spinal gun: a heavy shell now and then ──
+    if ((ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
+
+    // ── Bow beams: charge (glow + aim line), then sweep toward you ──
+    ud.beamCd -= dt;
+    if (ud.beamCd <= 0) {
+      ud.beamCd = ud.phase === 1 ? 9 : ud.phase === 2 ? 7 : 5;
+      var which = ud.phase === 3 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+      which.forEach(function(k) {
+        var em = ud.emitters[k];
+        if (em.state !== 'idle') return;
+        em.state = 'charge'; em.t = 0;
+        em.dir.subVectors(camera.position, em.lens.getWorldPosition(_bTmp3)).normalize();
+      });
+      _acx.callout('BEAM CHARGING', 'kill');
+    }
+    ud.emitters.forEach(function(em) { _bossBeam(boss, em, dt); });
+
+    // ── Chunky health bar with a damage trail ──
+    var pct = hpPct * 100;
+    _bossTrail = Math.max(pct, _bossTrail - dt * 18);
+    bossHpFill.style.width = pct + '%';
+    bossHpTrail.style.width = _bossTrail + '%';
+    bossHpPct.textContent = 'HULL ' + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
+  }
+
+  // One emitter's charge / fire cycle
+  function _bossBeam(boss, em, dt) {
+    var src = em.lens.getWorldPosition(_bTmp3);
+    em.lens.material.emissiveIntensity = em.state === 'charge' ? 0.4 + em.t * 2 : em.state === 'fire' ? 3.2 : Math.max(0.4, em.lens.material.emissiveIntensity - dt * 2);
+    if (em.state === 'idle') return;
+    em.t += dt;
+    function place(mesh, len) {
+      mesh.position.copy(src).addScaledVector(em.dir, len / 2);
+      mesh.quaternion.setFromUnitVectors(_yUp, em.dir);
+      mesh.scale.set(1, len, 1);
+    }
+    if (em.state === 'charge') {
+      em.aim.visible = true; em.aim.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(em.t * 18));
+      place(em.aim, AEGIS.beamLen);
+      if (em.t >= 1.6) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
+      return;
+    }
+    // Fire: sweep toward the player at a limited rate (outrun it sideways)
+    var want = _bTmp2.subVectors(camera.position, src).normalize();
+    var ang = em.dir.angleTo(want);
+    if (ang > 1e-4) {
+      var axis = new THREE.Vector3().crossVectors(em.dir, want).normalize();
+      em.dir.applyAxisAngle(axis, Math.min(ang, AEGIS.beamSweep * dt));
+    }
+    place(em.core, AEGIS.beamLen); place(em.glow, AEGIS.beamLen);
+    em.glow.material.opacity = 0.35 + Math.random() * 0.2;
+    // Damage if you're inside the beam
+    var rel = _bTmp2.subVectors(camera.position, src), along = rel.dot(em.dir);
+    if (along > 0 && along < AEGIS.beamLen && !playerRespawning) {
+      var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
+      if (off < AEGIS.beamR + 2.2) {
+        hp -= AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * dt * (_abActive('aegis') ? 0.45 : 1);
+        showDamage();
+        if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
+      }
+    }
+    if (em.t >= 2.4) { em.state = 'idle'; em.t = 0; em.core.visible = em.glow.visible = false; }
+  }
+
+  // Remove the beam meshes (they live in the scene, not the boss group)
+  function _clearBossBeams(boss) {
+    if (!boss || !boss.userData.emitters) return;
+    boss.userData.emitters.forEach(function(em) { [em.aim, em.core, em.glow].forEach(function(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }); });
   }
 
   function mesh(geo, mat) {
@@ -6039,7 +6162,16 @@
       var along = _tempV.dot(dir);
       if (along < 0 || along > maxLen + 2.5) continue;      // beyond the beam's end (its range, or a wall)
       var perpSq = _tempV.lengthSq() - along * along;
-      var eR = (e.userData.isBoss ? 18 : 2.5) + beamR;
+      if (e.userData.hitBoxes) {
+        var hitB = false;
+        for (var sa = Math.max(0, along - 100); sa <= Math.min(maxLen, along + 100) && !hitB; sa += 6)
+          hitB = _bossHit(e, _beamProbe.copy(orig).addScaledVector(dir, sa), beamR);
+        if (!hitB) continue;
+        e.userData.hp -= dmgPerTick * _dmgScale(); flashShield(e);
+        if (e.userData.hp <= 0) { killEnemy(j); j = Math.min(j, enemies.length - 1); }
+        continue;
+      }
+      var eR = 2.5 + beamR;
       if (perpSq > eR * eR) continue;
       e.userData.hp -= dmgPerTick * _dmgScale();
       flashShield(e);
@@ -6514,7 +6646,8 @@
       _tempV.z
     ).normalize();
     var m = new THREE.Mesh(_bossHeavyGeo, _bossHeavyMat);
-    m.position.copy(boss.position).addScaledVector(dir, 18);
+    if (boss.userData.hitBoxes) { m.position.set(0, 1.5, -90); boss.localToWorld(m.position); m.scale.setScalar(2.2); }
+    else m.position.copy(boss.position).addScaledVector(dir, 18);
     scene.add(m);
     eBullets.push({ mesh: m, dir: dir, life: 6, spd: 28, dmg: 40 * BOSS_DMG_MULT });
     _flashAt(0xff2200, 6, 30, m.position, 80);
@@ -6552,86 +6685,6 @@
   }
 
   // ── Boss AI (called each frame from update) ────────────────────────────────
-  function updateBoss(boss, dt) {
-    var ud   = boss.userData;
-    var hpPct = ud.hp / ud.maxHp;
-    ud.phase  = hpPct > 0.66 ? 1 : hpPct > 0.33 ? 2 : 3;
-
-    // Orbit the player
-    ud.orbitAngle += ud.orbitSpeed * dt * (ud.phase === 3 ? 1.5 : 1);
-    var R = 90 + Math.sin(ud.orbitAngle * 0.5) * 20;
-    _bossOrbV.set(
-      camera.position.x + R * Math.cos(ud.orbitAngle),
-      camera.position.y + Math.sin(ud.orbitAngle * 0.7) * 18,
-      camera.position.z + R * Math.sin(ud.orbitAngle)
-    );
-    boss.position.lerp(_bossOrbV, dt * 0.9);
-    boss.lookAt(camera.position);
-
-    // Warning light blink
-    ud.warnTimer -= dt;
-    if (ud.warnTimer <= 0) {
-      ud.warnState = !ud.warnState;
-      var wc = ud.warnState ? 0xff0000 : 0x220000;
-      ud.warnLights.forEach(function(wl) { wl.material.color.setHex(wc); });
-      ud.warnTimer = ud.phase === 3 ? 0.14 : ud.phase === 2 ? 0.3 : 0.55;
-    }
-
-    // Barrage drip-fire
-    if (ud.barrageActive) {
-      ud.barrageTimer -= dt;
-      if (ud.barrageTimer <= 0 && ud.barrageCount > 0) {
-        var d = ud.barrageDir.clone();
-        d.x += (Math.random()-0.5) * 0.14;
-        d.y += (Math.random()-0.5) * 0.14;
-        d.normalize();
-        var m = new THREE.Mesh(_bossBarrageGeo, _bossBarrageMat);
-        m.position.copy(boss.position).addScaledVector(d, 18);
-        m.quaternion.setFromUnitVectors(_yUp, d);
-        scene.add(m);
-        eBullets.push({ mesh: m, dir: d, life: 4, spd: 55, dmg: 20 * BOSS_DMG_MULT });
-        ud.barrageCount--;
-        ud.barrageTimer = 0.18;
-        if (ud.barrageCount <= 0) ud.barrageActive = false;
-      }
-    }
-
-    // Main attack schedule
-    if (!ud.barrageActive) {
-      ud.attackTimer -= dt;
-      if (ud.attackTimer <= 0) {
-        var r = Math.random();
-        if (ud.phase === 1) {
-          fireBossHeavyShell(boss);
-          ud.attackTimer = 2.8;
-        } else if (ud.phase === 2) {
-          if (r < 0.45) fireBossHeavyShell(boss);
-          else if (r < 0.80) fireBossSpread(boss);
-          else fireBossBarrage(boss, 10);
-          ud.attackTimer = 1.9;
-        } else {
-          if (r < 0.30) fireBossHeavyShell(boss);
-          else if (r < 0.52) fireBossSpread(boss);
-          else if (r < 0.74) fireBossBarrage(boss, 14);
-          else fireBossHomingMissile(boss);
-          ud.attackTimer = 1.1;
-          // Phase 3: double tap occasionally
-          if (Math.random() < 0.3 && r < 0.52) {
-            setTimeout(function() { if (boss.parent) fireBossHeavyShell(boss); }, 600);
-          }
-        }
-      }
-    }
-
-    // Update boss HP bar
-    var pct = Math.max(0, hpPct * 100);
-    bossHpFill.style.width = pct + '%';
-    bossHpFill.style.background =
-      pct > 60 ? 'linear-gradient(90deg,#cc2200,#ff4400)' :
-      pct > 30 ? 'linear-gradient(90deg,#ff4400,#ff8800)' :
-                 'linear-gradient(90deg,#ff8800,#ffff00)';
-  }
-
   // ── Explosion ──────────────────────────────────────────────────────────────
   function explode(pos, color, n) {
     color = color || 0xff6600; n = n || 32;
@@ -6984,6 +7037,7 @@
       if (boss) {
         var i = enemies.indexOf(boss);
         if (i >= 0) enemies.splice(i, 1);
+        _clearBossBeams(boss); _lastBoss = null;
         disposeGroup(boss); scene.remove(boss);
       }
       boss = null; bossRef = null; bossHpWrap.style.display = 'none';
@@ -7588,6 +7642,11 @@
       }
     }
 
+    if (bossRef && bossRef.userData.hitBoxes && _bossPushOut(bossRef, camera.position, 3)) {
+      flight.vel.multiplyScalar(0.3);                     // scraping the hull
+      if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25); }
+    }
+    _crashCd -= dt;
     fireCd = Math.max(0, fireCd - dt);
     for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= dt;
     _abilityTick(dt);
@@ -7785,12 +7844,15 @@
       var bHit = false;
       var _bStepLen = b.spd * dt; // distance bullet travelled this frame
       for (var j = enemies.length-1; j >= 0; j--) {
-        var hitR = b.isMissile ? (enemies[j].userData.isBoss ? 20 : 4.5)
-                               : (enemies[j].userData.isBoss ? 18 : 2.4);
+        var hitR = b.isMissile ? 4.5 : 2.4;
         // Swept-sphere: for fast bullets reconstruct prev position and test
         // closest point on the travel segment to avoid tunnelling
         var hitDist;
-        if (_bStepLen > hitR) {
+        if (enemies[j].userData.hitBoxes) {
+          // The Aegis: test its hull (and halfway back along the step, so fast rounds can't skip through)
+          _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen * 0.5);
+          hitDist = (_bossHit(enemies[j], b.mesh.position, b.isMissile ? 2 : 0.5) || _bossHit(enemies[j], _sweptPrev, 0.5)) ? 0 : Infinity;
+        } else if (_bStepLen > hitR) {
           _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen);
           var t = _sweptPrev.x === b.mesh.position.x && _sweptPrev.y === b.mesh.position.y && _sweptPrev.z === b.mesh.position.z ? 0
             : Math.max(0, Math.min(_bStepLen,
@@ -8021,8 +8083,7 @@
         if (b.life <= 0 || (_planet && _bulletHitsMapCol(b.mesh.position))) { scene.remove(b.mesh); allyBullets.splice(i,1); continue; }
         var abHit = false;
         for (var j = enemies.length-1; j >= 0; j--) {
-          var hitR = enemies[j].userData.isBoss ? 18 : 2.4;
-          if (b.mesh.position.distanceTo(enemies[j].position) >= hitR) continue;
+          if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
           enemies[j].userData.hp -= b.dmg;
           flashShield(enemies[j]);
           explode(b.mesh.position, b.col || 0x00ccff, 10);
@@ -8527,8 +8588,7 @@
         }
         var hit = null;
         for (var j = 0; j < enemies.length; j++) {
-          var r = enemies[j].userData.isBoss ? 20 : 5;
-          if (m.mesh.position.distanceTo(enemies[j].position) < r) { hit = enemies[j]; break; }
+          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3) : m.mesh.position.distanceTo(enemies[j].position) < 5) { hit = enemies[j]; break; }
         }
         if (hit) {
           var ud = hit.userData;
@@ -10532,6 +10592,7 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    setHp: function(v) { hp = v; },
     frame: function(dt) { _frame(dt); },
     finisher: _finisher,
     campaign200: function() { startCampaignLevel(200); },
@@ -10575,7 +10636,7 @@
       _wsPrev.ship = buildEnemyShip(type, col || 0xff3300).group; _wsPrev.pivot.add(_wsPrev.ship); _wsPrev.key = 'enemy';
     },
     state: function() {
-    return { throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel, stick: flight.stick.toArray(), boost: flight.boost, yawIn: flight.yawIn, highG: flight.highG,
+    return { eBullets: eBullets.length, pos: camera.position.toArray(), throttle: flight.throttle, speed: curThrust, boostFuel: flight.boostFuel, stick: flight.stick.toArray(), boost: flight.boost, yawIn: flight.yawIn, highG: flight.highG,
       mode: gameMode, gameState: gameState, hp: hp, maxHp: maxHp, heat: heat, overheated: overheated,
       wave: wave, chips: chips, primary: wep.style, mounts: mounts.map(function(m) { return m.w.partId; }),
       ability: ability && ability.id, abCd: _abCd, abT: _abT, speedMult: speedMult,
