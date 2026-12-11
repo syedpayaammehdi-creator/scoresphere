@@ -8020,7 +8020,8 @@
   var STDM = {
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
     spd0: 70, spdMax: 200, accel: 240, turn: 2.7, life: 5, loseAngle: 1.35,
-    eSpd0: 60, eSpdMax: 150, eAccel: 120, eTurn: 1.45, eLife: 7, eLose: 1.2, eRange: 320,
+    // Enemy missiles (eased): turn 1.25 rad/s, lose you past ~57 deg off their nose
+    eSpd0: 60, eSpdMax: 135, eAccel: 110, eTurn: 1.25, eLife: 6, eLose: 1.0, eRange: 320,
   };
   var _acx = (function() {
     var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
