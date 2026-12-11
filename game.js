@@ -135,7 +135,7 @@
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
     { id:'swarm',   name:'SWARM MISSILES', size:'H', cost:24000, rarity:'epic',
-      desc:'Lock on, then fire a three-missile homing salvo. Five salvos per reload.',
+      desc:'Fires from the missile button: lock on, then launch a three-missile homing salvo. Five salvos per reload.',
       wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:125, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
     { id:'venom',   name:'VENOM BURST',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
@@ -5518,16 +5518,7 @@
       var m = mounts[i];
       if (m.cd > 0) continue;
       if (m.w.style === 'apex-beam') continue;          // continuous: driven from update()
-      if (m.w.style === 'missile') {
-        // Swarm launcher on a secondary hardpoint: salvo on the standard lock
-        _syncStdLock();
-        if (!lockAcquired || missileAmmo <= 0 || reloadTimer > 0) continue;
-        m.cd = Math.max(1.5, m.w.rate);
-        wep = m.w;
-        try { _withMount(m, function() { fireMissile(true); }); }
-        finally { wep = prev; }
-        continue;
-      }
+      if (m.w.style === 'missile') continue;            // Swarm launchers fire from the missile button
       if (!fired) { _aimVectors(); fired = true; }
       m.cd = m.w.rate;
       heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
@@ -6242,6 +6233,29 @@
     var t = performance.now();
     if (t - _noLockT < 600) return;
     _noLockT = t; _acx.callout('NO LOCK', 'miss');
+  }
+
+  // Swarm launchers fire from the MISSILE button. Returns true when it handled
+  // the press (fired, or no lock); false lets standard missiles fire instead
+  // (no launcher fitted, or it's empty / reloading).
+  var _swarmCd = 0, _swarmHintT = 0;
+  function _swarmMount() {
+    for (var i = 0; i < mounts.length; i++) if (mounts[i].w.style === 'missile') return mounts[i];
+    return null;
+  }
+  function _swarmFromMissileButton() {
+    var m = _swarmMount();
+    if (!m || missileAmmo <= 0 || reloadTimer > 0) return false;
+    _syncStdLock();
+    if (!lockAcquired) { _noLock(); return true; }
+    var now = performance.now();
+    if (now - _swarmCd < Math.max(400, m.w.rate * 1000)) return true;
+    _swarmCd = now;
+    var prev = wep; wep = m.w;
+    try { _withMount(m, function() { fireMissile(true); }); }
+    finally { wep = prev; }
+    _buzz(25);
+    return true;
   }
 
   // fromMount: fired by a secondary hardpoint (its own cooldown, not the primary's)
@@ -7203,11 +7217,10 @@
         if (shootJustPressed && !lockAcquired) _noLock();
 
       } else {
-        // ── SWARM MISSILES: click fire once locked ──
-        if (shootJustPressed) {
-          if (reloadTimer > 0) _acx.callout('RELOADING', 'miss');
-          else if (!lockAcquired) _noLock();
-          else if (missileAmmo > 0) fireMissile();
+        // ── SWARM MISSILES: launched from the MISSILE button (see _swarmFromMissileButton) ──
+        if (shootJustPressed && !mounts.some(function(mm, k) { return k !== primaryMount && !mm.w.homing; })) {
+          var _t = performance.now();
+          if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON E / RIGHT CLICK', 'miss'); }
         }
       }
 
@@ -7967,6 +7980,7 @@
 
     function fire() {
       if (gameState !== 'playing' || playerRespawning) return;
+      if (_swarmFromMissileButton()) return;                 // a Swarm hardpoint fires here, not on the guns
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
       var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
       if (p < 0) return;                                     // both pylons reloading
@@ -10094,7 +10108,7 @@
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)
     fly: function(b) { build = b; applyBuild(b, false); _prepPlayerForRun(); return wep.style; },
-    lockInfo: function() { return { std: !!_acx.state.locked, stdTarget: !!_acx.state.target, lockAcquired: lockAcquired, ammo: missileAmmo,
+    lockInfo: function() { return { stdAmmo: _acx.state.ammo, std: !!_acx.state.locked, stdTarget: !!_acx.state.target, lockAcquired: lockAcquired, ammo: missileAmmo,
                                     missiles: pBullets.filter(function(b) { return b.isMissile; }).length, apexOn: !!_apexLineMesh, callout: document.getElementById('ac-callout').textContent }; },
     camFwd: function() {
       var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
