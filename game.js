@@ -135,7 +135,7 @@
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
     { id:'swarm',   name:'SWARM MISSILES', size:'H', cost:24000, rarity:'epic',
-      desc:'Fires from the missile button: lock on, then launch a three-missile homing salvo. Five salvos per reload.',
+      desc:'Replaces your standard missiles. The missile button fires a three-missile homing salvo; two salvos ready at once, 24 missiles in all.',
       wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:125, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
     { id:'venom',   name:'VENOM BURST',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
@@ -6235,76 +6235,14 @@
     _noLockT = t; _acx.callout('NO LOCK', 'miss');
   }
 
-  // Swarm launchers fire from the MISSILE button. Returns true when it handled
-  // the press (fired, or no lock); false lets standard missiles fire instead
-  // (no launcher fitted, or it's empty / reloading).
-  var _swarmCd = 0, _swarmHintT = 0;
+  // A missile hardpoint (Swarm) replaces the standard missiles: see _acx
+  var _swarmHintT = 0;
   function _swarmMount() {
     for (var i = 0; i < mounts.length; i++) if (mounts[i].w.style === 'missile') return mounts[i];
     return null;
   }
-  function _swarmFromMissileButton() {
-    var m = _swarmMount();
-    if (!m || missileAmmo <= 0 || reloadTimer > 0) return false;
-    _syncStdLock();
-    if (!lockAcquired) { _noLock(); return true; }
-    var now = performance.now();
-    if (now - _swarmCd < Math.max(400, m.w.rate * 1000)) return true;
-    _swarmCd = now;
-    var prev = wep; wep = m.w;
-    try { _withMount(m, function() { fireMissile(true); }); }
-    finally { wep = prev; }
-    _buzz(25);
-    return true;
-  }
 
-  // fromMount: fired by a secondary hardpoint (its own cooldown, not the primary's)
-  function fireMissile(fromMount) {
-    if (!lockAcquired || !lockTarget || !lockTarget.parent || missileAmmo <= 0) return;
-    if (!fromMount) {
-      if (fireCd > 0) return;
-      fireCd = 0.4;
-    }
-    missileAmmo--;
-    _sfxMissile();
 
-    var target = lockTarget;
-
-    _fwd.set(0,0,-1).applyQuaternion(camera.quaternion);
-    _right.set(1,0,0).applyQuaternion(camera.quaternion);
-    _upV.set(0,1,0).applyQuaternion(camera.quaternion);
-    _toTarget.subVectors(target.position, camera.position).normalize();
-
-    var count = wep.count || 1;
-    for (var i = 0; i < count; i++) {
-      // Fan spread across horizontal axis: count=1→no spread, count=6→±15°
-      var fanAngle = count > 1 ? ((i / (count - 1)) - 0.5) * 0.52 : 0;
-      var dir = _toTarget.clone().applyAxisAngle(_upV, fanAngle).normalize();
-      // Stagger lateral spawn so missiles don't overlap at origin
-      var lateralOff = count > 1 ? ((i / (count - 1)) - 0.5) * 0.30 : 0;
-
-      var m = createMissileMesh(wep.col);
-      m.quaternion.setFromUnitVectors(_yUp, dir);
-      m.position.copy(camera.position)
-        .addScaledVector(_fwd, 1.8)
-        .addScaledVector(_right, lateralOff);
-      scene.add(m);
-
-      pBullets.push({
-        mesh: m, dir: dir,
-        life: 6.0, spd: wep.spd, dmg: wep.dmg,
-        homing: true, target: target,
-        pierce: wep.pierce, pierced: 0,
-        area: wep.area, col: wep.col, crit: wep.crit||0, critMult: wep.critMult||2,
-        isMissile: true, trailTimer: 0,
-      });
-    }
-
-    _muzzleFlash(wep.col, 6 + count, 18 + count * 2, 60);
-
-    if (missileAmmo === 0) reloadTimer = RELOAD_TIME;
-    refreshMissileHUD();
-  }
 
   // ── Lock-on indicator (called every frame) ────────────────────────────────
   // Homing weapons share the standard missile lock, drawn by the fighter HUD;
@@ -6313,24 +6251,10 @@
 
 
   // ── Missile ammo HUD ──────────────────────────────────────────────────────
-  function refreshMissileHUD() {
-    if (!wep || !wep.homing || wep.homingHeat) { missileHudEl.style.display = 'none'; return; }
-    missileHudEl.style.display = 'block';
-    var html = '';
-    for (var i = 0; i < MAX_MISSILES; i++) {
-      html += '<div class="msl-pip' + (i < missileAmmo ? '' : ' spent') + '"></div>';
-    }
-    missilePips.innerHTML = html;
+  // Missiles (standard or from a missile hardpoint) are counted on the fighter
+  // HUD's MSL readout; the old separate magazine display stays hidden.
+  function refreshMissileHUD() { missileHudEl.style.display = 'none'; }
 
-    var reloadEl = document.getElementById('missile-reload');
-    if (missileAmmo === 0 && reloadTimer > 0) {
-      reloadEl.textContent = '⟳ RELOADING  ' + Math.ceil(reloadTimer) + 's';
-      reloadEl.className   = 'reloading';
-    } else {
-      reloadEl.textContent = '';
-      reloadEl.className   = '';
-    }
-  }
 
   // ── Venom charge HUD ─────────────────────────────────────────────────────
   function refreshVenomHUD() {
@@ -7217,7 +7141,7 @@
         if (shootJustPressed && !lockAcquired) _noLock();
 
       } else {
-        // ── SWARM MISSILES: launched from the MISSILE button (see _swarmFromMissileButton) ──
+        // ── SWARM MISSILES: replace the standard missiles on the MISSILE button (see _acx.fire) ──
         if (shootJustPressed && !mounts.some(function(mm, k) { return k !== primaryMount && !mm.w.homing; })) {
           var _t = performance.now();
           if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON E / RIGHT CLICK', 'miss'); }
@@ -7946,9 +7870,13 @@
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
+    // Missiles carried: a missile hardpoint holds SWARM_AMMO (8 salvos of 3)
+    var SWARM_AMMO = 24;
+    function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
+
     function reset() {
       st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
-      st.msls = []; st.eMsls = []; st.ammo = STDM.ammo; st.pylon = [0, 0];
+      st.msls = []; st.eMsls = []; st.ammo = capacity(); st.pylon = [0, 0];
       st.target = null; st.lockT = 0; st.locked = false; st.alert = false; st.lowHpSaid = false;
       radioQ = []; radioT = 0; radioEl.className = ''; callEl.className = ''; callT = 0;
     }
@@ -7980,20 +7908,26 @@
 
     function fire() {
       if (gameState !== 'playing' || playerRespawning) return;
-      if (_swarmFromMissileButton()) return;                 // a Swarm hardpoint fires here, not on the guns
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
       var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
       if (p < 0) return;                                     // both pylons reloading
-      st.pylon[p] = STDM.reload; st.side = 1 - p; st.ammo--;
+      // A missile hardpoint swaps the standard missile for its salvo, on the same
+      // two rails: two salvos ready, then each rail reloads
+      var sw = _swarmMount(), salvo = sw ? Math.min(sw.w.count || 3, st.ammo) : 1;
+      st.pylon[p] = STDM.reload; st.side = 1 - p; st.ammo -= salvo;
       fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       rt.set(1, 0, 0).applyQuaternion(camera.quaternion);
-      var mesh = createMissileMesh(0xdde6ee); mesh.scale.setScalar(1.8);
-      mesh.position.copy(camera.position).addScaledVector(rt, p ? 1.6 : -1.6).addScaledVector(tv.set(0, 1, 0).applyQuaternion(camera.quaternion), -0.9);
-      var dir = fwd.clone();
-      mesh.quaternion.setFromUnitVectors(_yUp, dir);
-      scene.add(mesh);
-      st.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0 + Math.max(0, curThrust), life: STDM.life,
-                     target: st.locked ? st.target : null, smoke: 0 });
+      var up = tv.set(0, 1, 0).applyQuaternion(camera.quaternion).clone();
+      for (var k = 0; k < salvo; k++) {
+        var spread = salvo > 1 ? (k / (salvo - 1) - 0.5) : 0;
+        var mesh = createMissileMesh(sw ? sw.w.col : 0xdde6ee); mesh.scale.setScalar(sw ? 1.5 : 1.8);
+        mesh.position.copy(camera.position).addScaledVector(rt, (p ? 1.6 : -1.6) + spread * 1.2).addScaledVector(up, -0.9);
+        var dir = fwd.clone().applyAxisAngle(up, -spread * 0.16).normalize();
+        mesh.quaternion.setFromUnitVectors(_yUp, dir);
+        scene.add(mesh);
+        st.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0 + Math.max(0, curThrust), life: STDM.life,
+                       target: st.locked ? st.target : null, smoke: 0, dmg: sw ? sw.w.dmg : 0 });
+      }
       _sfxMissile();
       if (Math.random() < 0.25) radio('YOU', pick(['Fox two!', 'Fox two, fox two!', 'Missile away!']));
     }
@@ -8063,7 +7997,7 @@
       if (callT > 0 && (callT -= dt) <= 0) callEl.className = '';
       if (radioT > 0 && (radioT -= dt) <= 0) nextRadio();
       if (!playing) return;
-      if (st.wasResp && !playerRespawning) { st.ammo = STDM.ammo; st.pylon = [0, 0]; }
+      if (st.wasResp && !playerRespawning) { st.ammo = capacity(); st.pylon = [0, 0]; }
       st.wasResp = playerRespawning;
       if (!st.lowHpSaid && maxHp && hp / maxHp < 0.3) { st.lowHpSaid = true; radio('OVERWATCH', "You're trailing smoke — get clear!", true); }
       if (maxHp && hp / maxHp > 0.6) st.lowHpSaid = false;
@@ -8107,7 +8041,7 @@
         }
         if (hit) {
           var ud = hit.userData;
-          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * 0.015 : Math.max(40, (ud.maxHp || 100) * 0.55);
+          var dmg = m.dmg ? m.dmg : ud.isBoss ? (ud.maxHp || BOSS_HP) * 0.015 : Math.max(40, (ud.maxHp || 100) * 0.55);
           ud.hp -= dmg * _dmgScale();
           flashShield(hit);
           explode(m.mesh.position, 0xffa040, 40);
