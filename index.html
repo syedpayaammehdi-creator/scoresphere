@@ -639,6 +639,15 @@
         rgba(0,30,15,0.45);
       pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none;
     }
+    /* Hold to boost; sits on top of the throttle bar. --fuel (0-100%) is set from game.js */
+    #touch-boost-btn {
+      left: var(--tc-l); bottom: calc(var(--tc-b) + min(62vh, 300px) + var(--tc-gap));
+      width: var(--tc-thr-w); height: var(--tc-sm); border-radius: 12px;
+      border: 2px solid rgba(255,170,60,0.85); color: #ffc46a; font-size: 12px; letter-spacing: 1px;
+      background: linear-gradient(0deg, rgba(255,150,40,0.38) var(--fuel, 100%), rgba(40,20,0,0.45) var(--fuel, 100%));
+    }
+    #touch-boost-btn.on { color: #fff; border-color: #ffd27a; }
+    #touch-boost-btn.empty { opacity: 0.45; }
     #touch-throttle-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
       background: linear-gradient(0deg, rgba(0,255,140,0.6), rgba(0,255,140,0.2)); }
     #touch-throttle-knob { position: absolute; left: 4px; right: 4px; height: 8px; border-radius: 4px; bottom: 0;
@@ -1553,7 +1562,7 @@
     <div id="ac-callout"></div>
     <div id="ac-radio"></div>
     <div id="dmg-vig"></div>
-    <div id="speed-hint"><span class="hint-desk">CURSOR STEERS + ROLLS · W/S OR WHEEL THROTTLE · F BOOST · E MISSILE · TAB TARGET · C CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE · DRAG TO FLY</span></div>
+    <div id="speed-hint"><span class="hint-desk">CURSOR STEERS + ROLLS · W/S OR WHEEL THROTTLE · F BOOST · E MISSILE · TAB TARGET · C CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
     <div id="ability-hud"><span id="ability-icon"></span><span id="ability-name"></span><span id="ability-state"></span></div>
     <div id="ally-hud">
       <div class="ally-hud-title">ALLIES</div>
@@ -1625,6 +1634,7 @@
     <button id="touch-hig-btn">HI-G</button>
     <button id="touch-cam-btn">CAM</button>
     <button id="touch-tgt-btn">TGT</button>
+    <button id="touch-boost-btn">BOOST</button>
     <button id="touch-scan-btn">SCAN</button>
     <button id="touch-nav-btn">NAV</button>
     <button id="touch-warp-btn">WARP</button>

@@ -4246,6 +4246,12 @@
     tap('touch-msl-btn', function() { _acx.fire(); _buzz(25); });
     tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
     tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
+    // Hold BOOST: same limited fuel as F on desktop
+    var boostBtn = document.getElementById('touch-boost-btn');
+    boostBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.boost = true; boostBtn.classList.add('on'); }, { passive: false });
+    ['touchend', 'touchcancel'].forEach(function(ev) {
+      boostBtn.addEventListener(ev, function(e) { e.preventDefault(); flight.boost = false; boostBtn.classList.remove('on'); }, { passive: false });
+    });
     var higBtn = document.getElementById('touch-hig-btn');
     higBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.highG = true; higBtn.classList.add('on'); }, { passive: false });
     ['touchend', 'touchcancel'].forEach(function(ev) {
@@ -4349,8 +4355,14 @@
     throttleBtn.addEventListener('touchcancel', stopThrottle, { passive: false });
     var throttleKnob = document.getElementById('touch-throttle-knob');
     var throttlePct  = document.getElementById('touch-throttle-pct');
-    var lastPct = -1;
+    var lastPct = -1, lastFuel = -1;
     (function syncLever() {
+      var fuel = Math.round(flight.boostFuel * 100);
+      if (fuel !== lastFuel) {
+        lastFuel = fuel;
+        boostBtn.style.setProperty('--fuel', fuel + '%');
+        boostBtn.classList.toggle('empty', flight.boostFuel <= BOOST.min);
+      }
       var pct = Math.round(((accelerating || _abActive('afterburner')) ? 1 : flight.throttle) * 100);
       if (pct !== lastPct) {
         lastPct = pct;
