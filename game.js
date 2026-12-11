@@ -5463,6 +5463,17 @@
       if (i === primaryMount) continue;
       var m = mounts[i];
       if (m.cd > 0) continue;
+      if (m.w.style === 'apex-beam') continue;          // continuous: driven from update()
+      if (m.w.style === 'missile') {
+        // Swarm launcher on a secondary hardpoint: salvo on the standard lock
+        _syncStdLock();
+        if (!lockAcquired || missileAmmo <= 0 || reloadTimer > 0) continue;
+        m.cd = Math.max(1.5, m.w.rate);
+        wep = m.w;
+        try { _withMount(m, function() { fireMissile(true); }); }
+        finally { wep = prev; }
+        continue;
+      }
       if (!fired) { _aimVectors(); fired = true; }
       m.cd = m.w.rate;
       heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
@@ -6047,11 +6058,13 @@
     if (_apexLineMesh) { scene.remove(_apexLineMesh); _apexLineMesh = null; _apexLineGeo = null; }
   }
 
-  function _updateApexBeam(dt) {
+  function _updateApexBeam(dt, secondary) {
     if (!shooting || overheated || !lockAcquired || !lockTarget || !lockTarget.parent) {
       _removeApexBeam();
-      heat = Math.max(0, heat - _coolRate() * dt);
-      if (overheated && heat <= 0) { overheated = false; heat = 0; }
+      if (!secondary) {                       // the primary weapon owns the cooling
+        heat = Math.max(0, heat - _coolRate() * dt);
+        if (overheated && heat <= 0) { overheated = false; heat = 0; }
+      }
       return;
     }
 
@@ -6161,15 +6174,33 @@
   }
 
   // ── Missile fire — fires wep.count missiles per lock in a fan ───────────
-  function fireMissile() {
+  // Every homing weapon (swarm missiles, seeker beam, ultimate railgun) uses the
+  // standard missile lock: Tab picks the target, the seeker locks after STDM.lockTime.
+  function _syncStdLock() {
+    var L = _acx.state, t = L.target;
+    var alive = !!(t && t.parent && enemies.indexOf(t) >= 0);
+    lockTarget = alive ? t : null;
+    lockAcquired = alive && !!L.locked;
+    lockTimer = lockAcquired ? 1 : 0;
+  }
+  var _noLockT = 0;
+  function _noLock() {
+    var t = performance.now();
+    if (t - _noLockT < 600) return;
+    _noLockT = t; _acx.callout('NO LOCK', 'miss');
+  }
+
+  // fromMount: fired by a secondary hardpoint (its own cooldown, not the primary's)
+  function fireMissile(fromMount) {
     if (!lockAcquired || !lockTarget || !lockTarget.parent || missileAmmo <= 0) return;
-    if (fireCd > 0) return;
-    fireCd = 0.4;
+    if (!fromMount) {
+      if (fireCd > 0) return;
+      fireCd = 0.4;
+    }
     missileAmmo--;
     _sfxMissile();
 
     var target = lockTarget;
-    lockAcquired = false; lockTimer = 0; lockTarget = null;
 
     _fwd.set(0,0,-1).applyQuaternion(camera.quaternion);
     _right.set(1,0,0).applyQuaternion(camera.quaternion);
@@ -6208,45 +6239,10 @@
   }
 
   // ── Lock-on indicator (called every frame) ────────────────────────────────
-  function updateLockIndicator() {
-    if (!wep.homing || gameState !== 'playing' || reloadTimer > 0) {
-      lkIndicator.style.display = 'none';
-      return;
-    }
-    if (!lockTarget || !lockTarget.parent) {
-      lkIndicator.style.display = 'none';
-      return;
-    }
+  // Homing weapons share the standard missile lock, drawn by the fighter HUD;
+  // the old per-weapon lock reticle stays hidden.
+  function updateLockIndicator() { lkIndicator.style.display = 'none'; }
 
-    _projV.copy(lockTarget.position).project(_renderCam());
-
-    // Behind camera
-    if (_projV.z >= 1) { lkIndicator.style.display = 'none'; return; }
-
-    var sx = (_projV.x *  0.5 + 0.5) * window.innerWidth;
-    var sy = (-_projV.y * 0.5 + 0.5) * window.innerHeight;
-
-    // Off screen
-    if (sx < -60 || sx > window.innerWidth + 60 || sy < -60 || sy > window.innerHeight + 60) {
-      lkIndicator.style.display = 'none'; return;
-    }
-
-    lkIndicator.style.display = 'block';
-    lkIndicator.style.left    = sx + 'px';
-    lkIndicator.style.top     = sy + 'px';
-
-    var pct    = Math.min(1, lockTimer / (wep.lockTime || LOCK_TIME));
-    var circum = 201;
-    lkArcFill.setAttribute('stroke-dasharray', (pct * circum).toFixed(1) + ' ' + circum);
-
-    if (lockAcquired) {
-      lkIndicator.classList.add('lk-locked');
-      lkLabel.textContent = (wep.homingHeat || missileAmmo > 0) ? '✦ LOCKED' : 'NO AMMO';
-    } else {
-      lkIndicator.classList.remove('lk-locked');
-      lkLabel.textContent = 'LOCKING';
-    }
-  }
 
   // ── Missile ammo HUD ──────────────────────────────────────────────────────
   function refreshMissileHUD() {
@@ -7103,65 +7099,40 @@
       }
     }
 
+    // Missile reload ticks whichever hardpoint carries the launcher
+    if (missileAmmo === 0 && reloadTimer > 0) {
+      reloadTimer -= dt;
+      if (reloadTimer <= 0) { reloadTimer = 0; missileAmmo = MAX_MISSILES; refreshMissileHUD(); }
+    }
+    // A seeker beam on a secondary hardpoint runs alongside the primary
+    var _secApex = null;
+    if (wep.style !== 'apex-beam') for (var _sm = 0; _sm < mounts.length; _sm++)
+      if (_sm !== primaryMount && mounts[_sm].w.style === 'apex-beam') { _secApex = mounts[_sm]; break; }
+
     if (wep.homing) {
       _fwd.set(0,0,-1).applyQuaternion(camera.quaternion);
+      _syncStdLock();                       // the standard lock, not a private one
 
       if (wep.homingHeat) {
-        // ── Heat-based homing (ULTIMATE): lock-on + heat fire, no missile ammo ──
-        var bestLockTarget = null, bestDot = LOCK_CONE_DOT;
-        for (var li = 0; li < enemies.length; li++) {
-          _toTarget.subVectors(enemies[li].position, camera.position);
-          var lenT = _toTarget.length();
-          if (lenT < 0.001) continue;
-          var dot = _toTarget.divideScalar(lenT).dot(_fwd);
-          if (dot > bestDot) { bestDot = dot; bestLockTarget = enemies[li]; }
-        }
-        if (bestLockTarget !== lockTarget) { lockTarget = bestLockTarget; lockTimer = 0; lockAcquired = false; }
-        if (lockTarget && lockTarget.parent) {
-          lockTimer += dt;
-          if (!lockAcquired && lockTimer >= (wep.lockTime || LOCK_TIME)) { lockAcquired = true; _sfxLockOn(); }
-          if (!lockAcquired) { lockAcquired = true; } // homingHeat: instant lock
-        } else {
-          lockTimer = 0; lockAcquired = false; lockTarget = null;
-        }
-        if (shootJustPressed && !overheated) fireCannons();
+        // ── ULTIMATE: homing railgun on the standard lock, heat instead of ammo ──
+        if (shootJustPressed && !overheated) { if (lockAcquired) fireCannons(); else _noLock(); }
         if (!shooting || overheated) {
           heat = Math.max(0, heat - _coolRate() * dt);
           if (overheated && heat <= 0) { overheated = false; heat = 0; }
         }
         if (heat >= 100) { overheated = true; if (_chActive && _chMods.instantOverheat) _failChallenge('OVERHEATED'); }
 
-      } else {
-        // ── Missile ammo homing ───────────────────────────────────────────────
-        if (missileAmmo === 0 && reloadTimer > 0) {
-          reloadTimer -= dt;
-          if (reloadTimer <= 0) { reloadTimer = 0; missileAmmo = MAX_MISSILES; refreshMissileHUD(); }
-        }
+      } else if (wep.style === 'apex-beam') {
+        // ── SEEKER BEAM: hold fire; tracks the standard-lock target ──
+        _updateApexBeam(dt);
+        if (shootJustPressed && !lockAcquired) _noLock();
 
-        if (reloadTimer <= 0) {
-          var bestLockTarget = null, bestDot = LOCK_CONE_DOT;
-          for (var li = 0; li < enemies.length; li++) {
-            _toTarget.subVectors(enemies[li].position, camera.position);
-            var lenT = _toTarget.length();
-            if (lenT < 0.001) continue;
-            var dot = _toTarget.divideScalar(lenT).dot(_fwd);
-            if (dot > bestDot) { bestDot = dot; bestLockTarget = enemies[li]; }
-          }
-          if (bestLockTarget !== lockTarget) { lockTarget = bestLockTarget; lockTimer = 0; lockAcquired = false; }
-          if (lockTarget && lockTarget.parent) {
-            lockTimer += dt;
-            if (!lockAcquired && lockTimer >= (wep.lockTime || LOCK_TIME)) { lockAcquired = true; _sfxLockOn(); }
-          } else {
-            lockTimer = 0; lockAcquired = false; lockTarget = null;
-          }
-          if (wep.style === 'apex-beam') {
-            _updateApexBeam(dt);
-          } else if (shootJustPressed && lockAcquired && missileAmmo > 0) {
-            fireMissile();
-          }
-        } else {
-          lockTarget = null; lockTimer = 0; lockAcquired = false;
-          if (wep.style === 'apex-beam') _removeApexBeam();
+      } else {
+        // ── SWARM MISSILES: click fire once locked ──
+        if (shootJustPressed) {
+          if (reloadTimer > 0) _acx.callout('RELOADING', 'miss');
+          else if (!lockAcquired) _noLock();
+          else if (missileAmmo > 0) fireMissile();
         }
       }
 
@@ -7170,7 +7141,7 @@
       _updateBeam(dt);
     } else {
       // ── Non-homing ship: standard cannon fire ────────────────────────────
-      _removeBeamMeshes(); _removeApexBeam();
+      _removeBeamMeshes(); if (!_secApex) _removeApexBeam();
       if (wep.useCharges ? shootJustPressed : shooting) fireCannons();
       if (!shooting || overheated) {
         heat = Math.max(0, heat - _coolRate() * dt);
@@ -7181,6 +7152,11 @@
 
     // Secondary hardpoints fire alongside whatever the primary is doing
     _fireSecondaries();
+    if (_secApex) {
+      _syncStdLock();
+      var _pw = wep; wep = _secApex.w;
+      try { _updateApexBeam(dt, true); } finally { wep = _pw; }
+    }
     // Missile primaries never needed a cooling step (missiles make no heat), but
     // secondary guns on the same build do
     if (wep.homing && !wep.homingHeat && wep.style !== 'apex-beam' && (!shooting || overheated)) {
@@ -9842,6 +9818,10 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    // test-only: fly a given build (no ownership checks)
+    fly: function(b) { build = b; applyBuild(b, false); _prepPlayerForRun(); return wep.style; },
+    lockInfo: function() { return { std: !!_acx.state.locked, stdTarget: !!_acx.state.target, lockAcquired: lockAcquired, ammo: missileAmmo,
+                                    missiles: pBullets.filter(function(b) { return b.isMissile; }).length, apexOn: !!_apexLineMesh, callout: document.getElementById('ac-callout').textContent }; },
     camFwd: function() {
       var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       var r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
