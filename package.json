@@ -1,7 +1,7 @@
 {
   "name": "aegis-ops",
   "version": "1.0.0",
-  "description": "AEGIS OPS \u2014 3D space combat, with online 5v5 and global pilot chat",
+  "description": "AEGIS OPS: 3169 \u2014 3D space combat, with online 5v5 and global pilot chat",
   "main": "ws-server.js",
   "scripts": {
     "start": "node ws-server.js",

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Aegis Ops</title>
+  <title>Aegis Ops: 3169</title>
   <style>
     @font-face {
       font-family: 'Orbitron';
@@ -912,6 +912,9 @@
     .wordmark .emblem { width: 46px; height: 52px; flex: none; }
     .wm-text { font: 700 44px/0.9 var(--cond); letter-spacing: .02em; display: flex; gap: 10px; }
     .wm-b { color: var(--accent); }
+    /* the year sits after the name in a thin frame, lighter than the wordmark */
+    .wm-c { align-self: center; font-weight: 500; font-size: .52em; letter-spacing: .14em; color: var(--ink-2);
+      border: 1px solid var(--line-2); padding: .18em .42em .12em; margin-left: 2px; }
 
     /* ── Login ────────────────────────────────────────────────────────── */
     #login-screen { background: linear-gradient(90deg, rgba(6,8,11,0.95) 0%, rgba(6,8,11,0.86) 38%, rgba(6,8,11,0.25) 100%);
@@ -1209,7 +1212,7 @@
 
   <!-- ═══ LOGIN SCREEN ═══ -->
   <div id="login-screen" class="screen">
-    <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span></div></div>
+    <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span><span class="wm-c">3169</span></div></div>
     <div id="login-card">
       <div class="panel-label">Pilot authentication</div>
       <div class="login-tabs">
@@ -1228,7 +1231,7 @@
   <!-- ═══ HOME SCREEN ═══ -->
   <div id="home-screen" class="screen" style="display:none">
     <header class="home-top">
-      <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span></div></div>
+      <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span><span class="wm-c">3169</span></div></div>
       <div id="pilot-card">
         <div class="pc-row"><span class="pc-label">Pilot</span><span id="home-user-name">—</span></div>
         <div id="home-rank"></div>
@@ -1551,7 +1554,7 @@
     <div class="victory-title">VICTORY</div>
     <div class="victory-sub">THE DREADNOUGHT HAS BEEN DESTROYED</div>
     <div class="victory-desc">
-      You have completed all 200 missions of the Aegis Ops campaign.<br>
+      You have completed all 200 missions of the Aegis Ops: 3169 campaign.<br>
       The galaxy is safe — for now.
     </div>
     <div id="victory-chips"></div>
@@ -1706,7 +1709,7 @@
     <button id="touch-act-btn">ACT</button>
   </div>
 
-  <div id="rotate-hint"><b>⟳</b>ROTATE YOUR DEVICE<br>Aegis Ops plays best in landscape</div>
+  <div id="rotate-hint"><b>⟳</b>ROTATE YOUR DEVICE<br>Aegis Ops: 3169 plays best in landscape</div>
 
   <script src="lib/three.min.js"></script>
   <!-- Post-processing (bloom) -->
