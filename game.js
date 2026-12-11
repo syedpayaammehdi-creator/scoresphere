@@ -6819,36 +6819,53 @@
 
   // ── The Aegis finisher ─────────────────────────────────────────────────────
   // When the Aegis's hull hits zero it stops fighting and a prompt appears.
-  // Pressing it plays a ~15 s in-engine cutscene on a set built far from the
-  // battle: your ship sets down in the core chamber, your pilot climbs out,
-  // walks to the power core and rips it out. Then the victory screen.
+  // The cutscene (~24 s) then plays in three acts:
+  //   1. Outside, on the real Aegis: your ship fires the final shot, the round
+  //      punches a burning breach in the hull, explosions chain along the ship.
+  //   2. You dive through the breach and race down a burning interior corridor
+  //      (alarm lights, sparking conduits, blasts) into the core chamber and
+  //      slam the ship down.
+  //   3. The pilot jumps out, runs to the power core and rips it out; the
+  //      chamber dies around them. Fade to white, then the victory screen.
+  // Acts 2–3 use a set built far below the battle; act 1 uses the boss itself.
   var _finisher = (function() {
-    var O = new THREE.Vector3(0, -20000, 0);            // the set lives far below the battle
-    var FLOOR = -18, LEN = 15.5;
-    var phase = 'off', t = 0, boss = null, set = [], held = [], root = null, saved = null;
-    var cam = null, ship = null, canopy = null, pilot = null, core = null, rings = [], conduits = [], wallMats = [];
-    var socket = new THREE.Vector3(), tv = new THREE.Vector3(), tl = new THREE.Vector3();
-    var dom = null, subIdx = -1, lastSpark = 0, shake = 0, conduitBlown = 0;
+    var O = new THREE.Vector3(0, -20000, 0);
+    var FLOOR = -18, LEN = 23.6, INSIDE = 6.8;
+    var phase = 'off', t = 0, boss = null, set = [], held = [], root = null, saved = null, inside = false;
+    var cam = null, ship = null, shipOut = null, bolt = null, breachFx = null, canopy = null, pilot = null, core = null;
+    var rings = [], conduits = [], wallMats = [], alarmMats = [];
+    var socket = new THREE.Vector3(), tv = new THREE.Vector3(), tl = new THREE.Vector3(), tw = new THREE.Vector3();
+    var B = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3();
+    var dom = null, subIdx = -1, lastSpark = 0, lastBoom = 0, lastFire = 0, shake = 0, conduitBlown = 0, impactDone = false, skid = false;
     var SUBS = [
-      [4.8, 7.4, 'THE AEGIS', 'Arden. Stop. I can give you your brother back.'],
-      [7.6, 9.6, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.'],
-      [10.0, 11.4, 'THE AEGIS', 'Arden—'],
-      [11.8, 14.2, 'OVERWATCH · MIRA SOL', "Core's out. It's over. Come home."]
+      [2.2, 4.6, 'THE AEGIS', 'Hull breach. Hull bre— Arden, stop!'],
+      [7.2, 9.6, 'OVERWATCH · MIRA SOL', "You're inside it! The core's dead ahead!"],
+      [12.4, 15.0, 'THE AEGIS', 'Arden. Stop. I can give you your brother back.'],
+      [15.2, 17.4, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.'],
+      [17.8, 19.0, 'THE AEGIS', 'Arden—'],
+      [19.6, 22.4, 'OVERWATCH · MIRA SOL', "Core's out. It's over. Come home."]
     ];
 
     function E(id) { return document.getElementById(id); }
     function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
     function seg(a, b) { return ease((t - a) / (b - a)); }
-    // Everything lives in one group placed at O, so set pieces use set-local coordinates
+    function lin(a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }
     function add(o) { root.add(o); return o; }
     function std(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.6, metalness: 0.5 }); }
+    function darkShip() {
+      var g = buildShipFromBuild(build, 0xc0392b).group;
+      g.traverse(function(o) {                         // own darker materials (shared ones bloom to white)
+        if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); }
+      });
+      return g;
+    }
 
     function buildPilot() {
       var g = new THREE.Group(), suit = std(0x2b3340), dark = std(0x15181d), visor = std(0x221a10, 0xffb347, 0.9);
       function part(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }
-      part(new THREE.CylinderGeometry(0.26, 0.22, 0.7, 10), suit, 0, 1.05, 0);                 // torso
-      part(new THREE.BoxGeometry(0.36, 0.42, 0.16), dark, 0, 1.08, -0.2);                       // life-support pack
-      part(new THREE.SphereGeometry(0.2, 14, 10), suit, 0, 1.6, 0);                             // helmet
+      part(new THREE.CylinderGeometry(0.26, 0.22, 0.7, 10), suit, 0, 1.05, 0);
+      part(new THREE.BoxGeometry(0.36, 0.42, 0.16), dark, 0, 1.08, -0.2);
+      part(new THREE.SphereGeometry(0.2, 14, 10), suit, 0, 1.6, 0);
       var v = part(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), visor, 0, 1.61, 0.08);
       v.rotation.x = Math.PI / 2;
       function limb(len, w, x, y) {
@@ -6861,24 +6878,64 @@
       return g;
     }
 
-    function buildSet() {
-      root = new THREE.Group(); root.position.copy(O); scene.add(root); set = [root];
-      // Chamber: a ringed cylinder, lit from the core
+    // ── Act 1 set dressing: your ship outside, the round, the breach ──
+    function buildOutside() {
+      // Breach point on the Aegis's flank, its outward normal, the ship's up and forward
+      B.set(12.1, 0, -28); boss.localToWorld(B);   // spine flank, ahead of the sponsons
+      N.set(1, 0, 0).applyQuaternion(boss.quaternion).normalize();
+      U.set(0, 1, 0).applyQuaternion(boss.quaternion).normalize();
+      F.set(0, 0, -1).applyQuaternion(boss.quaternion).normalize();
+      shipOut = darkShip(); scene.add(shipOut); set.push(shipOut);
+      bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9, 10), new THREE.MeshBasicMaterial({ color: 0xffe0b0 }));
+      bolt.visible = false; scene.add(bolt); set.push(bolt);
+      // The breach: a scorched hole with a molten rim, facing out of the hull
+      breachFx = new THREE.Group();
+      var hole = new THREE.Mesh(new THREE.CircleGeometry(11.5, 24), new THREE.MeshBasicMaterial({ color: 0x050302 }));
+      var rim = new THREE.Mesh(new THREE.TorusGeometry(11.5, 1.8, 8, 30), std(0x2a0a02, 0xff6a1a, 2.2));
+      var inner = new THREE.Mesh(new THREE.CircleGeometry(7.5, 20), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.35 }));
+      inner.position.z = -0.5;
+      breachFx.add(hole, rim, inner);
+      breachFx.position.copy(B).addScaledVector(N, 1.2);
+      breachFx.lookAt(tw.copy(B).addScaledVector(N, 10));
+      breachFx.visible = false; scene.add(breachFx); set.push(breachFx);
+    }
+    function shipOutPos(out) {
+      // 340 m out to the hole, slow at first, then diving in hard
+      var k = lin(0, INSIDE), d = 340 * (1 - Math.pow(k, 2.2));
+      return out.copy(B).addScaledVector(N, d).addScaledVector(U, 14 * (1 - k)).addScaledVector(F, 30 * (1 - k));
+    }
+
+    // ── Acts 2–3: corridor + core chamber, far below the battle ──
+    function buildInside() {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); set.push(root);
+      var alarm = std(0x200404, 0xff2a1a, 1.5); alarmMats.push(alarm);
+      // Corridor: runs along +z from the chamber wall (z = 46) out to z = 440
+      var cw = std(0x1d2127); cw.side = THREE.BackSide;
+      var cor = add(new THREE.Mesh(new THREE.BoxGeometry(26, 18, 400), cw)); cor.position.set(0, FLOOR + 9, 246);
+      for (var z = 60; z < 440; z += 22) {
+        var rib = std(0x2a3038);
+        [[0, FLOOR + 17.6, 26, 0.8], [0, FLOOR + 0.4, 26, 0.8]].forEach(function(r) { var m = add(new THREE.Mesh(new THREE.BoxGeometry(r[2], r[3], 1.6), rib)); m.position.set(r[0], r[1], z); });
+        [-12.6, 12.6].forEach(function(x) {
+          var post = add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 18, 1.6), rib)); post.position.set(x, FLOOR + 9, z);
+          var lamp = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 6), alarm)); lamp.position.set(x * 0.98, FLOOR + 13, z + 11);
+        });
+      }
+      // Chamber: a ringed cylinder with a gap where the corridor comes in
       var wall = std(0x1f242b); wall.side = THREE.BackSide;
-      add(new THREE.Mesh(new THREE.CylinderGeometry(46, 46, 44, 40, 1, true), wall)).position.y = 4;
+      add(new THREE.Mesh(new THREE.CylinderGeometry(46, 46, 44, 40, 1, true, 0.32, Math.PI * 2 - 0.64), wall)).position.y = 4;
       var floor = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x23272d)));
       floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR;
       var ceil = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x0e1013)));
       ceil.rotation.x = Math.PI / 2; ceil.position.y = 26;
       for (var r = 0; r < 4; r++) {
-        var m = std(0x111111, r % 2 ? 0x2a8cff : 0xff7a2a, 1.2); wallMats.push(m);
+        var m = r % 2 ? std(0x111111, 0x2a8cff, 1.2) : alarm;
+        if (r % 2) wallMats.push(m);
         var ring = add(new THREE.Mesh(new THREE.TorusGeometry(45.5, 0.35, 6, 64), m));
         ring.rotation.x = Math.PI / 2; ring.position.y = FLOOR + 6 + r * 9;
       }
-      // The core: a white-hot crystal in a socket, ringed by spinning bands
       var ped = add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 1.1, 14), std(0x2a2f36)));
       ped.position.y = FLOOR + 0.55;
-      socket.set(0, FLOOR + 1.95, 0).add(O);                         // chest height for the pilot
+      socket.set(0, FLOOR + 1.95, 0).add(O);
       core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), std(0x88ffff, 0x9ff6ff, 2.4)));
       core.position.copy(socket).sub(O);
       for (var k = 0; k < 3; k++) {
@@ -6887,43 +6944,33 @@
         band.position.copy(core.position); band.userData.spin = 0.9 + k * 0.5; band.rotation.x = k * 0.9;
         rings.push(band);
       }
-      // Overhead: a hub above the core, a feed pipe down into it, conduits out to the walls
-      var hub = add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.2, 16), std(0x22262c)));
-      hub.position.set(0, FLOOR + 12, 0);
+      var hub = add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.2, 16), std(0x22262c))); hub.position.set(0, FLOOR + 12, 0);
       var feedM = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(feedM);
-      var feed = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 9.4, 8), feedM));
-      feed.position.set(0, FLOOR + 7.0, 0);
+      var feed = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 9.4, 8), feedM)); feed.position.set(0, FLOOR + 7.0, 0);
       for (var c = 0; c < 6; c++) {
         var a = c / 6 * Math.PI * 2, cm = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(cm);
         var cd = add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 44, 6), cm));
-        cd.position.set(Math.cos(a) * 23, FLOOR + 12, Math.sin(a) * 23);
-        cd.rotation.z = Math.PI / 2; cd.rotation.y = -a;
+        cd.position.set(Math.cos(a) * 23, FLOOR + 12, Math.sin(a) * 23); cd.rotation.z = Math.PI / 2; cd.rotation.y = -a;
         conduits.push(cd);
       }
-      // Your ship and your pilot
-      ship = buildShipFromBuild(build, 0xc0392b).group;
-      ship.traverse(function(o) {                 // own darker materials (shared ones bloom to white)
-        if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); }
-      });
-      add(ship);
+      ship = darkShip(); add(ship);
       canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
         new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.3 }));
       canopy.position.set(0, 0.55, 0.6); ship.add(canopy);
       pilot = buildPilot(); add(pilot); pilot.visible = false;
-      // Light (borrowed from the flash pool: no shader recompile)
-      var l1 = _holdLight(0x9ff6ff, 2.2, 60), l2 = _holdLight(0xffb070, 0.7, 120);
-      // A small lit room: bloom tuned like the planet maps, and the outside sun dimmed
+      // A closed, lit room: bloom like the planet maps, the outside sun dimmed;
+      // core light + a flashing red alarm light, borrowed from the flash pool
       saved = { bt: bloomPass ? bloomPass.threshold : 0, bs: bloomPass ? bloomPass.strength : 0, sun: _sunRefs ? _sunRefs.light.intensity : 0 };
       if (bloomPass) { bloomPass.threshold = 0.82; bloomPass.strength = 0.85; }
       if (_sunRefs) _sunRefs.light.intensity = 0.35;
+      var l1 = _holdLight(0x9ff6ff, 2.2, 60), l2 = _holdLight(0xff2a1a, 1.2, 160);
       if (l1) { l1.position.copy(socket); held.push(l1); }
-      if (l2) { l2.position.copy(O).add(tv.set(0, 20, 30)); held.push(l2); }
-      cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 400);
+      if (l2) { held.push(l2); }
     }
 
     function clearSet() {
       set.forEach(function(o) { scene.remove(o); o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); });
-      set = []; rings = []; conduits = []; wallMats = [];
+      set = []; rings = []; conduits = []; wallMats = []; alarmMats = []; root = null;
       held.forEach(_releaseLight); held = [];
       if (saved) {
         if (bloomPass) { bloomPass.threshold = saved.bt; bloomPass.strength = saved.bs; }
@@ -6932,94 +6979,173 @@
       }
     }
 
-    function look(px, py, pz, tx, ty, tz) {
-      cam.position.set(px, py, pz).add(O);
+    function aimW(px, py, pz, tx, ty, tz) {      // camera in world coordinates
+      cam.position.set(px, py, pz);
       if (shake > 0) cam.position.add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
-      cam.lookAt(tl.set(tx, ty, tz).add(O));
+      cam.lookAt(tl.set(tx, ty, tz));
     }
-    // Small, fast sparks sized for a close-up (explode() is sized for space battles)
-    function sparks(pos, col, n) {
+    function look(px, py, pz, tx, ty, tz) { aimW(px + O.x, py + O.y, pz + O.z, tx + O.x, ty + O.y, tz + O.z); }   // set-local
+    function sparks(pos, col, n, spd) {
+      spd = spd || 9;
       for (var i = 0; i < n; i++) {
-        var m = _getPoolMesh(i % 3 ? col : 0xffffff, 0.035 + Math.random() * 0.05);
-        m.position.copy(pos);
-        scene.add(m);
-        _particle(m, (Math.random() - 0.5) * 9, Math.random() * 6 - 1, (Math.random() - 0.5) * 9, 0.25 + Math.random() * 0.45, 0.7, true);
+        var m = _getPoolMesh(i % 3 ? col : 0xffffff, 0.035 + Math.random() * 0.06);
+        m.position.copy(pos); scene.add(m);
+        _particle(m, (Math.random() - 0.5) * spd, Math.random() * spd * 0.7 - 1, (Math.random() - 0.5) * spd, 0.25 + Math.random() * 0.45, 0.7, true);
       }
     }
-    function walk(phaseT, amp) {
-      var u = pilot.userData, s = Math.sin(phaseT * 7) * amp;
+    function walk(phaseT, amp, rate) {
+      var u = pilot.userData, s = Math.sin(phaseT * (rate || 7)) * amp;
       u.legL.rotation.x = s; u.legR.rotation.x = -s; u.armL.rotation.x = -s * 0.7; u.armR.rotation.x = s * 0.7;
     }
 
-    // Each frame of the cutscene, by time t
-    function frame(dt) {
-      var Lx = -14, Ly = FLOOR + 1.1, Lz = 10;                     // landing spot (set-local)
-      shake = Math.max(0, shake - dt * 2);
-      rings.forEach(function(r) { r.rotation.y += dt * r.userData.spin * (t < 10 ? 1 : Math.max(0, 1 - (t - 10) / 2)); });
-      var pulse = 1.6 + Math.sin(t * (t < 7.5 ? 4 : 14)) * 0.5;
-      // 0–2.6 s: the ship glides in and sets down
-      var k = seg(0, 2.6);
-      ship.position.set(Lx - 40 * (1 - k), Ly + 16 * (1 - k) * (1 - k), Lz + 46 * (1 - k));
-      ship.rotation.set(0, Math.atan2(14, -10) + 0.0, -0.4 * (1 - k));
-      if (t < 2.6) look(Lx + 18, Ly + 9, Lz + 26, Lx + (0 - Lx) * 0.4 * (1 - k), Ly + 2, Lz * (1 - k * 0.6));
-      // 2.6–4.6 s: canopy opens, the pilot climbs out and drops to the deck.
-      // Waypoints (set-local): in the cockpit -> standing on the ship -> deck -> at the core
-      canopy.rotation.x = -1.3 * seg(2.8, 3.6);
-      if (t >= 3.2) pilot.visible = true;
-      var cx = socket.x - O.x, cz = socket.z - O.z;
-      var c0 = [Lx, Ly + 0.1, Lz], c1 = [Lx, Ly + 1.0, Lz], f0 = [Lx + 2.8, FLOOR, Lz - 1.0], st = [cx - 1.5, FLOOR, cz + 0.9];
-      var climb = seg(3.2, 3.9), hop = seg(3.9, 4.6), walkK = seg(4.6, 7.4), px, py, pz;
-      if (t < 3.9)      { px = c0[0]; pz = c0[2]; py = c0[1] + (c1[1] - c0[1]) * climb; }
-      else if (t < 4.6) { px = c1[0] + (f0[0] - c1[0]) * hop; pz = c1[2] + (f0[2] - c1[2]) * hop; py = c1[1] + (f0[1] - c1[1]) * hop + Math.sin(hop * Math.PI) * 0.9; }
-      else              { px = f0[0] + (st[0] - f0[0]) * walkK; pz = f0[2] + (st[2] - f0[2]) * walkK; py = FLOOR; }
-      pilot.position.set(px, py, pz);
-      pilot.lookAt(tl.copy(socket).setY(py + O.y));          // lookAt takes world coordinates
-      if (t >= 2.6 && t < 4.6) look(Lx + 7, Ly + 4.5, Lz + 9, px, py + 1.2, pz);
-      // 4.6–7.4 s: walk to the core (over the shoulder)
-      if (t >= 4.6 && t < 7.4) {
-        walk(t, 0.55);
-        var bx = px - (cx - px) * 0.35, bz = pz - (cz - pz) * 0.35;
-        look(bx - 2.2, FLOOR + 2.6, bz + 3.2, cx, FLOOR + 1.8, cz);
+    // ── Act 1: the final shot and the breach ──
+    function outside(dt) {
+      var sp = shipOutPos(tw);
+      shipOut.position.copy(sp);
+      shipOut.lookAt(B);
+      shipOut.rotateZ(Math.sin(t * 1.3) * 0.15);
+      // the final round: fired at 1.0 s, lands at 1.7 s
+      if (t >= 1.0 && t < 1.7) {
+        if (!bolt.visible) { bolt.visible = true; _sfxMissile(); _flashAt(0xffc070, 8, 60, sp, 150); }
+        var k = (t - 1.0) / 0.7;
+        bolt.position.copy(sp).lerp(B, k);
+        bolt.quaternion.setFromUnitVectors(_yUp, tv.subVectors(B, sp).normalize());
       }
-      // 7.4–9.8 s: reach up, hands on the core
-      if (t >= 7.4) {
-        var reach = seg(7.4, 8.4);
+      if (t >= 1.7 && !impactDone) {
+        impactDone = true; bolt.visible = false; breachFx.visible = true; shake = 2.2;
+        for (var i = 0; i < 3; i++) explode(tv.copy(B).addScaledVector(N, 3 + i * 4), i ? 0xffa040 : 0xffffff, 60);
+        _flashAt(0xffa040, 14, 260, B, 500);
+        _sfxExplosion(true); _buzz(60);
+      }
+      // the breach burns; explosions ripple along the hull
+      if (impactDone && t - lastFire > 0.14) { lastFire = t; explode(tv.copy(B).addScaledVector(N, 2 + Math.random() * 3).addScaledVector(U, (Math.random() - 0.5) * 12), 0xff7a2a, 14); }
+      if (impactDone && t < 6.2 && t - lastBoom > 0.32) {
+        lastBoom = t;
+        tv.set((Math.random() < 0.5 ? -1 : 1) * 14.5, 2 + Math.random() * 7, -50 + Math.random() * 110); boss.localToWorld(tv);
+        explode(tv, Math.random() < 0.5 ? 0xff6a2a : 0xffc070, 40);
+        _flashAt(0xff6a2a, 6, 160, tv, 200);
+        shake = Math.max(shake, 0.6);
+      }
+      // cameras
+      if (t < 2.4) {                                    // over your shoulder: the shot
+        tl.copy(sp).addScaledVector(N, 16).addScaledVector(U, 5);
+        aimW(tl.x, tl.y, tl.z, B.x, B.y, B.z);
+      } else if (t < 4.8) {                             // wide: the whole ship burning
+        tl.copy(B).addScaledVector(N, 230).addScaledVector(F, -190).addScaledVector(U, 80);
+        aimW(tl.x, tl.y, tl.z, B.x + F.x * 40, B.y, B.z + F.z * 40);
+      } else {                                          // chase: diving into the hole
+        tl.copy(sp).addScaledVector(N, 11).addScaledVector(U, 3.2);
+        aimW(tl.x, tl.y, tl.z, B.x, B.y, B.z);
+        shake = Math.max(shake, 0.35 + (t - 4.8) * 0.4);
+      }
+    }
+
+    // ── Acts 2–3: the corridor, the landing, the core ──
+    function insideFrame(dt) {
+      var flash = 0.5 + 0.5 * Math.sin(t * 9);
+      alarmMats.forEach(function(m) { m.emissiveIntensity = 0.4 + flash * 2.2; });
+      if (held[1]) { held[1].intensity = 0.5 + flash * 1.6; held[1].position.copy(O).add(tv.set(0, 14, t < 11 ? 90 : 18)); }
+      rings.forEach(function(r) {
+        r.rotation.y += dt * r.userData.spin * (t < 18 ? 1 : 4);                  // whip up as the core tears free...
+        var cs = 1 - seg(17.9, 18.9); r.scale.setScalar(Math.max(0.001, cs)); r.visible = cs > 0.01;   // ...then collapse
+      });
+      var pulse = 1.6 + Math.sin(t * (t < 14.6 ? 5 : 15)) * 0.5;
+
+      // Ship: race down the corridor (z 440 -> 70), then drop and skid to a stop by the core
+      var Lx = 3, Ly = FLOOR + 1.1, Lz = 24, sx, sy, sz, roll = 0;
+      if (t < 9.9) {
+        var k = lin(INSIDE, 9.9);
+        sz = 440 - 370 * k; sx = Math.sin(t * 2.2) * 3.5; sy = FLOOR + 9 + Math.sin(t * 3.1) * 1.2; roll = Math.cos(t * 2.2) * 0.35;
+      } else {
+        var d = seg(9.9, 11.0);
+        sz = 70 + (Lz - 70) * d; sx = Lx * d; sy = FLOOR + 9 + (Ly - FLOOR - 9) * Math.min(1, d * 1.6);
+        if (d > 0.35 && d < 0.98) {                       // belly on the deck: skid sparks
+          skid = true;
+          if (t - lastSpark > 0.03) { lastSpark = t; sparks(tv.set(sx, FLOOR + 0.2, sz + 2).add(O), 0xffb347, 10, 14); }
+          shake = Math.max(shake, 0.7);
+        }
+      }
+      ship.position.set(sx, sy, sz);
+      ship.rotation.set(0, Math.PI, roll);             // model nose is +Z; fly toward -z
+      // Corridor: sparking conduits and blasts as you pass
+      if (t < 9.9 && t - lastBoom > 0.22) {
+        lastBoom = t;
+        tv.set((Math.random() < 0.5 ? -1 : 1) * 12, FLOOR + 3 + Math.random() * 12, sz - 30 - Math.random() * 60).add(O);
+        explode(tv, Math.random() < 0.5 ? 0xff6a2a : 0xffc070, 18);
+        _flashAt(0xff6a2a, 4, 50, tv, 160);
+      }
+      if (t < 9.9 && t - lastSpark > 0.05) { lastSpark = t; sparks(tv.set((Math.random() - 0.5) * 22, FLOOR + 17, sz - 20 - Math.random() * 40).add(O), 0x9ff6ff, 6, 6); }
+
+      // Pilot: canopy pops, jump down, run to the core
+      canopy.rotation.x = -1.4 * seg(11.1, 11.5);
+      if (t >= 11.3) pilot.visible = true;
+      var cx = socket.x - O.x, cz = socket.z - O.z;
+      var c0 = [Lx, Ly + 0.1, Lz], c1 = [Lx, Ly + 1.0, Lz], f0 = [Lx + 2.6, FLOOR, Lz - 0.6], st = [cx + 0.9, FLOOR, cz + 1.5];
+      var climb = seg(11.3, 11.7), hop = seg(11.7, 12.2), run = seg(12.2, 14.6), px, py, pz;
+      if (t < 11.7)      { px = c0[0]; pz = c0[2]; py = c0[1] + (c1[1] - c0[1]) * climb; }
+      else if (t < 12.2) { px = c1[0] + (f0[0] - c1[0]) * hop; pz = c1[2] + (f0[2] - c1[2]) * hop; py = c1[1] + (f0[1] - c1[1]) * hop + Math.sin(hop * Math.PI) * 0.9; }
+      else               { px = f0[0] + (st[0] - f0[0]) * run; pz = f0[2] + (st[2] - f0[2]) * run; py = FLOOR + Math.abs(Math.sin(t * 11)) * 0.08 * (run < 1 ? 1 : 0); }
+      pilot.position.set(px, py, pz);
+      pilot.lookAt(tl.copy(socket).setY(py + O.y));
+      if (t >= 12.2 && t < 14.6) walk(t, 0.85, 11);
+      if (t >= 14.6) {
+        var reach = seg(14.6, 15.2);
         pilot.userData.armL.rotation.x = pilot.userData.armR.rotation.x = -2.6 * reach;
         pilot.userData.legL.rotation.x = pilot.userData.legR.rotation.x = 0;
       }
-      if (t >= 7.4 && t < 9.8) look(cx - 4.5, FLOOR + 2.2, cz + 4.2, cx - 0.7, FLOOR + 1.7, cz + 0.4);
-      // 9.8–12 s: rip it out — sparks, rings die, the chamber goes dark
-      var rip = seg(9.8, 11.2);
-      core.position.copy(socket).sub(O).add(tl.set(-1.0, 0.05, 0.55).multiplyScalar(rip));
-      if (t >= 9.8 && t < 12) {
-        if (t - lastSpark > 0.06) { lastSpark = t; sparks(tl.copy(core.position).add(O).add(tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 14); }
-        if (t < 10.05) { shake = 0.8; _sfxExplosion(false); }
-        look(cx - 6, FLOOR + 2.6, cz + 5.5, cx - 0.8, FLOOR + 1.6, cz + 0.4);
+
+      // The rip (17.6 s): sparks, conduits blow, the chamber dies
+      var rip = seg(17.6, 18.8);
+      core.position.copy(socket).sub(O).add(tl.set(0.75, 0.05, 1.1).multiplyScalar(rip));
+      if (t >= 17.6 && t < 19.6) {
+        if (t - lastSpark > 0.05) { lastSpark = t; sparks(tl.copy(core.position).add(O).add(tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 16); }
+        if (t < 17.75) { shake = 1.0; _sfxExplosion(true); _buzz(80); }
       }
-      // conduits blow one after another
-      var nBlown = t < 10.4 ? 0 : Math.min(conduits.length, Math.floor((t - 10.4) / 0.28) + 1);
+      var nBlown = t < 18.2 ? 0 : Math.min(conduits.length, Math.floor((t - 18.2) / 0.26) + 1);
       while (conduitBlown < nBlown) {
-        var cd = conduits[conduitBlown++];
-        cd.material.emissiveIntensity = 0;
-        sparks(tl.copy(cd.position).add(O), 0xff6a2a, 40);
+        var cdm = conduits[conduitBlown++];
+        cdm.material.emissiveIntensity = 0;
+        sparks(tl.copy(cdm.position).add(O), 0xff6a2a, 40, 12);
         _flashAt(0xff6a2a, 3, 40, tl, 220);
-        shake = Math.max(shake, 0.4);
+        shake = Math.max(shake, 0.5);
       }
-      var dark = seg(10.2, 12.4);
+      var dark = seg(18.0, 20.4);
       wallMats.forEach(function(m) { if (m.emissiveIntensity > 0) m.emissiveIntensity = Math.max(0, m.emissiveIntensity * (1 - dark * 0.06)); });
-      core.material.emissiveIntensity = t < 9.8 ? pulse : Math.max(0.35, 2.4 * (1 - dark * 0.8));
-      if (held[0]) held[0].intensity = t < 9.8 ? 1.6 + pulse * 0.4 : Math.max(0.3, 2.6 * (1 - dark));
-      if (held[0]) held[0].position.copy(core.position).add(O);
-      if (held[1]) held[1].intensity = 0.7 * (1 - dark * 0.7);
-      // 12–15.5 s: wide, low: the pilot holds the dying core up in the dark
-      if (t >= 12) {
-        core.position.copy(pilot.position).add(tl.set(0, 2.25, 0.1));
+      core.material.emissiveIntensity = t < 17.6 ? pulse : Math.max(0.35, 2.4 * (1 - dark * 0.8));
+      if (held[0]) { held[0].intensity = t < 17.6 ? 1.6 + pulse * 0.4 : Math.max(0.3, 2.6 * (1 - dark)); held[0].position.copy(core.position).add(O); }
+      if (t >= 19.4) core.position.copy(pilot.position).add(tl.set(0, 2.25, 0.1));
+      core.rotation.y += dt * (t < 18 ? 1.4 : 0.4); core.rotation.x += dt * 0.6;
+
+      // Cameras
+      if (t < 9.9) {                                     // chase down the corridor
+        look(sx * 0.7, sy + 3.4, sz + 13, sx * 0.4, sy + 1, sz - 40);
+        shake = Math.max(shake, 0.25);
+      } else if (t < 11.2) {                             // from the chamber: the ship skids in
+        look(sx - 9, FLOOR + 2.6, sz - 7, sx, sy + 0.3, sz);
+      } else if (t < 12.2) {                             // the pilot bails out
+        look(Lx + 7, Ly + 3.5, Lz + 6, px, py + 1.1, pz);
+      } else if (t < 14.6) {                             // running at the core through the alarms
+        var bx = px - (cx - px) * 0.35, bz = pz - (cz - pz) * 0.35;
+        look(bx + 2.2, FLOOR + 2.4, bz + 3, cx, FLOOR + 1.8, cz);
+      } else if (t < 17.6) {                             // hands on the core
+        look(cx + 4.2, FLOOR + 2.2, cz + 4.4, cx + 0.6, FLOOR + 1.7, cz + 0.6);
+      } else if (t < 19.4) {                             // the rip
+        look(cx + 5.5, FLOOR + 2.6, cz + 5.2, cx + 0.7, FLOOR + 1.6, cz + 0.8);
+      } else {                                           // holding the dying core up in the dark
         look(px + 6.5, FLOOR + 0.9, pz + 7.5, px, FLOOR + 1.9, pz);
       }
-      core.rotation.y += dt * (t < 10 ? 1.4 : 0.4); core.rotation.x += dt * 0.6;
-      // Fades + subtitles
-      dom.fade.style.background = t < 1 ? '#000' : '#fff';
-      dom.fade.style.opacity = t < 0.8 ? String(1 - t / 0.8) : t > 14.2 ? String(Math.min(1, (t - 14.2) / 1.2)) : '0';
+    }
+
+    function frame(dt) {
+      shake = Math.max(0, shake - dt * 2.2);
+      if (!inside && t >= INSIDE) { inside = true; buildInside(); }
+      if (!inside) outside(dt); else insideFrame(dt);
+      // Fades: in from black, a white flash through the breach, out to white
+      var op = 0, col = '#000';
+      if (t < 0.6) op = 1 - t / 0.6;
+      else if (t > INSIDE - 0.25 && t < INSIDE + 0.35) { col = '#fff'; op = 1 - Math.abs(t - INSIDE) / 0.35; }
+      else if (t > LEN - 1.2) { col = '#fff'; op = Math.min(1, (t - (LEN - 1.2)) / 1.0); }
+      dom.fade.style.background = col; dom.fade.style.opacity = String(Math.max(0, op));
       var si = -1;
       for (var i = 0; i < SUBS.length; i++) if (t >= SUBS[i][0] && t < SUBS[i][1]) si = i;
       if (si !== subIdx) {
@@ -7059,7 +7185,6 @@
       });
     }
 
-    // The Aegis is beaten: freeze the fight and offer the finisher
     function prompt(e) {
       if (phase !== 'off') return;
       initDom();
@@ -7068,6 +7193,7 @@
       shooting = false; hideTouchControls();
       hudEl.style.display = 'none'; crosshair.style.display = 'none'; bossHpWrap.style.display = 'none';
       eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      if (e.userData.emitters) e.userData.emitters.forEach(function(em) { em.state = 'idle'; em.aim.visible = em.core.visible = em.glow.visible = false; });
       try { document.exitPointerLock(); } catch (err) {}
       dom.prompt.style.display = 'flex';
       _sfxExplosion(true);
@@ -7075,8 +7201,10 @@
     function start() {
       if (phase !== 'prompt') return;
       dom.prompt.style.display = 'none';
-      buildSet();
-      t = 0; subIdx = -1; lastSpark = 0; shake = 0; conduitBlown = 0;
+      cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 3000);
+      inside = false; impactDone = false; skid = false;
+      t = 0; subIdx = -1; lastSpark = lastBoom = lastFire = 0; shake = 0; conduitBlown = 0;
+      buildOutside();
       dom.sub.innerHTML = ''; dom.sub.style.opacity = '0';
       dom.overlay.style.display = 'block';
       phase = 'movie';
@@ -7093,7 +7221,8 @@
       prompt: prompt, tick: tick,
       camera: function() { return phase === 'movie' ? cam : null; },
       active: function() { return phase !== 'off'; },
-      _skipTo: function(x) { if (phase === 'movie') t = x; }, _phase: function() { return phase; }, _t: function() { return t; }
+      _skipTo: function(x) { if (phase !== 'movie') return; if (x >= INSIDE && !inside) { inside = true; buildInside(); } t = x; },
+      _phase: function() { return phase; }, _t: function() { return t; }
     };
   }());
 
