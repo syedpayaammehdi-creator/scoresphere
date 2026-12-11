@@ -27,7 +27,7 @@
       desc:'Balanced frame. Projects a hard-light shield on demand.' },
     { id:'spectre',  name:'SPECTRE CORE',  cost:12000, rarity:'rare',      hp:125, ability:'afterburner',
       desc:'Light frame built around a burst thruster. Hard to pin down.' },
-    { id:'warden',   name:'WARDEN CORE',   cost:14000, rarity:'rare',      hp:155, ability:'repair',
+    { id:'warden',   name:'WARDEN CORE',   cost:14000, rarity:'rare',      hp:146, ability:'repair',
       desc:'Heavily armoured, carries a nano-repair swarm.' },
     { id:'frost',    name:'FROST CORE',    cost:16000, rarity:'epic',      hp:135, ability:'cryo',
       desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
@@ -41,22 +41,22 @@
 
   // Mount x/y offsets (metres) place each hardpoint's muzzle on the wing.
   var WINGS = [
-    { id:'sparrow', name:'SPARROW WINGS', cost:0,     rarity:'common',    hp:75, cool:1.08, speed:1.00,
+    { id:'sparrow', name:'SPARROW WINGS', cost:0,     rarity:'common',    hp:80, cool:1.15, speed:1.00,
       mounts:[{s:'L',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
       desc:'Two light hardpoints. Simple, reliable, well cooled.' },
-    { id:'kestrel', name:'KESTREL WINGS', cost:9000,  rarity:'common',    hp:45, cool:0.95, speed:1.00,
+    { id:'kestrel', name:'KESTREL WINGS', cost:9000,  rarity:'common',    hp:55, cool:0.98, speed:1.00,
       mounts:[{s:'M',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
       desc:'One medium and one light hardpoint.' },
     { id:'hydra',   name:'HYDRA WINGS',   cost:14000, rarity:'rare',      hp:30, cool:0.90, speed:1.00,
       mounts:[{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2},{s:'L',x:0,y:-0.6}],
       desc:'Three light hardpoints. Lots of guns, thin armour.' },
-    { id:'lancer',  name:'LANCER WINGS',  cost:15000, rarity:'rare',      hp:75, cool:1.05, speed:1.00,
+    { id:'lancer',  name:'LANCER WINGS',  cost:15000, rarity:'rare',      hp:92, cool:1.12, speed:1.00,
       mounts:[{s:'H',x:0,y:-0.45}],
       desc:'A single heavy hardpoint on a sturdy, well-vented spar.' },
-    { id:'bastion', name:'BASTION WINGS', cost:16000, rarity:'epic',      hp:50, cool:0.82, speed:0.94,
+    { id:'bastion', name:'BASTION WINGS', cost:16000, rarity:'epic',      hp:40, cool:0.82, speed:0.94,
       mounts:[{s:'M',x:-0.95,y:-0.25},{s:'M',x:0.95,y:-0.25}],
       desc:'Two medium hardpoints on armoured, heavy wings.' },
-    { id:'trident', name:'TRIDENT WINGS', cost:24000, rarity:'legendary', hp:20, cool:0.85, speed:0.95,
+    { id:'trident', name:'TRIDENT WINGS', cost:24000, rarity:'legendary', hp:10, cool:0.85, speed:0.95,
       mounts:[{s:'M',x:0,y:-0.55},{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2}],
       desc:'One medium and two light hardpoints. Fragile but versatile.' },
     { id:'warlord', name:'WARLORD WINGS', cost:26000, rarity:'legendary', hp:25, cool:0.82, speed:0.92,
@@ -67,13 +67,13 @@
   var ENGINES = [
     { id:'ion',    name:'ION DRIVE',    cost:0,     rarity:'common', hp:50, speed:1.00, evade:0.05,
       desc:'Standard drive. No surprises.' },
-    { id:'scout',  name:'SCOUT DRIVE',  cost:8000,  rarity:'common', hp:15, speed:1.22, evade:0.10,
+    { id:'scout',  name:'SCOUT DRIVE',  cost:8000,  rarity:'common', hp:24, speed:1.22, evade:0.10,
       desc:'Fast and twitchy. Shots slip past you more often.' },
-    { id:'titan',  name:'TITAN DRIVE',  cost:11000, rarity:'rare',   hp:95, speed:0.85, evade:0.00,
+    { id:'titan',  name:'TITAN DRIVE',  cost:11000, rarity:'rare',   hp:86, speed:0.85, evade:0.00,
       desc:'Armoured engine block. Slow, but it soaks hits.' },
     { id:'vector', name:'VECTOR DRIVE', cost:13000, rarity:'rare',   hp:30, speed:1.12, evade:0.08,
       desc:'Vectored nozzles for evasive flying.' },
-    { id:'pulse',  name:'PULSE DRIVE',  cost:15000, rarity:'epic',   hp:60, speed:1.06, evade:0.05,
+    { id:'pulse',  name:'PULSE DRIVE',  cost:15000, rarity:'epic',   hp:52, speed:1.06, evade:0.05,
       desc:'Well-rounded performance drive.' },
   ];
 
@@ -135,32 +135,32 @@
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
     { id:'swarm',   name:'SWARM MISSILES', size:'H', cost:24000, rarity:'epic',
-      desc:'Replaces your standard missiles. The missile button fires a three-missile homing salvo; two salvos ready at once, 24 missiles in all.',
-      wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:125, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
+      desc:'Replaces your standard missiles. The missile button fires a three-missile homing salvo; two salvos ready at once, 36 missiles in all.',
+      wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:100, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
     { id:'venom',   name:'VENOM BURST',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
-      wep:{ style:'venom-burst',  rate:0.5,   dmg:230, dot:40, spd:0, col:0x44ff44, heat:0, area:18 } },
+      wep:{ style:'venom-burst',  rate:0.5,   dmg:140, dot:22, spd:0, col:0x44ff44, heat:0, area:18 } },
     { id:'celestial', name:'CELESTIAL ORB', size:'H', cost:26000, rarity:'epic',
       desc:'One colossal plasma sphere with a huge blast.',
       wep:{ style:'plasma-mega',  rate:0.30,  dmg:130, spd:130, col:0x00ffff, heat:25.4, area:6.0 } },
     { id:'nova',    name:'NOVA PULSE',    size:'H', cost:26000, rarity:'legendary',
       desc:'Close-range shockwave around the ship. Can stun.',
-      wep:{ style:'nova-aoe',     rate:0.35,  dmg:220, spd:0,   col:0x00ffcc, heat:75, area:30, stun:0.4 } },
+      wep:{ style:'nova-aoe',     rate:0.35,  dmg:155, spd:0,   col:0x00ffcc, heat:38, area:30, stun:0.4 } },
     { id:'revoker', name:'REVOKER',       size:'H', cost:27000, rarity:'legendary',
       desc:'Magnetic dart that hits on the way out and on the way back. No heat.',
-      wep:{ style:'revoker',      rate:0,     dmg:80,  spd:220, col:0x00ffbb, heat:0, maxRange:50 } },
+      wep:{ style:'revoker',      rate:0,     dmg:72,  spd:220, col:0x00ffbb, heat:0, maxRange:50 } },
     { id:'ionlance', name:'ION LANCE',    size:'H', cost:28000, rarity:'legendary',
       desc:'Hold fire for a continuous beam that cuts through every enemy in line.',
-      wep:{ style:'beam',         rate:0.22,  dmg:380, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
+      wep:{ style:'beam',         rate:0.22,  dmg:360, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
     { id:'railgun', name:'ECLIPSE RAILGUN', size:'H', cost:30000, rarity:'legendary',
       desc:'Slow, devastating piercing shot. Chance to crit and to stun.',
-      wep:{ style:'railgun-heavy',rate:0.90,  dmg:300, spd:650, col:0x88aaff, heat:70, crit:35, stun:0.25 } },
+      wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:650, col:0x88aaff, heat:70, crit:35, stun:0.25 } },
     { id:'seeker',  name:'SEEKER BEAM',   size:'H', cost:32000, rarity:'legendary',
       desc:'Homing beam that locks on and curves onto its target.',
-      wep:{ style:'apex-beam', homing:true, rate:0, dmg:200, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
+      wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
     { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'exotic',
       desc:'Three charges of a slow plasma orb that shreds everything near its path.',
-      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:90, spd:28, col:0x9900ff, heat:0, area:20, pierce:true } },
+      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:55, spd:28, col:0x9900ff, heat:0, area:20, pierce:true } },
   ];
 
   var ABILITIES = {
@@ -183,6 +183,7 @@
   var MAX_PART_LEVEL = 5, LEVEL_STEP = 0.06;
 
   function partMult(lvl) { return 1 + LEVEL_STEP * ((lvl || 1) - 1); }
+  var CHARGE_RECHARGE = 2.6;   // seconds per charge for Venom Burst and Singularity
   function upgradeCost(part, toLevel) {
     return Math.round((1500 + part.cost * 0.12) * (toLevel - 1) / 100) * 100;
   }
@@ -190,11 +191,13 @@
   // Single-target damage per second while the trigger is held (no heat limit)
   function weaponBurst(w) {
     switch (w.style) {
-      case 'missile':     return w.count * w.dmg / Math.max(0.4, w.lockTime || 1.5);
+      // Swarm's real damage is a share of the target's hull (missile system, see
+      // _acx); for build scoring it counts as an average heavy gun, scaled by level
+      case 'missile':     return 4.0 * w.dmg;
       case 'beam':        return w.dmg;
       case 'apex-beam':   return w.dmg * 1.7;   // 70% of seconds crit for 2x
       case 'revoker':     return 1.5 * w.dmg / (2 * w.maxRange / w.spd); // the return pass doesn't always connect
-      case 'venom-burst': return 3 * (w.dmg + w.dot * 5) / 1.5;
+      case 'venom-burst': return 2 * (w.dmg + w.dot * 5);
       case 'plasma-orb':  return 3 * 7 * w.dmg / 3;
     }
     var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
@@ -208,10 +211,10 @@
   // Long-run damage for weapons limited by ammo/charges instead of heat
   function weaponOwnSustain(w) {
     switch (w.style) {
-      case 'missile':     return 5 * w.count * w.dmg / (5 * Math.max(0.4, w.lockTime || 1.5) + 7);
+      case 'missile':     return 1.4 * w.dmg;
       case 'revoker':     return weaponBurst(w);
-      case 'venom-burst': return (w.dmg + w.dot * 5) / 5;
-      case 'plasma-orb':  return 7 * w.dmg / 5;
+      case 'venom-burst': return (w.dmg + w.dot * 5) / CHARGE_RECHARGE;
+      case 'plasma-orb':  return 7 * w.dmg / CHARGE_RECHARGE;
     }
     return 0;
   }
@@ -303,6 +306,17 @@
       if (lvl <= TIER_DATA[i].maxLvl) return TIER_DATA[i];
     }
     return TIER_DATA[TIER_DATA.length - 1];
+  }
+
+  // Campaign enemies are tuned for an average build (rating ~560). Your ship's
+  // rating (build + upgrade levels) scales them: a stronger ship meets a tougher
+  // opponent, a weaker one an easier one. Exponents below 1 keep upgrades worth
+  // having without letting them trivialise the campaign.
+  var SHIP_FIT_REF = 560;
+  function _shipFit() {
+    var c = compileBuild(build, _partLevel);
+    var r = Math.max(0.75, Math.min(1.7, (c ? c.power : SHIP_FIT_REF) / SHIP_FIT_REF));
+    return { r: r, hp: Math.pow(r, 0.85), dmg: Math.pow(r, 0.55) };
   }
 
   function getLevelConfig(lvl) {
@@ -1210,7 +1224,7 @@
   // ── Venom burst (ARSENIC) state ───────────────────────────────────────────
   var venomCharges      = 3;
   var MAX_VENOM_CHARGES = 3;
-  var VENOM_RECHARGE_TIME = 5.0;
+  var VENOM_RECHARGE_TIME = CHARGE_RECHARGE;
   var venomRechargeTimer  = 0;
   var _venomBursts        = [];
   var _allyHudThrottle  = 0;   // throttle ally HUD DOM updates to ~2/sec
@@ -2008,6 +2022,7 @@
   // Common reset at the start of any run: real build, mode HP, fresh ability + guns
   function _prepPlayerForRun() {
     applyShip();
+    if (typeof _acx !== 'undefined') _acx.reset();   // fresh missiles + rails for this ship, every run
     maxHp = _modeMaxHp(); hp = maxHp;
     for (var i = 0; i < mounts.length; i++) mounts[i].cd = 0;
     _resetAbility();
@@ -3419,7 +3434,6 @@
   function _renderStats() {
     var c = compileBuild(build, _partLevel), ab = ABILITIES[c.ability];
     document.getElementById('ws-stats').innerHTML =
-      '<div class="ws-power"><span>POWER</span><b>' + _fmt(c.power) + '</b></div>' +
       '<div class="ws-stat"><span>HULL</span><b>' + _fmt(c.hp) + '</b></div>' +
       '<div class="ws-stat"><span>BURST DPS</span><b>' + _fmt(c.burst) + '</b></div>' +
       '<div class="ws-stat"><span>SUSTAINED DPS</span><b>' + _fmt(c.sustained) + '</b></div>' +
@@ -3448,7 +3462,6 @@
       }).join('') + '</div>';
       if (size !== slotSize) html += '<div class="ws-hint">These need a ' + SIZE_NAME[size] + ' hardpoint. You can buy them now and equip them after switching wings.</div>';
     }
-    var curPower = compileBuild(build, _partLevel).power;
 
     if (kind === 'weapon' && build.weapons[_wsSel.slot] && build.weapons.filter(Boolean).length > 1) {
       html += '<div class="ws-card ws-card-empty"><div class="ws-card-top"><span class="ws-card-name">LEAVE EMPTY</span></div>' +
@@ -3475,15 +3488,12 @@
 
       var pips = '';
       for (var i = 1; i <= MAX_PART_LEVEL; i++) pips += '<i class="' + (owned && i <= lvl ? 'on' : '') + '"></i>';
-      var delta = candidate ? compileBuild(candidate, _partLevel).power - curPower : null;
-      var deltaHtml = delta === null ? '' :
-        '<span class="ws-delta ' + (delta > 0 ? 'up' : delta < 0 ? 'down' : '') + '">POWER ' + (delta > 0 ? '+' : '') + delta + '</span>';
 
       html += '<div class="ws-card rar-' + p.rarity + (equipped ? ' ws-card-on' : '') + '">' +
         '<div class="ws-card-top"><span class="ws-card-name">' + _esc(p.name) + '</span><span class="ws-rar">' + p.rarity.toUpperCase() + '</span></div>' +
         '<div class="ws-card-stats">' + _partStatsHtml(p, owned ? lvl : 1) + '</div>' +
         '<div class="ws-card-desc">' + _esc(p.desc) + '</div>' +
-        '<div class="ws-card-meta"><span class="ws-pips">' + pips + '</span>' + deltaHtml + '</div>' +
+        '<div class="ws-card-meta"><span class="ws-pips">' + pips + '</span></div>' +
         '<div class="ws-btns">' + btns + '</div></div>';
     });
     document.getElementById('ws-list-title').textContent = titles[kind];
@@ -3768,7 +3778,7 @@
         for (var k = 0; k < players.length; k++) if (players[k].slot === i) { p = players[k]; break; }
         if (p) {
           var you = p.slot === _stellarMySlot;
-          html += '<div style="padding:6px 12px;border:1px solid '+(you?'#ff4':'#0df6')+';font-size:.72em;letter-spacing:.12em;color:'+(you?'#ff4':'#0df')+';">'+(you?'▶ YOU — ':'')+(p.isBot?'BOT: ':'')+p.name+'</div>';
+          html += '<div style="padding:6px 12px;border:1px solid '+(you?'#ff4':'#0df6')+';font-size:.72em;letter-spacing:.12em;color:'+(you?'#ff4':'#0df')+';">'+(you?'▶ YOU — ':'')+(p.isBot?'AI · ':'')+p.name+'</div>';
         } else {
           html += '<div style="padding:6px 12px;border:1px solid #1a2a3a;font-size:.72em;letter-spacing:.12em;color:#1a2a3a;">[ WAITING… ]</div>';
         }
@@ -4033,10 +4043,11 @@
     setTimeout(function() { if (ud.shield) ud.shield.material.opacity = 0; }, 110);
   }
 
-  function fireAllyBullet(ally, target) {
-    _tempV.subVectors(target.position, ally.position);
-    _tempV.x += (Math.random()-0.5) * 0.40;
-    _tempV.y += (Math.random()-0.5) * 0.40;
+  // aimAt: the point the wingman's pilot brain chose (lead + its own error)
+  function fireAllyBullet(ally, aimAt) {
+    _tempV.subVectors(aimAt, ally.position).normalize();
+    _tempV.x += (Math.random()-0.5) * 0.06;
+    _tempV.y += (Math.random()-0.5) * 0.06;
     _tempV.normalize();
     var dir = _tempV.clone();
     var m = new THREE.Mesh(_geoCache.cannon, _getMat(ally.userData.col));
@@ -4056,31 +4067,30 @@
         if (d < nearestDist) { nearestDist = d; nearest = enemies[j]; }
       }
       if (!nearest) continue;
-      _toPlayerV.subVectors(nearest.position, a.position).normalize();
-      if (nearestDist > 55) {
-        _mvV.copy(_toPlayerV).multiplyScalar(ud.spd);
-      } else if (nearestDist > 30) {
-        ud.strafeAngle += dt * 0.6;
-        _mvV.set(Math.sin(ud.strafeAngle), 0, Math.cos(ud.strafeAngle)).multiplyScalar(ud.spd * 0.7);
-      } else {
-        // too close — back off
-        _mvV.copy(_toPlayerV).multiplyScalar(-ud.spd * 0.5);
+      // Wingmen fly the same pilot brain, hunting the nearest enemy. Their threat
+      // is whichever enemy pilot has them in its sights.
+      ud.speed = ud.spd;
+      var thr = null;
+      for (var k = 0; k < enemies.length; k++) {
+        var ea = enemies[k].userData.ai;
+        if (!ea || !ea.fwd) continue;
+        _tempV.subVectors(a.position, enemies[k].position);
+        var dk = _tempV.length();
+        if (dk < 240 && _tempV.dot(ea.fwd) / (dk || 1) > 0.965) { _aiThreat.pos = enemies[k].position; _aiThreat.fwd.copy(ea.fwd); thr = _aiThreat; break; }
       }
-      if (!ud.vel) ud.vel = _mvV.clone();
-      ud.vel.lerp(_mvV, 1 - Math.exp(-2.6 * dt));
-      a.position.addScaledVector(ud.vel, dt);
+      _aiOpts.target = nearest.position; _aiOpts.targetVel = nearest.userData.vel || _aiZero;
+      _aiOpts.threat = thr; _aiOpts.missile = false;
+      _aiOpts.fireRange = 230; _aiOpts.bulletSpd = 75; _aiOpts.fireInt = ud.fireInt;
+      _aiOpts.difficulty = 0.55; _aiOpts.hostile = false;
+      _aiOpts.ground = _planet ? _aiGround : null;
+      _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = 1;
+      var aimAt = _ai.step(a, ud, _aiOpts, dt);
       if (_planet) {
         _pushOutOfObstacles(a.position, 1.8);
         var _ag = _planet.map.heightAt(a.position.x, a.position.z) + 4;
         if (a.position.y < _ag) a.position.y = _ag;
       }
-      _aiQa.copy(a.quaternion); a.lookAt(nearest.position);
-      a.quaternion.copy(_aiQa.slerp(a.quaternion, 1 - Math.exp(-7 * dt)));
-      ud.fireTimer -= dt;
-      if (ud.fireTimer <= 0) {
-        ud.fireTimer = ud.fireInt * (0.8 + Math.random() * 0.5);
-        fireAllyBullet(a, nearest);
-      }
+      if (aimAt) fireAllyBullet(a, aimAt);
     }
   }
 
@@ -5331,7 +5341,7 @@
     g.scale.set(1.4, 1.4, 1.4);
 
     g.userData = {
-      hp: BOSS_HP, maxHp: BOSS_HP, isBoss: true,
+      hp: Math.round(BOSS_HP * _shipFit().hp), maxHp: Math.round(BOSS_HP * _shipFit().hp), isBoss: true,
       phase: 1,
       shield: shield, bossLight: bLight, warnLights: warnLights,
       attackTimer: 3.0,     // first attack after 3s
@@ -6273,6 +6283,192 @@
     }
   }
 
+  // ── AI pilots ──────────────────────────────────────────────────────────────
+  // Every AI ship (enemies and wingmen) flies like a person in a plane, not a
+  // drone: a heading that turns at a limited rate and banks into turns, always
+  // moving forward. It attacks, overshoots and extends, breaks when it's in
+  // someone's gunsight / getting hit / has a missile on it, and limps away when
+  // badly hurt. It only shoots once its nose has been on target for its
+  // reaction time, in bursts, leading the target with a human-sized error.
+  // Each ship rolls its own skill, aggression and reaction time.
+  var _ai = (function() {
+    var tA = new THREE.Vector3(), tB = new THREE.Vector3(), tC = new THREE.Vector3(), tD = new THREE.Vector3();
+    var tE = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), axis = new THREE.Vector3(), qT = new THREE.Quaternion();
+    var CALLSIGNS = ['Raze', 'Kestrel', 'Nyx', 'Halcyon', 'Brick', 'Vesper', 'Jinx', 'Talon', 'Mako', 'Saber', 'Rook', 'Wisp',
+                     'Cinder', 'Grit', 'Lumen', 'Hex', 'Drift', 'Quill', 'Ember', 'Fang', 'Orca', 'Pike', 'Rune', 'Sable'];
+    var BREAK_LINES = ["He's on my six!", 'Break, break!', "Can't shake him!", 'Get him off me!', 'Taking fire, breaking!'];
+    var HURT_LINES = ["I'm hit, pulling out!", 'Taking damage, disengaging!', 'Hull breach, falling back!'];
+    var chatterT = 0;
+    function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
+
+    // Skill centres on the mode's difficulty (0..1); every pilot varies around it
+    function brain(ud, difficulty) {
+      if (ud.ai) return ud.ai;
+      var skill = clamp(difficulty + (Math.random() - 0.5) * 0.35, 0.05, 1);
+      ud.ai = {
+        skill: skill, aggr: Math.random(), react: 0.45 - skill * 0.27 + Math.random() * 0.08,
+        turn: 1.25 + skill * 1.45, state: 'attack', stateT: 0, fwd: null, bank: 0,
+        inCone: 0, burst: 0, shotT: 0, burstCd: 0.4 + Math.random(), lastHp: ud.hp, alarm: 0,
+        evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
+        retreated: false, name: CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
+      };
+      return ud.ai;
+    }
+    function chatter(ai, lines) {
+      var t = performance.now();
+      if (!ai.hostile || t - chatterT < 9000 || Math.random() > 0.35) return;
+      chatterT = t;
+      _acx.radio('INTERCEPT · ' + ai.name.toUpperCase(), lines[Math.floor(Math.random() * lines.length)]);
+    }
+    function setState(ai, s, t) { ai.state = s; ai.stateT = t; }
+
+    // ship: Object3D; ud: its userData (hp, maxHp, speed, vel)
+    // o: { target, targetVel, threat: {pos, fwd}|null, missile: bool, fireRange, bulletSpd, fireInt,
+    //      difficulty, hostile, ground(x,z)|null, bound (half-size)|0, sphere (radius)|0, speedMult }
+    // Returns the aim point (a shared vector) when the pilot fires this frame, else null.
+    function step(ship, ud, o, dt) {
+      var ai = brain(ud, o.difficulty);
+      ai.hostile = o.hostile;
+      if (!ai.fwd) ai.fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ship.quaternion).normalize();
+      ai.stateT -= dt; ai.evadeCd -= dt; ai.burstCd -= dt;
+      var pos = ship.position;
+      var toT = tA.subVectors(o.target, pos), dist = toT.length() || 1;
+      toT.divideScalar(dist);
+
+      // ── What does the pilot notice? (after their reaction time) ──
+      var hit = ud.hp < ai.lastHp - 0.01; ai.lastHp = ud.hp;
+      var sighted = false;
+      if (o.threat) {
+        tB.subVectors(pos, o.threat.pos);
+        var td = tB.length();
+        sighted = td < 240 && tB.dot(o.threat.fwd) / (td || 1) > 0.965;
+      }
+      var danger = hit || sighted || o.missile;
+      ai.alarm = danger ? ai.alarm + dt : 0;
+      if (ai.state !== 'evade' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
+          (o.missile || Math.random() < (0.35 + ai.skill * 0.6))) {
+        setState(ai, 'evade', 0.9 + Math.random() * 0.9);
+        ai.evadeCd = 2.2 + (1 - ai.skill) * 2.4;
+        ai.jinkT = 0;
+        chatter(ai, BREAK_LINES);
+      }
+      if (!ai.retreated && ud.maxHp && ud.hp / ud.maxHp < 0.25 && ai.aggr < 0.45 && ai.state === 'attack') {
+        ai.retreated = true; setState(ai, 'retreat', 3 + Math.random() * 2.5);
+        chatter(ai, HURT_LINES);
+      }
+
+      // ── Where does the pilot want to point? ──
+      var D = tC, spdK = 1;
+      if (ai.state === 'evade') {
+        if ((ai.jinkT -= dt) <= 0) {                        // a hard break, re-picked every ~0.4 s
+          ai.jinkT = 0.3 + Math.random() * 0.3;
+          ai.jink.crossVectors(ai.fwd, UP);
+          if (ai.jink.lengthSq() < 0.01) ai.jink.set(1, 0, 0);
+          ai.jink.normalize().multiplyScalar(Math.random() < 0.5 ? -1 : 1).addScaledVector(UP, (Math.random() - 0.4) * 0.9);
+        }
+        D.copy(ai.fwd).multiplyScalar(0.35).add(ai.jink);
+        spdK = 1.2;
+        if (ai.stateT <= 0) setState(ai, 'attack', 0);
+      } else if (ai.state === 'retreat') {
+        D.copy(toT).negate().addScaledVector(UP, 0.25);
+        spdK = 1.15;
+        if (ai.stateT <= 0) setState(ai, 'attack', 0);
+      } else if (ai.state === 'extend') {
+        D.copy(ai.extDir);
+        spdK = 1.2;
+        if (ai.stateT <= 0) setState(ai, 'attack', 0);
+      } else {
+        // Attack: fly to where the target will be (pursuit with lead)
+        D.copy(o.target).addScaledVector(o.targetVel, Math.min(2, dist / (ud.speed * 1.2 + 1)) * 0.6).sub(pos).normalize();
+        // Too close and still closing: overshoot, extend, come back around
+        var closing = ai.fwd.dot(toT) > 0.5;
+        if (dist < 24 + (1 - ai.aggr) * 22 && closing) {
+          ai.extDir.copy(ai.fwd).addScaledVector(UP, (Math.random() - 0.5) * 0.6);
+          ai.extDir.x += (Math.random() - 0.5) * 0.8; ai.extDir.z += (Math.random() - 0.5) * 0.8;
+          ai.extDir.normalize();
+          setState(ai, 'extend', 1.1 + Math.random() * 1.4);
+        }
+      }
+      D.normalize();
+      // Stay inside the battlefield and above the ground
+      if (o.bound) {
+        var b = o.bound * 0.82;
+        if (Math.abs(pos.x) > b || Math.abs(pos.z) > b) { tD.set(-pos.x, 0, -pos.z).normalize(); D.addScaledVector(tD, 1.4).normalize(); }
+      } else if (o.sphere && pos.length() > o.sphere * 0.8) {
+        tD.copy(pos).normalize().negate(); D.addScaledVector(tD, 1.4).normalize();
+      }
+      if (o.ground) {
+        tE.copy(pos).addScaledVector(ai.fwd, 26);
+        var gh = o.ground(tE.x, tE.z);
+        if (tE.y < gh + 16) { D.y += 1.6; D.normalize(); }
+      }
+
+      // ── Turn toward it at a limited rate, banking into the turn ──
+      var rate = ai.turn * (ai.state === 'evade' ? 1.3 : 1);
+      var cosA = clamp(ai.fwd.dot(D), -1, 1), ang = Math.acos(cosA);
+      if (ang > 1e-4) {
+        axis.crossVectors(ai.fwd, D);
+        if (axis.lengthSq() < 1e-8) axis.copy(UP);
+        axis.normalize();
+        ai.fwd.applyQuaternion(qT.setFromAxisAngle(axis, Math.min(ang, rate * dt))).normalize();
+      }
+      tD.crossVectors(ai.fwd, UP);
+      var lateral = tD.lengthSq() > 1e-6 ? tD.normalize().dot(D) : 0;
+      ai.bank += (clamp(lateral * 1.6, -1.2, 1.2) - ai.bank) * (1 - Math.exp(-4 * dt));
+
+      var spd = ud.speed * spdK * (o.speedMult || 1);
+      if (!ud.vel) ud.vel = new THREE.Vector3();
+      ud.vel.copy(ai.fwd).multiplyScalar(spd);
+      pos.addScaledVector(ud.vel, dt);
+      tE.copy(pos).add(ai.fwd);
+      ship.lookAt(tE);                 // models face +Z
+      ship.rotateZ(ai.bank);           // +X is the model's left, so +roll banks right
+
+      // ── Shoot? Nose on the lead point for the reaction time, then a burst ──
+      if (ai.state === 'evade' || ai.state === 'retreat' || dist > o.fireRange) { ai.inCone = 0; ai.burst = 0; return null; }
+      var lead = 0.45 + ai.skill * 0.5;
+      tB.copy(o.target).addScaledVector(o.targetVel, (dist / (o.bulletSpd || 45)) * lead);
+      if (ai.burst <= 0 && ai.burstCd <= 0) {
+        // Each burst gets its own aim error: smaller for better pilots, bigger at range
+        var e = dist * (0.05 + (1 - ai.skill) * 0.07);
+        ai.err.set((Math.random() - 0.5) * 2 * e, (Math.random() - 0.5) * 2 * e, (Math.random() - 0.5) * 2 * e);
+      }
+      tB.add(ai.err);
+      tE.subVectors(tB, pos).normalize();
+      var cone = 0.935 + ai.skill * 0.035;                  // ~21° for rookies, ~14° for aces
+      ai.inCone = ai.fwd.dot(tE) > cone ? ai.inCone + dt : 0;
+      if (ai.inCone < ai.react) return null;
+      if (ai.burst <= 0) {
+        if (ai.burstCd > 0) return null;
+        ai.burst = 3 + Math.floor(Math.random() * 3);
+        ai.shotT = 0;
+      }
+      if ((ai.shotT -= dt) > 0) return null;
+      ai.shotT = o.fireInt * 0.42;
+      if (--ai.burst <= 0) ai.burstCd = o.fireInt * (1.0 + Math.random() * 0.9);
+      return tB;
+    }
+    return { step: step, brain: brain };
+  }());
+
+  // How good the AI pilots are in the current mode (0..1)
+  function _aiDifficulty() {
+    if (gameMode === 'campaign') return 0.15 + 0.8 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
+    if (gameMode === 'team') return 0.1 + 0.85 * (_skillTier() - 1) / 9;
+    if (gameMode === 'explore') return 0.25 + 0.6 * _explore.danger();
+    return 0.4;
+  }
+  // Is one of the player's missiles closing on this ship?
+  function _missileOn(ship) {
+    var M = _acx.state.msls;
+    for (var i = 0; i < M.length; i++) if (M[i].target === ship && M[i].mesh.position.distanceToSquared(ship.position) < 48400) return true;
+    return false;
+  }
+  var _aiOpts = { target: null, targetVel: null, threat: null, missile: false, fireRange: 230, bulletSpd: 45, fireInt: 1.5,
+                  difficulty: 0.5, hostile: true, ground: null, bound: 0, sphere: 0, speedMult: 1 };
+  var _aiThreat = { pos: null, fwd: new THREE.Vector3() }, _aiZero = new THREE.Vector3();
+  function _aiGround(x, z) { return _planet ? _planet.map.heightAt(x, z) : -1e9; }
+
   function fireEnemyBullet(enemy, dmg, spd, col, spread, targetPos) {
     dmg  = dmg  || 15;
     spd  = spd  || 45;
@@ -6512,6 +6708,9 @@
       setTimeout(function() { if (gameState === 'playing') spawnBoss(); }, 1800);
     } else {
       levelCfg = getLevelConfig(lvl);
+      var _fit = _shipFit();                        // tougher ship, tougher opponent
+      levelCfg.hp = Math.round(levelCfg.hp * _fit.hp);
+      levelCfg.fireDmg = Math.round(levelCfg.fireDmg * _fit.dmg);
       spawnQ   = 1;   // always 1 — campaign is 1v1
       spawnCd  = 0.4; // slight delay so the message shows first
       spawnInt = 999;
@@ -7450,43 +7649,29 @@
       }
 
       var edist = e.position.distanceTo(camera.position);
-      ud.strafeT -= dt;
-      if (ud.strafeT <= 0) {
-        // Mid-range combat across all modes: back off when too close, strafe in sweet spot
-        ud.state = edist < 28 ? 'flee' : edist > 65 ? 'approach' : 'strafe';
-        ud.strafeT   = 0.7 + Math.random() * 1.0;
-        ud.strafeDir = randVec();
-      }
 
-      // In team mode pick nearest target (player or ally); others always chase player
-      var teamTargetPos = camera.position;
+      // In team mode go for the nearest target (player or ally); otherwise the player
+      var teamTargetPos = camera.position, tgtVel = flight.vel, tgtIsPlayer = true;
       if (gameMode === 'team' && allies.length > 0) {
-        var nearestTgt = camera.position, nearestTgtDist = e.position.distanceTo(camera.position);
+        var nearestTgtDist = playerRespawning ? Infinity : edist;
         for (var ti = 0; ti < allies.length; ti++) {
           var td = e.position.distanceTo(allies[ti].position);
-          if (td < nearestTgtDist) { nearestTgtDist = td; nearestTgt = allies[ti].position; }
+          if (td < nearestTgtDist) { nearestTgtDist = td; teamTargetPos = allies[ti].position; tgtVel = allies[ti].userData.vel || _aiZero; tgtIsPlayer = false; }
         }
-        teamTargetPos = nearestTgt;
       }
-
-      _toPlayerV.subVectors(teamTargetPos, e.position).normalize();
-      _mvV.set(0, 0, 0);
-      if (ud.state === 'approach')  _mvV.copy(_toPlayerV);
-      else if (ud.state === 'flee') _mvV.copy(_toPlayerV).negate();
-      else {
-        var blend = 0.15;
-        _mvV.copy(ud.strafeDir).addScaledVector(_toPlayerV, blend).normalize();
-      }
-
       if (ud.slowTimer > 0) { ud.slowTimer -= dt; }
-      var _effSpd = ud.speed * (ud.slowTimer > 0 ? ud.slowMult : 1);
-      // Momentum + eased turning: switching approach/strafe/flee used to flip
-      // direction and facing in a single frame, which read as ships jumping
-      if (!ud.vel) ud.vel = _mvV.clone().multiplyScalar(_effSpd);
-      ud.vel.lerp(_mvV.multiplyScalar(_effSpd), 1 - Math.exp(-2.6 * dt));
-      e.position.addScaledVector(ud.vel, dt);
-      _aiQa.copy(e.quaternion); e.lookAt(teamTargetPos);
-      e.quaternion.copy(_aiQa.slerp(e.quaternion, 1 - Math.exp(-7 * dt)));
+      _aiThreat.pos = camera.position; _aiThreat.fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      _aiOpts.target = teamTargetPos; _aiOpts.targetVel = tgtVel;
+      _aiOpts.threat = playerRespawning ? null : _aiThreat;
+      _aiOpts.missile = _missileOn(e);
+      _aiOpts.fireRange = gameMode === 'campaign' ? 350 : 230;
+      _aiOpts.bulletSpd = ud.fireSpd || 45; _aiOpts.fireInt = ud.fireInt || 1.5;
+      _aiOpts.difficulty = _aiDifficulty(); _aiOpts.hostile = true;
+      _aiOpts.ground = _planet ? _aiGround : null;
+      _aiOpts.bound = gameMode === 'team' ? _teamMapBoundary : 0;
+      _aiOpts.sphere = (gameMode === 'team' || gameMode === 'explore') ? 0 : ARENA_R - 40;
+      _aiOpts.speedMult = ud.slowTimer > 0 ? ud.slowMult : 1;
+      var _aimAt = _ai.step(e, ud, _aiOpts, dt);
       if (gameMode === 'team' && _teamMapBoundary > 0) {
         var bm = _teamMapBoundary - 4;
         if (e.position.x >  bm) { e.position.x =  bm; ud.strafeDir.x *= -1; }
@@ -7524,13 +7709,9 @@
         if (ud.hp <= 0) { killEnemy(i); i--; continue; }
       }
 
-      var fireRange = gameMode === 'campaign' ? 350 : 230;
-      _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
-      ud.fireCd -= dt;
-      if (ud.fireCd <= 0 && edist < fireRange) {
-        fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, ud.fireSpread || 0.22, teamTargetPos);
-        ud.fireCd = (ud.fireInt || 1.5) * (0.7 + Math.random()*0.6);
-      }
+      // Missiles only when the pilot is actually pointed at you
+      if (ud.ai && ud.ai.inCone > 0) _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
+      if (_aimAt) fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt);
     }
 
     // ── Ally AI + bullets (team mode) ─────────────────────────────────────
@@ -7866,8 +8047,8 @@
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
-    // Missiles carried: a missile hardpoint holds SWARM_AMMO (8 salvos of 3)
-    var SWARM_AMMO = 24;
+    // Missiles carried: a missile hardpoint holds SWARM_AMMO (12 salvos of 3)
+    var SWARM_AMMO = 36;
     function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
 
     function reset() {
@@ -7922,7 +8103,7 @@
         mesh.quaternion.setFromUnitVectors(_yUp, dir);
         scene.add(mesh);
         st.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0 + Math.max(0, curThrust), life: STDM.life,
-                       target: st.locked ? st.target : null, smoke: 0, dmg: sw ? sw.w.dmg : 0 });
+                       target: st.locked ? st.target : null, smoke: 0, swarm: sw ? sw.w.dmg / 100 : 0 });
       }
       _sfxMissile();
       if (Math.random() < 0.25) radio('YOU', pick(['Fox two!', 'Fox two, fox two!', 'Missile away!']));
@@ -8037,7 +8218,10 @@
         }
         if (hit) {
           var ud = hit.userData;
-          var dmg = m.dmg ? m.dmg : ud.isBoss ? (ud.maxHp || BOSS_HP) * 0.015 : Math.max(40, (ud.maxHp || 100) * 0.55);
+          // A hit takes a share of the target's hull: 35% (three to kill) for a
+          // standard missile, 40% x part level for each Swarm missile; bosses far less
+          var frac = m.swarm ? 0.40 * m.swarm : 0.35, bossFrac = m.swarm ? 0.010 * m.swarm : 0.015;
+          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * bossFrac : Math.max(40, (ud.maxHp || 100) * frac);
           ud.hp -= dmg * _dmgScale();
           flashShield(hit);
           explode(m.mesh.position, 0xffa040, 40);
@@ -8099,7 +8283,7 @@
     }
 
     return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, onKill: onKill,
-             enemyConsider: enemyConsider, hurt: hurtPlayer, state: st };
+             enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
   }());
 
   // ── Exploration mode ───────────────────────────────────────────────────────
@@ -8841,6 +9025,7 @@
         st = null; levelCfg = null;
       },
       flightLocked: function() { return !!(st && st.warp); },
+      danger: function() { return st && st.sys ? 1 - st.sys.sec : 0.3; },
       tick: function(dt) {
         if (!st) return;
         var now = performance.now();
@@ -10033,6 +10218,9 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
+      return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
+    fit: function() { return _shipFit(); },
     social: _social,
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },

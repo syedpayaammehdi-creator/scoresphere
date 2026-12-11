@@ -280,7 +280,7 @@ function knownNames() {
 const rooms = new Map();
 let rid = 1;
 const ROOM_MAX_PLAYERS = 10;
-const BOT_NAMES = ['NOVA','KIRA','AXEL','SORA','ZINC','BYTE','VEGA','ECHO','HAWK','LYNX'];
+const BOT_NAMES = ['Raze','Kestrel','Nyx','Halcyon','Vesper','Jinx','Talon','Mako','Saber','Rook','Cinder','Wisp'];
 let bni = 0;
 
 function mkRoom() {
