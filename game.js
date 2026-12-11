@@ -1227,6 +1227,7 @@
   var _stellarOnline   = false;
   var _stellarMySlot   = -1;
   var _stellarRoomId   = null;
+  var _blockedNames    = {};    // lowercase names you've blocked (filled by the friends system)
   var _sunRefs = null;             // { light, sphere } of the main sun (explore tints it per system)
   var _onlineNames     = {};   // slot → display name for ally HUD
   var teamMatchTimer   = 120;  // seconds remaining in team deathmatch
@@ -9546,6 +9547,7 @@
     function join() { if (open && !joined && _loggedIn) _net.send({ type: 'chat_join' }); }
 
     function appendLine(m, sys) {
+      if (!sys && m.user && _blockedNames[String(m.user).toLowerCase()]) return;   // blocked pilot
       var empty = msgsEl.querySelector('.chat-empty'); if (empty) empty.remove();
       var line = document.createElement('div');
       if (sys) {
@@ -9734,6 +9736,195 @@
     };
   }());
 
+  // ── Friends, private messages, blocking, play together (server/social.js) ──
+  var _social = (function() {
+    function el(id) { return document.getElementById(id); }
+    var panel = el('friends-panel'), listEl = el('fr-list'), msgEl = el('fr-msg'), toasts = el('social-toasts');
+    var data = { friends: [], incoming: [], outgoing: [], blocked: [] };
+    var tab = 'friends', dmWith = null, dmName = '', unread = {}, pollT = null, msgT = null;
+
+    function esc(t) { return _esc(String(t == null ? '' : t)); }
+    function send(m) { _net.send(m); }
+    function note(text, bad) {
+      msgEl.textContent = text; msgEl.className = bad ? 'bad' : '';
+      clearTimeout(msgT); msgT = setTimeout(function() { msgEl.textContent = ''; }, 5000);
+    }
+    function badge() {
+      var n = data.incoming.length + Object.keys(unread).reduce(function(s, k) { return s + unread[k]; }, 0);
+      var b = el('friends-badge');
+      b.textContent = n ? String(n) : ''; b.style.display = n ? '' : 'none';
+      el('fr-req-n').textContent = data.incoming.length ? '(' + data.incoming.length + ')' : '';
+    }
+    var STATUS = { online: 'In menus', match: 'In a match', offline: 'Offline' };
+    function row(inner, cls) { return '<div class="fr-row ' + (cls || '') + '">' + inner + '</div>'; }
+    function btn(act, user, label, cls) { return '<button class="fr-act ' + (cls || '') + '" data-act="' + act + '" data-user="' + esc(user) + '">' + label + '</button>'; }
+    function render() {
+      Array.prototype.forEach.call(panel.querySelectorAll('.fr-tabs button'), function(b) { b.classList.toggle('on', b.getAttribute('data-tab') === tab); });
+      var h = '';
+      if (tab === 'friends') {
+        var order = { online: 0, match: 1, offline: 2 };
+        var fr = data.friends.slice().sort(function(a, b) { return (order[a.status] - order[b.status]) || a.name.localeCompare(b.name); });
+        h = fr.length ? fr.map(function(f) {
+          var u = unread[f.user] ? '<b class="fr-unread">' + unread[f.user] + '</b>' : '';
+          return row('<span class="fr-dot ' + f.status + '"></span><span class="fr-name">' + esc(f.name) + u + '<small>' + STATUS[f.status] + '</small></span>' +
+            btn('dm', f.user, 'MESSAGE') + (f.status === 'online' ? btn('invite', f.user, 'INVITE', 'hi') : '') +
+            btn('remove', f.user, 'REMOVE', 'dim') + btn('block', f.user, 'BLOCK', 'dim'));
+        }).join('') : '<div class="fr-empty">No friends yet. Add a pilot by their name above.</div>';
+      } else if (tab === 'requests') {
+        h = data.incoming.map(function(f) { return row('<span class="fr-name">' + esc(f.name) + '<small>wants to be friends</small></span>' + btn('accept', f.user, 'ACCEPT', 'hi') + btn('decline', f.user, 'DECLINE', 'dim')); }).join('') +
+            data.outgoing.map(function(f) { return row('<span class="fr-name">' + esc(f.name) + '<small>request sent</small></span>' + btn('cancel', f.user, 'CANCEL', 'dim')); }).join('');
+        if (!h) h = '<div class="fr-empty">No pending requests.</div>';
+      } else {
+        h = data.blocked.map(function(f) { return row('<span class="fr-name">' + esc(f.name) + '<small>blocked: no requests, messages, invites or chat</small></span>' + btn('unblock', f.user, 'UNBLOCK', 'dim')); }).join('') ||
+            '<div class="fr-empty">You haven\'t blocked anyone.</div>';
+      }
+      listEl.innerHTML = h;
+      badge();
+    }
+
+    function open() {
+      panel.classList.add('show'); showList();
+      send({ type: 'friends_list' });
+      clearInterval(pollT); pollT = setInterval(function() { if (panel.classList.contains('show')) send({ type: 'friends_list' }); }, 15000);
+      setTimeout(function() { el('fr-name').focus(); }, 30);
+    }
+    function close() { panel.classList.remove('show'); clearInterval(pollT); dmWith = null; }
+    function showList() { el('fr-main').style.display = ''; el('fr-dm').style.display = 'none'; dmWith = null; render(); }
+    function openDm(user, name) {
+      dmWith = user; dmName = name || user; delete unread[user];
+      el('fr-main').style.display = 'none'; el('fr-dm').style.display = '';
+      el('fr-dm-name').textContent = dmName;
+      el('fr-dm-lines').innerHTML = '<div class="fr-empty">Loading…</div>';
+      send({ type: 'dm_history', with: user });
+      badge();
+      setTimeout(function() { el('fr-dm-text').focus(); }, 30);
+    }
+    function dmLine(from, text, ts) {
+      var mine = from === _currentUser, d = new Date(ts);
+      return '<div class="fr-line' + (mine ? ' mine' : '') + '"><span>' + esc(text) + '</span><small>' +
+             (mine ? 'You' : esc(dmName)) + ' · ' + d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0') + '</small></div>';
+    }
+    function sendDm() {
+      var t = el('fr-dm-text').value.trim();
+      if (!t || !dmWith) return;
+      send({ type: 'dm_send', to: dmWith, text: t });
+      el('fr-dm-text').value = '';
+    }
+
+    // Toasts: requests, invites, messages (buttons only where they make sense)
+    function toast(html, buttons, ms) {
+      var t = document.createElement('div'); t.className = 'soc-toast';
+      t.innerHTML = '<div>' + html + '</div>';
+      if (buttons) {
+        var bar = document.createElement('div'); bar.className = 'soc-toast-btns';
+        buttons.forEach(function(b) {
+          var x = document.createElement('button'); x.textContent = b.label; x.className = b.cls || '';
+          x.addEventListener('click', function() { if (b.fn() !== false) t.remove(); });
+          bar.appendChild(x);
+        });
+        t.appendChild(bar);
+      }
+      toasts.appendChild(t);
+      setTimeout(function() { t.remove(); }, ms || 9000);
+      while (toasts.children.length > 4) toasts.firstChild.remove();
+      return t;
+    }
+
+    // ── Server messages ──
+    _net.on('friends_list', function(m) {
+      data = { friends: m.friends || [], incoming: m.incoming || [], outgoing: m.outgoing || [], blocked: m.blocked || [] };
+      _blockedNames = {};
+      data.blocked.forEach(function(b) { _blockedNames[String(b.name).toLowerCase()] = 1; });
+      if (dmWith && !data.friends.some(function(f) { return f.user === dmWith; })) showList();
+      else if (!dmWith) render(); else badge();
+    });
+    _net.on('friends_error', function(m) { note(m.text, true); });
+    _net.on('friends_notice', function(m) { note(m.text); if (!panel.classList.contains('show')) toast(esc(m.text)); });
+    _net.on('friend_request', function(m) {
+      toast('<b>' + esc(m.name) + '</b> wants to be friends', [
+        { label: 'ACCEPT', cls: 'hi', fn: function() { send({ type: 'friend_accept', user: m.from }); } },
+        { label: 'LATER', fn: function() {} }]);
+    });
+    _net.on('friend_accepted', function(m) { toast('<b>' + esc(m.name) + '</b> accepted your friend request'); });
+    _net.on('dm', function(m) {
+      var other = m.from === _currentUser ? m.to : m.from;
+      if (dmWith === other && panel.classList.contains('show')) {
+        var lines = el('fr-dm-lines'), empty = lines.querySelector('.fr-empty'); if (empty) empty.remove();
+        lines.insertAdjacentHTML('beforeend', dmLine(m.from, m.text, m.ts));
+        lines.scrollTop = lines.scrollHeight;
+        return;
+      }
+      if (m.from === _currentUser) return;
+      unread[other] = (unread[other] || 0) + 1; badge(); if (tab === 'friends' && !dmWith) render();
+      toast('<b>' + esc(m.name) + ':</b> ' + esc(m.text.length > 80 ? m.text.slice(0, 80) + '…' : m.text),
+            gameState === 'home' ? [{ label: 'REPLY', cls: 'hi', fn: function() { open(); openDm(other, m.name); } }] : null);
+    });
+    _net.on('dm_history', function(m) {
+      if (m.with !== dmWith) return;
+      var lines = el('fr-dm-lines');
+      lines.innerHTML = m.lines.length ? m.lines.map(function(l) { return dmLine(l.f, l.t, l.ts); }).join('') : '<div class="fr-empty">No messages yet. Say hi.</div>';
+      lines.scrollTop = lines.scrollHeight;
+    });
+    _net.on('friend_invite', function(m) {
+      toast('<b>' + esc(m.name) + '</b> invited you to an online 5v5 (same team)', [
+        { label: 'JOIN', cls: 'hi', fn: function() {
+          if (gameState !== 'home') { toast('Finish or quit your current game first, then accept from the invite.'); return false; }
+          send({ type: 'invite_answer', from: m.from, yes: true });
+        } },
+        { label: 'DECLINE', fn: function() { send({ type: 'invite_answer', from: m.from, yes: false }); } }], 60000);
+    });
+    // Both players were told to go: open the online lobby; the server seats you together
+    _net.on('party_go', function(m) {
+      if (gameState !== 'home') { toast(esc(m.name) + ' is ready. Finish your game to join them.'); return; }
+      close();
+      toast('Joining ' + esc(m.name) + '\'s squad…');
+      _stellarConnectOnline();
+    });
+    _net.on('auth_ok', function() { send({ type: 'friends_list' }); });
+
+    // ── UI wiring ──
+    el('friends-btn').addEventListener('click', open);
+    el('fr-close').addEventListener('click', close);
+    el('fr-dm-back').addEventListener('click', function() { showList(); send({ type: 'friends_list' }); });
+    el('fr-add-btn').addEventListener('click', function() {
+      var n = el('fr-name').value.trim(); if (!n) return;
+      send({ type: 'friend_add', name: n }); el('fr-name').value = ''; note('Request sent to ' + n + '…');
+    });
+    el('fr-block-btn').addEventListener('click', function() {
+      var n = el('fr-name').value.trim(); if (!n) { note('Type the pilot name to block first.', true); return; }
+      if (!confirm('Block ' + n + '? They won\'t be able to friend, message or invite you, and you won\'t see their chat.')) return;
+      send({ type: 'friend_block', name: n }); el('fr-name').value = '';
+    });
+    el('fr-dm-send').addEventListener('click', sendDm);
+    ['fr-name', 'fr-dm-text'].forEach(function(id) {
+      el(id).addEventListener('keydown', function(e) {
+        e.stopPropagation();                        // typing never drives the menu or the ship
+        if (e.key === 'Enter') { if (id === 'fr-dm-text') sendDm(); else el('fr-add-btn').click(); }
+        if (e.key === 'Escape') close();
+      });
+    });
+    panel.querySelector('.fr-tabs').addEventListener('click', function(e) {
+      var b = e.target.closest('button'); if (!b) return;
+      tab = b.getAttribute('data-tab'); render();
+    });
+    listEl.addEventListener('click', function(e) {
+      var b = e.target.closest('.fr-act'); if (!b) return;
+      var act = b.getAttribute('data-act'), user = b.getAttribute('data-user');
+      var f = data.friends.concat(data.incoming, data.outgoing, data.blocked).filter(function(x) { return x.user === user; })[0];
+      var name = f ? f.name : user;
+      if (act === 'dm') openDm(user, name);
+      else if (act === 'invite') send({ type: 'friend_invite', user: user });
+      else if (act === 'accept') send({ type: 'friend_accept', user: user });
+      else if (act === 'decline') send({ type: 'friend_decline', user: user });
+      else if (act === 'cancel') send({ type: 'friend_cancel', user: user });
+      else if (act === 'unblock') send({ type: 'friend_unblock', user: user });
+      else if (act === 'remove') { if (confirm('Remove ' + name + ' from your friends?')) send({ type: 'friend_remove', user: user }); }
+      else if (act === 'block') { if (confirm('Block ' + name + '? This also removes them as a friend.')) send({ type: 'friend_block', user: user }); }
+    });
+    badge();
+    return { open: open, close: close, _data: function() { return data; }, _dm: openDm };
+  }());
+
   // ── Login screen logic ──────────────────────────────────────────────────────
   (function() {
     var loginScreen  = document.getElementById('login-screen');
@@ -9842,6 +10033,7 @@
     userInput.addEventListener('keydown', function(e) { if (e.key === 'Enter') passInput.focus(); });
 
     document.getElementById('signout-btn').addEventListener('click', function() {
+      _social.close();
       signOutLocal();
       homeEl.style.display = 'none';
       loginScreen.style.display = 'flex';
@@ -9897,6 +10089,7 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    social: _social,
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)

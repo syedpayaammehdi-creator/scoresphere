@@ -6,6 +6,7 @@ const path   = require('path');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
+const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
 
 const PORT     = process.env.PORT || 8080;
@@ -142,6 +143,33 @@ const saves = {};
 let saveSaves = function () {};
 const SAVE_PARTS = { main: 1, explore: 1 };
 const SAVE_MAX_BYTES = 60000;
+
+// ── Friends, private messages, blocking, play-together (server/social.js) ────
+const socialData = {}, dmData = {};
+let saveSocial = function () {}, saveDms = function () {};
+function userStatus(u) {
+  const set = socketsOf(u);
+  if (!set.size) return 'offline';
+  if (ranked.inMatch(u)) return 'match';
+  for (const s of set) if (s._room && s._room.state === 'playing') return 'match';
+  return 'online';
+}
+const social = createSocial({
+  social: socialData, dms: dmData,
+  send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
+  exists: function (u) { return !!accounts[u]; },
+  display: function (u) { return accounts[u] ? accounts[u].user : u; },
+  status: userStatus,
+  checkText: function (u, text) {
+    const r = mod.checkChat(u, text, knownNames());
+    enforce(r.penalty);
+    return r;
+  },
+  onChange: function () { saveSocial(); },
+  onDmChange: function () { saveDms(); },
+});
+// Friends see each other come online / go offline
+function presenceChanged(u) { social.friendsOf(u).forEach(function (f) { if (socketsOf(f).size) social.push(f); }); }
 
 // ── Real-time ship sync (server/netsync.js) ───────────────────────────────────
 // Casual rooms join their humans as 's<socket id>' (the lobby has its own
@@ -290,9 +318,10 @@ function startBot(room, p) {
 
 function fillBots(room) {
   while (room.players.length < room.maxP) {
-    const slot=room.players.length;
+    const slot=freeSlot(room, null);
     room.players.push({slot,name:BOT_NAMES[bni++%BOT_NAMES.length],socket:null,isBot:true,timer:null});
   }
+  room.players.sort(function (a, b) { return a.slot - b.slot; });
 }
 
 function tryStart(room) {
@@ -313,12 +342,31 @@ function tryStart(room) {
   }
 }
 
+function freeSlot(room, team) {
+  const used = {};
+  room.players.forEach(function (p) { used[p.slot] = 1; });
+  for (let s = 0; s < room.maxP; s++) if (!used[s] && (!team || teamOf(s) === team)) return s;
+  for (let s = 0; s < room.maxP; s++) if (!used[s]) return s;
+  return -1;
+}
 function joinRoom(socket, name) {
-  const room = findLobby() || mkRoom();
-  const slot=room.players.length;
+  // A friend you accepted an invite from: sit in their lobby, on their team
+  let room = null, team = null;
+  const partner = socket._user && social.partnerOf(socket._user);
+  if (partner) {
+    for (const r of rooms.values()) {
+      if (r.state !== 'lobby' || r.players.length >= r.maxP) continue;
+      const mate = r.players.find(function (p) { return p.socket && p.socket._user === partner; });
+      if (mate) { room = r; team = teamOf(mate.slot); break; }
+    }
+    if (room) { social.seated(socket._user); social.seated(partner); }
+  }
+  if (!room) room = findLobby() || mkRoom();
+  const slot = freeSlot(room, team);
   const p={slot,name,socket,isBot:false,timer:null};
   socket._room=room; socket._player=p;
   room.players.push(p);
+  room.players.sort(function (a, b) { return a.slot - b.slot; });
   broadcast(room,{type:'joined',slot,name},socket);
   send(socket,{type:'lobby',roomId:room.id,yourSlot:slot,players:room.players.map(q=>({slot:q.slot,name:q.name,isBot:q.isBot}))});
   // Start immediately if full, else wait 20s for more humans before filling with bots
@@ -337,6 +385,7 @@ function authOk(socket, acc, token) {
   const st = mod.status(key);
   send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0,
                   rank: ranked.standing(key) });
+  if (userSockets.get(key).size === 1) presenceChanged(key);
 }
 function authErr(socket, msg, extra) { send(socket, Object.assign({ type: 'auth_err', msg: msg }, extra || {})); }
 function loginBlocked(socket, key) {
@@ -394,7 +443,9 @@ async function handleAuth(socket, msg) {
 const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
                       signup:1, login:1, login_token:1, logout:1,
                       ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1,
-                      pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1 };
+                      pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1,
+                      friends_list:1, friend_add:1, friend_accept:1, friend_decline:1, friend_cancel:1, friend_remove:1,
+                      friend_block:1, friend_unblock:1, dm_send:1, dm_history:1, friend_invite:1, invite_answer:1 };
 // Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
 // general flood counter and has its own per-socket caps in the handlers below
 const HIGH_RATE = { pvp_state:1, pvp_hit:1 };
@@ -449,6 +500,19 @@ function handle(socket, raw) {
       break;
     }
     case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
+
+    case 'friends_list':   send(socket, social.list(socket._user)); break;
+    case 'friend_add':     social.request(socket._user, msg.name); break;
+    case 'friend_accept':  social.accept(socket._user, String(msg.user || '')); break;
+    case 'friend_decline': social.decline(socket._user, String(msg.user || '')); break;
+    case 'friend_cancel':  social.cancel(socket._user, String(msg.user || '')); break;
+    case 'friend_remove':  social.remove(socket._user, String(msg.user || '')); break;
+    case 'friend_block':   social.block(socket._user, msg.name || msg.user); break;
+    case 'friend_unblock': social.unblock(socket._user, String(msg.user || '')); break;
+    case 'dm_send':        social.dm(socket._user, String(msg.to || ''), msg.text); break;
+    case 'dm_history':     send(socket, social.history(socket._user, String(msg.with || ''))); break;
+    case 'friend_invite':  social.invite(socket._user, String(msg.user || '')); break;
+    case 'invite_answer':  social.answerInvite(socket._user, String(msg.from || ''), !!msg.yes); break;
 
     case 'save_get':
       send(socket, { type: 'save_data', data: saves[socket._user] || null });
@@ -531,7 +595,7 @@ function onClose(socket) {
   if (socket._user) {
     socketsOf(socket._user).delete(socket);
     // Last connection gone: leave the ranked queue, or forfeit a running match
-    if (!socketsOf(socket._user).size) { ranked.leave(socket._user); sync.leave('u:' + socket._user); }
+    if (!socketsOf(socket._user).size) { ranked.leave(socket._user); sync.leave('u:' + socket._user); presenceChanged(socket._user); }
   }
   if (socket._sid) sync.leave('s' + socket._sid);
   if (chatSockets.has(socket)) {
@@ -634,10 +698,14 @@ async function main() {
   Object.assign(accounts, await store.loadMap('accounts'));
   Object.assign(ranks, await store.loadMap('ranks'));
   Object.assign(saves, await store.loadMap('saves'));
+  Object.assign(socialData, await store.loadMap('social'));
+  Object.assign(dmData, await store.loadMap('dms'));
   mod.load({ players: await store.loadMap('mod_players'), grudges: await store.loadMap('mod_grudges') });
   saveAccounts   = store.track('accounts', accounts);
   saveRanks      = store.track('ranks', ranks);
   saveSaves      = store.track('saves', saves);
+  saveSocial     = store.track('social', socialData);
+  saveDms        = store.track('dms', dmData);
   saveModPlayers = store.track('mod_players', mod.state.players);
   saveModGrudges = store.track('mod_grudges', mod.state.grudges);
   server.listen(PORT, function () {

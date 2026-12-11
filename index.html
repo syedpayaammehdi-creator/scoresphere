@@ -1045,6 +1045,51 @@
     .sens-val { min-width: 48px; color: var(--accent, #f0a83a); font-variant-numeric: tabular-nums; }
     #pause-screen .sens-row { width: min(420px, 86vw); }
     body.touch .hint-desk-block { display: none !important; }
+    /* ── Friends ── */
+    #friends-badge { display: inline-block; min-width: 18px; padding: 1px 6px; margin-left: 6px; border-radius: 9px; background: var(--accent);
+      color: #111; font: 700 12px/16px var(--cond, 'Barlow Condensed'); text-align: center; vertical-align: 2px; }
+    #friends-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 75; display: none; flex-direction: column;
+      width: min(560px, 94vw); height: min(560px, 88vh); background: rgba(10,13,17,0.97); border: 1px solid var(--line-2);
+      border-top: 3px solid var(--accent); padding: 16px 18px; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+    #friends-panel.show { display: flex; }
+    .fr-head { display: flex; justify-content: space-between; align-items: center; font: 700 22px/1 'Barlow Condensed', sans-serif; margin-bottom: 12px; }
+    #fr-main, #fr-dm { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+    .fr-add { display: flex; gap: 8px; }
+    .fr-add input, .fr-dm-input input { flex: 1; min-width: 0; background: rgba(255,255,255,0.05); border: 1px solid var(--line-2); color: var(--ink);
+      padding: 8px 10px; font: 500 15px 'Barlow', sans-serif; }
+    .fr-add .btn, .fr-dm-input .btn { flex: none; width: auto; margin: 0; padding: 8px 16px; font-size: 14px; white-space: nowrap; }
+    #fr-msg { min-height: 18px; margin: 6px 0; font-size: 13px; color: #7dffb8; } #fr-msg.bad { color: #ff8a7a; }
+    .fr-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); }
+    .fr-tabs button { background: none; border: none; color: var(--ink-3); padding: 8px 12px; font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 1px;
+      text-transform: uppercase; cursor: pointer; border-bottom: 2px solid transparent; }
+    .fr-tabs button.on { color: var(--ink); border-bottom-color: var(--accent); }
+    .fr-tabs b { color: var(--accent); }
+    #fr-list { flex: 1; overflow-y: auto; margin-top: 4px; }
+    .fr-row { display: flex; align-items: center; gap: 6px; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+    .fr-dot { width: 9px; height: 9px; border-radius: 50%; flex: none; background: #4a525b; }
+    .fr-dot.online { background: #5dff9c; } .fr-dot.match { background: var(--accent); }
+    .fr-name { flex: 1; min-width: 0; font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .fr-name small { display: block; font-size: 12px; font-weight: 500; color: var(--ink-3); letter-spacing: .5px; }
+    .fr-unread { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--accent); color: #111; font-size: 11px; vertical-align: 2px; }
+    .fr-act { background: transparent; border: 1px solid var(--line-2); color: var(--ink-2); padding: 6px 9px; font: 600 12px 'Barlow Condensed', sans-serif;
+      letter-spacing: 1px; cursor: pointer; white-space: nowrap; }
+    .fr-act.hi { border-color: var(--accent); color: var(--accent); } .fr-act.dim { color: var(--ink-3); }
+    .fr-act:hover { background: rgba(255,255,255,0.06); }
+    .fr-empty { padding: 18px 4px; color: var(--ink-3); font-size: 14px; }
+    .fr-dm-head { display: flex; align-items: center; gap: 12px; font-size: 18px; font-weight: 700; margin-bottom: 8px; }
+    #fr-dm-lines { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 6px 2px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+    .fr-line { max-width: 80%; align-self: flex-start; background: rgba(255,255,255,0.06); padding: 6px 10px; font: 500 15px/1.3 'Barlow', sans-serif; }
+    .fr-line.mine { align-self: flex-end; background: var(--accent-dim); }
+    .fr-line small { display: block; font-size: 11px; color: var(--ink-3); margin-top: 2px; }
+    .fr-dm-input { display: flex; gap: 8px; margin-top: 8px; }
+    #social-toasts { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 90; display: flex; flex-direction: column; gap: 8px;
+      width: min(420px, 92vw); pointer-events: none; }
+    .soc-toast { pointer-events: auto; background: rgba(10,13,17,0.96); border: 1px solid var(--line-2); border-left: 3px solid var(--accent);
+      padding: 10px 12px; font: 500 15px/1.3 'Barlow', sans-serif; color: var(--ink); box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+    .soc-toast-btns { display: flex; gap: 8px; margin-top: 8px; }
+    .soc-toast-btns button { background: transparent; border: 1px solid var(--line-2); color: var(--ink-2); padding: 6px 12px; font: 600 13px 'Barlow Condensed', sans-serif; letter-spacing: 1px; cursor: pointer; }
+    .soc-toast-btns button.hi { border-color: var(--accent); color: var(--accent); }
+    @media (max-width: 560px) { .fr-row { flex-wrap: wrap; } .fr-name { flex-basis: calc(100% - 20px); } .fr-act { padding: 8px 10px; } }
     /* ── PvP name tags ── */
     #pvp-labels { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
     .pvp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: -18px 0 0 -40px; width: 80px; text-align: center;
@@ -1204,9 +1249,10 @@
       <div class="menu-group">Multiplayer</div>
       <button class="menu-item" id="team-btn"      data-desc="Five-a-side squadron battle, against AI or online.">Team Battle 5v5</button>
       <button class="menu-item" id="ranked-btn"    data-desc="Matchmade 5v5. Win to climb from Rookie to Rifter.">Ranked</button>
+      <button class="menu-item" id="friends-btn"   data-desc="Add pilots, see who's online, send private messages and invite friends to fly 5v5 on your team.">Friends <span id="friends-badge" style="display:none"></span></button>
       <div class="menu-group">Hangar</div>
       <button class="menu-item" id="hangar-btn"    data-desc="Swap cores, wings, engines and weapons. Everything is earned in play.">Workshop</button>
-      <p id="menu-desc">Endless waves that get meaner every round. See how long you last.</p>
+      <p id="menu-desc">Fly a living star cluster. Scan for hidden signals, salvage wrecks, hack relays, raid pirate dens and sell the haul.</p>
     </nav>
 
     <footer class="home-bottom">
@@ -1596,6 +1642,25 @@
   <!-- Three.js core -->
   <!-- Touch controls (shown only on touch-capable devices during gameplay) -->
   <div id="pvp-labels"></div>
+  <div id="friends-panel" role="dialog" aria-label="Friends">
+    <div class="fr-head"><span>Friends</span><button id="fr-close" class="foot-btn">Close</button></div>
+    <div id="fr-main">
+      <div class="fr-add">
+        <input id="fr-name" maxlength="16" placeholder="Pilot name" autocomplete="off" spellcheck="false">
+        <button id="fr-add-btn" class="btn">ADD FRIEND</button>
+        <button id="fr-block-btn" class="foot-btn">Block</button>
+      </div>
+      <div id="fr-msg"></div>
+      <div class="fr-tabs"><button data-tab="friends" class="on">Friends</button><button data-tab="requests">Requests <b id="fr-req-n"></b></button><button data-tab="blocked">Blocked</button></div>
+      <div id="fr-list"></div>
+    </div>
+    <div id="fr-dm" style="display:none">
+      <div class="fr-dm-head"><button id="fr-dm-back" class="foot-btn">← Back</button><span id="fr-dm-name"></span></div>
+      <div id="fr-dm-lines"></div>
+      <div class="fr-dm-input"><input id="fr-dm-text" maxlength="300" placeholder="Message…" autocomplete="off"><button id="fr-dm-send" class="btn">SEND</button></div>
+    </div>
+  </div>
+  <div id="social-toasts"></div>
   <div id="ex-hud">
     <div id="ex-marks"></div>
     <div id="ex-sys"></div>
