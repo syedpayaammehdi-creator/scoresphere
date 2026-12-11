@@ -647,6 +647,14 @@
       background: linear-gradient(0deg, rgba(255,150,40,0.38) var(--fuel, 100%), rgba(40,20,0,0.45) var(--fuel, 100%));
     }
     #touch-boost-btn.on { color: #fff; border-color: #ffd27a; }
+    /* YAW toggle: beside BOOST, above the stick area. Lit = sideways stick yaws flat */
+    #touch-yaw-btn {
+      left: calc(var(--tc-l) + var(--tc-thr-w) + var(--tc-gap)); bottom: calc(var(--tc-b) + min(62vh, 300px) + var(--tc-gap));
+      width: calc(var(--tc-sm) * 1.25); height: var(--tc-sm); border-radius: 12px;
+      border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.38); color: rgba(255,255,255,0.6); font-size: 12px; letter-spacing: 1px;
+    }
+    #touch-yaw-btn.on { border-color: #8fe4ff; color: #fff; background: rgba(40,140,200,0.35); }
+    body.touch.explore #ex-nav { top: calc(var(--tc-b) + var(--tc-sm) + 70px); }
     #touch-boost-btn.empty { opacity: 0.45; }
     #touch-throttle-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
       background: linear-gradient(0deg, rgba(0,255,140,0.6), rgba(0,255,140,0.2)); }
@@ -1698,6 +1706,7 @@
     <button id="touch-cam-btn">CAM</button>
     <button id="touch-tgt-btn">TGT</button>
     <button id="touch-boost-btn">BOOST</button>
+    <button id="touch-yaw-btn">YAW</button>
     <button id="touch-scan-btn">SCAN</button>
     <button id="touch-nav-btn">NAV</button>
     <button id="touch-warp-btn">WARP</button>

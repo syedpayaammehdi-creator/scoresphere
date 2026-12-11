@@ -4252,6 +4252,17 @@
     tap('touch-msl-btn', function() { _acx.fire(); _buzz(25); });
     tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
     tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
+    // YAW toggle: sideways stick yaws (wings level) instead of banking into a turn
+    var yawBtn = document.getElementById('touch-yaw-btn');
+    function showYaw() { yawBtn.classList.toggle('on', flight.yawMode); yawBtn.textContent = flight.yawMode ? 'YAW ON' : 'YAW OFF'; }
+    showYaw();
+    yawBtn.addEventListener('touchstart', function(e) {
+      e.preventDefault();
+      flight.yawMode = !flight.yawMode;
+      showYaw();
+      try { localStorage.setItem('sa_yawmode', flight.yawMode ? '1' : '0'); } catch (err) {}
+      _buzz(15);
+    }, { passive: false });
     // Hold BOOST: same limited fuel as F on desktop
     var boostBtn = document.getElementById('touch-boost-btn');
     boostBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.boost = true; boostBtn.classList.add('on'); }, { passive: false });
@@ -7049,7 +7060,8 @@
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
-    yawIn: 0, boost: false, boostFuel: 1      // Q/E rudder, Shift afterburner
+    yawIn: 0, boost: false, boostFuel: 1,     // Q/E rudder, Shift afterburner
+    yawMode: (function() { try { return localStorage.getItem('sa_yawmode') === '1'; } catch (e) { return false; } }())   // touch YAW toggle
   };
   var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
@@ -7125,9 +7137,11 @@
       // Bank assist: level the wings (desktop) or bank into the turn (touch),
       // faded out when the nose points near straight up/down
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
-      // Bank into cursor / touch turns; wings come level as the stick centres
-      var wantBank = -S.x * (flight.touchStick ? FLIGHT.autoBank : FLIGHT.cursorBank);
-      tRoll += (wantBank - bank) * (flight.touchStick ? 2.2 : 3.2) * (1 - Math.abs(_flFwd.y));
+      // Bank into cursor / touch turns; wings come level as the stick centres.
+      // Touch YAW mode: sideways stick slides the nose flat, wings held level.
+      var flat = flight.touchStick && flight.yawMode;
+      var wantBank = flat ? 0 : -S.x * (flight.touchStick ? FLIGHT.autoBank : FLIGHT.cursorBank);
+      tRoll += (wantBank - bank) * (flat ? 3.5 : flight.touchStick ? 2.2 : 3.2) * (1 - Math.abs(_flFwd.y));
     }
 
     // Rotational inertia: angular velocity eases toward the commanded rates
