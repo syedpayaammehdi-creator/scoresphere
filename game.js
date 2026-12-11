@@ -1925,18 +1925,59 @@
     }
     build = _sanitizeBuild(d.build);
     applyShip();
-    saveProgress();
+    saveProgress(d.t || 0);          // normalise, but a fresh/empty save must not look newer than the cloud
   }
 
-  function saveProgress() {
+  // keepT: write without marking it as new progress (used when just loading)
+  function saveProgress(keepT) {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
         chips: chips, ownedParts: ownedParts, build: build,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
+        t: keepT !== undefined ? keepT : Date.now(),
       }));
     } catch(e) {}
+    if (keepT === undefined) _cloud.push('main');
   }
+
+  // ── Cloud saves ──────────────────────────────────────────────────────────
+  // Local storage can vanish (Safari clears it for itch.io's game frame), so
+  // progress is mirrored to the pilot's account on the server. On sign-in the
+  // newer copy wins: cloud -> local, or local -> cloud.
+  var _cloud = (function() {
+    var timers = {};
+    function key(part) {
+      return part === 'main' ? _saveKey() : 'stellar_explore_v1' + (_currentUser ? '_' + _currentUser : '');
+    }
+    function read(part) { try { return JSON.parse(localStorage.getItem(key(part))); } catch (e) { return null; } }
+    function write(part, d) { try { localStorage.setItem(key(part), JSON.stringify(d)); } catch (e) {} }
+    function push(part, now) {
+      if (!_loggedIn || !_currentUser) return;
+      clearTimeout(timers[part]);
+      timers[part] = setTimeout(function() {
+        var d = read(part);
+        if (!d) return;
+        if (!d.t) { d.t = 1; write(part, d); }      // saves from before cloud sync
+        _net.send({ type: 'save_put', part: part, data: d });
+      }, now ? 0 : 2500);
+    }
+    _net.on('save_data', function(m) {
+      var c = (m && m.data) || {}, pulled = false;
+      ['main', 'explore'].forEach(function(part) {
+        var local = read(part), remote = c[part];
+        var lt = (local && local.t) || 0, rt = (remote && remote.t) || 0;
+        if (remote && rt > lt) { write(part, remote); pulled = true; }
+        else if (local && (lt > rt || !remote)) push(part, true);
+      });
+      if (pulled && gameState === 'home') { loadProgress(); updateHomeInfo(); }
+    });
+    // Leaving the page: send anything still waiting
+    window.addEventListener('pagehide', function() {
+      Object.keys(timers).forEach(function(part) { clearTimeout(timers[part]); var d = read(part); if (d && _loggedIn) _net.send({ type: 'save_put', part: part, data: d }); });
+    });
+    return { push: push, pull: function() { if (_loggedIn) _net.send({ type: 'save_get' }); } };
+  }());
 
   // Compiles a build into the live combat state (mounts, primary weapon, HP, ability...).
   // useLevels=false flies every part at level 1 (training lessons, for fairness).
@@ -8209,7 +8250,11 @@
         earned: d.earned | 0, sites: d.sites | 0
       };
     }
-    function persist() { try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch (e) {} }
+    function persist() {
+      save.t = Date.now();
+      try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch (e) {}
+      _cloud.push('explore');
+    }
     function cap() { return UP.cargo.cap[save.up.cargo]; }
     function cargoValue() { return save.cargo.reduce(function(s, c) { return s + c.v; }, 0); }
 
@@ -9793,6 +9838,7 @@
     function afterLogin() {
       loginScreen.style.display = 'none';
       loadProgress();
+      _cloud.pull();                 // newer progress from another session/device wins
       document.getElementById('home-user-name').textContent = _getDisplayName();
       homeEl.style.display = 'flex';
       updateHomeInfo();
@@ -9839,6 +9885,8 @@
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
+    grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
+    progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)
     fly: function(b) { build = b; applyBuild(b, false); _prepPlayerForRun(); return wep.style; },
     lockInfo: function() { return { std: !!_acx.state.locked, stdTarget: !!_acx.state.target, lockAcquired: lockAcquired, ammo: missileAmmo,

@@ -133,6 +133,16 @@ const ranked = createRankedService({
 });
 const rankedReports = new Map();   // username -> { startedAt, lastKills } for the cheat checks
 
+// ── Cloud saves ───────────────────────────────────────────────────────────────
+// Browsers can lose local storage (Safari wipes third-party storage, which is
+// what an itch.io game frame is), so each pilot's progress also lives here.
+// One record per user: { main: {...}, explore: {...} }; each part carries the
+// client's timestamp `t` and an older copy never replaces a newer one.
+const saves = {};
+let saveSaves = function () {};
+const SAVE_PARTS = { main: 1, explore: 1 };
+const SAVE_MAX_BYTES = 60000;
+
 // ── Real-time ship sync (server/netsync.js) ───────────────────────────────────
 // Casual rooms join their humans as 's<socket id>' (the lobby has its own
 // socket); ranked matches join players as 'u:<username>' on their main socket.
@@ -384,7 +394,7 @@ async function handleAuth(socket, msg) {
 const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
                       signup:1, login:1, login_token:1, logout:1,
                       ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1,
-                      pvp_state:1, pvp_hit:1, pvp_died:1 };
+                      pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1 };
 // Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
 // general flood counter and has its own per-socket caps in the handlers below
 const HIGH_RATE = { pvp_state:1, pvp_hit:1 };
@@ -439,6 +449,24 @@ function handle(socket, raw) {
       break;
     }
     case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
+
+    case 'save_get':
+      send(socket, { type: 'save_data', data: saves[socket._user] || null });
+      break;
+    case 'save_put': {
+      const t = Date.now();                          // at most one upload per second per socket
+      if (t - (socket._saveT || 0) < 1000) break;
+      socket._saveT = t;
+      if (!SAVE_PARTS[msg.part] || !msg.data || typeof msg.data !== 'object' || Array.isArray(msg.data)) break;
+      const json = JSON.stringify(msg.data);
+      if (json.length > SAVE_MAX_BYTES) break;
+      const rec = saves[socket._user] || (saves[socket._user] = {});
+      const prev = rec[msg.part];
+      if (prev && (+prev.t || 0) > (+msg.data.t || 0)) break;     // never overwrite newer progress
+      rec[msg.part] = JSON.parse(json);
+      saveSaves();
+      break;
+    }
     case 'chat_join':
       socket._chatName = socket._display;
       chatSockets.add(socket);
@@ -605,9 +633,11 @@ server.on('upgrade',(req,socket)=>{
 async function main() {
   Object.assign(accounts, await store.loadMap('accounts'));
   Object.assign(ranks, await store.loadMap('ranks'));
+  Object.assign(saves, await store.loadMap('saves'));
   mod.load({ players: await store.loadMap('mod_players'), grudges: await store.loadMap('mod_grudges') });
   saveAccounts   = store.track('accounts', accounts);
   saveRanks      = store.track('ranks', ranks);
+  saveSaves      = store.track('saves', saves);
   saveModPlayers = store.track('mod_players', mod.state.players);
   saveModGrudges = store.track('mod_grudges', mod.state.grudges);
   server.listen(PORT, function () {
