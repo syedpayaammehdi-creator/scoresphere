@@ -1833,6 +1833,7 @@
   var _currentUser = null;   // lowercase username, also the local save key
   var _displayName = null;
   var _loggedIn    = false;
+  var _guest       = false;  // offline guest: local saves, AI-only 5v5, no online features
 
   function _loadSession() { try { return JSON.parse(localStorage.getItem(SESSION_KEY)); } catch(e) { return null; } }
   function _saveSession(sess) {
@@ -3736,6 +3737,7 @@
 
   // ── Battle mode dialog ─────────────────────────────────────────────────────
   function _showBattleDialog() {
+    if (_guest) { document.getElementById('sa-battle-ai').click(); return; }   // guests: AI only
     document.getElementById('sa-battle-dialog').style.display = 'flex';
   }
   document.getElementById('sa-battle-ai').addEventListener('click', function() {
@@ -10652,7 +10654,34 @@
 
     _net.on('suspended', function(m) { forceSignOut(m.reason); });
 
+    // Guest: offline play on this device. Saves go under a local-only key that
+    // no account name can produce (usernames can't contain '~').
+    var GUEST_KEY = 'aegis_guest';
+    function enterGuest() {
+      _guest = true; _loggedIn = false;
+      _currentUser = '~guest'; _displayName = 'Guest';
+      document.body.classList.add('guest');
+      document.getElementById('signout-btn').textContent = 'Exit guest';
+      try { localStorage.setItem(GUEST_KEY, '1'); } catch (e) {}
+      afterLogin();
+    }
+    document.getElementById('guest-btn').addEventListener('click', enterGuest);
+    // Online-only menu items explain themselves instead of opening for guests
+    document.addEventListener('click', function(e) {
+      if (!_guest || !e.target.closest) return;
+      var b = e.target.closest('#ranked-btn, #friends-btn');
+      if (!b) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      var d = document.getElementById('menu-desc');
+      if (d) d.textContent = (b.id === 'ranked-btn' ? 'Ranked' : 'Friends') + ' needs an account. Exit guest and create one to play online.';
+    }, true);
+
     function signOutLocal() {
+      if (_guest) {
+        _guest = false; document.body.classList.remove('guest');
+        document.getElementById('signout-btn').textContent = 'Sign out';
+        try { localStorage.removeItem(GUEST_KEY); } catch (e) {}
+      }
       var tok = _sessionToken();
       if (tok) _net.send({ type: 'logout', token: tok });
       _saveSession(null);
@@ -10702,8 +10731,10 @@
 
     // Resume a saved session: the server must confirm it (and that the account
     // isn't suspended) before the home screen opens
-    var sess = _loadSession();
-    if (sess && sess.user && sess.token) {
+    var sess = _loadSession(), wasGuest = false;
+    try { wasGuest = localStorage.getItem(GUEST_KEY) === '1'; } catch (e) {}
+    if (!(sess && sess.user && sess.token) && wasGuest) enterGuest();   // back to guest play after a reload
+    else if (sess && sess.user && sess.token) {
       _pending = { create: false, user: sess.user };
       setBusy(true);
       _net.send({ type: 'login_token', user: sess.user, token: sess.token });
