@@ -149,14 +149,14 @@
     { id:'gatling', name:'GATLING',       size:'L', cost:7500,  rarity:'epic',
       desc:'Blistering rate of fire with some spread.',
       wep:{ style:'gatling',      rate:0.055, dmg:11,  spd:140, col:0x00ff44, heat:2.1 } },
-    { id:'pinball',  name:'PINBALL',      size:'L', cost:7000,  rarity:'rare',
-      desc:'Rubbery bolts that ricochet off one enemy into the next. Up to three bounces.',
+    { id:'pinball',  name:'RICOCHET DRIVER',      size:'L', cost:7000,  rarity:'rare',
+      desc:'Elastic-field bolts that deflect off one hull into the next. Up to three ricochets, each weaker.',
       wep:{ style:'cannon-twin',  rate:0.15,  dmg:11,  spd:110, col:0xff55ff, heat:7.8, bounce:3 } },
-    { id:'mirrorshot', name:'MIRROR SHOT', size:'L', cost:7000, rarity:'rare',
-      desc:'Every shot also comes out of your tail. Something on your six? Not for long.',
+    { id:'mirrorshot', name:'AFT-LINK REPEATER', size:'L', cost:7000, rarity:'rare',
+      desc:'Paired emitters fore and aft. Every shot also fires from the tail, covering your six.',
       wep:{ style:'hyper-twin',   rate:0.13,  dmg:12,  spd:165, col:0xf0f0ff, heat:5.0, rear:true } },
-    { id:'gambler',  name:'GAMBLER',      size:'L', cost:7500,  rarity:'epic',
-      desc:'Weak little pistol... until it rolls a jackpot. Almost half its shots crit for 3x.',
+    { id:'gambler',  name:'STOCHASTIC RIFLE',      size:'L', cost:7500,  rarity:'epic',
+      desc:'Unstable chamber. Most shots are weak, but almost half spike to triple damage.',
       wep:{ style:'precision',    rate:0.12,  dmg:12,  spd:180, col:0xffd700, heat:4.6, crit:45, critMult:3.2 } },
     { id:'frostbite', name:'FROSTBITE NEEDLER', size:'L', cost:8000, rarity:'rare',
       desc:'Cryo darts. Every hit chills the target, slowing it to half speed.',
@@ -189,23 +189,23 @@
     { id:'railpair', name:'RAIL PAIR',    size:'M', cost:15000, rarity:'legendary',
       desc:'Slow-firing twin rails that pierce everything in line.',
       wep:{ style:'railgun-twin', rate:0.45,  dmg:72,  spd:300, col:0xaaddff, heat:28 } },
-    { id:'yoinker',  name:'YOINKER',      size:'M', cost:12000, rarity:'epic',
-      desc:'A grappling round. Each hit drags the target 12m toward you. Get over here.',
+    { id:'yoinker',  name:'GRAVITIC TETHER',      size:'M', cost:12000, rarity:'epic',
+      desc:'Each hit locks a graviton tether on the target and hauls it 12m toward you.',
       wep:{ style:'precision',    rate:0.28,  dmg:42,  spd:200, col:0x55ff99, heat:6.4, knock:-12 } },
-    { id:'confetti', name:'CONFETTI CANNON', size:'M', cost:9500, rarity:'rare',
-      desc:'Six rainbow pellets per pop. Party for you, funeral for them.',
+    { id:'confetti', name:'PRISM SCATTER', size:'M', cost:9500, rarity:'rare',
+      desc:'Refracts one charge into six pellets across the spectrum. Some land critical.',
       wep:{ style:'spread-6',     rate:0.20,  dmg:11,  spd:105, col:0xffffff, heat:16, rainbow:true, crit:20 } },
-    { id:'bees',     name:'DRUNK BEES',   size:'M', cost:12500, rarity:'epic',
-      desc:'Four angry bees per burst. They wobble all over the place, but they find you.',
+    { id:'bees',     name:'NANITE SWARM',   size:'M', cost:12500, rarity:'epic',
+      desc:'Bursts of four erratic nanite clusters that hunt down the nearest hull.',
       wep:{ style:'burst-4',      rate:0.24,  dmg:10,  spd:55,  col:0xffdd00, heat:13.5, seek:1.5, wobble:16 } },
-    { id:'rockets',  name:'BOTTLE ROCKETS', size:'M', cost:11000, rarity:'rare',
-      desc:'Three cheap rockets that start slow, then scream off in roughly the right direction and pop.',
+    { id:'rockets',  name:'MICRO-ROCKET POD', size:'M', cost:11000, rarity:'rare',
+      desc:'Three unguided micro-rockets. Slow off the rail, then they burn hard and detonate.',
       wep:{ style:'burst-3',      rate:0.22,  dmg:20,  spd:30,  col:0xff8844, heat:11.5, accel:3.2, wobble:7, area:4 } },
-    { id:'fractal',  name:'FRACTAL SPLITTER', size:'M', cost:14000, rarity:'legendary',
-      desc:'One bolt becomes three becomes nine. Mathematically rude.',
+    { id:'fractal',  name:'FISSION SPLITTER', size:'M', cost:14000, rarity:'legendary',
+      desc:'A fissile bolt that splits into three, then nine, in flight.',
       wep:{ style:'precision',    rate:0.22,  dmg:28,  spd:120, col:0x66ffdd, heat:7.2, split:2 } },
-    { id:'disco',    name:'DISCO LASER',  size:'M', cost:13000, rarity:'epic',
-      desc:'Rapid instant-hit rainbow lasers that snap to whatever is closest to your crosshair.',
+    { id:'disco',    name:'SPECTRUM LASER',  size:'M', cost:13000, rarity:'epic',
+      desc:'Rapid instant-hit lasers that snap to the target nearest your crosshair.',
       wep:{ style:'zap',          rate:0.10,  dmg:14,  spd:0,   col:0xffffff, heat:2.6, rainbow:true, cone:5, range:260 } },
     { id:'corroder', name:'CORRODER',    size:'M', cost:10000, rarity:'rare',
       desc:'Acid slugs that keep eating the hull for 3 seconds after they hit.',
@@ -226,14 +226,14 @@
     { id:'leviathan', name:'LEVIATHAN TRIO', size:'H', cost:22000, rarity:'epic',
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
-    { id:'haymaker', name:'HAYMAKER',     size:'H', cost:22000, rarity:'epic',
-      desc:'Launches giant plasma fists that punch enemies 35m across the sky.',
+    { id:'haymaker', name:'KINETIC RAM',     size:'H', cost:22000, rarity:'epic',
+      desc:'Heavy plasma slugs that hit like a battering ram, hurling enemies 35m away.',
       wep:{ style:'plasma-heavy', rate:0.30,  dmg:40,  spd:110, col:0xff8844, heat:15, area:3, knock:35, stun:0.25 } },
-    { id:'snail',    name:'SNAIL MORTAR', size:'H', cost:24000, rarity:'legendary',
-      desc:'A painfully slow orb that keeps growing. Fire it early, wait, and let it become a planet.',
+    { id:'snail',    name:'ACCRETION MORTAR', size:'H', cost:24000, rarity:'legendary',
+      desc:'A slow singularity shell that gathers mass as it flies. The longer it travels, the harder it hits.',
       wep:{ style:'plasma-mega',  rate:0.60,  dmg:70,  spd:24,  col:0x77ff55, heat:30, area:8, grow:0.9 } },
-    { id:'chainsaw', name:'PLASMA CHAINSAW', size:'H', cost:26000, rarity:'legendary',
-      desc:"A 45-metre lightning chainsaw. Absurd damage, if you're brave enough to get that close.",
+    { id:'chainsaw', name:'ARC CUTTER', size:'H', cost:26000, rarity:'legendary',
+      desc:'A 45-metre continuous arc discharge. Devastating damage, but only up close.',
       wep:{ style:'zap',          rate:0.06,  dmg:21,  spd:0,   col:0xff4466, heat:5.0, cone:28, range:45, jagged:true } },
     { id:'magma',    name:'MAGMA HURLER', size:'H', cost:23000, rarity:'epic',
       desc:'Twin globs of molten slag. Splashes, then burns for 3 seconds.',
@@ -4002,12 +4002,12 @@
     if (w.slow)        t.push('CHILL');
     if (w.bounce)      t.push('RICOCHET ' + w.bounce);
     if (w.knock > 0)   t.push('KNOCKBACK');
-    if (w.knock < 0)   t.push('PULLS');
+    if (w.knock < 0)   t.push('TETHER');
     if (w.split)       t.push('SPLITS');
-    if (w.grow)        t.push('GROWS');
-    if (w.seek)        t.push('SEEKS');
-    if (w.rear)        t.push('FIRES BACKWARDS TOO');
-    if (w.rainbow)     t.push('RAINBOW');
+    if (w.grow)        t.push('ACCRETES');
+    if (w.seek)        t.push('SEEKING');
+    if (w.rear)        t.push('AFT FIRE');
+    if (w.rainbow)     t.push('SPECTRAL');
     if (w.style === 'zap') t.push('INSTANT HIT · ' + w.range + 'M');
     if (!w.heat)       t.push('NO HEAT');
     return t;
