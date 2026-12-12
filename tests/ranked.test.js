@@ -169,3 +169,48 @@ test('service: queue -> balanced match -> scores -> RP paid out and saved', () =
   assert.strictEqual(db.ace.wins, 1);
   assert.ok(!svc.inMatch('ace'));
 });
+
+// ── Ship power ────────────────────────────────────────────────────────────────
+test('power: same-tier ships far apart in power do not match; the window widens with time', () => {
+  const c = clock();
+  const q = createQueue({ now: c.now, lobbySize: 2 });
+  q.join('weak', 3, 533); q.join('mid', 3, 700);
+  assert.strictEqual(q.matchmake().length, 0);                 // 31% apart: not at first
+  c.add(45000);                                                 // ±45% window
+  const L = q.matchmake();
+  assert.strictEqual(L.length, 1);
+  assert.deepStrictEqual(L[0].map(e => e.id).sort(), ['mid', 'weak']);
+});
+
+test('power: a starter ship never meets a maxed legendary one', () => {
+  const c = clock();
+  const q = createQueue({ now: c.now, lobbySize: 2 });
+  q.join('starter', 3, 533); q.join('maxed', 3, 1114);
+  c.add(10 * 60000);
+  assert.strictEqual(q.matchmake().length, 0);
+});
+
+test('power: close ships match at once; unknown power matches on tier alone', () => {
+  const c = clock();
+  const q = createQueue({ now: c.now, lobbySize: 2 });
+  q.join('a', 3, 600); q.join('b', 3, 640);
+  assert.strictEqual(q.matchmake().length, 1);
+  q.join('old', 3); q.join('x', 3, 1000);
+  assert.strictEqual(q.matchmake().length, 1);
+});
+
+test('balancer evens out ship power when tiers are equal', () => {
+  const ps = [1000, 990, 600, 610, 800, 790].map((p, i) => ({ id: 'p' + i, tier: 4, rp: 400, power: p }));
+  const t = balanceTeams(ps);
+  assert.ok(t.powerGap < 15, 'power gap ' + t.powerGap);
+});
+
+test('server computes power from the build, never trusts a number', () => {
+  const { powerOf, starterPower } = require('../server/power.js');
+  assert.strictEqual(powerOf({ hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', weapons: ['twin', 'twin'] }), starterPower());
+  const maxed = powerOf({ hull: 'bulwark', core: 'tempest', wings: 'warlord', engine: 'scout', weapons: ['venom', 'nova'],
+                          levels: { bulwark: 99, tempest: 5, warlord: 5, scout: 5, venom: 5, nova: 5 } });
+  assert.ok(maxed > starterPower() * 1.8);
+  assert.strictEqual(powerOf({ power: 1 }), null);
+  assert.strictEqual(powerOf({ hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', weapons: ['venom', 'ionlance'] }), null);
+});

@@ -9,6 +9,7 @@ const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
 const { createExplore, SNAP_HZ: EX_HZ } = require('./server/explore.js');
+const { powerOf } = require('./server/power.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -588,7 +589,7 @@ function handle(socket, raw) {
       break;
 
     case 'ranked_queue_join': {
-      const r = ranked.joinQueue(socket._user, socket._display);
+      const r = ranked.joinQueue(socket._user, socket._display, powerOf(msg.build));
       if (r.error) send(socket, { type: 'ranked_error', msg: r.error });
       else send(socket, Object.assign({ type: 'ranked_queue' }, r.status));
       break;

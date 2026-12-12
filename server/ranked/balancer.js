@@ -1,13 +1,13 @@
 'use strict';
 // Team balancer: splits an even-sized lobby into two equal-sized teams whose
-// average tiers are as close as possible.
+// average tiers and average ship power are as close as possible.
 //
 // Lobbies are at most 10 players, so we can simply try every split: C(10,5) =
 // 252, halved to 126 by always keeping the first player on team A. That gives
 // the true optimum instead of a greedy approximation. Ties on tier average are
 // broken by average RP, so two lobbies with the same tiers still come out fair.
 
-function avg(list, key) { return list.length ? list.reduce(function (s, p) { return s + p[key]; }, 0) / list.length : 0; }
+function avg(list, key) { return list.length ? list.reduce(function (s, p) { return s + (p[key] || 0); }, 0) / list.length : 0; }
 
 function* combinations(n, k, start, picked) {
   start = start || 0; picked = picked || [];
@@ -30,8 +30,11 @@ function balanceTeams(players) {
     players.forEach(function (p, i) { (inA.has(i) ? a : b).push(p); });
     const tierGap = Math.abs(avg(a, 'tier') - avg(b, 'tier'));
     const rpGap = Math.abs(avg(a, 'rp') - avg(b, 'rp'));
-    if (!best || tierGap < best.tierGap - 1e-9 || (Math.abs(tierGap - best.tierGap) < 1e-9 && rpGap < best.rpGap)) {
-      best = { a: a, b: b, tierGap: tierGap, rpGap: rpGap };
+    // Ship power counts like tiers: 150 power of average gap ~ one tier
+    const powerGap = Math.abs(avg(a, 'power') - avg(b, 'power'));
+    const cost = tierGap + powerGap / 150;
+    if (!best || cost < best.cost - 1e-9 || (Math.abs(cost - best.cost) < 1e-9 && rpGap < best.rpGap)) {
+      best = { a: a, b: b, tierGap: tierGap, rpGap: rpGap, powerGap: powerGap, cost: cost };
     }
   }
   best.avgTierA = avg(best.a, 'tier');

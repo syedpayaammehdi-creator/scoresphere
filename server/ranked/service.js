@@ -36,10 +36,10 @@ function createRankedService(deps) {
   }
 
   // ── Queue ──────────────────────────────────────────────────────────────────
-  function joinQueue(id, name) {
+  function joinQueue(id, name, power) {
     if (playerMatch.has(id)) return { error: 'Already in a ranked match.' };
     names.set(id, name || id);
-    const st = queue.join(id, tierOf(record(id).rp));
+    const st = queue.join(id, tierOf(record(id).rp), power);
     return { status: st };
   }
   function leaveQueue(id) { return queue.leave(id); }
@@ -47,7 +47,10 @@ function createRankedService(deps) {
 
   // ── Matches ────────────────────────────────────────────────────────────────
   function startMatch(lobby) {
-    const players = lobby.map(function (e) { return { id: e.id, tier: e.tier, rp: record(e.id).rp }; });
+    // Unknown power counts as the lobby's average so it doesn't skew the split
+    const known = lobby.filter(function (e) { return e.power > 0; });
+    const avgP = known.length ? known.reduce(function (s, e) { return s + e.power; }, 0) / known.length : 0;
+    const players = lobby.map(function (e) { return { id: e.id, tier: e.tier, rp: record(e.id).rp, power: e.power > 0 ? e.power : avgP }; });
     const teams = balanceTeams(players);
     const t = now();
     const match = {

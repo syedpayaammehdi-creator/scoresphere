@@ -6,6 +6,11 @@
 // hard cap of ±3. Two players may share a lobby only if each one's window
 // contains the other's tier, so the ±3 cap holds for every player in the lobby
 // -- not just for whoever has waited longest.
+//
+// Ship power works the same way: two ships match only if their power ratio is
+// inside both players' power windows (±12% at first, widening every 15s to a
+// ±45% cap), so a starter ship never meets a maxed legendary one. A player
+// whose power is unknown (old client) matches on tier alone.
 
 const EXPAND_EVERY_MS = 15000;
 const MAX_RANGE = 3;
@@ -25,9 +30,15 @@ function nextExpansionIn(waitedMs) {
   return Math.ceil((EXPAND_EVERY_MS - (waitedMs % EXPAND_EVERY_MS)) / 1000);
 }
 
+const POWER_STEPS = [0.12, 0.2, 0.3, 0.45];      // allowed |ln(powerA / powerB)| by range step
+function powerRangeFor(waitedMs) { return POWER_STEPS[rangeFor(waitedMs)]; }
+
 function compatible(a, b, now) {
   const diff = Math.abs(a.tier - b.tier);
-  return diff <= rangeFor(now - a.joinedAt) && diff <= rangeFor(now - b.joinedAt);
+  if (!(diff <= rangeFor(now - a.joinedAt) && diff <= rangeFor(now - b.joinedAt))) return false;
+  if (!(a.power > 0) || !(b.power > 0)) return true;
+  const gap = Math.abs(Math.log(a.power / b.power));
+  return gap <= powerRangeFor(now - a.joinedAt) + 1e-9 && gap <= powerRangeFor(now - b.joinedAt) + 1e-9;
 }
 
 function createQueue(opts) {
@@ -36,8 +47,8 @@ function createQueue(opts) {
   const lobbySize = opts.lobbySize || LOBBY_SIZE;
   const waiting = new Map();      // id -> { id, tier, joinedAt }
 
-  function join(id, tier) {
-    if (!waiting.has(id)) waiting.set(id, { id: id, tier: tier, joinedAt: now() });
+  function join(id, tier, power) {
+    if (!waiting.has(id)) waiting.set(id, { id: id, tier: tier, power: power > 0 ? power : null, joinedAt: now() });
     return status(id);
   }
   function leave(id) { return waiting.delete(id); }
@@ -49,7 +60,8 @@ function createQueue(opts) {
     if (!e) return null;
     const waited = now() - e.joinedAt;
     return { tier: e.tier, waitedMs: waited, range: rangeFor(waited), nextExpansionIn: nextExpansionIn(waited),
-             minTier: Math.max(0, e.tier - rangeFor(waited)), maxTier: e.tier + rangeFor(waited), queued: waiting.size };
+             minTier: Math.max(0, e.tier - rangeFor(waited)), maxTier: e.tier + rangeFor(waited), queued: waiting.size,
+             power: e.power, powerRange: Math.round((Math.exp(powerRangeFor(waited)) - 1) * 100) };
   }
 
   // Greedy grouping around the longest waiter: take players in wait order and
@@ -89,5 +101,5 @@ function createQueue(opts) {
   return { join, leave, has, size, status, matchmake };
 }
 
-module.exports = { createQueue, rangeFor, nextExpansionIn, compatible,
+module.exports = { createQueue, rangeFor, powerRangeFor, nextExpansionIn, compatible, POWER_STEPS,
   EXPAND_EVERY_MS, MAX_RANGE, LOBBY_SIZE, PARTIAL_AFTER_MS, MIN_LOBBY };

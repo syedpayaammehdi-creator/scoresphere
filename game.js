@@ -1498,19 +1498,26 @@
   function _partLevel(id) { return ownedParts[id] || 1; }
 
   // Average upgrade level of the equipped parts, 1..MAX_PART_LEVEL
-  function _avgBuildLevel() {
-    if (!build) return 1;
-    var ids = [build.hull || 'frame', build.core, build.wings, build.engine].concat((build.weapons || []).filter(Boolean));
-    var sum = 0;
-    ids.forEach(function(id) { sum += _partLevel(id); });
-    return ids.length ? sum / ids.length : 1;
+  // The build as the server scores it for matchmaking (parts + their levels)
+  function _buildForServer() {
+    if (!build) return null;
+    var lv = {};
+    [build.hull || 'frame', build.core, build.wings, build.engine].concat(build.weapons || []).forEach(function(id) { if (id) lv[id] = _partLevel(id); });
+    return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, weapons: (build.weapons || []).slice(0, 2), levels: lv };
+  }
+  // Ship power, 0 at the starter build up to ~1 for a maxed legendary ship
+  function _shipPowerFrac() {
+    if (!build) return 0;
+    var c = compileBuild(build, _partLevel), s = compileBuild(STARTER_BUILD);
+    if (!c || !s) return 0;
+    return Math.max(0, Math.min(1, (c.power - s.power) / (s.power * 1.1)));
   }
 
-  // Effective difficulty 1-10: player skill plus a small bump for upgraded parts.
-  // Part choice itself adds nothing -- builds are balanced, upgrades are not free power.
+  // Effective difficulty 1-10: player skill plus up to 2.5 tiers for ship power
+  // (rarity and upgrades), so a stronger ship meets stronger enemies.
   function _skillTier() {
-    var lvlPts = Math.round((_avgBuildLevel() - 1) / (MAX_PART_LEVEL - 1) * 15);
-    var total = Math.min(100, _skillRating + lvlPts);
+    var powPts = Math.round(_shipPowerFrac() * 25);
+    var total = Math.min(100, _skillRating + powPts);
     return Math.max(1, Math.min(10, Math.floor(total / 10) + 1));
   }
 
@@ -11527,7 +11534,7 @@
       el('rq-title').textContent = 'SEARCHING';
       el('rq-window').textContent = 'CONNECTING…'; el('rq-sub').textContent = '';
       show('search');
-      _net.send({ type: 'ranked_queue_join' });
+      _net.send({ type: 'ranked_queue_join', build: _buildForServer() });
     });
     el('rq-cancel').addEventListener('click', function() { _net.send({ type: 'ranked_queue_leave' }); hide(); });
 
@@ -11541,6 +11548,7 @@
       el('rq-window').innerHTML = (lo === hi ? tierLabel(lo) : tierLabel(lo) + ' — ' + tierLabel(hi)) + '  (±' + q.range + ')';
       var secs = Math.floor(q.waitedMs / 1000);
       el('rq-sub').textContent = secs + 's searching · ' + q.queued + ' in queue · ' +
+        (q.power ? 'ship power ' + q.power + ' ±' + q.powerRange + '% · ' : '') +
         (q.nextExpansionIn ? 'range widens in ' + q.nextExpansionIn + 's' : 'widest range (±3)');
     });
 
@@ -12271,6 +12279,7 @@
       mounts: mounts.map(function(m) { return { id: m.w.partId, slot: m.slot, cd: m.cd }; }), primary: primaryMount,
       bullets: pBullets.length }; },
     social: _social,
+    skillTier: function() { return _skillTier(); },
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)
