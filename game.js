@@ -61,6 +61,20 @@
       desc:'Throws a tiny collapsing star that drags enemies in and grinds them down.' },
     { id:'herald',   name:'HERALD CORE',   cost:30000, rarity:'legendary', ability:'skyfall',
       desc:'Uplink to an orbital gun. Marks a target, then the sky falls on it.' },
+    { id:'loop',     name:'LOOP CORE',     cost:17000, rarity:'epic',      ability:'rewind',
+      desc:'Keeps a three-second save state of your ship. Made a mistake? Undo it.' },
+    { id:'trickster', name:'TRICKSTER CORE', cost:16000, rarity:'epic',    ability:'transpose',
+      desc:'Quantum-tags an enemy and trades places with it.' },
+    { id:'quake',    name:'QUAKE CORE',    cost:20000, rarity:'epic',      ability:'upheaval',
+      desc:'A gravity inverter. Everything near you suddenly falls up.' },
+    { id:'hive',     name:'HIVE CORE',     cost:22000, rarity:'legendary', ability:'drones',
+      desc:'Carries a nest of tiny attack drones that fight for you.' },
+    { id:'martyr',   name:'MARTYR CORE',   cost:21000, rarity:'legendary', ability:'sacrifice',
+      desc:'Turns your own hull into a bomb. Pay in blood, hit like a warship.' },
+    { id:'wake',     name:'WAKE CORE',     cost:15000, rarity:'rare',      ability:'mines',
+      desc:'Sows a trail of proximity mines. Make them chase you.' },
+    { id:'magnetar', name:'MAGNETAR CORE', cost:24000, rarity:'legendary', ability:'magnetar',
+      desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
     { id:'armageddon', name:'ARMAGEDDON CORE', cost:0, rarity:'exotic', ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
   ];
@@ -241,6 +255,13 @@
     mirror:      { id:'mirror',      name:'MIRROR WARD',  icon:'◇', cd:24, dur:3, desc:'Take no damage for 3s, then blast everything within 60m with what you absorbed.' },
     stasis:      { id:'stasis',      name:'STASIS FIELD', icon:'⌛', cd:26, dur:4, desc:'Enemies and their shots slow to a third of their speed for 4s.' },
     vortex:      { id:'vortex',      name:'VORTEX',       icon:'@', cd:22, dur:4, desc:'Launch a collapsing star 60m ahead that pulls in enemies within 80m and grinds them for 4s.' },
+    rewind:      { id:'rewind',      name:'REWIND',       icon:'↺', cd:20, dur:0, desc:'Snap back to where you were 3s ago, with the hull you had then if it was higher.' },
+    transpose:   { id:'transpose',   name:'TRANSPOSE',    icon:'⇄', cd:14, dur:0, desc:"Swap places with your target (or the enemy in front of you, up to 400m). It's stunned for 1.5s." },
+    upheaval:    { id:'upheaval',    name:'UPHEAVAL',     icon:'⇑', cd:24, dur:0, desc:'Flip gravity around you: every enemy within 150m is flung 40m up and tumbles out of control for 2.5s.' },
+    drones:      { id:'drones',      name:'HIVE DRONES',  icon:'✦', cd:26, dur:8, desc:'Three drones orbit you for 8s, zapping the nearest enemy within 160m.' },
+    sacrifice:   { id:'sacrifice',   name:'BLOOD NOVA',   icon:'✹', cd:30, dur:0, desc:'Burn 30% of your own hull to detonate a huge blast: heavy damage and a stun to everything within 80m.' },
+    mines:       { id:'mines',       name:'MINE WAKE',    icon:'⁂', cd:22, dur:4, desc:'For 4s you drop proximity mines behind you. They sit for 20s and blow when an enemy gets close.' },
+    magnetar:    { id:'magnetar',    name:'MAGNETAR',     icon:'⊛', cd:24, dur:5, desc:'For 5s, enemy shots and missiles that come within 45m are caught and flung back at your enemies.' },
     skyfall:     { id:'skyfall',     name:'SKYFALL',      icon:'⇓', cd:28, dur:0, desc:'Mark your target (or whatever is in front of you); 1.5s later an orbital strike hits it and everything within 25m.' },
   };
 
@@ -2289,7 +2310,8 @@
     if (_vortex) { scene.remove(_vortex.g); _vortex = null; }
     if (_skyfall) { if (_skyfall.mark) scene.remove(_skyfall.mark); _skyfall = null; }
     _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
-    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock');
+    _clearWeird();
+    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-magnetar');
   }
   // Keep a teleport / thrown effect inside the playable space
   function _clampToArena(p) {
@@ -2304,8 +2326,182 @@
     if (bossRef && bossRef.userData.hitBoxes) _bossPushOut(bossRef, p, 4);
   }
 
+  // ── The stranger ones ─────────────────────────────────────────────────────
+  var _rewindLog = [];            // last ~3s of { p, q, hp, t } for Rewind
+  var _drones = null;             // Hive Drones: { meshes, t, shotT }
+  var _mines = [];                // Mine Wake: { mesh, t }
+  var _mineDropT = 0, _abClock = 0;
+  var _mineGeo = null, _mineMat = null;
+
+  function _swapTarget(fwd) {
+    var t = _acx.state.target;
+    if (t && enemies.indexOf(t) >= 0 && !t.userData.isBoss && !t.userData.isRemote && t.position.distanceTo(camera.position) < 400) return t;
+    var best = null, bestDot = 0.85;
+    enemies.forEach(function(e) {
+      if (e.userData.isBoss || e.userData.isRemote) return;
+      var d = _abV2.subVectors(e.position, camera.position), L = d.length();
+      if (L > 400) return;
+      var dot = d.dot(fwd) / (L || 1);
+      if (dot > bestDot) { bestDot = dot; best = e; }
+    });
+    return best;
+  }
+  function _nearestEnemy(pos, range) {
+    var best = null, bd = range;
+    for (var i = 0; i < enemies.length; i++) {
+      var d = enemies[i].position.distanceTo(pos);
+      if (d < bd) { bd = d; best = enemies[i]; }
+    }
+    return best;
+  }
+
+  function _useWeirdAbility(id, fwd) {
+    switch (id) {
+      case 'rewind': {
+        var h = _rewindLog[0];
+        if (!h) return;
+        _pulseFx(camera.position, 8, 0x66ffee, 0.4);
+        camera.position.copy(h.p); camera.quaternion.copy(h.q);
+        hp = Math.max(hp, Math.min(maxHp, h.hp));
+        flight.ang.set(0, 0, 0);
+        _pulseFx(camera.position, 12, 0x66ffee, 0.5);
+        _acx.state.eMsls.forEach(function(m) { m.tracking = false; });
+        _rewindLog = [];
+        break;
+      }
+      case 'transpose': {
+        var t = _swapTarget(fwd);
+        if (!t) { _acx.callout('NO TARGET TO SWAP', 'miss'); _abCd = 1; return; }
+        var mine = camera.position.clone();
+        _pulseFx(mine, 8, 0xff66cc, 0.4); _pulseFx(t.position, 8, 0xff66cc, 0.4);
+        _arcBolt(mine, t.position, 0xff66cc);
+        camera.position.copy(t.position); _clampToArena(camera.position);
+        t.position.copy(mine);
+        _stun(t, 1.5);
+        _acx.state.eMsls.forEach(function(m) { m.tracking = false; });
+        break;
+      }
+      case 'upheaval': {
+        var n = 0;
+        enemies.forEach(function(e) {
+          if (e.position.distanceTo(camera.position) > 150) return;
+          if (!e.userData.isBoss && !e.userData.isRemote) {
+            e.position.y += 40;
+            if (_planet) e.position.y = Math.min(_planet.map.ceiling - 6, e.position.y);
+            _stun(e, 2.5); e.userData._tumble = 2.5;
+          }
+          _hullDmg(e, 0.08); n++;
+          _pulseFx(e.position, 5, 0xffaa33, 0.35);
+        });
+        _pulseFx(camera.position, 150, 0xffaa33, 0.6);
+        if (!n) _acx.callout('NO TARGETS IN RANGE', 'miss');
+        break;
+      }
+      case 'drones': {
+        var ms = [];
+        for (var i = 0; i < 3; i++) {
+          var mat = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+          var m = new THREE.Mesh(new THREE.OctahedronGeometry(0.7), mat);
+          scene.add(m); ms.push(m);
+        }
+        _drones = { meshes: ms, t: ABILITIES.drones.dur, shotT: [0, 0.13, 0.26] };
+        break;
+      }
+      case 'sacrifice': {
+        hp = Math.max(1, hp - maxHp * 0.3);
+        showDamage();
+        enemies.forEach(function(e) { if (e.position.distanceTo(camera.position) < 80) { _hullDmg(e, 0.45); _stun(e, 1); } });
+        _pulseFx(camera.position, 80, 0xff2244, 0.7);
+        explode(camera.position.clone().addScaledVector(fwd, 6), 0xff3344, 70);
+        _flashAt(0xff4455, 10, 200, camera.position, 400);
+        break;
+      }
+      case 'mines': _mineDropT = 0; break;
+      case 'magnetar': break;
+    }
+  }
+
+  function _weirdTick(dt) {
+    _abClock += dt;
+    // Rewind keeps a rolling 3 seconds of where you were
+    var r = _rewindLog;
+    if (playerRespawning) { _rewindLog = []; return; }
+    if (!r.length || _abClock - r[r.length - 1].t > 0.1)
+      r.push({ p: camera.position.clone(), q: camera.quaternion.clone(), hp: hp, t: _abClock });
+    while (r.length > 1 && _abClock - r[1].t >= 3) r.shift();
+    // Enemies flung by Upheaval tumble while stunned
+    for (var i = 0; i < enemies.length; i++) {
+      var ud = enemies[i].userData;
+      if (ud._tumble > 0) { ud._tumble -= dt; enemies[i].rotation.x += dt * 7; enemies[i].rotation.z += dt * 5; }
+    }
+    // Hive drones orbit you and zap the nearest enemy
+    if (_drones) {
+      _drones.t -= dt;
+      _drones.meshes.forEach(function(m, k) {
+        var a = _abClock * 2.4 + k * Math.PI * 2 / 3;
+        _abV2.set(Math.cos(a) * 6, 2 + Math.sin(a * 1.7) * 1.2, Math.sin(a) * 6);
+        m.position.copy(camera.position).add(_abV2);
+        m.rotation.y += dt * 6;
+        if ((_drones.shotT[k] -= dt) > 0) return;
+        _drones.shotT[k] = 0.4;
+        var e = _nearestEnemy(m.position, 160);
+        if (!e) return;
+        _arcBolt(m.position, e.position, 0xffb347);
+        _hullDmg(e, 0.012);
+      });
+      if (_drones.t <= 0) { _drones.meshes.forEach(function(m) { _pulseFx(m.position, 2, 0xffb347, 0.3); scene.remove(m); m.geometry.dispose(); m.material.dispose(); }); _drones = null; }
+    }
+    // Mine Wake: drop a mine every 0.35s while active; mines last 20s
+    if (_abActive('mines') && (_mineDropT -= dt) <= 0 && _mines.length < 20) {
+      _mineDropT = 0.5;
+      if (!_mineGeo) { _mineGeo = new THREE.IcosahedronGeometry(1.1, 0); _mineMat = new THREE.MeshBasicMaterial({ color: 0xff3344 }); }
+      var mm = new THREE.Mesh(_mineGeo, _mineMat);
+      mm.position.copy(camera.position).addScaledVector(_abV.set(0, 0, 1).applyQuaternion(camera.quaternion), 5);
+      scene.add(mm); _mines.push({ mesh: mm, t: 20 });
+    }
+    if (_mineMat) _mineMat.color.setHex(Math.sin(_abClock * 10) > 0 ? 0xff3344 : 0x550a10);
+    for (var j = _mines.length - 1; j >= 0; j--) {
+      var mn = _mines[j]; mn.t -= dt; mn.mesh.rotation.y += dt * 2;
+      var boom = mn.t <= 0, near = _nearestEnemy(mn.mesh.position, 14);
+      if (near) {
+        enemies.forEach(function(e) { if (e.position.distanceTo(mn.mesh.position) < 18) _hullDmg(e, 0.12); });
+        explode(mn.mesh.position, 0xff5533, 30); _pulseFx(mn.mesh.position, 18, 0xff5533, 0.35);
+        boom = true;
+      }
+      if (boom) { scene.remove(mn.mesh); _mines.splice(j, 1); }
+    }
+    // Magnetar: grab incoming fire within 45m and fling it at the nearest enemy
+    if (_abActive('magnetar')) {
+      for (var b = eBullets.length - 1; b >= 0; b--) {
+        var eb = eBullets[b];
+        if (eb.mesh.position.distanceTo(camera.position) > 45) continue;
+        var tgt = _nearestEnemy(eb.mesh.position, 300);
+        scene.remove(eb.mesh); eBullets.splice(b, 1);
+        if (!tgt) continue;
+        var dir = new THREE.Vector3().subVectors(tgt.position, camera.position).normalize();
+        var pm = new THREE.Mesh(_geoCache.cannon, _getMat(0x66e0ff));
+        pm.position.copy(camera.position).addScaledVector(dir, 3);
+        pm.quaternion.setFromUnitVectors(_yUp, dir); pm.scale.y = 5;
+        scene.add(pm);
+        pBullets.push({ mesh: pm, dir: dir, life: 3, spd: 130, dmg: Math.max(12, (eb.dmg || 15) * 1.5),
+          pierce: false, pierced: 0, area: 0, col: 0x66e0ff, crit: 0, stun: 0, critMult: 2, homing: false, target: null,
+          slow: 0, burn: 0, chain: 0, isPlasma: false, trailTimer: 0 });
+      }
+      var S2 = _acx.state.eMsls;
+      for (var q = S2.length - 1; q >= 0; q--) {
+        if (S2[q].mesh.position.distanceTo(camera.position) < 45) { explode(S2[q].mesh.position, 0x66e0ff, 20); scene.remove(S2[q].mesh); S2.splice(q, 1); }
+      }
+    }
+  }
+  function _clearWeird() {
+    _rewindLog = [];
+    if (_drones) { _drones.meshes.forEach(function(m) { scene.remove(m); }); _drones = null; }
+    _mines.forEach(function(m) { scene.remove(m.mesh); }); _mines = [];
+  }
+
   function _useNewAbility(id) {
     var fwd = _abV.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    if (_WEIRD[id]) { _useWeirdAbility(id, fwd); return; }
     switch (id) {
       case 'blink': {
         _pulseFx(camera.position, 8, 0xaa66ff, 0.35);
@@ -2388,8 +2584,10 @@
     }
   }
 
+  var _WEIRD = { rewind: 1, transpose: 1, upheaval: 1, drones: 1, sacrifice: 1, mines: 1, magnetar: 1 };
   function _newAbilityTick(dt) {
     _fxTick(dt);
+    _weirdTick(dt);
     var id = ability ? ability.id : '';
     // Ending effects
     if (_abWas === 'mirror' && !_abActive('mirror')) {
@@ -2460,6 +2658,7 @@
     b.toggle('ab-mirror', _abActive('mirror'));
     b.toggle('ab-siphon', _abActive('siphon'));
     b.toggle('ab-overclock', _abActive('overclock'));
+    b.toggle('ab-magnetar', _abActive('magnetar'));
     _flushKills();
   }
 
@@ -5456,6 +5655,13 @@
     prism:      { len: 4.3, w: 0.62, h: 0.56, plates: true,  trim: 0xccf6ff },
     chrono:     { len: 4.5, w: 0.6,  h: 0.55, plates: false, trim: 0xffe08a, coils: true },
     vortex:     { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0xb066ff, vents: 0x8844ff, dark: true },
+    loop:       { len: 4.4, w: 0.6,  h: 0.55, plates: false, trim: 0x66ffee, coils: true },
+    trickster:  { len: 4.5, w: 0.56, h: 0.5,  plates: false, trim: 0xff66cc },
+    quake:      { len: 4.1, w: 0.7,  h: 0.62, plates: true,  trim: 0xffaa33, vents: 0xff8800 },
+    hive:       { len: 4.4, w: 0.64, h: 0.58, plates: false, trim: 0xffb347, vents: 0xffcc66 },
+    martyr:     { len: 4.6, w: 0.66, h: 0.6,  plates: true,  trim: 0xff2244, vents: 0xff0022, dark: true },
+    wake:       { len: 4.3, w: 0.62, h: 0.55, plates: false, trim: 0xff5533 },
+    magnetar:   { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0x66e0ff, coils: true },
     herald:     { len: 4.7, w: 0.66, h: 0.6,  plates: true,  trim: 0xff3344, vents: 0xffaa55 },
   };
   // Hull -> fuselage armour detail
