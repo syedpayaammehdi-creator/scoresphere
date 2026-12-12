@@ -4013,7 +4013,18 @@
   // the player browse other sizes than the selected hardpoint (to buy ahead).
   var _wsSel = { kind: 'core', slot: 0, size: null };
 
+  function _hangarNote(text) {
+    var box = document.getElementById('social-toasts'), t = document.createElement('div');
+    t.className = 'soc-toast'; t.textContent = text; box.appendChild(t);
+    setTimeout(function() { t.remove(); }, 4000);
+  }
+  function _shipLocked() {
+    if (!(typeof _ranked !== 'undefined' && _ranked.locked())) return false;
+    _hangarNote('Your ship is locked while you\'re in ranked. Cancel the search (or finish the match) to change it.');
+    return true;
+  }
   function openHangar() {
+    if (_shipLocked()) return;
     homeEl.style.display   = 'none';
     hangarEl.style.display = 'flex';
     renderHangar();
@@ -4230,6 +4241,7 @@
   }
 
   function _equip(b) {
+    if (_shipLocked()) return;
     build = b;
     applyShip();
     saveProgress();
@@ -11509,7 +11521,7 @@
   var RANK_TIERS = ['ROOKIE','PILOT','CAPTAIN','MAJOR','VETERAN','PLANETARY','GALACTIC','SINGULARITY',
                     'CATACLYSMIC','UNIVERSAL','MULTIVERSAL','CHOSEN','ASCENDING','TRANSCENDING','RIFTER'];
   var _ranked = (function() {
-    var state = { active: false, ours: 0, theirs: 0, standing: null, reportT: null, startT: null };
+    var state = { active: false, ours: 0, theirs: 0, standing: null, reportT: null, startT: null, lock: null };
     var ov = document.getElementById('ranked-overlay');
     var el = function(id) { return document.getElementById(id); };
 
@@ -11528,19 +11540,21 @@
       el('rq-teams').style.display = mode === 'found' ? 'flex' : 'none';
       el('rq-cancel').style.display = mode === 'search' ? '' : 'none';
     }
-    function hide() { ov.style.display = 'none'; }
+    function hide() { ov.style.display = 'none'; if (!state.active && !state.startT) state.lock = null; }
 
     el('ranked-btn').addEventListener('click', function() {
       el('rq-title').textContent = 'SEARCHING';
       el('rq-window').textContent = 'CONNECTING…'; el('rq-sub').textContent = '';
       show('search');
+      // The ship you queue with is the ship you fly: locked until the match ends
+      state.lock = build ? _copyBuild(build) : null;
       _net.send({ type: 'ranked_queue_join', build: _buildForServer() });
     });
     el('rq-cancel').addEventListener('click', function() { _net.send({ type: 'ranked_queue_leave' }); hide(); });
 
     _net.on('auth_ok', function(m) { if (m.rank) { state.standing = m.rank; renderBadge(); } });
     _net.on('ranked_standing', function(m) { state.standing = m.rank; renderBadge(); });
-    _net.on('ranked_error', function(m) { el('rq-window').textContent = m.msg; });
+    _net.on('ranked_error', function(m) { el('rq-window').textContent = m.msg; if (!state.active && !state.startT) state.lock = null; });
     _net.on('ranked_queue_left', hide);
     _net.on('ranked_queue', function(q) {
       if (ov.style.display === 'none' || state.active) return;
@@ -11569,8 +11583,10 @@
         el('rq-sub').textContent = left > 0 ? 'Launching in ' + left + '…' : '';
         if (left > 0) return;
         clearInterval(state.startT); state.startT = null;
-        hide();
         state.active = true; state.ours = 0; state.theirs = 0;
+        hide();
+        // Changed since queueing (another tab, a cloud sync)? Fly the queued ship
+        if (state.lock && JSON.stringify(state.lock) !== JSON.stringify(_copyBuild(build))) { build = _copyBuild(state.lock); applyShip(); }
         document.getElementById('hangar-screen').style.display = 'none';
         _teamSeed = 'ranked:' + m.matchId;
         startTeamBattle();
@@ -11588,7 +11604,7 @@
       state.standing = r.standing; renderBadge();
       if (state.reportT) { clearInterval(state.reportT); state.reportT = null; }
       var wasActive = state.active;
-      state.active = false;
+      state.active = false; state.lock = null;
       if (!wasActive || r.left) return;            // forfeited earlier: just update the badge
       var won = r.result === 'win';
       var earned = won ? 1200 + kills * 50 : 200 + kills * 20;
@@ -11608,15 +11624,16 @@
 
     return {
       isActive: function() { return state.active; },
+      locked: function() { return !!state.lock; },
       scores: function() { return state; },
       // Leaving a running match: the server counts it as a forfeit (full loss)
       forfeit: function() {
         if (!state.active) return;
-        state.active = false;
+        state.active = false; state.lock = null;
         if (state.reportT) { clearInterval(state.reportT); state.reportT = null; }
         _net.send({ type: 'ranked_forfeit' });
       },
-      reset: function() { state.standing = null; renderBadge(); hide(); state.active = false; },
+      reset: function() { state.standing = null; renderBadge(); state.active = false; if (state.startT) { clearInterval(state.startT); state.startT = null; } hide(); state.lock = null; },
     };
   }());
 
@@ -12280,6 +12297,8 @@
       bullets: pBullets.length }; },
     social: _social,
     skillTier: function() { return _skillTier(); },
+    build: function() { return build && _copyBuild(build); },
+    setBuildRaw: function(b) { build = b; applyShip(); },
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)
