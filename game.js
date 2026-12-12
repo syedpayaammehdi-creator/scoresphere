@@ -336,7 +336,7 @@
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
-      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.15 : 1) * (w.grow ? 1.9 : 1);
+      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1);
     return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0);
   }
   function weaponHeatPerSec(w) {
@@ -418,6 +418,36 @@
       power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.5 + 0.5 * mob))
     };
   }
+  // Rarity is power. Every weapon is scaled so its long-run damage hits a target
+  // set by its size and rarity (its quirks -- seeking, bouncing, slowing -- stay,
+  // they just cost damage elsewhere); hull, wings and thrusters get more hull.
+  var RARITY_POWER = { common:0.94, rare:1.0, epic:1.12, legendary:1.25, exotic:1.35 };
+  var SIZE_SCORE = { L:130, M:180, H:210 };
+  var RARITY_HULL  = { common:0.95, rare:1.0, epic:1.07, legendary:1.14, exotic:1.2 };
+  // Per-gun long-run damage with two guns sharing the heat bar (as on every ship)
+  function weaponSoloSustain(w) {
+    var h = weaponHeatPerSec(w);
+    if (h <= 0) return weaponOwnSustain(w);
+    var T = 100 / (2 * h), R = 4;
+    return weaponBurst(w) * T / (T + R);
+  }
+  (function() {
+    var done = [];
+    WEAPONS.forEach(function(p) {
+      var w = p.wep;
+      if (done.indexOf(w) >= 0) return;
+      done.push(w);
+      var w0 = {}; for (var k in w) w0[k] = w[k];
+      if (STYLE_PROJ[w0.style]) w0.count = STYLE_PROJ[w0.style];
+      // Score = mean of the DPS shown on the card and the heat-limited damage
+      var sus = Math.sqrt(weaponBurst(w0) * weaponSoloSustain(w0));
+      if (!(sus > 0)) return;
+      var f = Math.max(0.75, Math.min(1.45, SIZE_SCORE[p.size] * (RARITY_POWER[p.rarity] || 1) / sus));
+      w.dmg = Math.round(w.dmg * f * 10) / 10;
+      if (w.dot) w.dot = Math.round(w.dot * f * 10) / 10;
+    });
+    HULLS.concat(WINGS, ENGINES).forEach(function(p) { p.hp = Math.round(p.hp * (RARITY_HULL[p.rarity] || 1)); });
+  }());
   // </PARTS>
 
   // ── Campaign config ────────────────────────────────────────────────────────
@@ -1491,8 +1521,8 @@
       col: 0xbb1100, emit: 0x3a0000, fireCol: 0xff3300,
       hp:         Math.round(90  + t * 400),   // 90 → 490
       speed:      11  + t * 15,                // 11 → 26
-      fireInt:    2.2 - t * 1.5,              // 2.2 → 0.7
-      fireDmg:    Math.round(7  + t * 45),     // 7  → 52
+      fireInt:    2.2 - t * 1.3,              // 2.2 → 0.9
+      fireDmg:    Math.round(7  + t * 34),     // 7  → 41
       fireSpd:    38  + t * 34,               // 38 → 72
       fireSpread: 0.32 - t * 0.20,            // 0.32 → 0.12
       tierName: 'ENEMY SQUAD'
@@ -7276,8 +7306,8 @@
       if (ud.ai) return ud.ai;
       var skill = clamp(difficulty + (Math.random() - 0.5) * 0.35, 0.05, 1);
       ud.ai = {
-        skill: skill, aggr: Math.random(), react: 0.45 - skill * 0.27 + Math.random() * 0.08,
-        turn: 1.25 + skill * 1.45, state: 'attack', stateT: 0, fwd: null, bank: 0,
+        skill: skill, aggr: Math.random(), react: 0.58 - skill * 0.28 + Math.random() * 0.1,
+        turn: 1.15 + skill * 1.15, state: 'attack', stateT: 0, fwd: null, bank: 0,
         inCone: 0, burst: 0, shotT: 0, burstCd: 0.4 + Math.random(), lastHp: ud.hp, alarm: 0,
         evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
         retreated: false, name: CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
@@ -7316,9 +7346,9 @@
       var danger = hit || sighted || o.missile;
       ai.alarm = danger ? ai.alarm + dt : 0;
       if (ai.state !== 'evade' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
-          (o.missile || Math.random() < (0.35 + ai.skill * 0.6))) {
+          (o.missile || Math.random() < (0.28 + ai.skill * 0.47))) {
         setState(ai, 'evade', 0.9 + Math.random() * 0.9);
-        ai.evadeCd = 2.2 + (1 - ai.skill) * 2.4;
+        ai.evadeCd = 3.0 + (1 - ai.skill) * 2.4;
         ai.jinkT = 0;
         chatter(ai, BREAK_LINES);
       }
@@ -7396,11 +7426,11 @@
 
       // ── Shoot? Nose on the lead point for the reaction time, then a burst ──
       if (ai.state === 'evade' || ai.state === 'retreat' || dist > o.fireRange) { ai.inCone = 0; ai.burst = 0; return null; }
-      var lead = 0.45 + ai.skill * 0.5;
+      var lead = 0.38 + ai.skill * 0.45;
       tB.copy(o.target).addScaledVector(o.targetVel, (dist / (o.bulletSpd || 45)) * lead);
       if (ai.burst <= 0 && ai.burstCd <= 0) {
         // Each burst gets its own aim error: smaller for better pilots, bigger at range
-        var e = dist * (0.05 + (1 - ai.skill) * 0.07);
+        var e = dist * (0.075 + (1 - ai.skill) * 0.09);
         ai.err.set((Math.random() - 0.5) * 2 * e, (Math.random() - 0.5) * 2 * e, (Math.random() - 0.5) * 2 * e);
       }
       tB.add(ai.err);
@@ -7415,7 +7445,7 @@
       }
       if ((ai.shotT -= dt) > 0) return null;
       ai.shotT = o.fireInt * 0.42;
-      if (--ai.burst <= 0) ai.burstCd = o.fireInt * (1.0 + Math.random() * 0.9);
+      if (--ai.burst <= 0) ai.burstCd = o.fireInt * (1.3 + Math.random() * 0.9);
       return tB;
     }
     return { step: step, brain: brain };
@@ -7423,9 +7453,9 @@
 
   // How good the AI pilots are in the current mode (0..1)
   function _aiDifficulty() {
-    if (gameMode === 'campaign') return 0.15 + 0.8 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
-    if (gameMode === 'team') return 0.1 + 0.85 * (_skillTier() - 1) / 9;
-    if (gameMode === 'explore') return 0.25 + 0.6 * _explore.danger();
+    if (gameMode === 'campaign') return 0.12 + 0.68 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
+    if (gameMode === 'team') return 0.08 + 0.72 * (_skillTier() - 1) / 9;
+    if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
     return 0.4;
   }
   // Is one of the player's missiles closing on this ship?
@@ -9392,8 +9422,12 @@
   var STDM = {
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
     spd0: 70, spdMax: 200, accel: 240, turn: 2.7, life: 5, loseAngle: 1.35,
-    // Enemy missiles (eased): turn 1.25 rad/s, lose you past ~57 deg off their nose
-    eSpd0: 60, eSpdMax: 135, eAccel: 110, eTurn: 1.25, eLife: 6, eLose: 1.0, eRange: 320,
+    // Enemy missiles (eased): turn 1.1 rad/s, lose you past ~57 deg off their nose
+    eSpd0: 55, eSpdMax: 115, eAccel: 90, eTurn: 1.1, eLife: 5, eLose: 1.0, eRange: 320,
+    // Breaking a lock: once it's inside eWindow m, every rad/s you turn above eBreak
+    // strains the seeker (x1.6 in a high-G turn, x1.2 boosting); past eStrain it loses you.
+    // Flying straight, gentle turns or breaking too early still get you hit.
+    eWindow: 180, eBreak: 0.9, eStrain: 0.5,
   };
   var _acx = (function() {
     var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
@@ -9522,10 +9556,10 @@
     // An enemy considers a missile shot (called from the enemy AI loop)
     function enemyConsider(e, ud, dist, targetPos, dt) {
       if (ud.isBoss || playerRespawning || targetPos !== camera.position) return;
-      if (ud.mslCd === undefined) ud.mslCd = 6 + Math.random() * 8;
+      if (ud.mslCd === undefined) ud.mslCd = 9 + Math.random() * 8;
       ud.mslCd -= dt;
       if (ud.mslCd > 0 || dist > STDM.eRange || dist < 40) return;
-      ud.mslCd = (gameMode === 'campaign' ? 13 : 10) + Math.random() * 8;
+      ud.mslCd = (gameMode === 'campaign' ? 17 : 14) + Math.random() * 8;
       var dir = new THREE.Vector3().subVectors(camera.position, e.position).normalize();
       var mesh = createMissileMesh(0xff5a3a); mesh.scale.setScalar(1.8);
       mesh.position.copy(e.position).addScaledVector(dir, 4);
@@ -9617,8 +9651,15 @@
         em.life -= dt; em.spd = Math.min(STDM.eSpdMax, em.spd + STDM.eAccel * dt);
         var _emF = _stasisF();
         if (em.tracking && !playerRespawning) {
+          // A hard break turn inside the window strains the seeker
+          tv.subVectors(camera.position, em.mesh.position);
+          var losD = tv.length(); tv.divideScalar(losD || 1);
+          var turnR = Math.sqrt(flight.ang.x * flight.ang.x + flight.ang.y * flight.ang.y);
+          var over = losD < STDM.eWindow ? (turnR - STDM.eBreak) * (flight.highG ? 1.6 : 1) * (flight.boosting ? 1.2 : 1) : -0.6;
+          em.strain = Math.max(0, (em.strain || 0) + (over > 0 ? over : -0.6) * dt);
           var a = steer(em, camera.position, STDM.eTurn, dt);
-          if (a > STDM.eLose) {
+          // Lost: off its nose, out-turned, or overshot you up close
+          if (a > STDM.eLose || em.strain > STDM.eStrain || (losD < 22 && em.dir.dot(tv) < 0.8)) {
             em.tracking = false;
             if (Math.random() < 0.5) radio('OVERWATCH', pick(['Missile evaded!', 'It lost you. Nice break.', "You shook it!"]));
           }
@@ -12214,6 +12255,14 @@
       enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.position.copy(camera.position).addScaledVector(f, dist + n * 3).addScaledVector(r, (n - 2) * (spread || 8)); n++; });
       return n; },
     allyNear: function() { allies.forEach(function(a, i) { a.position.copy(camera.position).add(new THREE.Vector3(i * 8 - 12, 5, 20)); }); },
+    // test-only: launch an enemy missile from camera + (dx,dy,dz); stick(x,y,hiG,boost) holds the stick
+    eMissile: function(dx, dy, dz) {
+      var p = camera.position.clone().add(new THREE.Vector3(dx, dy, dz)), dir = camera.position.clone().sub(p).normalize();
+      var mesh = createMissileMesh(0xff5a3a); mesh.position.copy(p); scene.add(mesh);
+      _acx.state.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, dmg: 30 });
+    },
+    eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0 }; }); },
+    stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
     // test-only: 5-DOF / split-trigger / build state
