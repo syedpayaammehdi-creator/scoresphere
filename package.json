@@ -5,7 +5,7 @@
   "main": "ws-server.js",
   "scripts": {
     "start": "node ws-server.js",
-    "test": "node --test tests/moderation.test.js tests/ranked.test.js tests/store.test.js tests/netsync.test.js tests/social.test.js",
+    "test": "node --test tests/moderation.test.js tests/ranked.test.js tests/store.test.js tests/netsync.test.js tests/social.test.js tests/explore.test.js",
     "balance": "node tools/balance-check.js",
     "mod": "node tools/mod.js",
     "build:itch": "bash tools/build-itch.sh"

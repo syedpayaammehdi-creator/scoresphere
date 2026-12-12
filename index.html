@@ -1223,6 +1223,25 @@
     .exm::before { content: ''; position: absolute; left: -5px; top: 2px; width: 8px; height: 8px; border: 1.5px solid currentColor; transform: rotate(45deg); }
     .exm.station { color: #ffc46a; } .exm.gate { color: #58d6ff; } .exm.site { color: #5dff9c; } .exm.signal { color: #9fb3c8; opacity: .8; }
     .exm.sel { color: var(--accent); font-weight: 700; font-size: 12px; }
+    /* Exploration: other pilots + races */
+    .exm.pilot { color: #7cc4ff; } .exm.ring { color: #ffb347; font-weight: 700; font-size: 12px; }
+    .exm.edge::before { border-radius: 50%; }
+    .pvp-tag.pilot { color: #7cc4ff; } .pvp-tag.rival { color: #ffb347; }
+    #ex-race { display: none; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: var(--panel);
+      border: 1px solid var(--line); border-top: 3px solid #ffb347; padding: 6px 16px; font-size: 14px; letter-spacing: 2px; white-space: nowrap;
+      zoom: var(--ui, 1); font-variant-numeric: tabular-nums; }
+    #ex-race b { color: #ffb347; font-weight: 700; } #ex-race i { font-style: normal; color: var(--ink-3); margin: 0 8px; }
+    #ex-race.won { border-top-color: #5dff9c; } #ex-race.won b { color: #5dff9c; }
+    #ex-race-cd { display: none; position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 700;
+      color: #ffb347; text-shadow: 0 0 24px rgba(255,179,71,0.5); letter-spacing: 4px; }
+    #ex-invite { display: none; position: fixed; z-index: 40; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); left: 50%; top: 96px; transform: translateX(-50%); width: min(380px, 92vw); background: var(--panel);
+      border: 1px solid var(--line-2); border-left: 3px solid #ffb347; padding: 10px 14px; pointer-events: auto; zoom: var(--ui, 1); }
+    #ex-invite .exi-t { font-size: 16px; letter-spacing: 1px; } #ex-invite .exi-t b { color: #ffb347; }
+    #ex-invite .exi-s { font-size: 12px; color: var(--ink-3); letter-spacing: 1px; margin-top: 2px; }
+    #ex-invite .exi-b { display: flex; gap: 8px; margin-top: 8px; } #ex-invite .btn { flex: 1; font-size: 14px; padding: 8px; margin: 0; min-width: 0; letter-spacing: 2px; text-shadow: none; box-shadow: none; transform: none; }
+    #exi-yes { background: #ffb347; color: #17120a; border-color: #ffb347; }
+    #ex-invite .exi-bar { height: 2px; background: #ffb347; margin: 8px -14px -10px; transform-origin: 0 0; }
+    body.touch #ex-race { top: 54px; } body.touch #ex-invite { top: auto; bottom: 42%; }
     #ex-fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity .6s; pointer-events: none; z-index: 60; }
     #ex-station { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(4,6,9,0.86); align-items: center; justify-content: center;
       font-family: 'Barlow Condensed', sans-serif; color: var(--ink); padding: 16px; }
@@ -1266,6 +1285,8 @@
       border: 2px solid rgba(93,255,156,0.7); background: rgba(0,40,20,0.4); color: #7dffb8; font-size: 11px;
     }
     #touch-act-btn  { bottom: var(--tc-b); }
+    /* Explore: LINK tops the explore column instead of sitting on SCAN */
+    body.explore #touch-link-btn { right: calc(var(--tc-r) + var(--tc-fire) * 2 + var(--tc-gap) * 2); bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 4); }
     #touch-warp-btn { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 1); border-color: rgba(88,214,255,0.8); color: #8fe4ff; background: rgba(0,30,50,0.4); }
     #touch-nav-btn  { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 2); }
     #touch-scan-btn { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 3); }
@@ -1385,7 +1406,8 @@
         <tr><td>Space</td><td>Exploration: scan for signals</td></tr>
         <tr><td>M</td><td>Exploration: next destination</td></tr>
         <tr><td>X</td><td>Exploration: warp to destination</td></tr>
-        <tr><td>Z</td><td>Exploration: dock / use jump gate</td></tr>
+        <tr><td>Z</td><td>Exploration: dock / use jump gate / challenge a nearby pilot to a race</td></tr>
+        <tr><td>Y / N</td><td>Exploration: accept / decline a race challenge</td></tr>
       </table>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
@@ -1810,7 +1832,11 @@
     <div id="ex-sys"></div>
     <div id="ex-nav"><div id="ex-nav-h"></div><div id="ex-nav-rows"></div><div id="ex-cargo"></div></div>
     <div id="ex-prompt" style="display:none"></div>
+    <div id="ex-race"></div>
+    <div id="ex-race-cd"></div>
   </div>
+  <div id="ex-invite"><div class="exi-t"></div><div class="exi-s"></div>
+    <div class="exi-b"><button class="btn" id="exi-yes">ACCEPT</button><button class="btn" id="exi-no">DECLINE</button></div><div class="exi-bar"></div></div>
   <div id="ex-fade"></div>
   <div id="ex-station">
     <div class="exs-box">

@@ -9669,7 +9669,7 @@
   // Warp (X) to anything on the nav list (N cycles), G docks / jumps. Cargo
   // sells for chips at stations; dying loses the cargo, never the chips.
   var _explore = (function() {
-    var SYS_R = 2600, SAVE_V = 1;
+    var SYS_R = 2600, SAVE_V = 1, SHARED_SEED = 0x3169A1E5;
     var UP = {
       scanner: { name: 'SCANNER ARRAY', cost: [0, 2500, 7000], range: [1800, 2600, 3600], power: [0.3, 0.42, 0.58],
                  desc: function(l) { return 'Range ' + (this.range[l] / 1000).toFixed(1) + ' km · ' + Math.round(this.power[l] * 100) + '% per scan'; } },
@@ -9755,7 +9755,10 @@
       var d = null;
       try { d = JSON.parse(localStorage.getItem(saveKey()) || 'null'); } catch (e) {}
       if (!d || typeof d !== 'object') d = {};
-      var seed = d.seed >>> 0 || hashStr('cluster:' + (_currentUser || 'guest'));
+      // Everyone shares one cluster now (so pilots meet). Saves from the old
+      // per-pilot clusters keep cargo, chips and upgrades and start at its home station.
+      var seed = SHARED_SEED;
+      if (d.seed !== undefined && (d.seed >>> 0) !== SHARED_SEED) { d.sys = 0; d.home = 0; d.visited = [0]; }
       function lvl(u, k) { var v = u && typeof u[k] === 'number' ? Math.floor(u[k]) : 0; return Math.max(0, Math.min(2, v)); }
       return {
         seed: seed, sys: d.sys | 0, home: d.home | 0,
@@ -9949,6 +9952,7 @@
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
 
       persist();
+      netJoin(idx);
       updateHudStatic();
       _acx.radio('NAV', 'Entering ' + s.name + '. Security ' + s.sec.toFixed(1) + ' — ' + secClass(s.sec).toLowerCase() + '.' +
                   (s.station ? '' : ' No station here. Watch yourself.'), s.sec < 0.35);
@@ -9994,11 +9998,12 @@
         if (s.resolved) L.push({ kind: 'site', sig: s, name: siteName(s), pos: s.pos });
         else if (s.strength > 0) L.push({ kind: 'signal', sig: s, name: 'UNKNOWN SIGNAL ' + s.code, pct: s.strength, pos: estPos(s) });
       });
+      livePeers().forEach(function(p) { L.push({ kind: 'pilot', nid: p.nid, name: p.name.toUpperCase(), pos: p.root.position }); });
       return L;
     }
     function siteName(s) { return (s.type === 'wreck' ? 'DERELICT WRECK ' : s.type === 'relay' ? 'DATA RELAY ' : 'PIRATE DEN ') + s.code; }
     function estPos(s) { return (s._est || (s._est = new THREE.Vector3())).copy(s.pos).addScaledVector(s.off, (1 - s.strength) * 700); }
-    function keyOf(n) { return n.kind === 'gate' ? 'g' + n.to : n.kind === 'station' ? 'st' : n.sig.id; }
+    function keyOf(n) { return n.kind === 'gate' ? 'g' + n.to : n.kind === 'station' ? 'st' : n.kind === 'pilot' ? 'p' + n.nid : n.kind === 'ring' ? 'ring' : n.sig.id; }
     function navTarget() {
       if (!st.navSel) return null;
       var L = navList();
@@ -10042,6 +10047,7 @@
     }
     function warp() {
       if (!st || gameState !== 'playing') return;
+      if (racing()) { if (!countingDown()) forfeit(); return; }
       if (st.warp) { st.warp = null; endWarpFx(); msg('WARP CANCELLED'); return; }
       var t = navTarget();
       if (!t) { msg(hasTouchScreen ? 'PICK A DESTINATION' : 'PICK A DESTINATION [M]'); return; }
@@ -10095,6 +10101,8 @@
       for (var i = 0; i < st.gates.length; i++) {
         if (st.gates[i].pos.distanceTo(camera.position) < 90) { jump(st.gates[i]); return; }
       }
+      var cp = challengeTarget();
+      if (cp) { challenge(cp); return; }
       msg('NOTHING IN RANGE');
     }
     function jump(g) {
@@ -10114,6 +10122,7 @@
     // ── Station ─────────────────────────────────────────────────────────────
     function dock(note) {
       gameState = 'docked'; st.warp = null; endWarpFx();
+      sendDocked(); hideInvite();
       save.home = st.sys.id; persist();
       _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
@@ -10271,7 +10280,7 @@
       var L = navList(), lines = [], rows = [];
       L.forEach(function(n) {
         var d = n.pos.distanceTo(camera.position), sel = keyOf(n) === st.navSel;
-        var icon = n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
+        var icon = n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'pilot' ? '◇' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
         var extra = n.kind === 'signal' ? '<i style="width:' + Math.round(n.pct * 100) + '%"></i>' : '';
         rows.push({ k: keyOf(n), html: '<div class="exn-row' + (sel ? ' sel' : '') + (n.kind === 'signal' ? ' sig' : '') + '" data-k="' + keyOf(n) + '"><span class="exn-ic">' + icon + '</span><span class="exn-nm">' +
           n.name + (n.kind === 'signal' ? ' ' + Math.round(n.pct * 100) + '%' : '') + '</span><span class="exn-d">' + fmtDist(d) + '</span>' + extra + '</div>' });
@@ -10294,23 +10303,35 @@
       else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
       else {
         var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
+        var cp = !g && challengeTarget();
         if (g) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  JUMP TO ' + cl.sys[g.to].name;
+        else if (racing()) p = countingDown() ? 'ENGINES HOT…' : 'FLY THROUGH THE RINGS  ·  ' + (hasTouchScreen ? 'WARP' : 'X') + ' FORFEIT';
+        else if (cp) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  CHALLENGE ' + cp.name.toUpperCase() + ' TO A RACE';
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
       st.hackShow = null;
-      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'R SCAN  ·  M NEXT  ·  X WARP  ·  G DOCK / JUMP';
+      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'SPACE SCAN  ·  M NEXT  ·  X WARP  ·  Z DOCK / JUMP';
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
       dom.prompt.style.display = p ? '' : 'none';
       // On-screen markers
-      var L = navList(), W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
+      var L = navList(), W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0, rm = raceMarker();
+      if (rm) L = L.concat([rm]);
       L.forEach(function(n) {
+        if (n.kind === 'pilot') return;                     // pilots carry their own name tags
         tv.copy(n.pos).project(rc);
+        var edge = false;
+        if (n.kind === 'ring' && (tv.z > 1 || Math.abs(tv.x) > 0.95 || Math.abs(tv.y) > 0.92)) {
+          // Next race ring off-screen: pin it to the screen edge on its side
+          tv2.copy(n.pos).applyMatrix4(rc.matrixWorldInverse);
+          var ex = tv2.x, ey = tv2.y, k = Math.max(Math.abs(ex) / 0.95, Math.abs(ey) / 0.92) || 1;
+          tv.x = ex / k; tv.y = ey / k; tv.z = 0; edge = true;
+        }
         if (tv.z > 1 || tv.x < -1.05 || tv.x > 1.05 || tv.y < -1.05 || tv.y > 1.05) return;
         var el = markPool[used];
         if (!el) { el = document.createElement('div'); el.className = 'exm'; dom.marks.appendChild(el); markPool.push(el); }
         used++;
-        var sel = keyOf(n) === st.navSel;
-        el.className = 'exm ' + n.kind + (sel ? ' sel' : '');
+        var sel = keyOf(n) === st.navSel || n.kind === 'ring';
+        el.className = 'exm ' + n.kind + (sel ? ' sel' : '') + (edge ? ' edge' : '');
         el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
         var txt = (sel ? n.name + '  ' : '') + fmtDist(n.pos.distanceTo(camera.position));
         if (el.textContent !== txt) el.textContent = txt;
@@ -10348,6 +10369,7 @@
         b.addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false });
         b.addEventListener('click', fn);
       }
+      tap('exi-yes', function() { answerInvite(true); }); tap('exi-no', function() { answerInvite(false); });
       tap('touch-scan-btn', scan); tap('touch-nav-btn', cycleNav); tap('touch-warp-btn', warp); tap('touch-act-btn', interact);
       document.addEventListener('keydown', function(e) {
         if (gameMode !== 'explore' || gameState !== 'playing' || e.repeat) return;
@@ -10355,8 +10377,310 @@
         else if (e.code === 'KeyM') cycleNav();
         else if (e.code === 'KeyX') warp();
         else if (e.code === 'KeyZ') interact();
+        else if (e.code === 'KeyY' && net.invite) answerInvite(true);
+        else if (e.code === 'KeyN' && net.invite) answerInvite(false);
       });
     }
+
+    // ── Other pilots + races (server/explore.js) ───────────────────────────
+    // Signed-in explorers join a lobby per star system and see each other.
+    // Fly within CH_RANGE of a pilot and press Z / ACT to challenge them; the
+    // server lays out a ring course between you, counts down and judges it.
+    var NET_SEND = 1 / 8, INTERP_MS = 200, MAX_EXTRAP_MS = 400, CH_RANGE = 750, BUF_MAX = 20;
+    var net = { on: false, sys: -1, you: 0, peers: {}, clockOff: null, renderOff: null, sendT: 0, invite: null, sentT: 0, race: null, forfeitT: 0, endT: 0 };
+    var nOut = { type: 'ex_state', p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0] };
+    var labelPool = [], labelsEl = null, peerFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
+    var nA = new THREE.Vector3(), nB = new THREE.Vector3(), nQa = new THREE.Quaternion(), nQb = new THREE.Quaternion(), prevPos = new THREE.Vector3();
+    var raceGeo = null, raceMat = null;
+
+    function esc(t) { return _esc(String(t == null ? "" : t)); }
+    function netOk() { return _loggedIn && !_guest; }
+    function netJoin(sysIdx) {
+      clearPeers(); clearRace();
+      net.sys = sysIdx;
+      if (!netOk()) return;
+      net.on = true; net.you = 0;
+      _net.connect();
+      if (_net.isReady()) _net.send({ type: 'ex_join', sys: sysIdx, build: build });
+    }
+    function netLeave() {
+      if (net.on && _net.isReady()) _net.send({ type: 'ex_leave' });
+      net.on = false; net.sys = -1;
+      clearPeers(); clearRace(); hideInvite();
+      E('ex-race').style.display = 'none';
+    }
+    function sendDocked() { if (net.on && _net.isReady()) _net.send({ type: 'ex_state', d: 1 }); }
+    function sendState() {
+      if (!net.on || !_net.isReady()) return;
+      camera.position.toArray(nOut.p); camera.quaternion.toArray(nOut.q); flight.vel.toArray(nOut.v);
+      _net.send(nOut);
+    }
+
+    // A peer's build comes from the network: only draw parts this game knows
+    function peerBuild(b) {
+      var S = STARTER_BUILD, ok = function(id, kind) { return id && PART_BY_ID[id] && PART_BY_ID[id].kind === kind; };
+      b = b || {};
+      var w = (b.weapons || []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
+      while (w.length < 2) w.push('twin');
+      return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
+               engine: ok(b.engine, 'engine') ? b.engine : S.engine, weapons: w };
+    }
+    function addPeer(p) {
+      if (net.peers[p.nid] || p.nid === net.you || (_displayName && p.name === _displayName)) return;
+      var root = new THREE.Group(), model;
+      try { model = buildShipFromBuild(peerBuild(p.build), 0x7cc4ff); } catch (e) { model = buildShipFromBuild(STARTER_BUILD, 0x7cc4ff); }
+      model.group.quaternion.copy(peerFlip);               // model nose is +Z, flight nose is -Z
+      root.add(model.group); root.visible = false; scene.add(root);
+      net.peers[p.nid] = { nid: p.nid, name: String(p.name || 'Pilot'), root: root, buf: [], seen: 0 };
+    }
+    function dropPeer(nid) {
+      var s = net.peers[nid]; if (!s) return;
+      disposeGroup(s.root); scene.remove(s.root);
+      delete net.peers[nid];
+      if (st && st.navSel === 'p' + nid) st.navSel = null;
+    }
+    function clearPeers() {
+      Object.keys(net.peers).forEach(dropPeer);
+      net.clockOff = net.renderOff = null;
+      labelPool.forEach(function(l) { l.style.display = 'none'; });
+    }
+    function livePeers() {
+      var L = [];
+      Object.keys(net.peers).forEach(function(k) { var s = net.peers[k]; if (s.root.visible) L.push(s); });
+      return L;
+    }
+    function onSnap(m) {
+      var t = performance.now(), off = m.t - t;
+      net.clockOff = net.clockOff === null ? off : (off > net.clockOff ? net.clockOff + (off - net.clockOff) * 0.05 : net.clockOff + (off - net.clockOff) * 0.3);
+      for (var i = 0; i < m.s.length; i++) {
+        var r = m.s[i], s = net.peers[r[0]];
+        if (!s) continue;
+        var e = s.buf.length >= BUF_MAX ? s.buf.shift() : { t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3() };
+        e.t = m.t; e.p.set(r[1], r[2], r[3]); e.q.set(r[4], r[5], r[6], r[7]); e.v.set(r[8], r[9], r[10]);
+        // A jump of more than a warp step: don't smear the ship across the system
+        if (s.buf.length && s.buf[s.buf.length - 1].p.distanceTo(e.p) > 1500) s.buf.length = 0;
+        s.buf.push(e); s.seen = t;
+      }
+    }
+    function placePeers(dt) {
+      var now = performance.now();
+      if (net.clockOff !== null) {
+        if (net.renderOff === null || Math.abs(net.clockOff - net.renderOff) > 400) net.renderOff = net.clockOff;
+        else { var step = dt * 1000 * 0.08; net.renderOff += Math.max(-step, Math.min(step, net.clockOff - net.renderOff)); }
+      }
+      var rt = now + (net.renderOff || 0) - INTERP_MS;
+      Object.keys(net.peers).forEach(function(k) {
+        var s = net.peers[k], b = s.buf, n = b.length, root = s.root;
+        root.visible = n > 0 && now - s.seen < 1500;      // docked pilots drop out of the snapshots
+        if (!root.visible) return;
+        if (rt <= b[0].t) { root.position.copy(b[0].p); root.quaternion.copy(b[0].q); return; }
+        var last = b[n - 1];
+        if (rt >= last.t) { root.position.copy(last.p).addScaledVector(last.v, Math.min(rt - last.t, MAX_EXTRAP_MS) / 1000); root.quaternion.copy(last.q); return; }
+        for (var i = n - 2; i >= 0; i--) {
+          if (b[i].t <= rt) {
+            var a = b[i], c = b[i + 1], f = (rt - a.t) / Math.max(1, c.t - a.t);
+            root.position.copy(nA.copy(a.p).lerp(nB.copy(c.p), f));
+            root.quaternion.copy(nQa.copy(a.q).slerp(nQb.copy(c.q), f));
+            return;
+          }
+        }
+      });
+    }
+    function peerLabels() {
+      if (!labelsEl) labelsEl = E('pvp-labels');
+      var W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0, rival = net.race && net.race.rival.nid;
+      livePeers().forEach(function(s) {
+        tv.copy(s.root.position); tv.y += 3.2; tv.project(rc);
+        if (tv.z > 1 || Math.abs(tv.x) > 1.02 || Math.abs(tv.y) > 1.02) return;
+        var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
+        used++;
+        var cls = 'pvp-tag ' + (s.nid === rival ? 'rival' : 'pilot');
+        if (el.className !== cls) el.className = cls;
+        var d = s.root.position.distanceTo(camera.position), txt = s.name + (d > 60 ? '  ' + fmtDist(d) : '');
+        if (el.textContent !== txt) el.textContent = txt;
+        el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
+        el.style.display = '';
+      });
+      for (var i = used; i < labelPool.length; i++) labelPool[i].style.display = 'none';
+    }
+    // Who Z / ACT would challenge: the selected pilot if close, else the nearest close one
+    function challengeTarget() {
+      if (!net.on || net.race || st.warp) return null;
+      var best = null, bd = CH_RANGE;
+      livePeers().forEach(function(s) {
+        var d = s.root.position.distanceTo(camera.position);
+        if (st.navSel === 'p' + s.nid && d < CH_RANGE) { best = s; bd = -1; }
+        else if (d < bd) { best = s; bd = d; }
+      });
+      return best;
+    }
+    function challenge(s) {
+      var t = performance.now();
+      if (t - net.sentT < 4000) { msg('CHALLENGE SENT — WAITING'); return; }
+      net.sentT = t;
+      sendState();
+      _net.send({ type: 'race_challenge', to: s.nid });
+    }
+
+    // ── Invites ──
+    function showInvite(m) {
+      net.invite = { from: m.from, name: m.name, until: performance.now() + (m.ttl || 20000), ttl: m.ttl || 20000 };
+      var box = E('ex-invite');
+      box.querySelector('.exi-t').innerHTML = '<b>' + esc(m.name) + '</b> challenges you to a race';
+      box.querySelector('.exi-s').textContent = 'A ring course from here to a finish point. Winner takes a prize.' + (hasTouchScreen ? '' : '  [Y] accept  ·  [N] decline');
+      box.style.display = 'block';
+      _sfxLockOn(); _buzz(30);
+    }
+    function hideInvite() { net.invite = null; E('ex-invite').style.display = 'none'; }
+    function answerInvite(yes) {
+      if (!net.invite) return;
+      if (yes) sendState();
+      _net.send({ type: 'race_answer', from: net.invite.from, yes: !!yes });
+      hideInvite();
+    }
+
+    // ── Races ──
+    function startRace(m) {
+      clearRace(); hideInvite();
+      if (st.warp) { st.warp = null; endWarpFx(); }
+      if (gameState === 'docked') { dom.station.style.display = 'none'; gameState = 'playing'; showTouchControls(); }
+      var R = net.race = { rid: m.rid, rival: m.rival, n: m.rings.length, idx: 0, rivalN: 0, ringR: m.ringR || 14,
+                           goAt: performance.now() + m.startIn, maxMs: m.maxMs || 240000, rings: [], meshes: [], beacon: null, done: false, result: null };
+      if (!raceGeo) {
+        raceGeo = new THREE.TorusGeometry(1, 0.06, 8, 48);
+        raceMat = { next: new THREE.MeshBasicMaterial({ color: 0xffb347 }), later: new THREE.MeshBasicMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.45 }),
+                    done: new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.25 }), fin: new THREE.MeshBasicMaterial({ color: 0xffe14a }) };
+      }
+      // Start grid, nose on the first ring
+      camera.position.fromArray(m.grid);
+      tm.lookAt(camera.position, tv2.fromArray(m.look), upV);
+      camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
+      prevPos.copy(camera.position);
+      var prev = camera.position.clone();
+      m.rings.forEach(function(a, i) {
+        var pos = new THREE.Vector3().fromArray(a), nrm = pos.clone().sub(prev).normalize();
+        var mesh = new THREE.Mesh(raceGeo, raceMat.later);
+        mesh.scale.setScalar(R.ringR); mesh.position.copy(pos); mesh.lookAt(tv.copy(pos).add(nrm));
+        scene.add(mesh);
+        R.rings.push({ pos: pos, n: nrm }); R.meshes.push(mesh);
+        prev = pos;
+      });
+      // The finish point: a light pillar you can see from the start
+      var last = R.rings[R.n - 1].pos;
+      R.beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 900, 10, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
+      R.beacon.position.copy(last); scene.add(R.beacon);
+      paintRace();
+      st.navSel = null;
+      _acx.radio('RACE CONTROL', 'Race against ' + m.rival.name + ': ' + R.n + ' rings to the finish beacon. Engines hot on GO.');
+    }
+    function paintRace() {
+      var R = net.race; if (!R) return;
+      R.meshes.forEach(function(mesh, i) { mesh.material = i < R.idx ? raceMat.done : i === R.idx ? (i === R.n - 1 ? raceMat.fin : raceMat.next) : raceMat.later; });
+    }
+    function clearRace() {
+      var R = net.race; if (!R) return;
+      R.meshes.forEach(function(mesh) { scene.remove(mesh); });
+      if (R.beacon) { scene.remove(R.beacon); R.beacon.geometry.dispose(); R.beacon.material.dispose(); }
+      E('ex-race-cd').style.display = 'none';
+      net.race = null;
+    }
+    function racing() { return !!(net.race && !net.race.done); }
+    function countingDown() { return !!(net.race && !net.race.done && performance.now() < net.race.goAt); }
+    function forfeit() {
+      var t = performance.now();
+      if (t - net.forfeitT > 2500) { net.forfeitT = t; msg(hasTouchScreen ? 'TAP WARP AGAIN TO FORFEIT' : 'PRESS X AGAIN TO FORFEIT', 'kill'); return; }
+      _net.send({ type: 'race_quit' });
+    }
+    function tickRace() {
+      var R = net.race; if (!R || R.done) return;
+      var t = performance.now(), cd = E('ex-race-cd');
+      if (t < R.goAt) {
+        var k = Math.ceil((R.goAt - t) / 1000), txt = String(Math.min(3, k));
+        cd.style.display = k <= 3 ? 'block' : 'none';
+        if (cd.textContent !== txt) { cd.textContent = txt; if (k <= 3) { try { _play('confirm', 0.4); } catch (e) {} } }
+        flight.vel.set(0, 0, 0);
+        prevPos.copy(camera.position);
+        return;
+      }
+      if (!R.went) { R.went = true; cd.textContent = 'GO'; cd.style.display = 'block'; setTimeout(function() { if (cd.textContent === 'GO') cd.style.display = 'none'; }, 900); _buzz(40); }
+      var r = R.rings[R.idx];
+      if (r) {
+        var a = tv.copy(prevPos).sub(r.pos).dot(r.n), b = tv.copy(camera.position).sub(r.pos).dot(r.n);
+        if (a < 0 && b >= 0) {                              // crossed the ring's plane this frame
+          tv.copy(camera.position).sub(r.pos).addScaledVector(r.n, -b);
+          if (tv.length() < R.ringR) {
+            sendState();
+            _net.send({ type: 'race_ring', rid: R.rid, n: R.idx });
+            R.idx++; paintRace();
+            _flashAt(0x5dff9c, 3, 40, r.pos, 200);
+            try { _play('confirm', 0.6); } catch (e) {}
+            if (R.idx >= R.n) msg('FINISH', 'hit');
+          }
+        }
+      }
+      prevPos.copy(camera.position);
+    }
+    function endRace(m) {
+      var R = net.race; if (!R || R.rid !== m.rid) return;
+      R.done = true;
+      var won = m.winner && m.winner === net.you, txt;
+      if (won && m.prize) { chips += m.prize; saveProgress(); }
+      if (won) txt = m.why === 'finish' ? 'YOU WIN  ·  ' + fmtTime(m.ms) + (m.prize ? '  ·  +' + m.prize + ' ✦' : '') : esc(R.rival.name.toUpperCase()) + ' LEFT  ·  YOU WIN';
+      else if (m.winner) txt = esc(String(m.name).toUpperCase()) + ' WINS  ·  ' + fmtTime(m.ms);
+      else txt = m.why === 'timeout' ? 'RACE TIMED OUT' : 'RACE CALLED OFF';
+      R.result = net.lastResult = { txt: txt, won: won };
+      net.endT = performance.now();
+      msg(won ? 'VICTORY' : m.winner ? 'DEFEAT' : 'RACE OVER', won ? 'hit' : 'kill');
+      _acx.radio('RACE CONTROL', won ? (m.why === 'finish' ? 'First across the line! ' + (m.prize ? m.prize + ' chips wired to your account.' : 'Bragging rights are yours.') : R.rival.name + ' pulled out. The win is yours.')
+                                     : m.winner ? m.name + ' took it. Rematch?' : 'Race over. No winner.');
+      setTimeout(function() { if (net.race === R) clearRace(); }, 400);
+    }
+    function fmtTime(ms) { var s = ms / 1000; return Math.floor(s / 60) + ':' + ('0' + (s % 60).toFixed(1)).slice(-4); }
+    function raceHud() {
+      var el = E('ex-race'), R = net.race, t = performance.now(), last = net.lastResult;
+      if (R && !R.done) {
+        var el2 = t < R.goAt ? 'GET READY' : fmtTime(t - R.goAt);
+        var h = '<b>RACE</b><i>vs</i>' + esc(R.rival.name.toUpperCase()) + '<i>·</i>RING ' + Math.min(R.idx + 1, R.n) + '/' + R.n + '<i>·</i>RIVAL ' + R.rivalN + '/' + R.n + '<i>·</i>' + el2;
+        if (el.innerHTML !== h) el.innerHTML = h;
+        el.className = ''; el.style.display = 'block';
+      } else if (last && t - net.endT < 6000) {
+        var h2 = '<b>' + last.txt + '</b>';
+        if (el.innerHTML !== h2) el.innerHTML = h2;
+        el.className = last.won ? 'won' : ''; el.style.display = 'block';
+      } else el.style.display = 'none';
+    }
+    function netTick(dt) {
+      if (!net.on) return;
+      net.sendT += dt;
+      if (net.sendT >= NET_SEND && !st.warp) { net.sendT = 0; sendState(); }
+      else if (st.warp && net.sendT >= 0.25) { net.sendT = 0; sendState(); }
+      placePeers(dt);
+      peerLabels();
+      tickRace();
+      if (net.invite) {
+        var left = net.invite.until - performance.now();
+        if (left <= 0) hideInvite();
+        else E('ex-invite').querySelector('.exi-bar').style.transform = 'scaleX(' + (left / net.invite.ttl).toFixed(3) + ')';
+      }
+    }
+    function raceMarker() {
+      var R = net.race; if (!R || R.done || !R.rings[R.idx]) return null;
+      return { kind: 'ring', name: R.idx === R.n - 1 ? 'FINISH' : 'RING ' + (R.idx + 1), pos: R.rings[R.idx].pos };
+    }
+    _net.on('ex_hello', function(m) { if (!net.on || m.sys !== net.sys) return; net.you = m.you; clearPeers(); m.peers.forEach(addPeer); renderNav(true); });
+    _net.on('ex_peer', function(m) { if (net.on) { addPeer(m.peer); _acx.radio('NAV', m.peer.name + ' has entered the system.'); } });
+    _net.on('ex_gone', function(m) { if (net.on) dropPeer(m.nid); });
+    _net.on('ex_snap', function(m) { if (net.on) onSnap(m); });
+    _net.on('race_invite', function(m) { if (net.on && st && !racing()) showInvite(m); });
+    _net.on('race_sent', function(m) { if (net.on) msg('CHALLENGE SENT TO ' + String(m.name).toUpperCase()); });
+    _net.on('race_declined', function(m) { if (net.on) msg(String(m.name).toUpperCase() + ' DECLINED', 'kill'); });
+    _net.on('race_error', function(m) { if (net.on) _acx.radio('RACE CONTROL', m.text); });
+    _net.on('race_start', function(m) { if (net.on && st) startRace(m); });
+    _net.on('race_prog', function(m) { if (net.race && net.race.rid === m.rid) net.race.rivalN = m.n; });
+    _net.on('race_end', function(m) { if (net.on) endRace(m); });
+    _net.on('auth_ok', function() { if (net.on && st) { net.you = 0; _net.send({ type: 'ex_join', sys: net.sys, build: build }); if (gameState === 'docked') sendDocked(); } });
+    _net.on('_close', function() { if (!net.on) return; clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
 
     // ── Public ─────────────────────────────────────────────────────────────
     return {
@@ -10384,6 +10708,7 @@
       },
       leave: function() {
         if (!st) return;
+        netLeave();
         persist();
         clearSystem(); releaseBackdrop();
         endWarpFx();
@@ -10398,7 +10723,7 @@
         camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
         st = null; levelCfg = null;
       },
-      flightLocked: function() { return !!(st && st.warp); },
+      flightLocked: function() { return !!(st && (st.warp || countingDown())); },
       danger: function() { return st && st.sys ? 1 - st.sys.sec : 0.3; },
       tick: function(dt) {
         if (!st) return;
@@ -10431,7 +10756,9 @@
           if (f >= 1) st.pulse = null;
         }
         tickSites(dt, now);
+        netTick(dt);
         tickHud();
+        raceHud();
       },
       onDeath: function() {
         var lost = save.cargo.length;
@@ -10447,6 +10774,11 @@
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
                                            station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }) }; },
+      _net: function() { var R = net.race; return { on: net.on, you: net.you, sys: net.sys, invite: net.invite && net.invite.name, last: net.lastResult || null,
+                                peers: livePeers().map(function(p) { return { nid: p.nid, name: p.name, pos: p.root.position.toArray() }; }),
+                                race: R && { rid: R.rid, idx: R.idx, n: R.n, rivalN: R.rivalN, done: R.done, goIn: R.goAt - performance.now(), rings: R.rings.map(function(r) { return r.pos.toArray(); }) },
+                                prompt: dom && dom.prompt.textContent, raceHud: E('ex-race').textContent }; },
+      _answer: answerInvite,
       _scan: scan, _warp: warp, _nav: cycleNav, _act: interact, _undock: undock, _sell: sell,
       _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); }
     };

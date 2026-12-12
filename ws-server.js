@@ -8,6 +8,7 @@ const { createRankedService } = require('./server/ranked/service.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
+const { createExplore, SNAP_HZ: EX_HZ } = require('./server/explore.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -176,6 +177,11 @@ function presenceChanged(u) { social.friendsOf(u).forEach(function (f) { if (soc
 // socket); ranked matches join players as 'u:<username>' on their main socket.
 const sync = createSync();
 setInterval(sync.tick, Math.round(1000 / SNAP_HZ));
+// Exploration lobbies + races (server/explore.js), keyed per socket
+const explore = createExplore({ blocked: function (a, b) {
+  return social.blockedBy(a).indexOf(b) >= 0 || social.blockedBy(b).indexOf(a) >= 0;
+} });
+setInterval(explore.tick, Math.round(1000 / EX_HZ));
 function syncId(socket) {
   if (socket._sid && sync.inGroup('s' + socket._sid)) return 's' + socket._sid;
   if (socket._user && sync.inGroup('u:' + socket._user)) return 'u:' + socket._user;
@@ -435,6 +441,7 @@ async function handleAuth(socket, msg) {
     if (acc && msg.token) { acc.sessions = (acc.sessions || []).filter(function (h) { return h !== sha256(String(msg.token)); }); saveAccounts(); }
     if (socket._user) socketsOf(socket._user).delete(socket);
     chatSockets.delete(socket);
+    explore.leave('x' + socket._sid);
     socket._user = null; socket._display = null; socket._chatName = null;
   }
 }
@@ -445,10 +452,11 @@ const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:
                       ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1,
                       pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1,
                       friends_list:1, friend_add:1, friend_accept:1, friend_decline:1, friend_cancel:1, friend_remove:1,
-                      friend_block:1, friend_unblock:1, dm_send:1, dm_history:1, friend_invite:1, invite_answer:1 };
+                      friend_block:1, friend_unblock:1, dm_send:1, dm_history:1, friend_invite:1, invite_answer:1,
+                      ex_join:1, ex_leave:1, ex_state:1, race_challenge:1, race_answer:1, race_ring:1, race_quit:1 };
 // Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
 // general flood counter and has its own per-socket caps in the handlers below
-const HIGH_RATE = { pvp_state:1, pvp_hit:1 };
+const HIGH_RATE = { pvp_state:1, pvp_hit:1, ex_state:1 };
 
 function handle(socket, raw) {
   let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
@@ -500,6 +508,23 @@ function handle(socket, raw) {
       break;
     }
     case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
+    // Exploration lobbies + races
+    case 'ex_join':
+      explore.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, sys: msg.sys | 0, build: msg.build,
+                     out: function (m) { send(socket, m); } });
+      break;
+    case 'ex_leave': explore.leave('x' + socket._sid); break;
+    case 'ex_state': {
+      const t = Date.now();                          // at most 20 updates/s per socket
+      if (t - (socket._exT || 0) >= 1000) { socket._exT = t; socket._exN = 0; }
+      if (++socket._exN > 20) break;
+      explore.state('x' + socket._sid, msg);
+      break;
+    }
+    case 'race_challenge': explore.challenge('x' + socket._sid, msg.to); break;
+    case 'race_answer':    explore.answer('x' + socket._sid, msg.from, !!msg.yes); break;
+    case 'race_ring':      explore.ring('x' + socket._sid, msg.rid, msg.n); break;
+    case 'race_quit':      explore.quit('x' + socket._sid, 'quit'); break;
 
     case 'friends_list':   send(socket, social.list(socket._user)); break;
     case 'friend_add':     social.request(socket._user, msg.name); break;
@@ -597,7 +622,7 @@ function onClose(socket) {
     // Last connection gone: leave the ranked queue, or forfeit a running match
     if (!socketsOf(socket._user).size) { ranked.leave(socket._user); sync.leave('u:' + socket._user); presenceChanged(socket._user); }
   }
-  if (socket._sid) sync.leave('s' + socket._sid);
+  if (socket._sid) { sync.leave('s' + socket._sid); explore.leave('x' + socket._sid); }
   if (chatSockets.has(socket)) {
     chatSockets.delete(socket);
     broadcastChat({type:'chat_presence',count:chatSockets.size});
