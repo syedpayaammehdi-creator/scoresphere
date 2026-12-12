@@ -6368,7 +6368,7 @@
   var _wxV = new THREE.Vector3(), _wxV2 = new THREE.Vector3();
   function _wxBullet(b, i, dt) {
     if (b.bounceT > 0) b.bounceT -= dt;
-    if (b.accel) b.spd = Math.min(b.spd * Math.pow(b.accel, dt), 260);
+    if (b.accel) b.spd = Math.min(b.spd * Math.pow(b.accel, dt), 110);
     if (b.seek) {
       var best = null, bd = 120;
       for (var k = 0; k < enemies.length; k++) {
@@ -9440,13 +9440,14 @@
   // shake them. Callouts (HIT / DESTROYED / MISSED) and radio chatter on top.
   var STDM = {
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
-    spd0: 70, spdMax: 200, accel: 240, turn: 2.7, life: 5, loseAngle: 1.35,
-    // Enemy missiles (eased): turn 1.1 rad/s, lose you past ~57 deg off their nose
-    eSpd0: 55, eSpdMax: 115, eAccel: 90, eTurn: 1.1, eLife: 5, eLose: 1.0, eRange: 320,
+    // Missiles fly at believable speeds: a little quicker than the fastest ships
+    spd0: 40, spdMax: 95, accel: 60, turn: 2.2, life: 7, loseAngle: 1.35,
+    // Enemy missiles (eased): 80 m/s top, turn 1.0 rad/s, lose you past ~57 deg off their nose
+    eSpd0: 35, eSpdMax: 80, eAccel: 45, eTurn: 1.0, eLife: 8, eLose: 1.0, eRange: 320,
     // Breaking a lock: once it's inside eWindow m, every rad/s you turn above eBreak
     // strains the seeker (x1.6 in a high-G turn, x1.2 boosting); past eStrain it loses you.
     // Flying straight, gentle turns or breaking too early still get you hit.
-    eWindow: 180, eBreak: 0.9, eStrain: 0.5,
+    eWindow: 140, eBreak: 0.9, eStrain: 0.5,
   };
   var _acx = (function() {
     var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
