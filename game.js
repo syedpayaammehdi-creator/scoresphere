@@ -25,57 +25,60 @@
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
 
-  // Cores carry the ship's active ability. Upgrading a core shortens its cooldown.
+  // Cores are the power plant: an ability plus an OUTPUT rating. High output
+  // runs the guns harder (heat builds slower, cools faster) but the ability
+  // recharges slower; low output is the reverse. Strong, fight-swinging
+  // abilities sit on low-output cores. Upgrading a core shortens its cooldown.
   var CORES = [
-    { id:'vanguard', name:'VANGUARD', cost:0,     rarity:'common',    ability:'aegis',
+    { id:'vanguard', name:'VANGUARD', cost:0,     rarity:'common',    output:1.10, ability:'aegis',
       desc:'Projects a hard-light shield on demand.' },
-    { id:'spectre',  name:'SPECTRE',  cost:12000, rarity:'rare',      ability:'afterburner',
+    { id:'spectre',  name:'SPECTRE',  cost:12000, rarity:'rare',      output:1.10, ability:'afterburner',
       desc:'Built around a burst thruster. Hard to pin down.' },
-    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      ability:'repair',
+    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'repair',
       desc:'Carries a nano-repair swarm.' },
-    { id:'frost',    name:'FROST',    cost:16000, rarity:'epic',      ability:'cryo',
+    { id:'frost',    name:'FROST',    cost:16000, rarity:'epic',      output:0.90, ability:'cryo',
       desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
-    { id:'inferno',  name:'INFERNO',  cost:20000, rarity:'epic',      ability:'overdrive',
+    { id:'inferno',  name:'INFERNO',  cost:20000, rarity:'epic',      output:0.95, ability:'overdrive',
       desc:'Reactor can be pushed past redline for a short damage surge.' },
-    { id:'tempest',  name:'TEMPEST',  cost:22000, rarity:'legendary', ability:'emp',
+    { id:'tempest',  name:'TEMPEST',  cost:22000, rarity:'legendary', output:0.95, ability:'emp',
       desc:'Discharges a stunning EMP pulse around the ship.' },
-    { id:'rift',     name:'RIFT',     cost:11000, rarity:'rare',      ability:'blink',
+    { id:'rift',     name:'RIFT',     cost:11000, rarity:'rare',      output:1.15, ability:'blink',
       desc:'Folds space for an instant. Jump straight ahead and shake off missiles.' },
-    { id:'seraph',   name:'SERAPH',   cost:13000, rarity:'rare',      ability:'triage',
+    { id:'seraph',   name:'SERAPH',   cost:13000, rarity:'rare',      output:1.00, ability:'triage',
       desc:'Field medic reactor. Patches you up and heals every wingman in range.' },
-    { id:'surge',    name:'SURGE',    cost:13000, rarity:'rare',      ability:'overclock',
+    { id:'surge',    name:'SURGE',    cost:13000, rarity:'rare',      output:0.90, ability:'overclock',
       desc:'Feeds the guns straight from the reactor. Much faster fire for a few seconds.' },
-    { id:'mirage',   name:'MIRAGE',   cost:15000, rarity:'rare',      ability:'decoy',
+    { id:'mirage',   name:'MIRAGE',   cost:15000, rarity:'rare',      output:1.05, ability:'decoy',
       desc:'Projects a hard-light copy of your ship that draws enemy fire.' },
-    { id:'wraith',   name:'WRAITH',   cost:19000, rarity:'epic',      ability:'cloak',
+    { id:'wraith',   name:'WRAITH',   cost:19000, rarity:'epic',      output:1.00, ability:'cloak',
       desc:'Bends light around the hull. Vanish from enemy sensors until you fire.' },
-    { id:'leech',    name:'LEECH',    cost:18000, rarity:'epic',      ability:'siphon',
+    { id:'leech',    name:'LEECH',    cost:18000, rarity:'epic',      output:1.00, ability:'siphon',
       desc:'Drinks energy from whatever your guns are hitting to rebuild your hull.' },
-    { id:'storm',    name:'STORM',    cost:19000, rarity:'epic',      ability:'arc',
+    { id:'storm',    name:'STORM',    cost:19000, rarity:'epic',      output:0.95, ability:'arc',
       desc:'Stores a lightning charge and throws it through the nearest enemies.' },
-    { id:'prism',    name:'LATTICE',    cost:21000, rarity:'epic',      ability:'mirror',
+    { id:'prism',    name:'LATTICE',    cost:21000, rarity:'epic',      output:0.95, ability:'mirror',
       desc:'Crystal lattice shell. Soaks every hit, then throws it all back.' },
-    { id:'chrono',   name:'CHRONO',   cost:26000, rarity:'legendary', ability:'stasis',
+    { id:'chrono',   name:'CHRONO',   cost:26000, rarity:'legendary', output:0.88, ability:'stasis',
       desc:'Warps local time. Enemies and their shots crawl while you keep full speed.' },
-    { id:'vortex',   name:'VORTEX',   cost:27000, rarity:'legendary', ability:'vortex',
+    { id:'vortex',   name:'VORTEX',   cost:27000, rarity:'legendary', output:0.90, ability:'vortex',
       desc:'Throws a tiny collapsing star that drags enemies in and grinds them down.' },
-    { id:'herald',   name:'HERALD',   cost:30000, rarity:'legendary', ability:'skyfall',
+    { id:'herald',   name:'HERALD',   cost:30000, rarity:'legendary', output:0.85, ability:'skyfall',
       desc:'Uplink to an orbital gun. Marks a target, then the sky falls on it.' },
-    { id:'loop',     name:'LOOP',     cost:17000, rarity:'epic',      ability:'rewind',
+    { id:'loop',     name:'LOOP',     cost:17000, rarity:'epic',      output:1.00, ability:'rewind',
       desc:'Keeps a three-second save state of your ship. Made a mistake? Undo it.' },
-    { id:'trickster', name:'TRICKSTER', cost:16000, rarity:'epic',    ability:'transpose',
+    { id:'trickster', name:'TRICKSTER', cost:16000, rarity:'epic',    output:1.10, ability:'transpose',
       desc:'Quantum-tags an enemy and trades places with it.' },
-    { id:'quake',    name:'QUAKE',    cost:20000, rarity:'epic',      ability:'upheaval',
+    { id:'quake',    name:'QUAKE',    cost:20000, rarity:'epic',      output:0.90, ability:'upheaval',
       desc:'A gravity inverter. Everything near you suddenly falls up.' },
-    { id:'hive',     name:'HIVE',     cost:22000, rarity:'legendary', ability:'drones',
+    { id:'hive',     name:'HIVE',     cost:22000, rarity:'legendary', output:0.90, ability:'drones',
       desc:'Carries a nest of tiny attack drones that fight for you.' },
-    { id:'martyr',   name:'MARTYR',   cost:21000, rarity:'legendary', ability:'sacrifice',
+    { id:'martyr',   name:'MARTYR',   cost:21000, rarity:'legendary', output:0.85, ability:'sacrifice',
       desc:'Turns your own hull into a bomb. Pay in blood, hit like a warship.' },
-    { id:'wake',     name:'WAKE',     cost:15000, rarity:'rare',      ability:'mines',
+    { id:'wake',     name:'WAKE',     cost:15000, rarity:'rare',      output:1.00, ability:'mines',
       desc:'Sows a trail of proximity mines. Make them chase you.' },
-    { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', ability:'magnetar',
+    { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', output:0.92, ability:'magnetar',
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
-    { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', ability:'cataclysm', campaignReward:true,
+    { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
   ];
 
@@ -95,22 +98,22 @@
       desc:'A flying bunker. Very hard to kill, very hard to turn.' },
   ];
 
-  // One wing pair: turn agility and cooling (the wings are the radiators).
+  // One wing pair: turn agility and some armour.
   var WINGS = [
-    { id:'sparrow', name:'SPARROW', cost:0,     rarity:'common',    hp:50, cool:1.10, agility:1.00,
-      desc:'Simple, reliable, well cooled.' },
-    { id:'kestrel', name:'KESTREL', cost:9000,  rarity:'common',    hp:42, cool:1.00, agility:1.10,
+    { id:'sparrow', name:'SPARROW', cost:0,     rarity:'common',    hp:55, agility:1.00,
+      desc:'Simple and reliable.' },
+    { id:'kestrel', name:'KESTREL', cost:9000,  rarity:'common',    hp:42, agility:1.10,
       desc:'Swept wings that bite harder in a turn.' },
-    { id:'hydra',   name:'HYDRA',   cost:14000, rarity:'rare',      hp:28, cool:0.95, agility:1.22,
+    { id:'hydra',   name:'HYDRA',   cost:14000, rarity:'rare',      hp:28, agility:1.22,
       desc:'Three-fin layout. Extremely agile, thin armour.' },
-    { id:'lancer',  name:'LANCER',  cost:15000, rarity:'rare',      hp:68, cool:1.20, agility:0.92,
-      desc:'Short, sturdy, heavily vented spars. Runs cool.' },
-    { id:'bastion', name:'BASTION', cost:16000, rarity:'epic',      hp:85, cool:0.95, agility:0.88,
+    { id:'lancer',  name:'LANCER',  cost:15000, rarity:'rare',      hp:80, agility:0.92,
+      desc:'Short, sturdy spars. Tough but stiff.' },
+    { id:'bastion', name:'BASTION', cost:16000, rarity:'epic',      hp:85, agility:0.88,
       desc:'Armoured wings. They take hits the hull would have.' },
-    { id:'trident', name:'TRIDENT', cost:24000, rarity:'legendary', hp:40, cool:1.06, agility:1.15,
-      desc:'Split S-foils. Agile and well cooled, but fragile.' },
-    { id:'warlord', name:'WARLORD', cost:26000, rarity:'legendary', hp:75, cool:1.28, agility:0.85,
-      desc:'Huge radiator deltas. Big guns stay cool, the ship turns slow.' },
+    { id:'trident', name:'TRIDENT', cost:24000, rarity:'legendary', hp:45, agility:1.15,
+      desc:'Split S-foils. Agile, but fragile.' },
+    { id:'warlord', name:'WARLORD', cost:26000, rarity:'legendary', hp:95, agility:0.85,
+      desc:'Huge armoured deltas. Very tough, turns slow.' },
   ];
 
   // Thrusters (kind 'engine'): forward speed, vertical heave thrust, evasion.
@@ -274,8 +277,8 @@
   ];
 
   var ABILITIES = {
-    aegis:       { id:'aegis',       name:'SHIELD', icon:'⬢', cd:20, dur:4, desc:'Take 55% less damage for 4s.' },
-    afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:12, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
+    aegis:       { id:'aegis',       name:'SHIELD', icon:'⬢', cd:17, dur:4, desc:'Take 55% less damage for 4s.' },
+    afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:10, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
     repair:      { id:'repair',      name:'REPAIR',  icon:'✚', cd:26, dur:3, desc:'Restore 30% hull over 3s.' },
     cryo:        { id:'cryo',        name:'CRYO',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
     overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
@@ -398,7 +401,7 @@
     // Holding fire: fire for T seconds until overheat, then locked out for R while it cools
     var sustained = ownSus;
     if (heatPS > 0) {
-      var T = 100 / heatPS, R = 100 / (25 * wings.cool);
+      var T = 100 / (heatPS / core.output), R = 100 / (25 * core.output);
       sustained += heatBurst * T / (T + R);
     }
     var speed   = eng.speed * Math.pow(mass, -0.5);
@@ -409,8 +412,8 @@
     var ab = ABILITIES[core.ability];
     return {
       mounts: mounts, primary: primary,
-      hp: Math.round(hp), cool: wings.cool, speed: speed, agility: agility, heave: heave, mass: mass, evade: evade,
-      ability: core.ability, abilityCd: ab ? Math.round(ab.cd / partMult(lvlOf(core.id)) * 10) / 10 : 0,
+      hp: Math.round(hp), cool: core.output, output: core.output, speed: speed, agility: agility, heave: heave, mass: mass, evade: evade,
+      ability: core.ability, abilityCd: ab ? Math.round(ab.cd * core.output * core.output / partMult(lvlOf(core.id)) * 10) / 10 : 0,
       burst: Math.round(burst), sustained: Math.round(sustained), ehp: Math.round(ehp),
       power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.5 + 0.5 * mob))
     };
@@ -1324,7 +1327,7 @@
   var mounts = [];          // compiled weapon mounts: { w, size, x, y, cd }
   var primaryMount = 0;     // the mount that owns the per-frame special logic (beams, lock-on, charges)
   var speedMult = 1, coolMult = 1, evadeChance = 0, ability = null;
-  var agilityMult = 1, heaveMult = 1, abilityCd = 20;   // from wings / thrusters / core level
+  var agilityMult = 1, heaveMult = 1, abilityCd = 20, heatOutMult = 1;   // from wings / thrusters / core level
   var _skillRating = 50; // 0-100 performance rating, persisted
   var campaignLevel = 1, campaignBestLevel = 0;
   var pendingLoreLevel = 1;
@@ -2188,6 +2191,7 @@
     agilityMult  = cb.agility;
     heaveMult    = cb.heave;
     abilityCd    = cb.abilityCd;
+    heatOutMult  = 1 / cb.output;
     coolMult     = cb.cool;
     evadeChance  = cb.evade;
     ability      = ABILITIES[cb.ability] || null;
@@ -2752,7 +2756,7 @@
     var m = _chActive ? _chMods.heatMult : 1;
     if (_abActive('cryo')) m *= 0.5;
     if (_abActive('overclock')) m *= 0.7;
-    return m;
+    return m * heatOutMult;                // core output: high output heats slower
   }
   function _coolRate() {
     return HEAT_COOL * coolMult * (_chActive ? _chMods.coolingMult : 1) * (_abActive('cryo') ? 2.5 : 1);
@@ -4018,12 +4022,13 @@
     if (p.kind === 'core') {
       var ab = ABILITIES[p.ability];
       rows.push('<span class="ws-ab">' + ab.icon + ' ' + ab.name + '</span> · ' + ab.desc);
-      rows.push('COOLDOWN <b>' + (Math.round(ab.cd / m * 10) / 10) + 's</b>');
+      rows.push('OUTPUT <b>' + _pct(p.output) + '</b> · COOLING <b>' + _pct(p.output) + '</b> · HEAT <b>' + _pct(1 / p.output) + '</b>');
+      rows.push('ABILITY COOLDOWN <b>' + (Math.round(ab.cd * p.output * p.output / m * 10) / 10) + 's</b>');
     } else if (p.kind === 'hull') {
       rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · MASS <b>' + p.mass.toFixed(2) + '</b>' +
         (p.evade ? ' · EVASION <b>+' + _pct(p.evade) + '</b>' : ''));
     } else if (p.kind === 'wings') {
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · COOLING <b>' + _pct(p.cool) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
     } else if (p.kind === 'engine') {
       rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
       rows.push('HEAVE <b>' + _pct(p.heave) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
@@ -4085,9 +4090,9 @@
       '<div class="ws-stat"><span>AGILITY</span><b>' + _pct(c.agility) + '</b></div>' +
       '<div class="ws-stat"><span>HEAVE</span><b>' + _pct(c.heave) + '</b></div>' +
       '<div class="ws-stat"><span>EVASION</span><b>' + _pct(c.evade) + '</b></div>' +
-      '<div class="ws-stat"><span>COOLING</span><b>' + _pct(c.cool) + '</b></div>' +
+      '<div class="ws-stat"><span>CORE OUTPUT</span><b>' + _pct(c.output) + '</b></div>' +
       '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [' + (hasTouchScreen ? 'ABILITY' : 'G') + ']<br><span>' + ab.desc + ' ' + c.abilityCd + 's cooldown.</span></div>' +
-      '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, missiles, charges) per ship.</div>';
+      '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, missiles, charges) per ship. Core output: higher runs the guns cooler, lower recharges the ability faster.</div>';
   }
 
   function _renderList() {
@@ -4102,8 +4107,8 @@
     }
 
     var SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
-    var titles = { core:'CORES — active ability', hull:'HULLS — hull HP and mass',
-                   wings:'WINGS — agility and cooling', engine:'THRUSTERS — speed, heave and evasion',
+    var titles = { core:'CORES — power output and ability', hull:'HULLS — hull HP and mass',
+                   wings:'WINGS — agility and armour', engine:'THRUSTERS — speed, heave and evasion',
                    weapon:'WEAPONS — ' + SLOT_NAMES[_wsSel.slot] + ' (' + (hasTouchScreen ? (_wsSel.slot ? 'R FIRE' : 'L FIRE') : (_wsSel.slot ? 'RIGHT CLICK' : 'LEFT CLICK')) + ')' };
     if (kind === 'weapon') {
       html += '<div class="ws-size-tabs">' + ['L','M','H'].map(function(sz) {
