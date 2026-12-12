@@ -3,12 +3,15 @@
   'use strict';
 
   // <PARTS> ── Modular ship builder ─────────────────────────────────────────────
-  // A ship is CORE (hull HP + active ability) + WINGS (weapon hardpoints, cooling)
-  // + ENGINE (speed, evasion) + one WEAPON per hardpoint (L / M / H).
+  // A ship is HULL (frame HP + mass) + CORE (active ability) + WINGS (agility,
+  // cooling) + THRUSTERS (speed, heave, evasion) + exactly two WEAPONS, one per
+  // trigger (left gun / right gun). Any weapon fits either slot; heavier guns
+  // add mass, and mass makes the whole ship slower and less agile. At most one
+  // special weapon (beams, missiles, charge weapons...) per ship.
   // Balance rule: every weapon generates heat in proportion to the damage it
-  // deals, from one shared heat pool. Stacking more guns raises burst damage
+  // deals, from one shared heat pool. Stacking bigger guns raises burst damage
   // but overheats sooner, so sustained damage converges -- firepower is then
-  // traded against hull HP, cooling, speed and evasion. Prices only buy
+  // traded against hull HP, cooling, speed, agility and evasion. Prices only buy
   // variety and bounded upgrades (+6%/level, max +24%), never a stronger tier.
   // Everything below this marker up to </PARTS> is pure data + math, run
   // as-is by tools/balance-check.js.
@@ -22,58 +25,69 @@
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1
   };
 
+  // Cores carry the ship's active ability. Upgrading a core shortens its cooldown.
   var CORES = [
-    { id:'vanguard', name:'VANGUARD CORE', cost:0,     rarity:'common',    hp:140, ability:'aegis',
-      desc:'Balanced frame. Projects a hard-light shield on demand.' },
-    { id:'spectre',  name:'SPECTRE CORE',  cost:12000, rarity:'rare',      hp:125, ability:'afterburner',
-      desc:'Light frame built around a burst thruster. Hard to pin down.' },
-    { id:'warden',   name:'WARDEN CORE',   cost:14000, rarity:'rare',      hp:146, ability:'repair',
-      desc:'Heavily armoured, carries a nano-repair swarm.' },
-    { id:'frost',    name:'FROST CORE',    cost:16000, rarity:'epic',      hp:135, ability:'cryo',
+    { id:'vanguard', name:'VANGUARD CORE', cost:0,     rarity:'common',    ability:'aegis',
+      desc:'Projects a hard-light shield on demand.' },
+    { id:'spectre',  name:'SPECTRE CORE',  cost:12000, rarity:'rare',      ability:'afterburner',
+      desc:'Built around a burst thruster. Hard to pin down.' },
+    { id:'warden',   name:'WARDEN CORE',   cost:14000, rarity:'rare',      ability:'repair',
+      desc:'Carries a nano-repair swarm.' },
+    { id:'frost',    name:'FROST CORE',    cost:16000, rarity:'epic',      ability:'cryo',
       desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
-    { id:'inferno',  name:'INFERNO CORE',  cost:20000, rarity:'epic',      hp:128, ability:'overdrive',
+    { id:'inferno',  name:'INFERNO CORE',  cost:20000, rarity:'epic',      ability:'overdrive',
       desc:'Reactor can be pushed past redline for a short damage surge.' },
-    { id:'tempest',  name:'TEMPEST CORE',  cost:22000, rarity:'legendary', hp:130, ability:'emp',
+    { id:'tempest',  name:'TEMPEST CORE',  cost:22000, rarity:'legendary', ability:'emp',
       desc:'Discharges a stunning EMP pulse around the ship.' },
-    { id:'armageddon', name:'ARMAGEDDON CORE', cost:0, rarity:'exotic', hp:130, ability:'cataclysm', campaignReward:true,
+    { id:'armageddon', name:'ARMAGEDDON CORE', cost:0, rarity:'exotic', ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
   ];
 
-  // Mount x/y offsets (metres) place each hardpoint's muzzle on the wing.
-  var WINGS = [
-    { id:'sparrow', name:'SPARROW WINGS', cost:0,     rarity:'common',    hp:80, cool:1.15, speed:1.00,
-      mounts:[{s:'L',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
-      desc:'Two light hardpoints. Simple, reliable, well cooled.' },
-    { id:'kestrel', name:'KESTREL WINGS', cost:9000,  rarity:'common',    hp:55, cool:0.98, speed:1.00,
-      mounts:[{s:'M',x:-0.9,y:-0.25},{s:'L',x:0.9,y:-0.25}],
-      desc:'One medium and one light hardpoint.' },
-    { id:'hydra',   name:'HYDRA WINGS',   cost:14000, rarity:'rare',      hp:30, cool:0.90, speed:1.00,
-      mounts:[{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2},{s:'L',x:0,y:-0.6}],
-      desc:'Three light hardpoints. Lots of guns, thin armour.' },
-    { id:'lancer',  name:'LANCER WINGS',  cost:15000, rarity:'rare',      hp:92, cool:1.12, speed:1.00,
-      mounts:[{s:'H',x:0,y:-0.45}],
-      desc:'A single heavy hardpoint on a sturdy, well-vented spar.' },
-    { id:'bastion', name:'BASTION WINGS', cost:16000, rarity:'epic',      hp:40, cool:0.82, speed:0.94,
-      mounts:[{s:'M',x:-0.95,y:-0.25},{s:'M',x:0.95,y:-0.25}],
-      desc:'Two medium hardpoints on armoured, heavy wings.' },
-    { id:'trident', name:'TRIDENT WINGS', cost:24000, rarity:'legendary', hp:10, cool:0.85, speed:0.95,
-      mounts:[{s:'M',x:0,y:-0.55},{s:'L',x:-1.0,y:-0.2},{s:'L',x:1.0,y:-0.2}],
-      desc:'One medium and two light hardpoints. Fragile but versatile.' },
-    { id:'warlord', name:'WARLORD WINGS', cost:26000, rarity:'legendary', hp:25, cool:0.82, speed:0.92,
-      mounts:[{s:'H',x:0,y:-0.5},{s:'L',x:0.95,y:-0.2}],
-      desc:'A heavy and a light hardpoint. Runs hot and slow.' },
+  // Hulls hold most of the ship's HP. mass 1.0 is the reference airframe.
+  var HULLS = [
+    { id:'frame',     name:'STANDARD FRAME',  cost:0,     rarity:'common',    hp:170, mass:1.00,
+      desc:'The reference spaceframe. Nothing to prove.' },
+    { id:'skiff',     name:'SKIFF FRAME',     cost:8000,  rarity:'common',    hp:128, mass:0.84,
+      desc:'Stripped to the spars. Quick and nimble, folds under fire.' },
+    { id:'composite', name:'COMPOSITE FRAME', cost:12000, rarity:'rare',      hp:158, mass:0.92,
+      desc:'Carbon-lattice frame. Almost as tough as standard, noticeably lighter.' },
+    { id:'armoured',  name:'ARMOURED FRAME',  cost:14000, rarity:'rare',      hp:198, mass:1.12,
+      desc:'Bolted-on armour plate. Soaks hits, turns wide.' },
+    { id:'phantom',   name:'PHANTOM FRAME',   cost:22000, rarity:'epic',      hp:140, mass:0.90, evade:0.06,
+      desc:'Radar-scattering skin. Shots slip off it more often.' },
+    { id:'bulwark',   name:'BULWARK FRAME',   cost:24000, rarity:'legendary', hp:232, mass:1.24,
+      desc:'A flying bunker. Very hard to kill, very hard to turn.' },
   ];
 
+  // One wing pair: turn agility and cooling (the wings are the radiators).
+  var WINGS = [
+    { id:'sparrow', name:'SPARROW WINGS', cost:0,     rarity:'common',    hp:50, cool:1.10, agility:1.00,
+      desc:'Simple, reliable, well cooled.' },
+    { id:'kestrel', name:'KESTREL WINGS', cost:9000,  rarity:'common',    hp:42, cool:1.00, agility:1.10,
+      desc:'Swept wings that bite harder in a turn.' },
+    { id:'hydra',   name:'HYDRA WINGS',   cost:14000, rarity:'rare',      hp:28, cool:0.95, agility:1.22,
+      desc:'Three-fin layout. Extremely agile, thin armour.' },
+    { id:'lancer',  name:'LANCER WINGS',  cost:15000, rarity:'rare',      hp:68, cool:1.20, agility:0.92,
+      desc:'Short, sturdy, heavily vented spars. Runs cool.' },
+    { id:'bastion', name:'BASTION WINGS', cost:16000, rarity:'epic',      hp:85, cool:0.95, agility:0.88,
+      desc:'Armoured wings. They take hits the hull would have.' },
+    { id:'trident', name:'TRIDENT WINGS', cost:24000, rarity:'legendary', hp:40, cool:1.06, agility:1.15,
+      desc:'Split S-foils. Agile and well cooled, but fragile.' },
+    { id:'warlord', name:'WARLORD WINGS', cost:26000, rarity:'legendary', hp:75, cool:1.28, agility:0.85,
+      desc:'Huge radiator deltas. Big guns stay cool, the ship turns slow.' },
+  ];
+
+  // Thrusters (kind 'engine'): forward speed, vertical heave thrust, evasion.
   var ENGINES = [
-    { id:'ion',    name:'ION DRIVE',    cost:0,     rarity:'common', hp:50, speed:1.00, evade:0.05,
-      desc:'Standard drive. No surprises.' },
-    { id:'scout',  name:'SCOUT DRIVE',  cost:8000,  rarity:'common', hp:24, speed:1.22, evade:0.10,
+    { id:'ion',    name:'ION THRUSTERS',    cost:0,     rarity:'common', hp:50, speed:1.00, heave:1.00, evade:0.05,
+      desc:'Standard main drive and lift jets. No surprises.' },
+    { id:'scout',  name:'SCOUT THRUSTERS',  cost:8000,  rarity:'common', hp:24, speed:1.22, heave:0.90, evade:0.10,
       desc:'Fast and twitchy. Shots slip past you more often.' },
-    { id:'titan',  name:'TITAN DRIVE',  cost:11000, rarity:'rare',   hp:86, speed:0.85, evade:0.00,
-      desc:'Armoured engine block. Slow, but it soaks hits.' },
-    { id:'vector', name:'VECTOR DRIVE', cost:13000, rarity:'rare',   hp:30, speed:1.12, evade:0.08,
-      desc:'Vectored nozzles for evasive flying.' },
-    { id:'pulse',  name:'PULSE DRIVE',  cost:15000, rarity:'epic',   hp:52, speed:1.06, evade:0.05,
+    { id:'titan',  name:'TITAN THRUSTERS',  cost:11000, rarity:'rare',   hp:86, speed:0.85, heave:0.85, evade:0.00,
+      desc:'Armoured drive block. Slow, but it soaks hits.' },
+    { id:'vector', name:'VECTOR THRUSTERS', cost:13000, rarity:'rare',   hp:30, speed:1.08, heave:1.50, evade:0.08,
+      desc:'Big vectored lift jets. Hops up and down like nothing else.' },
+    { id:'pulse',  name:'PULSE THRUSTERS',  cost:15000, rarity:'epic',   hp:52, speed:1.06, heave:1.15, evade:0.05,
       desc:'Well-rounded performance drive.' },
   ];
 
@@ -178,8 +192,9 @@
   WINGS.forEach(function(p)   { p.kind = 'wings';  PART_BY_ID[p.id] = p; });
   ENGINES.forEach(function(p) { p.kind = 'engine'; PART_BY_ID[p.id] = p; });
   WEAPONS.forEach(function(p) { p.kind = 'weapon'; PART_BY_ID[p.id] = p; });
+  HULLS.forEach(function(p)   { p.kind = 'hull';   PART_BY_ID[p.id] = p; });
 
-  var STARTER_BUILD = { core:'vanguard', wings:'sparrow', engine:'ion', weapons:['twin','twin'] };
+  var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', weapons:['twin','twin'] };
   var MAX_PART_LEVEL = 5, LEVEL_STEP = 0.06;
 
   function partMult(lvl) { return 1 + LEVEL_STEP * ((lvl || 1) - 1); }
@@ -219,44 +234,43 @@
     return 0;
   }
 
-  // Wings decide the hardpoints; keep any weapon whose size still fits its slot.
-  function fitWeaponsToWings(wingsId, weapons) {
-    var wings = PART_BY_ID[wingsId], out = [], pool = (weapons || []).slice();
-    if (!wings) return out;
-    wings.mounts.forEach(function(slot) {
-      var pick = null;
-      for (var i = 0; i < pool.length; i++) {
-        var p = PART_BY_ID[pool[i]];
-        if (p && p.size === slot.s) { pick = pool[i]; pool.splice(i, 1); break; }
-      }
-      out.push(pick);
-    });
-    return out;
+  // Special weapons own single-instance state (beam meshes, lock-on, charges,
+  // the missile launcher), so a ship can carry at most one of them.
+  var SPECIAL_STYLES = { 'beam':1, 'beam-twin':1, 'apex-beam':1, 'missile':1, 'revoker':1, 'venom-burst':1, 'plasma-orb':1 };
+  function isSpecialWeapon(p) {
+    var w = p && (p.wep || p);
+    return !!(w && (w.homing || w.useCharges || SPECIAL_STYLES[w.style]));
   }
+  // Heavier guns add mass to the ship (frame mass 1.0 + these)
+  var WEAPON_MASS = { L:0, M:0.06, H:0.12 };
+  // Slot 0 = left gun (left trigger), slot 1 = right gun (right trigger)
+  var SLOT_POS = [{ x:-0.95, y:-0.25 }, { x:0.95, y:-0.25 }];
+  var SLOT_NAMES = ['LEFT GUN', 'RIGHT GUN'];
 
   // Turns a build (part ids) into live combat stats. lvlOf(id) -> part level.
   function compileBuild(b, lvlOf) {
     lvlOf = lvlOf || function() { return 1; };
-    var core = PART_BY_ID[b.core], wings = PART_BY_ID[b.wings], eng = PART_BY_ID[b.engine];
-    if (!core || core.kind !== 'core' || !wings || wings.kind !== 'wings' || !eng || eng.kind !== 'engine') return null;
-    var mounts = [], primary = -1;
-    for (var i = 0; i < wings.mounts.length; i++) {
-      var slot = wings.mounts[i], wid = b.weapons && b.weapons[i];
-      if (!wid) continue;
-      var wdef = PART_BY_ID[wid];
-      if (!wdef || wdef.kind !== 'weapon' || wdef.size !== slot.s) return null;
+    if (!b) return null;
+    var core = PART_BY_ID[b.core], wings = PART_BY_ID[b.wings], eng = PART_BY_ID[b.engine], hull = PART_BY_ID[b.hull || 'frame'];
+    if (!core || core.kind !== 'core' || !wings || wings.kind !== 'wings' || !eng || eng.kind !== 'engine' ||
+        !hull || hull.kind !== 'hull') return null;
+    if (!b.weapons || b.weapons.length !== 2) return null;
+    var mounts = [], primary = -1, mass = hull.mass;
+    for (var i = 0; i < 2; i++) {
+      var wdef = PART_BY_ID[b.weapons[i]];
+      if (!wdef || wdef.kind !== 'weapon') return null;
+      if (isSpecialWeapon(wdef)) { if (primary >= 0) return null; primary = i; }
       var w = {};
       for (var k in wdef.wep) w[k] = wdef.wep[k];
       w.dmg = Math.round(w.dmg * partMult(lvlOf(wdef.id)) * 10) / 10;
       if (STYLE_PROJ[w.style]) w.count = STYLE_PROJ[w.style];
       w.partId = wdef.id; w.name = wdef.name;
-      mounts.push({ w:w, size:slot.s, x:slot.x, y:slot.y, cd:0 });
-      if (slot.s === 'H') primary = mounts.length - 1;
+      mounts.push({ w:w, size:wdef.size, slot:i, x:SLOT_POS[i].x, y:SLOT_POS[i].y, cd:0 });
+      mass += WEAPON_MASS[wdef.size];
     }
-    if (!mounts.length) return null;
     if (primary < 0) primary = 0;
 
-    var hp = core.hp * partMult(lvlOf(core.id)) + wings.hp * partMult(lvlOf(wings.id)) + eng.hp * partMult(lvlOf(eng.id));
+    var hp = hull.hp * partMult(lvlOf(hull.id)) + wings.hp * partMult(lvlOf(wings.id)) + eng.hp * partMult(lvlOf(eng.id));
     var burst = 0, heatBurst = 0, heatPS = 0, ownSus = 0;
     mounts.forEach(function(m) {
       var bu = weaponBurst(m.w), h = weaponHeatPerSec(m.w);
@@ -269,13 +283,18 @@
       var T = 100 / heatPS, R = 100 / (25 * wings.cool);
       sustained += heatBurst * T / (T + R);
     }
-    var speed = wings.speed * eng.speed, ehp = hp / (1 - eng.evade);
+    var speed   = eng.speed * Math.pow(mass, -0.5);
+    var agility = wings.agility * Math.pow(mass, -0.7);
+    var heave   = eng.heave * Math.pow(mass, -0.7);
+    var evade   = eng.evade + (hull.evade || 0);
+    var ehp = hp / (1 - evade), mob = 0.5 * (speed + agility);
+    var ab = ABILITIES[core.ability];
     return {
       mounts: mounts, primary: primary,
-      hp: Math.round(hp), cool: wings.cool, speed: speed, evade: eng.evade,
-      ability: core.ability,
+      hp: Math.round(hp), cool: wings.cool, speed: speed, agility: agility, heave: heave, mass: mass, evade: evade,
+      ability: core.ability, abilityCd: ab ? Math.round(ab.cd / partMult(lvlOf(core.id)) * 10) / 10 : 0,
       burst: Math.round(burst), sustained: Math.round(sustained), ehp: Math.round(ehp),
-      power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.8 + 0.2 * speed))
+      power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.5 + 0.5 * mob))
     };
   }
   // </PARTS>
@@ -308,11 +327,11 @@
     return TIER_DATA[TIER_DATA.length - 1];
   }
 
-  // Campaign enemies are tuned for an average build (rating ~560). Your ship's
+  // Campaign enemies are tuned for an average build (rating ~655). Your ship's
   // rating (build + upgrade levels) scales them: a stronger ship meets a tougher
   // opponent, a weaker one an easier one. Exponents below 1 keep upgrades worth
   // having without letting them trivialise the campaign.
-  var SHIP_FIT_REF = 560;
+  var SHIP_FIT_REF = 655;
   function _shipFit() {
     var c = compileBuild(build, _partLevel);
     var r = Math.max(0.75, Math.min(1.7, (c ? c.power : SHIP_FIT_REF) / SHIP_FIT_REF));
@@ -1182,11 +1201,12 @@
   var score = 0, kills = 0, wave = 1;
   var chips = 0;
   var ownedParts = {};      // part id -> level (1..MAX_PART_LEVEL); owning a weapon allows any number of copies
-  var build = null;         // { core, wings, engine, weapons:[id|null per hardpoint] }
+  var build = null;         // { hull, core, wings, engine, weapons:[left id, right id] }
   var buildMaxHp = 100;     // hull HP of the equipped build before any mode scaling
   var mounts = [];          // compiled weapon mounts: { w, size, x, y, cd }
   var primaryMount = 0;     // the mount that owns the per-frame special logic (beams, lock-on, charges)
   var speedMult = 1, coolMult = 1, evadeChance = 0, ability = null;
+  var agilityMult = 1, heaveMult = 1, abilityCd = 20;   // from wings / thrusters / core level
   var _skillRating = 50; // 0-100 performance rating, persisted
   var campaignLevel = 1, campaignBestLevel = 0;
   var pendingLoreLevel = 1;
@@ -1197,8 +1217,14 @@
   var wep = WEAPONS[0].wep;  // primary weapon of the equipped build
   var spawnQ = 0, spawnCd = 0, spawnInt = 2.0, waveTimer = 0;
   var mouseDx = 0, mouseDy = 0;
-  var shooting = false;
+  var shooting = false;          // the primary (special-weapon) slot's trigger, derived each frame
   var shootJustPressed = false;
+  // Split triggers: index 0 = left gun (left click / L FIRE), 1 = right gun
+  // (right click / R FIRE). Each fires only its own weapon slot.
+  var _trig = [false, false], _trigJust = [false, false], _firing = false;
+  function _pullTrigger(i)    { _trig[i] = true; _trigJust[i] = true; }
+  function _releaseTrigger(i) { _trig[i] = false; }
+  function _releaseTriggers() { _trig[0] = _trig[1] = false; _trigJust[0] = _trigJust[1] = false; shooting = false; _firing = false; }
   var accelerating = false; // Z key (desktop) / throttle button (touch)
   var curThrust = 0;        // eased current forward speed, 0..THRUST
 
@@ -1305,7 +1331,7 @@
   // Average upgrade level of the equipped parts, 1..MAX_PART_LEVEL
   function _avgBuildLevel() {
     if (!build) return 1;
-    var ids = [build.core, build.wings, build.engine].concat((build.weapons || []).filter(Boolean));
+    var ids = [build.hull || 'frame', build.core, build.wings, build.engine].concat((build.weapons || []).filter(Boolean));
     var sum = 0;
     ids.forEach(function(id) { sum += _partLevel(id); });
     return ids.length ? sum / ids.length : 1;
@@ -1679,11 +1705,11 @@
     if (hasTouchScreen) {
       // Mirror the touch-control sizes from index.html so HUD readouts sit beside them
       var cl = function(a, v, b) { return Math.max(a, Math.min(b, v)); };
-      var sm = cl(44, h * 0.12, 60), thr = cl(52, h * 0.14, 68), fire = cl(76, h * 0.25, 124);
+      var sm = cl(44, h * 0.12, 60), thr = cl(52, h * 0.14, 68), fire = cl(66, h * 0.21, 106);
       var mid = cl(54, h * 0.16, 84), gap = cl(8, h * 0.024, 14), st = document.documentElement.style;
-      st.setProperty('--tc-hud-l', ((12 + thr + 16) / _uiScale).toFixed(1) + 'px');
+      st.setProperty('--tc-hud-l', ((12 + thr + gap + sm + 16) / _uiScale).toFixed(1) + 'px');
       st.setProperty('--tc-hud-r', ((14 + sm + 16) / _uiScale).toFixed(1) + 'px');
-      st.setProperty('--tc-hud-b', ((12 + fire + mid + sm + gap * 3 + 12) / _uiScale).toFixed(1) + 'px');
+      st.setProperty('--tc-hud-b', ((12 + fire + mid * 2 + gap * 3 + 12) / _uiScale).toFixed(1) + 'px');
     }
   }
   _applyUiScale();
@@ -1898,17 +1924,28 @@
 
   function _starterParts() {
     var o = {};
-    [STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine].concat(STARTER_BUILD.weapons)
+    [STARTER_BUILD.hull, STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine].concat(STARTER_BUILD.weapons)
       .forEach(function(id) { o[id] = 1; });
     return o;
   }
-  function _copyBuild(b) { return { core:b.core, wings:b.wings, engine:b.engine, weapons:(b.weapons || []).slice() }; }
+  function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, weapons:(b.weapons || []).slice() }; }
 
-  // Only keep parts the player owns, in slots they fit; fall back to the starter build
+  // Only keep parts the player owns; fall back to the starter build. Older saves
+  // had 1-3 size-locked hardpoints and no hull: keep the first two owned guns
+  // (one special at most), fill the rest with twin cannons, fit the standard frame.
   function _sanitizeBuild(b) {
     if (!b || !ownedParts[b.core] || !ownedParts[b.wings] || !ownedParts[b.engine]) return _copyBuild(STARTER_BUILD);
     var out = _copyBuild(b);
-    out.weapons = fitWeaponsToWings(out.wings, (out.weapons || []).filter(function(id) { return id && ownedParts[id]; }));
+    if (!PART_BY_ID[out.hull] || PART_BY_ID[out.hull].kind !== 'hull' || !ownedParts[out.hull]) out.hull = 'frame';
+    var guns = [], special = false;
+    (b.weapons || []).forEach(function(id) {
+      var p = PART_BY_ID[id];
+      if (!p || p.kind !== 'weapon' || !ownedParts[id] || guns.length >= 2) return;
+      if (isSpecialWeapon(p)) { if (special) return; special = true; }
+      guns.push(id);
+    });
+    while (guns.length < 2) guns.push('twin');
+    out.weapons = guns;
     return compileBuild(out) ? out : _copyBuild(STARTER_BUILD);
   }
 
@@ -2012,6 +2049,9 @@
     primaryMount = cb.primary;
     wep          = mounts[primaryMount].w;
     speedMult    = cb.speed;
+    agilityMult  = cb.agility;
+    heaveMult    = cb.heave;
+    abilityCd    = cb.abilityCd;
     coolMult     = cb.cool;
     evadeChance  = cb.evade;
     ability      = ABILITIES[cb.ability] || null;
@@ -2063,7 +2103,7 @@
 
   function useAbility() {
     if (!ability || gameState !== 'playing' || playerRespawning || _abCd > 0) return;
-    _abCd = ability.cd;
+    _abCd = abilityCd || ability.cd;
     _abT  = ability.dur;
     switch (ability.id) {
       case 'cryo':      heat = 0; overheated = false; break;
@@ -2094,7 +2134,7 @@
     _abHudKey = key;
     document.getElementById('ability-icon').textContent  = ability.icon;
     document.getElementById('ability-name').textContent  = ability.name;
-    document.getElementById('ability-state').textContent = state === 'READY' ? '[C] READY' : state;
+    document.getElementById('ability-state').textContent = state === 'READY' ? (hasTouchScreen ? 'READY' : '[G] READY') : state;
     el.classList.toggle('ab-ready',  _abCd <= 0);
     el.classList.toggle('ab-active', _abT > 0);
   }
@@ -3203,7 +3243,7 @@
     _trainingProgress[_trProgressKey(_trCIdx, _trLIdx)] = true;
     saveProgress();
     gameState = 'paused';
-    shooting = false;
+    _releaseTriggers();
     document.getElementById('training-hud').style.display = 'none';
 
     var acc = _trShotsFired > 0 ? Math.round(_trShotsHit/_trShotsFired*100) : 0;
@@ -3230,7 +3270,7 @@
   function _failTrainingLesson() {
     _trFailed = true;
     gameState = 'paused';
-    shooting = false;
+    _releaseTriggers();
     document.getElementById('training-hud').style.display = 'none';
 
     var r = document.getElementById('training-result');
@@ -3247,7 +3287,7 @@
 
   function _exitTrainingLesson() {
     gameState = 'home';
-    shooting = false;
+    _releaseTriggers();
     _trainingLesson = null;
     applyShip(); // lessons fly the starter build; put the player's own build back
     heat=0; overheated=false; fireCd=0;
@@ -3364,78 +3404,61 @@
     var m = partMult(lvl), rows = [];
     if (p.kind === 'core') {
       var ab = ABILITIES[p.ability];
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b>');
-      rows.push('<span class="ws-ab">' + ab.icon + ' ' + ab.name + '</span> · ' + ab.desc + ' (' + ab.cd + 's cooldown)');
+      rows.push('<span class="ws-ab">' + ab.icon + ' ' + ab.name + '</span> · ' + ab.desc);
+      rows.push('COOLDOWN <b>' + (Math.round(ab.cd / m * 10) / 10) + 's</b>');
+    } else if (p.kind === 'hull') {
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · MASS <b>' + p.mass.toFixed(2) + '</b>' +
+        (p.evade ? ' · EVASION <b>+' + _pct(p.evade) + '</b>' : ''));
     } else if (p.kind === 'wings') {
-      rows.push('HARDPOINTS <b>' + p.mounts.map(function(s) { return s.s; }).join(' · ') + '</b>');
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · COOLING <b>' + _pct(p.cool) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · COOLING <b>' + _pct(p.cool) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
     } else if (p.kind === 'engine') {
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
+      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
+      rows.push('HEAVE <b>' + _pct(p.heave) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
     } else {
       var w = {}; for (var k in p.wep) w[k] = p.wep[k];
       w.dmg = w.dmg * m;
-      rows.push('DPS <b>' + _fmt(weaponBurst(w)) + '</b> · HEAT <b>' + weaponHeatPerSec(w).toFixed(0) + '/s</b>');
+      rows.push('DPS <b>' + _fmt(weaponBurst(w)) + '</b> · HEAT <b>' + weaponHeatPerSec(w).toFixed(0) + '/s</b> · MASS <b>+' + WEAPON_MASS[p.size].toFixed(2) + '</b>');
       var tags = _weaponTags(p.wep);
+      if (isSpecialWeapon(p)) tags.unshift('SPECIAL');
       if (tags.length) rows.push('<span class="ws-tags">' + tags.join(' · ') + '</span>');
     }
     return rows.map(function(r) { return '<div>' + r + '</div>'; }).join('');
   }
 
-  // The build that would result from equipping part `id` into the current selection
+  // The build that would result from equipping part `id` into the current
+  // selection, or null if it can't be fitted (a second special weapon).
   function _buildWith(id) {
     var p = PART_BY_ID[id], b = _copyBuild(build);
     if (!p) return null;
-    if (p.kind === 'core') b.core = id;
-    else if (p.kind === 'engine') b.engine = id;
-    else if (p.kind === 'wings') {
-      b.wings = id;
-      b.weapons = fitWeaponsToWings(id, b.weapons);
-      // Fill any hardpoint the old weapons couldn't cover with an owned weapon that
-      // fits (weapons can be mounted in any number of slots at once)
-      var slots = PART_BY_ID[id].mounts;
-      for (var i = 0; i < slots.length; i++) {
-        if (b.weapons[i]) continue;
-        for (var j = 0; j < WEAPONS.length; j++) {
-          if (WEAPONS[j].size === slots[i].s && ownedParts[WEAPONS[j].id]) { b.weapons[i] = WEAPONS[j].id; break; }
-        }
-      }
-    } else {
-      b.weapons = fitWeaponsToWings(b.wings, []).map(function(_, i) { return build.weapons[i] || null; });
-      b.weapons[_wsSel.slot] = id;
-    }
+    if (p.kind === 'weapon') b.weapons[_wsSel.slot] = id;
+    else b[p.kind] = id;
     return compileBuild(b, _partLevel) ? b : null;
   }
 
-  function _selectedSlotSize() {
-    var wings = PART_BY_ID[build.wings];
-    var m = wings && wings.mounts[_wsSel.slot];
-    return m ? m.s : null;
-  }
-
+  var KIND_LABEL = { hull:'HULL', core:'CORE', wings:'WINGS', engine:'THRUSTERS' };
   function _renderSchematic() {
-    var wings = PART_BY_ID[build.wings];
-    function node(kind, label, id) {
+    function node(kind, id) {
       var p = PART_BY_ID[id], sel = _wsSel.kind === kind ? ' ws-sel' : '';
       return '<button class="ws-node rar-' + p.rarity + sel + '" data-sel="' + kind + '">' +
-        '<span class="ws-node-lbl">' + label + '</span><span class="ws-node-name">' + _esc(p.name) + '</span>' +
+        '<span class="ws-node-lbl">' + KIND_LABEL[kind] + '</span><span class="ws-node-name">' + _esc(p.name) + '</span>' +
         '<span class="ws-node-lv">LV ' + _partLevel(id) + '</span></button>';
     }
-    // Hardpoints laid out left-to-right the way they sit on the wings
-    var order = wings.mounts.map(function(m, i) { return i; }).sort(function(a, b) { return wings.mounts[a].x - wings.mounts[b].x; });
-    var slots = order.map(function(i) {
-      var id = build.weapons[i], p = id && PART_BY_ID[id];
+    var TRIG = hasTouchScreen ? ['L FIRE', 'R FIRE'] : ['L-CLICK', 'R-CLICK'];
+    var slots = [0, 1].map(function(i) {
+      var id = build.weapons[i], p = PART_BY_ID[id];
       var sel = _wsSel.kind === 'weapon' && _wsSel.slot === i ? ' ws-sel' : '';
-      var primary = wings.mounts[i].s === 'H' ? ' ws-primary' : '';
-      return '<button class="ws-slot size-' + wings.mounts[i].s + sel + primary + (p ? '' : ' ws-empty') + '" data-sel="weapon" data-slot="' + i + '">' +
-        '<span class="ws-size">' + wings.mounts[i].s + '</span>' +
-        '<span class="ws-node-name">' + (p ? _esc(p.name) : 'EMPTY') + '</span>' +
-        (p ? '<span class="ws-node-lv">LV ' + _partLevel(id) + '</span>' : '') + '</button>';
+      var primary = isSpecialWeapon(p) ? ' ws-primary' : '';
+      return '<button class="ws-slot size-' + p.size + sel + primary + '" data-sel="weapon" data-slot="' + i + '">' +
+        '<span class="ws-size">' + SLOT_NAMES[i] + '</span>' +
+        '<span class="ws-node-name">' + _esc(p.name) + '</span>' +
+        '<span class="ws-node-lv">LV ' + _partLevel(id) + ' · ' + TRIG[i] + '</span></button>';
     }).join('');
     document.getElementById('ws-schematic').innerHTML =
-      node('core', 'CORE', build.core) +
-      node('wings', 'WINGS', build.wings) +
-      '<div class="ws-slots">' + slots + '</div>' +
-      node('engine', 'ENGINE', build.engine);
+      node('hull', build.hull || 'frame') +
+      node('core', build.core) +
+      node('wings', build.wings) +
+      node('engine', build.engine) +
+      '<div class="ws-slots">' + slots + '</div>';
   }
 
   function _renderStats() {
@@ -3444,36 +3467,36 @@
       '<div class="ws-stat"><span>HULL</span><b>' + _fmt(c.hp) + '</b></div>' +
       '<div class="ws-stat"><span>BURST DPS</span><b>' + _fmt(c.burst) + '</b></div>' +
       '<div class="ws-stat"><span>SUSTAINED DPS</span><b>' + _fmt(c.sustained) + '</b></div>' +
+      '<div class="ws-stat"><span>MASS</span><b>' + c.mass.toFixed(2) + '</b></div>' +
       '<div class="ws-stat"><span>SPEED</span><b>' + _pct(c.speed) + '</b></div>' +
+      '<div class="ws-stat"><span>AGILITY</span><b>' + _pct(c.agility) + '</b></div>' +
+      '<div class="ws-stat"><span>HEAVE</span><b>' + _pct(c.heave) + '</b></div>' +
       '<div class="ws-stat"><span>EVASION</span><b>' + _pct(c.evade) + '</b></div>' +
       '<div class="ws-stat"><span>COOLING</span><b>' + _pct(c.cool) + '</b></div>' +
-      '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [C]<br><span>' + ab.desc + ' ' + ab.cd + 's cooldown.</span></div>' +
-      '<div class="ws-note">Sustained DPS is what you deal holding the trigger through overheats. More guns hit harder in bursts but overheat sooner.</div>';
+      '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [' + (hasTouchScreen ? 'ABILITY' : 'G') + ']<br><span>' + ab.desc + ' ' + c.abilityCd + 's cooldown.</span></div>' +
+      '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, missiles, charges) per ship.</div>';
   }
 
   function _renderList() {
     var kind = _wsSel.kind, list, size = null, html = '';
     if (kind === 'core') list = CORES;
+    else if (kind === 'hull') list = HULLS;
     else if (kind === 'wings') list = WINGS;
     else if (kind === 'engine') list = ENGINES;
-    else { size = _wsSel.size || _selectedSlotSize(); list = WEAPONS.filter(function(w) { return w.size === size; }); }
+    else {
+      size = _wsSel.size || PART_BY_ID[build.weapons[_wsSel.slot]].size;
+      list = WEAPONS.filter(function(w) { return w.size === size; });
+    }
 
-    var slotSize = _selectedSlotSize(), SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
-    var titles = { core:'CORES — hull HP and active ability', wings:'WINGS — hardpoints, cooling, speed',
-                   engine:'ENGINES — speed and evasion',
-                   weapon:'WEAPONS — ' + (SIZE_NAME[slotSize] || '') + ' HARDPOINT ' + (_wsSel.slot + 1) };
+    var SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
+    var titles = { core:'CORES — active ability', hull:'HULLS — hull HP and mass',
+                   wings:'WINGS — agility and cooling', engine:'THRUSTERS — speed, heave and evasion',
+                   weapon:'WEAPONS — ' + SLOT_NAMES[_wsSel.slot] + ' (' + (hasTouchScreen ? (_wsSel.slot ? 'R FIRE' : 'L FIRE') : (_wsSel.slot ? 'RIGHT CLICK' : 'LEFT CLICK')) + ')' };
     if (kind === 'weapon') {
       html += '<div class="ws-size-tabs">' + ['L','M','H'].map(function(sz) {
         return '<button class="ws-size-tab' + (sz === size ? ' on' : '') + '" data-act="size" data-size="' + sz + '">' +
-          SIZE_NAME[sz] + (sz === slotSize ? ' ✓' : '') + '</button>';
+          SIZE_NAME[sz] + ' · +' + WEAPON_MASS[sz].toFixed(2) + ' MASS</button>';
       }).join('') + '</div>';
-      if (size !== slotSize) html += '<div class="ws-hint">These need a ' + SIZE_NAME[size] + ' hardpoint. You can buy them now and equip them after switching wings.</div>';
-    }
-
-    if (kind === 'weapon' && build.weapons[_wsSel.slot] && build.weapons.filter(Boolean).length > 1) {
-      html += '<div class="ws-card ws-card-empty"><div class="ws-card-top"><span class="ws-card-name">LEAVE EMPTY</span></div>' +
-        '<div class="ws-card-desc">Unequip this hardpoint. Less firepower, less heat.</div>' +
-        '<div class="ws-btns"><button class="ws-btn ws-btn-equip" data-act="empty">UNEQUIP</button></div></div>';
     }
 
     list.forEach(function(p) {
@@ -3484,7 +3507,7 @@
       if (equipped) btns += '<button class="ws-btn ws-btn-on" disabled>✓ EQUIPPED</button>';
       else if (owned) btns += candidate
         ? '<button class="ws-btn ws-btn-equip" data-act="equip" data-id="' + p.id + '">EQUIP</button>'
-        : '<button class="ws-btn ws-btn-locked" disabled>' + (kind === 'wings' ? 'OWN A FITTING WEAPON FIRST' : 'NEEDS A ' + p.size + ' HARDPOINT') + '</button>';
+        : '<button class="ws-btn ws-btn-locked" disabled>' + 'ONE SPECIAL PER SHIP' + '</button>';
       else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>BEAT THE CAMPAIGN</button>';
       else btns += '<button class="ws-btn ws-btn-buy" data-act="buy" data-id="' + p.id + '"' + (chips >= p.cost ? '' : ' disabled') + '>BUY ' + _fmt(p.cost) + '</button>';
       if (owned && lvl < MAX_PART_LEVEL) {
@@ -3553,7 +3576,6 @@
 
   function _equip(b) {
     build = b;
-    if (_wsSel.kind === 'weapon' && !PART_BY_ID[build.wings].mounts[_wsSel.slot]) _wsSel = { kind: 'wings', slot: 0, size: null };
     applyShip();
     saveProgress();
     renderHangar();
@@ -3573,10 +3595,6 @@
     if (act === 'size') {
       _wsSel.size = btn.dataset.size;
       _renderList();
-    } else if (act === 'empty') {
-      var b = _copyBuild(build);
-      b.weapons[_wsSel.slot] = null;
-      if (compileBuild(b, _partLevel)) _equip(b);
     } else if (act === 'equip' && p && ownedParts[id]) {
       var nb = _buildWith(id);
       if (nb) _equip(nb);
@@ -3601,26 +3619,11 @@
   // Lets players test any part (owned or not) against easy bots before spending.
   function _trialBuildFor(id) {
     var p = PART_BY_ID[id], b = _copyBuild(build);
-    var DEFAULTS = { L:'twin', M:'viper', H:'titanplasma' };
-    function fill(wingsId, weapons) {
-      return PART_BY_ID[wingsId].mounts.map(function(m, i) { return weapons[i] || DEFAULTS[m.s]; });
-    }
-    if (p.kind === 'core') b.core = id;
-    else if (p.kind === 'engine') b.engine = id;
-    else if (p.kind === 'wings') { b.wings = id; b.weapons = fill(id, fitWeaponsToWings(id, b.weapons)); }
-    else {
-      var mountsDef = PART_BY_ID[b.wings].mounts, idx = -1;
-      if (_wsSel.kind === 'weapon' && mountsDef[_wsSel.slot] && mountsDef[_wsSel.slot].s === p.size) idx = _wsSel.slot;
-      for (var i = 0; idx < 0 && i < mountsDef.length; i++) if (mountsDef[i].s === p.size) idx = i;
-      if (idx < 0) {
-        b.wings = { L:'sparrow', M:'kestrel', H:'lancer' }[p.size];
-        b.weapons = fitWeaponsToWings(b.wings, b.weapons);
-        mountsDef = PART_BY_ID[b.wings].mounts;
-        for (var j = 0; idx < 0 && j < mountsDef.length; j++) if (mountsDef[j].s === p.size) idx = j;
-      }
-      b.weapons[idx] = id;
-      b.weapons = fill(b.wings, b.weapons);
-    }
+    if (p.kind !== 'weapon') { b[p.kind] = id; return b; }
+    var slot = _wsSel.kind === 'weapon' ? _wsSel.slot : 0;
+    b.weapons[slot] = id;
+    // A second special weapon can't fly alongside the first: try it with a twin cannon
+    if (!compileBuild(b)) b.weapons[1 - slot] = 'twin';
     return b;
   }
 
@@ -3685,7 +3688,7 @@
     crosshair.style.display   = 'none';
     lkIndicator.style.display = 'none';
     bossHpWrap.style.display  = 'none';
-    shooting = false;
+    _releaseTriggers();
     hideTouchControls();
     try { document.exitPointerLock(); } catch(e) {}
     openHangar();
@@ -4191,7 +4194,7 @@
     allyHudEl.style.display   = 'none';
     teamMatchHudEl.style.display = 'none';
     playerRespOverlay.style.display = 'none';
-    hideTouchControls(); shooting = false;
+    hideTouchControls(); _releaseTriggers();
     try { document.exitPointerLock(); } catch(e) {}
     if (_ranked.isActive()) {
       // The server decides ranked results from both teams' kills; it answers
@@ -4362,21 +4365,31 @@
     var steerHint = document.getElementById('touch-steer-hint');
     steerHint.textContent = 'drag to fly';
 
-    // ── Fire button ─────────────────────────────────────────────────────────
-    fireBtn.addEventListener('touchstart', function(e) {
-      e.preventDefault();
-      if (gameState !== 'playing') return;
-      shooting = true; shootJustPressed = true; _touchFireHeld = true;
-      fireBtn.classList.add('fire-active');
-    }, { passive: false });
+    // ── Fire buttons: L FIRE = left gun, R FIRE = right gun ──────────────────
+    [document.getElementById('touch-lfire-btn'), fireBtn].forEach(function(btn, slot) {
+      btn.addEventListener('touchstart', function(e) {
+        e.preventDefault();
+        if (gameState !== 'playing') return;
+        _pullTrigger(slot); _touchFireHeld = true;
+        btn.classList.add('fire-active');
+      }, { passive: false });
+      function stopFire(e) {
+        e.preventDefault();
+        _releaseTrigger(slot); _touchFireHeld = _trig[0] || _trig[1];
+        btn.classList.remove('fire-active');
+      }
+      btn.addEventListener('touchend',    stopFire, { passive: false });
+      btn.addEventListener('touchcancel', stopFire, { passive: false });
+    });
 
-    function stopFire(e) {
-      e.preventDefault();
-      shooting = false; _touchFireHeld = false;
-      fireBtn.classList.remove('fire-active');
-    }
-    fireBtn.addEventListener('touchend',    stopFire, { passive: false });
-    fireBtn.addEventListener('touchcancel', stopFire, { passive: false });
+    // ── Vertical thrusters: hold UP / DN ─────────────────────────────────────
+    [['touch-up-btn', 1], ['touch-dn-btn', -1]].forEach(function(d) {
+      var b = document.getElementById(d[0]);
+      b.addEventListener('touchstart', function(e) { e.preventDefault(); flight.heaveTouch = d[1]; b.classList.add('on'); }, { passive: false });
+      ['touchend', 'touchcancel'].forEach(function(ev) {
+        b.addEventListener(ev, function(e) { e.preventDefault(); if (flight.heaveTouch === d[1]) flight.heaveTouch = 0; b.classList.remove('on'); }, { passive: false });
+      });
+    });
 
     // ── Throttle lever: slide up/down, it stays where you leave it ─────────
     var throttleFill = document.getElementById('touch-throttle-fill');
@@ -4961,10 +4974,10 @@
     var thr = (accelerating || _abActive('afterburner')) ? 1 : flight.throttle;
     bar(86, 'THRUST', thr, '#33ccff');
     g.font = '11px "Barlow Condensed", sans-serif'; g.fillStyle = '#ffb347';
-    g.fillText('HARDPOINTS', 10, 112);
+    g.fillText('GUNS', 10, 112);
     g.fillStyle = '#e6f0ff'; g.font = '10px "Barlow Condensed", sans-serif';
     mounts.forEach(function(m, i) {
-      g.fillText((i === primaryMount ? '▶ ' : '  ') + m.size + '  ' + (m.w.name || m.w.style).toUpperCase(), 10, 128 + i * 15);
+      g.fillText((_trig[m.slot] ? '▶ ' : '  ') + (m.slot ? 'R' : 'L') + '  ' + (m.w.name || m.w.style).toUpperCase(), 10, 128 + i * 15);
     });
     if (ability) {
       g.fillStyle = _abCd <= 0 ? '#5dff9c' : '#ffb347';
@@ -5064,6 +5077,15 @@
     tempest:    { len: 4.4, w: 0.58, h: 0.55, plates: false, trim: 0xb07cff, coils: true },
     armageddon: { len: 4.6, w: 0.7,  h: 0.6,  plates: true,  trim: 0xff2233, vents: 0xff1133, dark: true },
   };
+  // Hull -> fuselage armour detail
+  var HULL_STYLE = {
+    frame:     {},
+    skiff:     { skiff: true },
+    composite: { ribs: true },
+    armoured:  { plates: true },
+    phantom:   { dark: true, ribs: true },
+    bulwark:   { plates: true, belly: true },
+  };
   // Engine -> nacelle layout + exhaust colour
   var ENGINE_STYLE = {
     ion:    { n: 2, r: 0.26, len: 1.4, col: 0x55aaff },
@@ -5080,7 +5102,8 @@
     var eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion;
     var wings = PART_BY_ID[b.wings] || PART_BY_ID.sparrow;
     var g = new THREE.Group();
-    var hull  = _std(core.dark ? 0x2a2c31 : 0xb5bac1, 0.62, 0.35);
+    var hs = HULL_STYLE[b.hull] || HULL_STYLE.frame;
+    var hull  = _std(core.dark || hs.dark ? 0x2a2c31 : 0xb5bac1, 0.62, 0.35);
     var dark  = _std(0x4a4f57, 0.7, 0.45);
     var trim  = _std(core.trim, 0.55, 0.25);
     var stripe = _std(stripeCol || 0xc0392b, 0.55, 0.25);
@@ -5097,7 +5120,10 @@
     _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);         // squadron stripes
     _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
     _part(G.box(), trim, 0, H * 0.51, L * 0.36, 0, 0, 0, W * 0.9, 0.02, L * 0.08, g);
-    if (core.plates) [-1, 1].forEach(function(s) { _part(G.box(), dark, s * W * 0.7, 0, 0, 0, 0, 0, 0.12, H * 1.05, L * 0.5, g); });
+    if (core.plates || hs.plates) [-1, 1].forEach(function(s) { _part(G.box(), dark, s * W * 0.7, 0, 0, 0, 0, 0, 0.12, H * 1.05, L * 0.5, g); });
+    if (hs.belly) _part(G.box(), dark, 0, -H * 0.55, L * 0.05, 0, 0, 0, W * 1.2, H * 0.3, L * 0.6, g);          // armour keel
+    if (hs.ribs) for (var hr = 0; hr < 3; hr++) _part(G.box(), trim, 0, H * 0.52, L * 0.18 - hr * 0.5, 0, 0, 0, W * 1.32, 0.03, 0.05, g);
+    if (hs.skiff) _part(G.box(), dark, 0, -H * 0.4, -L * 0.2, 0, 0, 0, 0.05, H * 0.6, L * 0.3, g);               // exposed spar
     if (core.vents) {
       var vMat = _glow(core.vents);
       [-1, 1].forEach(function(s) { for (var i = 0; i < 3; i++) _part(G.box(), vMat, s * W * 0.66, -H * 0.15, -L * 0.05 - i * 0.25, 0, 0, 0, 0.03, H * 0.18, 0.12, g); });
@@ -5128,14 +5154,14 @@
     // Weapons on their real hardpoints (mount x/y scaled onto the wing span)
     var wMat = _std(0x2b2f35, 0.5, 0.6);
     var muzzle = _glow(0xff4433);
-    wings.mounts.forEach(function(m, i) {
-      var wid = b.weapons && b.weapons[i];
-      if (!wid) return;
+    SLOT_POS.forEach(function(m, i) {
+      var wp = PART_BY_ID[b.weapons && b.weapons[i]];
+      if (!wp) return;
       var x = m.x * 1.7, y = m.y * 0.6, z = L * 0.15;
-      if (m.s === 'L') {
+      if (wp.size === 'L') {
         _part(G.cylZ(), wMat, x, y, z + 0.6, 0, 0, 0, 0.09, 0.09, 1.6, g);
         _part(G.cylZ(), muzzle, x, y, z + 1.42, 0, 0, 0, 0.06, 0.06, 0.05, g);
-      } else if (m.s === 'M') {
+      } else if (wp.size === 'M') {
         _part(G.box(), wMat, x, y, z + 0.2, 0, 0, 0, 0.32, 0.24, 1.1, g);
         [-1, 1].forEach(function(s) { _part(G.cylZ(), wMat, x + s * 0.09, y, z + 0.9, 0, 0, 0, 0.07, 0.07, 0.8, g); });
       } else {
@@ -5202,10 +5228,11 @@
   // Random part combinations for AI wingmen, so allies show off the builder
   function _randomAllyBuild() {
     function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
-    var wings = pick(WINGS);
     var cores = CORES.filter(function(c) { return !c.campaignReward; });
-    return { core: pick(cores).id, wings: wings.id, engine: pick(ENGINES).id,
-      weapons: wings.mounts.map(function(m) { return pick(WEAPONS.filter(function(w) { return w.size === m.s; })).id; }) };
+    var guns = WEAPONS.filter(function(w) { return !isSpecialWeapon(w); });
+    var a = pick(guns).id;
+    return { hull: pick(HULLS).id, core: pick(cores).id, wings: pick(WINGS).id, engine: pick(ENGINES).id,
+      weapons: [a, Math.random() < 0.6 ? a : pick(guns).id] };
   }
 
   // ── Enemy factory ──────────────────────────────────────────────────────────
@@ -5674,14 +5701,14 @@
     _upV.set(0,1,0).applyQuaternion(camera.quaternion);
   }
 
-  // Secondary hardpoints are always stateless projectile weapons (special
-  // weapons only fit H slots, and the H slot is always the primary), so each
-  // fires on its own cooldown into the shared heat pool.
+  // The non-primary slot is always a stateless projectile weapon (one special
+  // per ship, and the special is always the primary), so it fires on its own
+  // trigger and cooldown into the shared heat pool.
   function _fireSecondaries() {
-    if (!shooting || overheated) return;
+    if (overheated) return;
     var prev = wep, fired = false;
     for (var i = 0; i < mounts.length; i++) {
-      if (i === primaryMount) continue;
+      if (i === primaryMount || !_trig[mounts[i].slot]) continue;
       var m = mounts[i];
       if (m.cd > 0) continue;
       if (m.w.style === 'apex-beam') continue;          // continuous: driven from update()
@@ -6211,8 +6238,10 @@
 
     if (!shooting || overheated) {
       _removeBeamMeshes();
-      heat = Math.max(0, heat - _coolRate() * dt);
-      if (overheated && heat <= 0) { overheated = false; heat = 0; }
+      if (!_firing || overheated) {          // the other gun still heats the pool while held
+        heat = Math.max(0, heat - _coolRate() * dt);
+        if (overheated && heat <= 0) { overheated = false; heat = 0; }
+      }
       return;
     }
 
@@ -6282,7 +6311,7 @@
   function _updateApexBeam(dt, secondary) {
     if (!shooting || overheated || !lockAcquired || !lockTarget || !lockTarget.parent) {
       _removeApexBeam();
-      if (!secondary) {                       // the primary weapon owns the cooling
+      if (!secondary && (!_firing || overheated)) {   // the primary weapon owns the cooling
         heat = Math.max(0, heat - _coolRate() * dt);
         if (overheated && heat <= 0) { overheated = false; heat = 0; }
       }
@@ -6817,7 +6846,7 @@
   function levelComplete() {
     _sfxLevelComplete();
     gameState = 'levelcomplete';
-    hideTouchControls(); shooting = false;
+    hideTouchControls(); _releaseTriggers();
     try { document.exitPointerLock(); } catch(e) {}
 
     if (campaignLevel > campaignBestLevel) {
@@ -7215,7 +7244,7 @@
       initDom();
       boss = e; e.userData.hp = 0;
       phase = 'prompt'; gameState = 'finisher';
-      shooting = false; hideTouchControls();
+      _releaseTriggers(); hideTouchControls();
       hudEl.style.display = 'none'; crosshair.style.display = 'none'; bossHpWrap.style.display = 'none';
       eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
       if (e.userData.emitters) e.userData.emitters.forEach(function(em) { em.state = 'idle'; em.aim.visible = em.core.visible = em.glow.visible = false; });
@@ -7256,7 +7285,7 @@
     gameState = 'over';
     hudEl.style.display     = 'none';
     crosshair.style.display = 'none';
-    hideTouchControls(); shooting = false;
+    hideTouchControls(); _releaseTriggers();
     try { document.exitPointerLock(); } catch(e) {}
 
     if (campaignBestLevel < CAMPAIGN_MAX) { campaignBestLevel = CAMPAIGN_MAX; saveProgress(); }
@@ -7321,7 +7350,7 @@
 
   function pauseGame()  {
     gameState='paused'; pauseEl.style.display='flex';
-    shooting = false;
+    _releaseTriggers();
     document.getElementById('leave-campaign-btn').style.display = gameMode === 'campaign' ? '' : 'none';
     document.getElementById('home-btn').style.display = gameMode === 'tutorial' ? 'none' : '';   // flight school can't be skipped
     try { document.exitPointerLock(); } catch(e) {}
@@ -7329,7 +7358,7 @@
 
   function leaveCampaign() {
     gameState = 'home';
-    shooting = false;
+    _releaseTriggers();
     _revokerActive = false;
     heat = 0; overheated = false; fireCd = 0;
     _removeApexBeam();
@@ -7365,7 +7394,7 @@
     hudEl.style.display='none'; crosshair.style.display='none';
     bossHpWrap.style.display = 'none'; lkIndicator.style.display = 'none';
     lockTarget = null; lockTimer = 0; lockAcquired = false; reloadTimer = 0; venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
-    hideTouchControls(); shooting = false;
+    hideTouchControls(); _releaseTriggers();
     try { document.exitPointerLock(); } catch(e) {}
 
     // In campaign mode: show retry screen
@@ -7488,11 +7517,14 @@
     }
   });
   document.addEventListener('keydown', function(e) {
-    // Standard PC flight layout (mouse-aim jet games): mouse steers, LMB guns,
-    // RMB / F missile, W/S throttle, A/D roll, Q/E yaw, Shift afterburner,
-    // Space high-G, T / Tab target, C ability, V camera. No Ctrl bindings:
-    // Ctrl+W would close the browser tab mid-flight.
-    if (e.code === 'Space') { if (gameState === 'playing') e.preventDefault(); flight.highG = true; }
+    // PC flight layout: mouse steers, left / right click fire the left / right
+    // gun, R missile, W/S throttle, A/D roll, Q/E yaw, F/C heave up/down,
+    // Shift afterburner, T high-G, Tab target, G ability, V camera, Space scan
+    // (exploration). No Ctrl bindings: Ctrl+W would close the tab mid-flight.
+    if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
+    if (e.code === 'KeyT') flight.highG = true;
+    if (e.code === 'KeyF') flight.heaveKey = 1;
+    if (e.code === 'KeyC') flight.heaveKey = -1;
     if (e.code === 'KeyW') flight.throttleIn = 1;
     if (e.code === 'KeyS') flight.throttleIn = -1;
     if (e.code === 'KeyA') flight.rollIn = 1;
@@ -7500,9 +7532,9 @@
     if (e.code === 'KeyQ') flight.yawIn = 1;
     if (e.code === 'KeyE') flight.yawIn = -1;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = true;
-    if (e.code === 'KeyF' && !e.repeat) _acx.fire();
-    if (e.code === 'KeyC' && !e.repeat) useAbility();
-    if ((e.code === 'KeyT' || e.code === 'Tab') && !e.repeat) { if (gameState === 'playing') e.preventDefault(); _acx.cycleTarget(); }
+    if (e.code === 'KeyR' && !e.repeat) _acx.fire();
+    if (e.code === 'KeyG' && !e.repeat) useAbility();
+    if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
     if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
@@ -7510,25 +7542,30 @@
     }
   });
   document.addEventListener('keyup', function(e) {
-    if (e.code === 'Space') flight.highG = false;
+    if (e.code === 'KeyT') flight.highG = false;
+    if ((e.code === 'KeyF' && flight.heaveKey > 0) || (e.code === 'KeyC' && flight.heaveKey < 0)) flight.heaveKey = 0;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = false;
     if ((e.code === 'KeyW' && flight.throttleIn > 0) || (e.code === 'KeyS' && flight.throttleIn < 0)) flight.throttleIn = 0;
     if ((e.code === 'KeyA' && flight.rollIn > 0) || (e.code === 'KeyD' && flight.rollIn < 0)) flight.rollIn = 0;
     if ((e.code === 'KeyQ' && flight.yawIn > 0) || (e.code === 'KeyE' && flight.yawIn < 0)) flight.yawIn = 0;
   });
   document.addEventListener('mousedown', function(e) {
-    if (e.button === 0 && gameState === 'playing') { shooting = true; shootJustPressed = true; }
-    if (e.button === 2 && gameState === 'playing') _acx.fire();
+    if (gameState !== 'playing') return;
+    if (e.button === 0) _pullTrigger(0);
+    if (e.button === 2) _pullTrigger(1);
   });
-  document.addEventListener('mouseup', function(e) { if (e.button === 0) shooting = false; });
+  document.addEventListener('mouseup', function(e) {
+    if (e.button === 0) _releaseTrigger(0);
+    if (e.button === 2) _releaseTrigger(1);
+  });
   window.addEventListener('blur', function() {
-    flight.throttleIn = flight.rollIn = flight.yawIn = 0; flight.boost = false;
-    shooting = false; accelerating = false; flight.highG = false;
+    flight.throttleIn = flight.rollIn = flight.yawIn = flight.heaveKey = 0; flight.boost = false;
+    _releaseTriggers(); accelerating = false; flight.highG = false;
   });
   document.addEventListener('contextmenu', function(e) { if (gameState === 'playing') e.preventDefault(); });
 
   // ── Flight model ───────────────────────────────────────────────────────────
-  // Rate-commanded 6-DOF flight with inertia, in the spirit of Star Wars
+  // Rate-commanded 5-DOF flight (throttle, heave, pitch, yaw, roll) with inertia, in the spirit of Star Wars
   // dogfighters and fly-by-wire jets. The mouse (or touch joystick) deflects a
   // virtual stick that commands pitch/yaw RATES -- not angles -- and springs
   // back to centre. Angular velocity lags the command (rotational inertia),
@@ -7547,10 +7584,12 @@
     levelAssist: 0.55,      // 1/s: gently rolls wings-level when not rolling
     autoBank: 0.75,         // rad of bank per full sideways stick (touch)
     cursorBank: 1.15,       // rad of bank per full sideways cursor (~65°): roll is built into cursor steering
+    heave: 22,              // m/s² of vertical-thruster push (F/C); the dampers cap it near 14 m/s
   };
   var flight = {
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
+    heaveIn: 0, heaveKey: 0, heaveTouch: 0,  // vertical thrusters: +1 up / -1 down (ship's own up axis)
     yawIn: 0, boost: false, boostFuel: 1,     // Q/E rudder, Shift afterburner
     yawMode: (function() { try { return localStorage.getItem('sa_yawmode') === '1'; } catch (e) { return false; } }())   // touch YAW toggle
   };
@@ -7583,6 +7622,7 @@
   function _resetFlight() {
     flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.stick.set(0, 0);
     flight.throttle = 0; flight.gLoad = 1; curThrust = 0; flight.boostFuel = 1;
+    flight.heaveIn = flight.heaveKey = flight.heaveTouch = 0;
   }
 
   function _updateFlight(dt, mdx, mdy) {
@@ -7613,10 +7653,10 @@
     var fwdSpd = flight.vel.dot(_flFwd);
 
     // Turn performance: sharpest near corner speed, sluggish when nearly stopped
-    // or flat out; heavier builds (lower speedMult) turn slower overall
+    // or flat out; wings set the agility, mass (hull + guns) drags it down
     var spdFrac = Math.max(0, fwdSpd) / cruise;
     var perf = 0.55 + 0.45 * Math.max(0, 1 - Math.abs(spdFrac - FLIGHT.cornerSpeed) / FLIGHT.cornerSpeed);
-    var agility = Math.pow(speedMult, 0.8) * perf;
+    var agility = agilityMult * perf;
 
     var tPitch = -S.y * FLIGHT.maxRate.pitch * agility;
     var tYaw   = (-S.x + flight.yawIn * 0.7) * FLIGHT.maxRate.yaw * agility;
@@ -7650,6 +7690,12 @@
     fwdSpd += (target - fwdSpd) * (1 - Math.exp(-FLIGHT.spool * dt));
     if (hiG) fwdSpd *= Math.exp(-0.55 * dt);
     _flLat.copy(flight.vel).addScaledVector(_flFwd, -flight.vel.dot(_flFwd)).multiplyScalar(Math.exp(-FLIGHT.dampers * dt));
+    // Vertical thrusters (5th axis): push straight along the ship's up axis
+    flight.heaveIn = flight.heaveKey || flight.heaveTouch;
+    if (flight.heaveIn) {
+      _flUp.set(0, 1, 0).applyQuaternion(camera.quaternion);
+      _flLat.addScaledVector(_flUp, flight.heaveIn * FLIGHT.heave * heaveMult * dt);
+    }
     flight.vel.copy(_flFwd).multiplyScalar(fwdSpd).add(_flLat);
     camera.position.addScaledVector(flight.vel, dt);
     curThrust = fwdSpd;
@@ -7806,6 +7852,11 @@
     _crashCd -= dt;
     fireCd = Math.max(0, fireCd - dt);
     for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= dt;
+    // Split triggers -> the primary slot drives the special-weapon logic below,
+    // the other slot fires through _fireSecondaries
+    shooting = !!_trig[primaryMount];
+    shootJustPressed = !!_trigJust[primaryMount];
+    _firing = _trig[0] || _trig[1];
     _abilityTick(dt);
 
     // ── Venom charge recharge ─────────────────────────────────────────────
@@ -7837,7 +7888,7 @@
       if (wep.homingHeat) {
         // ── ULTIMATE: homing railgun on the standard lock, heat instead of ammo ──
         if (shootJustPressed && !overheated) { if (lockAcquired) fireCannons(); else _noLock(); }
-        if (!shooting || overheated) {
+        if (!_firing || overheated) {
           heat = Math.max(0, heat - _coolRate() * dt);
           if (overheated && heat <= 0) { overheated = false; heat = 0; }
         }
@@ -7850,9 +7901,9 @@
 
       } else {
         // ── SWARM MISSILES: replace the standard missiles on the MISSILE button (see _acx.fire) ──
-        if (shootJustPressed && !mounts.some(function(mm, k) { return k !== primaryMount && !mm.w.homing; })) {
+        if (shootJustPressed) {
           var _t = performance.now();
-          if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON RIGHT CLICK / F', 'miss'); }
+          if (_t - _swarmHintT > 4000) { _swarmHintT = _t; _acx.callout(hasTouchScreen ? 'MISSILES ON MSL' : 'MISSILES ON R', 'miss'); }
         }
       }
 
@@ -7863,7 +7914,7 @@
       // ── Non-homing ship: standard cannon fire ────────────────────────────
       _removeBeamMeshes(); if (!_secApex) _removeApexBeam();
       if (wep.useCharges ? shootJustPressed : shooting) fireCannons();
-      if (!shooting || overheated) {
+      if (!_firing || overheated) {
         heat = Math.max(0, heat - _coolRate() * dt);
         if (overheated && heat <= 0) { overheated = false; heat = 0; }
       }
@@ -7879,7 +7930,7 @@
     }
     // Missile primaries never needed a cooling step (missiles make no heat), but
     // secondary guns on the same build do
-    if (wep.homing && !wep.homingHeat && wep.style !== 'apex-beam' && (!shooting || overheated)) {
+    if (wep.homing && !wep.homingHeat && wep.style !== 'apex-beam' && (!_firing || overheated)) {
       heat = Math.max(0, heat - _coolRate() * dt);
       if (overheated && heat <= 0) { overheated = false; heat = 0; }
     }
@@ -7887,7 +7938,7 @@
 
     if (gameMode === 'training') _trainingTickHeat();
     if (_chActive) _challengeTick(dt);
-    shootJustPressed = false;
+    shootJustPressed = false; _trigJust[0] = _trigJust[1] = false;
     } // end !playerRespawning
 
     // ── Burst queue ───────────────────────────────────────────────────────
@@ -9276,7 +9327,7 @@
     function dock(note) {
       gameState = 'docked'; st.warp = null; endWarpFx();
       save.home = st.sys.id; persist();
-      shooting = false; hideTouchControls();
+      _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
       hp = maxHp; refreshHUD();
       dom.note.textContent = note || '';
@@ -9442,7 +9493,7 @@
       if (!force && key === lastNavKey) return;
       lastNavKey = key;
       var lv = save.up.scanner;
-      dom.navHead.innerHTML = 'NAV <span>' + (st.scanCd > 0 ? 'SCAN ' + Math.ceil(st.scanCd) + 's' : 'SCAN READY') + (hasTouchScreen ? '' : ' [R]') + '</span>';
+      dom.navHead.innerHTML = 'NAV <span>' + (st.scanCd > 0 ? 'SCAN ' + Math.ceil(st.scanCd) + 's' : 'SCAN READY') + (hasTouchScreen ? '' : ' [SPACE]') + '</span>';
       dom.navRows.innerHTML = rows.map(function(r) { return r.html; }).join('');
       dom.cargo.textContent = 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  ✦ ' + cargoValue().toLocaleString();
     }
@@ -9452,10 +9503,10 @@
       var p = '';
       if (st.warp) p = st.warp.phase === 'align' ? 'WARP DRIVE SPOOLING…' : 'IN WARP';
       else if (st.hackShow) p = 'HACKING RELAY  ' + Math.round(st.hackShow.hack * 100) + '%  ·  HOLD POSITION';
-      else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'G') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
+      else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
       else {
         var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
-        if (g) p = (hasTouchScreen ? 'ACT' : 'G') + '  ·  JUMP TO ' + cl.sys[g.to].name;
+        if (g) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  JUMP TO ' + cl.sys[g.to].name;
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
       st.hackShow = null;
@@ -9512,10 +9563,10 @@
       tap('touch-scan-btn', scan); tap('touch-nav-btn', cycleNav); tap('touch-warp-btn', warp); tap('touch-act-btn', interact);
       document.addEventListener('keydown', function(e) {
         if (gameMode !== 'explore' || gameState !== 'playing' || e.repeat) return;
-        if (e.code === 'KeyR') scan();
+        if (e.code === 'Space') scan();
         else if (e.code === 'KeyM') cycleNav();
         else if (e.code === 'KeyX') warp();
-        else if (e.code === 'KeyG') interact();
+        else if (e.code === 'KeyZ') interact();
       });
     }
 
@@ -10597,7 +10648,7 @@
   var _tut = (function() {
     function key(k) { return 'aegis_tut_' + k + '_' + (_currentUser || ''); }
     var touch = hasTouchScreen;
-    var step = -1, stepT = 0, acc = 0, flag = false, rings = [], ringIdx = 0, dummies = [], camStart = '', mslSeen = false, finishT = 0;
+    var step = -1, stepT = 0, acc = 0, acc2 = 0, flag = false, flag2 = false, rings = [], ringIdx = 0, dummies = [], camStart = '', mslSeen = false, finishT = 0;
     var dom = null;
     var tv = new THREE.Vector3(), tf = new THREE.Vector3(), tr = new THREE.Vector3(), tu = new THREE.Vector3(), prevPos = new THREE.Vector3();
     var ringGeo = null, matNext = null, matLater = null, matDone = null;
@@ -10622,21 +10673,27 @@
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
         check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
+      { t: 'VERTICAL THRUSTERS', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
+        tc: 'Hold UP or DN (beside the throttle) to thrust straight up or down without pitching the nose. Great for dodging and lining up shots. Try both.',
+        check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
+        prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
       { t: 'AFTERBURNER', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
-      { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('Space') + ' while you turn for a much tighter high-G turn.',
+      { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
-      { t: 'GUNS', pc: K('Left click') + ' fires your guns. Destroy the 3 target drones. Fire in bursts: the guns overheat if you hold the trigger.',
-        tc: 'Hold FIRE to shoot. Destroy the 3 target drones. Fire in bursts: the guns overheat if you hold it.',
-        setup: function() { makeDummies(3, 140); }, check: dummiesDone, prog: dummyProg },
-      { t: 'MISSILES', pc: 'Press ' + K('T') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('Right click') + ' or ' + K('F') + ' to fire. Finish it off.',
+      { t: 'GUNS', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on.',
+        tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge.',
+        setup: function() { makeDummies(3, 140); },
+        check: function() { if (_trig[0]) flag = true; if (_trig[1]) flag2 = true; return flag && flag2 && dummiesDone(); },
+        prog: function() { return dummyProg() + ' · LEFT ' + (flag ? '✓' : '–') + ' RIGHT ' + (flag2 ? '✓' : '–'); } },
+      { t: 'MISSILES', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
         tc: 'Tap TGT to pick the drone and keep it in front of you until it says LOCK, then tap MSL to fire. Finish it off.',
         setup: function() { makeDummies(1, 260); mslSeen = false; },
         check: function() { if (_acx.state.msls.length) mslSeen = true; return mslSeen && dummiesDone(); }, prog: function() { return mslSeen ? 'missile away' : 'fire a missile'; } },
-      { t: 'SHIP ABILITY', pc: 'Press ' + K('C') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
+      { t: 'SHIP ABILITY', pc: 'Press ' + K('G') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
         tc: 'Tap ABILITY for your ship ability. Yours depends on your core: right now it is a shield.',
         check: function() { return _abT > 0 || _abCd > 0; } },
       { t: 'CAMERA', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
@@ -10736,7 +10793,7 @@
 
     function showStep() {
       var s = STEPS[step];
-      acc = 0; flag = false; stepT = 0;
+      acc = 0; acc2 = 0; flag = false; flag2 = false; stepT = 0;
       clearRings();
       if (s.setup) s.setup();
       dom.step.textContent = 'FLIGHT SCHOOL · ' + (step + 1) + ' / ' + STEPS.length;
@@ -10772,7 +10829,7 @@
       clearRings(); clearDummies();
       dom.mark.style.display = 'none'; dom.card.style.display = 'none';
       dom.done.style.display = 'flex';
-      gameState = 'tutorial-done'; shooting = false;
+      gameState = 'tutorial-done'; _releaseTriggers();
       try { document.exitPointerLock(); } catch (e) {}
       markDone();
     }
@@ -11026,6 +11083,11 @@
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
     fit: function() { return _shipFit(); },
+    // test-only: 5-DOF / split-trigger / build state
+    dof: function() { return { heaveIn: flight.heaveIn, vel: flight.vel.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(),
+      trig: _trig.slice(), heat: heat, build: build && JSON.parse(JSON.stringify(build)), agility: agilityMult, heave: heaveMult, speed: speedMult,
+      mounts: mounts.map(function(m) { return { id: m.w.partId, slot: m.slot, cd: m.cd }; }), primary: primaryMount,
+      bullets: pBullets.length }; },
     social: _social,
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },

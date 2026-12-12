@@ -559,12 +559,12 @@
     /* Touch layout: sizes follow the screen height (never under 44px, the
        smallest comfortable thumb target), so phones get big buttons instead
        of the HUD's shrunken scale. Left edge: throttle. Left half: floating
-       stick. Right thumb: FIRE with MSL / TGT / ABILITY / HI-G round it. */
+       stick. Right thumb: L FIRE + R FIRE with MSL / TGT / ABILITY / HI-G above. */
     #touch-controls {
       display: none;
       position: fixed; top: 0; left: 0; width: 100%; height: 100%;
       z-index: 22; pointer-events: none;
-      --tc-fire: clamp(76px, 25vh, 124px);
+      --tc-fire: clamp(66px, 21vh, 106px);
       --tc-mid:  clamp(54px, 16vh, 84px);
       --tc-sm:   clamp(44px, 12vh, 60px);
       --tc-gap:  clamp(8px, 2.4vh, 14px);
@@ -582,7 +582,7 @@
     }
     #touch-controls button:active, #touch-controls button.on { transform: scale(0.94); }
     #touch-steer-zone {
-      position: absolute; top: 0; bottom: 0; left: calc(var(--tc-l) + var(--tc-thr-w) + 6px); width: 52%;
+      position: absolute; top: 0; bottom: 0; left: calc(var(--tc-l) + var(--tc-thr-w) + var(--tc-sm) + var(--tc-gap) + 6px); width: 48%;
       pointer-events: auto; touch-action: none;
     }
     #touch-steer-hint {
@@ -605,13 +605,23 @@
       transform: translate(-50%, -50%);
       pointer-events: none; z-index: 24;
     }
-    #touch-fire-btn {
+    /* Split triggers: each fires one gun. R FIRE in the corner, L FIRE beside it */
+    #touch-fire-btn, #touch-lfire-btn {
       right: var(--tc-r); bottom: var(--tc-b);
       width: var(--tc-fire); height: var(--tc-fire);
       border: 3px solid rgba(255,80,80,0.85); background: rgba(200,20,20,0.22); color: #ff6a6a;
-      font-size: 16px; letter-spacing: 3px;
+      font-size: 15px; letter-spacing: 2px;
     }
-    #touch-fire-btn.fire-active { background: rgba(255,40,40,0.5); color: #fff; }
+    #touch-lfire-btn { right: calc(var(--tc-r) + var(--tc-fire) + var(--tc-gap)); }
+    #touch-fire-btn.fire-active, #touch-lfire-btn.fire-active { background: rgba(255,40,40,0.5); color: #fff; }
+    /* Vertical thrusters: beside the throttle bar, hold to heave up / down */
+    #touch-up-btn, #touch-dn-btn {
+      left: calc(var(--tc-l) + var(--tc-thr-w) + var(--tc-gap)); bottom: var(--tc-b);
+      width: var(--tc-sm); height: var(--tc-sm); border-radius: 12px;
+      border: 2px solid rgba(140,220,255,0.75); background: rgba(0,60,100,0.3); color: #9fe4ff; font-size: 12px;
+    }
+    #touch-up-btn { bottom: calc(var(--tc-b) + var(--tc-sm) + var(--tc-gap)); }
+    #touch-up-btn.on, #touch-dn-btn.on { background: rgba(80,190,255,0.5); color: #fff; }
     #touch-msl-btn {
       right: calc(var(--tc-r) + (var(--tc-fire) - var(--tc-mid)) / 2); bottom: calc(var(--tc-b) + var(--tc-fire) + var(--tc-gap));
       width: var(--tc-mid); height: var(--tc-mid);
@@ -624,14 +634,14 @@
       border: 2px solid rgba(255,214,90,0.6); background: rgba(0,0,0,0.38); color: #ffd65a; font-size: 12px;
     }
     #touch-ability-btn {
-      right: calc(var(--tc-r) + var(--tc-fire) + var(--tc-gap)); bottom: var(--tc-b);
+      right: calc(var(--tc-r) + var(--tc-fire) * 1.5 + var(--tc-gap) - var(--tc-mid) / 2); bottom: calc(var(--tc-b) + var(--tc-fire) + var(--tc-gap));
       width: var(--tc-mid); height: var(--tc-mid);
       border: 3px solid rgba(0,220,255,0.85); background: rgba(0,120,180,0.22); color: #6ae8ff;
       font-size: 11px; letter-spacing: 0.5px;
     }
     #touch-ability-btn:active { background: rgba(0,220,255,0.45); }
     #touch-hig-btn {
-      right: calc(var(--tc-r) + var(--tc-fire) + var(--tc-gap)); bottom: calc(var(--tc-b) + var(--tc-mid) + var(--tc-gap));
+      right: calc(var(--tc-r) + var(--tc-fire) * 1.5 + var(--tc-gap) - var(--tc-mid) / 2); bottom: calc(var(--tc-b) + var(--tc-fire) + var(--tc-mid) + var(--tc-gap) * 2);
       width: var(--tc-mid); height: var(--tc-mid);
       border: 3px solid rgba(255,140,60,0.85); background: rgba(160,60,0,0.2); color: #ff9a4a; font-size: 13px;
     }
@@ -765,7 +775,7 @@
       border:1px solid rgba(255,255,255,0.14); border-radius:4px; padding:8px 10px; display:flex; align-items:center; gap:8px;
       text-align:left; transition:border-color .15s, background .15s; }
     .ws-node:hover, .ws-slot:hover { background:rgba(0,238,255,0.08); }
-    .ws-node-lbl { font-size:8px; letter-spacing:3px; color:#ffffff66; width:52px; flex-shrink:0; }
+    .ws-node-lbl { font-size:8px; letter-spacing:2px; color:#ffffff66; width:66px; flex-shrink:0; }
     .ws-node-name { font-size:11px; letter-spacing:2px; flex:1; }
     .ws-node-lv { font-size:9px; color:#ffd700aa; letter-spacing:1px; }
     .ws-sel { border-color:#00eeff !important; box-shadow:0 0 14px rgba(0,238,255,0.35); background:rgba(0,238,255,0.10); }
@@ -777,9 +787,10 @@
     .size-M .ws-size { background:rgba(204,102,255,0.18); color:#cc66ff; }
     .size-H .ws-size { background:rgba(255,120,30,0.20); color:#ff8833; }
     .ws-empty .ws-node-name { color:#ffffff44; }
-    #ws-stats { display:flex; flex-direction:column; gap:6px; padding:14px; border:1px solid rgba(255,215,0,0.18); border-radius:6px; background:rgba(20,16,0,0.35); }
+    #ws-stats { display:grid; grid-template-columns:1fr 1fr; column-gap:16px; row-gap:6px; padding:14px; border:1px solid rgba(255,215,0,0.18); border-radius:6px; background:rgba(20,16,0,0.35); }
     .ws-stat { display:flex; justify-content:space-between; font-size:11px; letter-spacing:2px; color:#ffffff88; }
     .ws-stat b { color:#e8f8ff; }
+    .ws-ability, .ws-note { grid-column:1/-1; }
     .ws-ability { margin-top:6px; font-size:11px; letter-spacing:1px; color:#00eeff; line-height:1.5; }
     .ws-ability span { color:#ffffff77; font-family:Arial,sans-serif; letter-spacing:0; }
     .ws-note { font:11px/1.45 Arial,sans-serif; color:#ffffff44; margin-top:4px; }
@@ -1235,7 +1246,7 @@
     #touch-scan-btn, #touch-nav-btn, #touch-warp-btn, #touch-act-btn { display: none !important; }
     body.explore #touch-scan-btn, body.explore #touch-nav-btn, body.explore #touch-warp-btn, body.explore #touch-act-btn { display: flex !important; }
     #touch-scan-btn, #touch-nav-btn, #touch-warp-btn, #touch-act-btn {
-      right: calc(var(--tc-r) + var(--tc-fire) + var(--tc-mid) + var(--tc-gap) * 2); width: var(--tc-sm); height: var(--tc-sm);
+      right: calc(var(--tc-r) + var(--tc-fire) * 2 + var(--tc-gap) * 2); width: var(--tc-sm); height: var(--tc-sm);
       border: 2px solid rgba(93,255,156,0.7); background: rgba(0,40,20,0.4); color: #7dffb8; font-size: 11px;
     }
     #touch-act-btn  { bottom: var(--tc-b); }
@@ -1325,7 +1336,7 @@
       <button class="menu-item" id="ranked-btn"    data-desc="Matchmade 5v5. Win to climb from Rookie to Rifter.">Ranked</button>
       <button class="menu-item" id="friends-btn"   data-desc="Add pilots, see who's online, send private messages and invite friends to fly 5v5 on your team.">Friends <span id="friends-badge" style="display:none"></span></button>
       <div class="menu-group">Hangar</div>
-      <button class="menu-item" id="hangar-btn"    data-desc="Swap cores, wings, engines and weapons. Everything is earned in play.">Workshop</button>
+      <button class="menu-item" id="hangar-btn"    data-desc="Build your ship: hull, core, wings, thrusters and two guns. Everything is earned in play.">Workshop</button>
       <p id="menu-desc">Fly a living star cluster. Scan for hidden signals, salvage wrecks, hack relays, raid pirate dens and sell the haul.</p>
     </nav>
 
@@ -1341,25 +1352,27 @@
       <div class="cs-head">Controls <span><button id="tut-replay" class="foot-btn">Flight school</button> <button id="controls-close" class="foot-btn">Close</button></span></div>
       <table class="cs-table hint-desk-table">
         <tr><td>Mouse / trackpad</td><td>Steer and roll (the cursor stays where you leave it)</td></tr>
-        <tr><td>Left click</td><td>Guns</td></tr>
-        <tr><td>Right click / F</td><td>Missile (a Swarm hardpoint fires 3-missile salvos instead)</td></tr>
         <tr><td>W / S, mouse wheel</td><td>Throttle up / down</td></tr>
         <tr><td>A / D</td><td>Roll</td></tr>
         <tr><td>Q / E</td><td>Yaw (rudder)</td></tr>
+        <tr><td>F / C (hold)</td><td>Vertical thrusters: heave up / down</td></tr>
+        <tr><td>Left click</td><td>Fire left gun</td></tr>
+        <tr><td>Right click</td><td>Fire right gun</td></tr>
+        <tr><td>R</td><td>Missile (Swarm Missiles fire 3-missile salvos instead)</td></tr>
         <tr><td>Shift (hold)</td><td>Afterburner (limited fuel)</td></tr>
-        <tr><td>Space (hold)</td><td>High-G turn</td></tr>
-        <tr><td>T / Tab</td><td>Next target</td></tr>
-        <tr><td>C</td><td>Ship ability</td></tr>
+        <tr><td>T (hold)</td><td>High-G turn</td></tr>
+        <tr><td>Tab</td><td>Next target</td></tr>
+        <tr><td>G</td><td>Ship ability</td></tr>
         <tr><td>V</td><td>Cockpit / chase camera</td></tr>
         <tr><td>Esc</td><td>Pause</td></tr>
-        <tr><td>R</td><td>Exploration: scan for signals</td></tr>
+        <tr><td>Space</td><td>Exploration: scan for signals</td></tr>
         <tr><td>M</td><td>Exploration: next destination</td></tr>
         <tr><td>X</td><td>Exploration: warp to destination</td></tr>
-        <tr><td>G</td><td>Exploration: dock / use jump gate</td></tr>
+        <tr><td>Z</td><td>Exploration: dock / use jump gate</td></tr>
       </table>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
-      <p class="cs-touch">On touch screens: drag the left half to fly, slide the throttle on the left edge for speed, and use the buttons on the right for guns, missiles, ability and high-G. In Exploration, SCAN / NAV / WARP / ACT sit beside them, and you can tap a row in the nav list to pick it.</p>
+      <p class="cs-touch">On touch screens: drag the left half to fly, slide the throttle on the left edge for speed, hold UP / DN beside it for the vertical thrusters, and use the buttons on the right: L FIRE and R FIRE each fire one gun, plus missiles, ability and high-G. In Exploration, SCAN / NAV / WARP / ACT sit beside them, and you can tap a row in the nav list to pick it.</p>
     </div>
 
     <button id="chat-toggle" title="Pilot comms"><span id="chat-unread"></span></button>
@@ -1707,7 +1720,7 @@
     <div id="ac-callout"></div>
     <div id="ac-radio"></div>
     <div id="dmg-vig"></div>
-    <div id="speed-hint"><span class="hint-desk">MOUSE STEER · LMB GUNS · RMB/F MISSILE · W/S THROTTLE · Q/E YAW · SHIFT BURNER · SPACE HIGH-G · T TARGET · V CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
+    <div id="speed-hint"><span class="hint-desk">MOUSE STEER · L/R CLICK GUNS · R MISSILE · W/S THROTTLE · Q/E YAW · F/C UP/DOWN · SHIFT BURNER · T HIGH-G · TAB TARGET · G ABILITY · V CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
     <div id="ability-hud"><span id="ability-icon"></span><span id="ability-name"></span><span id="ability-state"></span></div>
     <div id="ally-hud">
       <div class="ally-hud-title">ALLIES</div>
@@ -1805,7 +1818,10 @@
     <div id="touch-joystick-base"></div>
     <div id="touch-joystick-knob"></div>
     <div id="touch-throttle-btn"><div id="touch-throttle-fill"></div><div id="touch-throttle-knob"></div><span>THR</span><b id="touch-throttle-pct">0%</b></div>
-    <button id="touch-fire-btn">FIRE</button>
+    <button id="touch-lfire-btn">L FIRE</button>
+    <button id="touch-fire-btn">R FIRE</button>
+    <button id="touch-up-btn">▲ UP</button>
+    <button id="touch-dn-btn">▼ DN</button>
     <button id="touch-ability-btn">ABILITY</button>
     <button id="touch-pause-btn">⏸</button>
     <button id="touch-msl-btn">MSL</button>
