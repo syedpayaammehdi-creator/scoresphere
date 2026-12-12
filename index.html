@@ -645,6 +645,14 @@
       width: var(--tc-mid); height: var(--tc-mid);
       border: 3px solid rgba(255,140,60,0.85); background: rgba(160,60,0,0.2); color: #ff9a4a; font-size: 13px;
     }
+    /* LINK FIRE toggle, left of HI-G */
+    #touch-link-btn {
+      right: calc(var(--tc-r) + var(--tc-fire) * 1.5 + var(--tc-gap) * 2 + var(--tc-mid) / 2);
+      bottom: calc(var(--tc-b) + var(--tc-fire) + var(--tc-mid) * 1.5 + var(--tc-gap) * 2 - var(--tc-sm) / 2);
+      width: var(--tc-sm); height: var(--tc-sm);
+      border: 2px solid rgba(255,80,80,0.6); background: rgba(0,0,0,0.38); color: #ff8a8a; font-size: 11px;
+    }
+    #touch-link-btn.on { background: rgba(255,40,40,0.45); color: #fff; border-color: #ff8a8a; }
     #touch-hig-btn.on { background: rgba(255,140,60,0.5); color: #fff; }
     #touch-throttle-btn {
       position: absolute; left: var(--tc-l); bottom: var(--tc-b);
@@ -1358,6 +1366,7 @@
         <tr><td>F / C (hold)</td><td>Vertical thrusters: heave up / down</td></tr>
         <tr><td>Left click</td><td>Fire left gun</td></tr>
         <tr><td>Right click</td><td>Fire right gun</td></tr>
+        <tr><td>L</td><td>Link fire on / off (either click fires both guns)</td></tr>
         <tr><td>R</td><td>Missile (Swarm Missiles fire 3-missile salvos instead)</td></tr>
         <tr><td>Shift (hold)</td><td>Afterburner (limited fuel)</td></tr>
         <tr><td>T (hold)</td><td>High-G turn</td></tr>
@@ -1372,7 +1381,7 @@
       </table>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
-      <p class="cs-touch">On touch screens: drag the left half to fly, slide the throttle on the left edge for speed, hold UP / DN beside it for the vertical thrusters, and use the buttons on the right: L FIRE and R FIRE each fire one gun, plus missiles, ability and high-G. In Exploration, SCAN / NAV / WARP / ACT sit beside them, and you can tap a row in the nav list to pick it.</p>
+      <p class="cs-touch">On touch screens: drag the left half to fly, slide the throttle on the left edge for speed, hold UP / DN beside it for the vertical thrusters, and use the buttons on the right: L FIRE and R FIRE each fire one gun (tap LINK beside HI-G so either fires both), plus missiles, ability and high-G. In Exploration, SCAN / NAV / WARP / ACT sit beside them, and you can tap a row in the nav list to pick it.</p>
     </div>
 
     <button id="chat-toggle" title="Pilot comms"><span id="chat-unread"></span></button>
@@ -1720,7 +1729,7 @@
     <div id="ac-callout"></div>
     <div id="ac-radio"></div>
     <div id="dmg-vig"></div>
-    <div id="speed-hint"><span class="hint-desk">MOUSE STEER · L/R CLICK GUNS · R MISSILE · W/S THROTTLE · Q/E YAW · F/C UP/DOWN · SHIFT BURNER · T HIGH-G · TAB TARGET · G ABILITY · V CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
+    <div id="speed-hint"><span class="hint-desk">MOUSE STEER · L/R CLICK GUNS · L LINK FIRE · R MISSILE · W/S THROTTLE · Q/E YAW · F/C UP/DOWN · SHIFT BURNER · T HIGH-G · TAB TARGET · G ABILITY · V CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
     <div id="ability-hud"><span id="ability-icon"></span><span id="ability-name"></span><span id="ability-state"></span></div>
     <div id="ally-hud">
       <div class="ally-hud-title">ALLIES</div>
@@ -1826,6 +1835,7 @@
     <button id="touch-pause-btn">⏸</button>
     <button id="touch-msl-btn">MSL</button>
     <button id="touch-hig-btn">HI-G</button>
+    <button id="touch-link-btn">LINK</button>
     <button id="touch-cam-btn">CAM</button>
     <button id="touch-tgt-btn">TGT</button>
     <button id="touch-boost-btn">BOOST</button>

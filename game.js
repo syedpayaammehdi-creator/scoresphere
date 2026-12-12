@@ -1221,10 +1221,28 @@
   var shootJustPressed = false;
   // Split triggers: index 0 = left gun (left click / L FIRE), 1 = right gun
   // (right click / R FIRE). Each fires only its own weapon slot.
-  var _trig = [false, false], _trigJust = [false, false], _firing = false;
-  function _pullTrigger(i)    { _trig[i] = true; _trigJust[i] = true; }
-  function _releaseTrigger(i) { _trig[i] = false; }
-  function _releaseTriggers() { _trig[0] = _trig[1] = false; _trigJust[0] = _trigJust[1] = false; shooting = false; _firing = false; }
+  // LINK FIRE (L key / touch LINK) ties them together: either trigger fires both.
+  var _trig = [false, false], _trigJust = [false, false], _firing = false, _trigIn = [false, false];
+  var _linkFire = (function() { try { return localStorage.getItem('sa_linkfire') === '1'; } catch (e) { return false; } }());
+  function _syncTrig() {
+    for (var i = 0; i < 2; i++) {
+      var on = _linkFire ? (_trigIn[0] || _trigIn[1]) : _trigIn[i];
+      if (on && !_trig[i]) _trigJust[i] = true;
+      _trig[i] = on;
+      var fb = document.getElementById(i ? 'touch-fire-btn' : 'touch-lfire-btn');
+      if (fb) fb.classList.toggle('fire-active', on);
+    }
+  }
+  function _pullTrigger(i)    { _trigIn[i] = true; _syncTrig(); }
+  function _releaseTrigger(i) { _trigIn[i] = false; _syncTrig(); }
+  function _releaseTriggers() { _trigIn[0] = _trigIn[1] = false; _syncTrig(); _trigJust[0] = _trigJust[1] = false; shooting = false; _firing = false; }
+  function _toggleLinkFire() {
+    _linkFire = !_linkFire; _syncTrig();
+    try { localStorage.setItem('sa_linkfire', _linkFire ? '1' : '0'); } catch (e) {}
+    var b = document.getElementById('touch-link-btn');
+    if (b) { b.classList.toggle('on', _linkFire); b.textContent = _linkFire ? 'LINKED' : 'LINK'; }
+    if (gameState === 'playing') _acx.callout(_linkFire ? 'FIRE LINKED' : 'FIRE SPLIT', 'kill');
+  }
   var accelerating = false; // Z key (desktop) / throttle button (touch)
   var curThrust = 0;        // eased current forward speed, 0..THRUST
 
@@ -4299,6 +4317,10 @@
     ['touchend', 'touchcancel'].forEach(function(ev) {
       boostBtn.addEventListener(ev, function(e) { e.preventDefault(); flight.boost = false; boostBtn.classList.remove('on'); }, { passive: false });
     });
+    // LINK FIRE toggle: lit = L FIRE or R FIRE fires both guns
+    var linkBtn = document.getElementById('touch-link-btn');
+    linkBtn.classList.toggle('on', _linkFire); linkBtn.textContent = _linkFire ? 'LINKED' : 'LINK';
+    linkBtn.addEventListener('touchstart', function(e) { e.preventDefault(); _toggleLinkFire(); _buzz(15); }, { passive: false });
     var higBtn = document.getElementById('touch-hig-btn');
     higBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.highG = true; higBtn.classList.add('on'); }, { passive: false });
     ['touchend', 'touchcancel'].forEach(function(ev) {
@@ -4371,12 +4393,10 @@
         e.preventDefault();
         if (gameState !== 'playing') return;
         _pullTrigger(slot); _touchFireHeld = true;
-        btn.classList.add('fire-active');
       }, { passive: false });
       function stopFire(e) {
         e.preventDefault();
         _releaseTrigger(slot); _touchFireHeld = _trig[0] || _trig[1];
-        btn.classList.remove('fire-active');
       }
       btn.addEventListener('touchend',    stopFire, { passive: false });
       btn.addEventListener('touchcancel', stopFire, { passive: false });
@@ -7534,6 +7554,7 @@
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = true;
     if (e.code === 'KeyR' && !e.repeat) _acx.fire();
     if (e.code === 'KeyG' && !e.repeat) useAbility();
+    if (e.code === 'KeyL' && !e.repeat) _toggleLinkFire();
     if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
     if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'Escape') {
@@ -10684,8 +10705,8 @@
       { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
-      { t: 'GUNS', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on.',
-        tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge.',
+      { t: 'GUNS', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
+        tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge. (Tap LINK any time so either button fires both.)',
         setup: function() { makeDummies(3, 140); },
         check: function() { if (_trig[0]) flag = true; if (_trig[1]) flag2 = true; return flag && flag2 && dummiesDone(); },
         prog: function() { return dummyProg() + ' · LEFT ' + (flag ? '✓' : '–') + ' RIGHT ' + (flag2 ? '✓' : '–'); } },
