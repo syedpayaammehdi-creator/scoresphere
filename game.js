@@ -39,6 +39,28 @@
       desc:'Reactor can be pushed past redline for a short damage surge.' },
     { id:'tempest',  name:'TEMPEST CORE',  cost:22000, rarity:'legendary', ability:'emp',
       desc:'Discharges a stunning EMP pulse around the ship.' },
+    { id:'rift',     name:'RIFT CORE',     cost:11000, rarity:'rare',      ability:'blink',
+      desc:'Folds space for an instant. Jump straight ahead and shake off missiles.' },
+    { id:'seraph',   name:'SERAPH CORE',   cost:13000, rarity:'rare',      ability:'triage',
+      desc:'Field medic reactor. Patches you up and heals every wingman in range.' },
+    { id:'surge',    name:'SURGE CORE',    cost:13000, rarity:'rare',      ability:'overclock',
+      desc:'Feeds the guns straight from the reactor. Much faster fire for a few seconds.' },
+    { id:'mirage',   name:'MIRAGE CORE',   cost:15000, rarity:'rare',      ability:'decoy',
+      desc:'Projects a hard-light copy of your ship that draws enemy fire.' },
+    { id:'wraith',   name:'WRAITH CORE',   cost:19000, rarity:'epic',      ability:'cloak',
+      desc:'Bends light around the hull. Vanish from enemy sensors until you fire.' },
+    { id:'leech',    name:'LEECH CORE',    cost:18000, rarity:'epic',      ability:'siphon',
+      desc:'Drinks energy from whatever your guns are hitting to rebuild your hull.' },
+    { id:'storm',    name:'STORM CORE',    cost:19000, rarity:'epic',      ability:'arc',
+      desc:'Stores a lightning charge and throws it through the nearest enemies.' },
+    { id:'prism',    name:'PRISM CORE',    cost:21000, rarity:'epic',      ability:'mirror',
+      desc:'Crystal lattice shell. Soaks every hit, then throws it all back.' },
+    { id:'chrono',   name:'CHRONO CORE',   cost:26000, rarity:'legendary', ability:'stasis',
+      desc:'Warps local time. Enemies and their shots crawl while you keep full speed.' },
+    { id:'vortex',   name:'VORTEX CORE',   cost:27000, rarity:'legendary', ability:'vortex',
+      desc:'Throws a tiny collapsing star that drags enemies in and grinds them down.' },
+    { id:'herald',   name:'HERALD CORE',   cost:30000, rarity:'legendary', ability:'skyfall',
+      desc:'Uplink to an orbital gun. Marks a target, then the sky falls on it.' },
     { id:'armageddon', name:'ARMAGEDDON CORE', cost:0, rarity:'exotic', ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
   ];
@@ -113,6 +135,12 @@
     { id:'gatling', name:'GATLING',       size:'L', cost:7500,  rarity:'epic',
       desc:'Blistering rate of fire with some spread.',
       wep:{ style:'gatling',      rate:0.055, dmg:11,  spd:140, col:0x00ff44, heat:2.1 } },
+    { id:'frostbite', name:'FROSTBITE NEEDLER', size:'L', cost:8000, rarity:'rare',
+      desc:'Cryo darts. Every hit chills the target, slowing it to half speed.',
+      wep:{ style:'precision',    rate:0.11,  dmg:17,  spd:175, col:0x99ddff, heat:3.7, slow:0.5 } },
+    { id:'arcrepeater', name:'ARC REPEATER', size:'L', cost:9000, rarity:'epic',
+      desc:'Charged bolts that arc to a second enemy nearby.',
+      wep:{ style:'hyper-twin',   rate:0.14,  dmg:10,  spd:165, col:0x88aaff, heat:4.4, chain:1 } },
     // ── Medium ────────────────────────────────────────────────────────────
     { id:'viper',   name:'VIPER BURST',   size:'M', cost:6000,  rarity:'common',
       desc:'Three-round burst: centre, then both flanks.',
@@ -138,6 +166,15 @@
     { id:'railpair', name:'RAIL PAIR',    size:'M', cost:15000, rarity:'legendary',
       desc:'Slow-firing twin rails that pierce everything in line.',
       wep:{ style:'railgun-twin', rate:0.45,  dmg:72,  spd:300, col:0xaaddff, heat:28 } },
+    { id:'corroder', name:'CORRODER',    size:'M', cost:10000, rarity:'rare',
+      desc:'Acid slugs that keep eating the hull for 3 seconds after they hit.',
+      wep:{ style:'burst-3',      rate:0.17,  dmg:13,  spd:120, col:0xaaff22, heat:8.0, burn:1.2 } },
+    { id:'flak',     name:'FLAK SCATTER', size:'M', cost:11000, rarity:'rare',
+      desc:'Six bursting shells in a wide spread. Shreds anything close.',
+      wep:{ style:'spread-6',     rate:0.24,  dmg:13,  spd:95,  col:0xffcc55, heat:16, area:3 } },
+    { id:'tesla',    name:'TESLA COIL',   size:'M', cost:14000, rarity:'epic',
+      desc:'A fan of lightning bolts that each jump to two more enemies.',
+      wep:{ style:'quad-fan',     rate:0.18,  dmg:10,  spd:130, col:0x66ccff, heat:10.6, chain:2 } },
     // ── Heavy ─────────────────────────────────────────────────────────────
     { id:'titanplasma', name:'TITAN PLASMA', size:'H', cost:18000, rarity:'rare',
       desc:'Dual heavy plasma orbs with a wide splash.',
@@ -148,6 +185,15 @@
     { id:'leviathan', name:'LEVIATHAN TRIO', size:'H', cost:22000, rarity:'epic',
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
+    { id:'magma',    name:'MAGMA HURLER', size:'H', cost:23000, rarity:'epic',
+      desc:'Twin globs of molten slag. Splashes, then burns for 3 seconds.',
+      wep:{ style:'plasma-heavy', rate:0.20,  dmg:33,  spd:85,  col:0xff7711, heat:14, area:3.5, burn:1.0 } },
+    { id:'glacier',  name:'GLACIER CANNON', size:'H', cost:25000, rarity:'epic',
+      desc:'A huge freezing shell. Everything in the blast is slowed.',
+      wep:{ style:'plasma-mega',  rate:0.34,  dmg:118, spd:125, col:0xaaeeff, heat:27, area:7, slow:0.4 } },
+    { id:'thunder',  name:'THUNDERCLAP',  size:'H', cost:29000, rarity:'legendary',
+      desc:'A lightning slug that pierces, chains to three enemies and can stun.',
+      wep:{ style:'railgun-heavy',rate:0.80,  dmg:200, spd:520, col:0x99bbff, heat:70, chain:3, stun:0.3 } },
     { id:'swarm',   name:'SWARM MISSILES', size:'H', cost:24000, rarity:'epic',
       desc:'Replaces your standard missiles. The missile button fires a three-missile homing salvo; two salvos ready at once, 36 missiles in all.',
       wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:100, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
@@ -185,6 +231,17 @@
     overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
     emp:         { id:'emp',         name:'EMP PULSE',    icon:'◎', cd:24, dur:0, desc:'Stun enemies within 45m for 2.5s.' },
     cataclysm:   { id:'cataclysm',   name:'CATACLYSM',    icon:'✸', cd:32, dur:4, desc:'EMP within 30m, then overdrive for 4s.' },
+    blink:       { id:'blink',       name:'BLINK DRIVE',  icon:'⇥', cd:8,  dur:0, desc:'Teleport 70m straight ahead. Missiles chasing you lose track.' },
+    triage:      { id:'triage',      name:'TRIAGE PULSE', icon:'✚', cd:24, dur:0, desc:'Restore 25% of your hull and 50% to every wingman within 150m.' },
+    overclock:   { id:'overclock',   name:'OVERCLOCK',    icon:'⏩', cd:22, dur:5, desc:'Guns fire 60% faster and build 30% less heat for 5s.' },
+    decoy:       { id:'decoy',       name:'HOLO DECOY',   icon:'◈', cd:20, dur:6, desc:'A hologram of your ship flies on ahead. Enemies chase and shoot it for 6s.' },
+    cloak:       { id:'cloak',       name:'PHASE CLOAK',  icon:'◌', cd:24, dur:5, desc:'Invisible to enemies for 5s: they lose you and shoot where you were. Firing breaks it.' },
+    siphon:      { id:'siphon',      name:'SIPHON',       icon:'♥', cd:22, dur:6, desc:'For 6s, every second your guns are hitting something restores 6% hull.' },
+    arc:         { id:'arc',         name:'ARC STORM',    icon:'ϟ', cd:16, dur:0, desc:'Lightning jumps through up to 5 enemies within 120m: heavy damage and a 1.5s stun.' },
+    mirror:      { id:'mirror',      name:'MIRROR WARD',  icon:'◇', cd:24, dur:3, desc:'Take no damage for 3s, then blast everything within 60m with what you absorbed.' },
+    stasis:      { id:'stasis',      name:'STASIS FIELD', icon:'⌛', cd:26, dur:4, desc:'Enemies and their shots slow to a third of their speed for 4s.' },
+    vortex:      { id:'vortex',      name:'VORTEX',       icon:'@', cd:22, dur:4, desc:'Launch a collapsing star 60m ahead that pulls in enemies within 80m and grinds them for 4s.' },
+    skyfall:     { id:'skyfall',     name:'SKYFALL',      icon:'⇓', cd:28, dur:0, desc:'Mark your target (or whatever is in front of you); 1.5s later an orbital strike hits it and everything within 25m.' },
   };
 
   var PART_BY_ID = {};
@@ -216,7 +273,10 @@
       case 'plasma-orb':  return 3 * 7 * w.dmg / 3;
     }
     var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
-    return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit;
+    // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
+    // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
+    var fx = 1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0);
+    return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0);
   }
   function weaponHeatPerSec(w) {
     if (!w.heat) return 0;
@@ -2102,7 +2162,7 @@
     if (!ability || _abT <= 0) return false;
     return ability.id === id || (ability.id === 'cataclysm' && id === 'overdrive');
   }
-  function _resetAbility() { _abCd = 0; _abT = 0; _abHudKey = ''; _refreshAbilityHUD(); }
+  function _resetAbility() { _abCd = 0; _abT = 0; _abHudKey = ''; if (typeof _clearAbilityFx === 'function' && scene) _clearAbilityFx(); _refreshAbilityHUD(); }
 
   function _empPulse(radius) {
     var sphereMat = new THREE.MeshBasicMaterial({ color: 0x66ccff, transparent: true, opacity: 0.25,
@@ -2119,6 +2179,290 @@
     }
   }
 
+  // ── Ability effects for the wider core roster ─────────────────────────────
+  var _abFx = [];                 // short-lived visuals: { mesh, mat, age, maxAge, grow, op }
+  var _pendingKills = [];         // enemies an effect killed; removed once it's safe to splice
+  var _cloakGhost = new THREE.Vector3();    // where enemies think you are while cloaked
+  var _decoy = null, _vortex = null, _skyfall = null;
+  var _mirrorStore = 0, _siphonHit = false, _siphonT = 0, _abWas = '';
+  var _abV = new THREE.Vector3(), _abV2 = new THREE.Vector3();
+
+  function _fx(mesh, mat, maxAge, grow, op) {
+    scene.add(mesh);
+    _abFx.push({ mesh: mesh, mat: mat, age: 0, maxAge: maxAge, grow: grow, op: op });
+  }
+  function _pulseFx(pos, radius, col, t) {
+    var mat = new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide });
+    var m = new THREE.Mesh(new THREE.SphereGeometry(radius, 20, 14), mat);
+    m.position.copy(pos); m.scale.setScalar(0.01);
+    _fx(m, mat, t || 0.5, true, 0.3);
+  }
+  function _arcBolt(a, b, col) {
+    var pts = [], n = 8, len = a.distanceTo(b);
+    for (var i = 0; i <= n; i++) {
+      var p = a.clone().lerp(b, i / n);
+      if (i > 0 && i < n) p.add(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).multiplyScalar(Math.min(8, len * 0.14)));
+      pts.push(p);
+    }
+    var mat = new THREE.LineBasicMaterial({ color: col || 0x99ccff, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+    _fx(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), mat), mat, 0.22, false, 1);
+  }
+  function _fxTick(dt) {
+    for (var i = _abFx.length - 1; i >= 0; i--) {
+      var f = _abFx[i], t;
+      f.age += dt; t = f.age / f.maxAge;
+      if (f.grow) f.mesh.scale.setScalar(Math.max(0.01, t));
+      f.mat.opacity = f.op * (1 - t);
+      if (t >= 1) { scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mat.dispose(); _abFx.splice(i, 1); }
+    }
+  }
+  // Effect damage is a share of the target's hull so it matters at every level
+  // (bosses take a tenth of the share). Kills are deferred until it's safe.
+  function _hullDmg(e, frac) {
+    var ud = e.userData;
+    var base = ud.isRemote ? 270 : (ud.maxHp || ud.hp || 100);
+    var d = base * frac * (ud.isBoss ? 0.1 : 1);
+    ud.hp -= d; flashShield(e);
+    if (ud.hp <= 0) _pendingKills.push(e);
+    return d;
+  }
+  function _flushKills() {
+    while (_pendingKills.length) {
+      var e = _pendingKills.pop(), k = enemies.indexOf(e);
+      if (k >= 0 && e.userData.hp <= 0) killEnemy(k);
+    }
+  }
+  function _stun(e, s) { var ud = e.userData; if (ud.isBoss || ud.isRemote) return; ud.stunned = true; ud.stunTimer = Math.max(ud.stunTimer || 0, s); }
+
+  // Bullet side-effects: chill (slow), corrode (burn over 3s), chain lightning
+  function _bulletFx(b, hitEnemy, dmg, pos) {
+    var hit = [hitEnemy];
+    if (b.slow) {
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (e !== hitEnemy && !(b.area && e.position.distanceTo(pos) < b.area * 1.6)) continue;
+        if (e.userData.isBoss) continue;
+        e.userData.slowTimer = 1.8; e.userData.slowMult = 1 - b.slow;
+      }
+    }
+    if (b.burn) {
+      var ud = hitEnemy.userData, dps = dmg * b.burn / 3;
+      ud.venomDps = ud.venomTimer > 0 ? Math.max(ud.venomDps || 0, dps) : dps;
+      ud.venomTimer = 3;
+    }
+    for (var c = 0, from = hitEnemy; c < (b.chain || 0); c++) {
+      var best = null, bd = 35;
+      for (var j = 0; j < enemies.length; j++) {
+        if (hit.indexOf(enemies[j]) >= 0) continue;
+        var d = enemies[j].position.distanceTo(from.position);
+        if (d < bd) { bd = d; best = enemies[j]; }
+      }
+      if (!best) break;
+      _arcBolt(from.position, best.position, b.col);
+      best.userData.hp -= dmg * 0.6; flashShield(best);
+      if (best.userData.hp <= 0) _pendingKills.push(best);
+      hit.push(best); from = best;
+    }
+  }
+
+  // What the player's damage intake becomes with the active ability
+  function _takeDmg(d) {
+    if (_abActive('mirror')) { _mirrorStore += d; return 0; }
+    return d * (_abActive('aegis') ? 0.45 : 1);
+  }
+  function _stasisF() { return _abActive('stasis') ? 0.33 : 1; }
+  function _breakCloak() {
+    if (!_abActive('cloak')) return;
+    _abT = 0; _acx.callout('CLOAK BROKEN', 'miss');
+  }
+  // Enemy pilots chase the decoy, or your last known position while cloaked
+  function _fakePlayer(e) {
+    if (_decoy && _decoy.g.position.distanceTo(e.position) < 700) return _decoy;
+    if (_abActive('cloak')) return { pos: _cloakGhost, vel: _aiZero };
+    return null;
+  }
+  function _clearAbilityFx() {
+    _abFx.forEach(function(f) { scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mat.dispose(); });
+    _abFx = [];
+    if (_decoy) { scene.remove(_decoy.g); _decoy = null; }
+    if (_vortex) { scene.remove(_vortex.g); _vortex = null; }
+    if (_skyfall) { if (_skyfall.mark) scene.remove(_skyfall.mark); _skyfall = null; }
+    _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
+    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock');
+  }
+  // Keep a teleport / thrown effect inside the playable space
+  function _clampToArena(p) {
+    if (_planet) {
+      p.y = Math.max(_planet.map.heightAt(p.x, p.z) + 8, Math.min(_planet.map.ceiling - 6, p.y));
+      _pushOutOfObstacles(p, 3);
+    }
+    if (gameMode === 'team' && _teamMapBoundary > 0) {
+      var b = _teamMapBoundary - 4;
+      p.x = Math.max(-b, Math.min(b, p.x)); p.z = Math.max(-b, Math.min(b, p.z));
+    } else if (gameMode !== 'explore' && p.length() > ARENA_R - 35) p.setLength(ARENA_R - 35);
+    if (bossRef && bossRef.userData.hitBoxes) _bossPushOut(bossRef, p, 4);
+  }
+
+  function _useNewAbility(id) {
+    var fwd = _abV.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    switch (id) {
+      case 'blink': {
+        _pulseFx(camera.position, 8, 0xaa66ff, 0.35);
+        var to = camera.position.clone().addScaledVector(fwd, 70);
+        _clampToArena(to);
+        camera.position.copy(to);
+        _pulseFx(to, 10, 0xaa66ff, 0.4);
+        _acx.state.eMsls.forEach(function(m) { m.tracking = false; });
+        break;
+      }
+      case 'triage': {
+        hp = Math.min(maxHp, hp + maxHp * 0.25);
+        for (var i = 0; i < allies.length; i++) {
+          var a = allies[i].userData;
+          if (allies[i].position.distanceTo(camera.position) < 150) a.hp = Math.min(a.maxHp, a.hp + a.maxHp * 0.5);
+        }
+        if (gameMode === 'team') refreshAllyHUD();
+        _pulseFx(camera.position, 40, 0x44ff88, 0.7);
+        break;
+      }
+      case 'cloak':
+        _cloakGhost.copy(camera.position);
+        _acx.state.eMsls.forEach(function(m) { m.tracking = false; });
+        break;
+      case 'decoy': {
+        var g = buildShipFromBuild(build, 0x55ddff).group;
+        g.position.copy(camera.position).addScaledVector(fwd, 10);
+        var spd = Math.max(26, flight.vel.length());
+        var vel = fwd.clone().multiplyScalar(spd);
+        g.lookAt(_abV2.copy(g.position).add(vel));
+        scene.add(g);
+        _decoy = { g: g, pos: g.position, vel: vel, t: ABILITIES.decoy.dur, weave: Math.random() * 6 };
+        _pulseFx(g.position, 6, 0x55ddff, 0.4);
+        break;
+      }
+      case 'arc': {
+        var near = enemies.filter(function(e) { return e.position.distanceTo(camera.position) < 120; })
+          .sort(function(a, b) { return a.position.distanceToSquared(camera.position) - b.position.distanceToSquared(camera.position); })
+          .slice(0, 5);
+        var from = camera.position.clone().addScaledVector(fwd, 3);
+        near.forEach(function(e) { _arcBolt(from, e.position, 0x99ccff); _arcBolt(from, e.position, 0xffffff); _hullDmg(e, 0.22); _stun(e, 1.5); from = e.position; });
+        if (!near.length) _acx.callout('NO TARGETS IN RANGE', 'miss');
+        _flashAt(0x99ccff, 5, 80, camera.position, 220);
+        break;
+      }
+      case 'mirror': _mirrorStore = 0; break;
+      case 'vortex': {
+        var vp = camera.position.clone().addScaledVector(fwd, 60);
+        _clampToArena(vp);
+        var vg = new THREE.Group();
+        var core = new THREE.Mesh(new THREE.SphereGeometry(3.2, 20, 14), new THREE.MeshBasicMaterial({ color: 0x050008 }));
+        var diskMat = new THREE.MeshBasicMaterial({ color: 0xb066ff, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+        var disk = new THREE.Mesh(new THREE.RingGeometry(4, 11, 48), diskMat);
+        var halo = new THREE.Mesh(new THREE.SphereGeometry(80, 24, 16), new THREE.MeshBasicMaterial({ color: 0x8844ff, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.BackSide }));
+        disk.rotation.x = Math.PI / 2.4;
+        vg.add(core); vg.add(disk); vg.add(halo);
+        vg.position.copy(vp); scene.add(vg);
+        _vortex = { g: vg, disk: disk, pos: vg.position, t: ABILITIES.vortex.dur };
+        break;
+      }
+      case 'skyfall': {
+        var tgt = _acx.state.target && enemies.indexOf(_acx.state.target) >= 0 ? _acx.state.target : null;
+        if (!tgt) {
+          var bestDot = 0.9;
+          enemies.forEach(function(e) {
+            var d = _abV2.subVectors(e.position, camera.position), L = d.length();
+            if (L > 600) return;
+            var dot = d.dot(fwd) / (L || 1);
+            if (dot > bestDot) { bestDot = dot; tgt = e; }
+          });
+        }
+        var mark = new THREE.Mesh(new THREE.RingGeometry(10, 12, 40), new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false }));
+        mark.rotation.x = -Math.PI / 2;
+        var sp = tgt ? tgt.position.clone() : camera.position.clone().addScaledVector(fwd, 150);
+        mark.position.copy(sp); scene.add(mark);
+        _skyfall = { target: tgt, pos: sp, t: 1.5, mark: mark };
+        _acx.callout(tgt ? 'TARGET MARKED' : 'STRIKE MARKED', 'kill');
+        break;
+      }
+    }
+  }
+
+  function _newAbilityTick(dt) {
+    _fxTick(dt);
+    var id = ability ? ability.id : '';
+    // Ending effects
+    if (_abWas === 'mirror' && !_abActive('mirror')) {
+      var frac = Math.min(0.45, 0.1 + _mirrorStore / Math.max(1, maxHp) * 0.8);
+      enemies.forEach(function(e) { if (e.position.distanceTo(camera.position) < 60) _hullDmg(e, frac); });
+      _pulseFx(camera.position, 60, 0xccf6ff, 0.6);
+      _flashAt(0xccf6ff, 6, 120, camera.position, 260);
+      _mirrorStore = 0;
+    }
+    _abWas = _abT > 0 ? id : '';
+    // Siphon: rebuild hull while your guns are connecting
+    // (each hit keeps it flowing for 0.4s, so a steady stream of fire heals steadily)
+    if (_siphonHit) _siphonT = 0.4;
+    if (_abActive('siphon') && _siphonT > 0) hp = Math.min(maxHp, hp + maxHp * 0.06 * dt);
+    _siphonT -= dt; _siphonHit = false;
+    // Cloak breaks as soon as you fire
+    if (_firing && _abActive('cloak')) _breakCloak();
+    // Decoy flies on with a gentle weave, flickering
+    if (_decoy) {
+      _decoy.t -= dt; _decoy.weave += dt;
+      _decoy.pos.addScaledVector(_decoy.vel, dt);
+      _decoy.pos.y += Math.sin(_decoy.weave * 1.7) * 4 * dt;
+      _clampToArena(_decoy.pos);
+      _decoy.g.visible = Math.random() > 0.08;
+      if (_decoy.t <= 0) { _pulseFx(_decoy.pos, 6, 0x55ddff, 0.4); scene.remove(_decoy.g); _decoy = null; }
+    }
+    // Vortex: drag enemies in and grind them
+    if (_vortex) {
+      _vortex.t -= dt;
+      _vortex.disk.rotation.z += dt * 4;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i], d = e.position.distanceTo(_vortex.pos);
+        if (d > 80) continue;
+        if (!e.userData.isBoss && !e.userData.isRemote && d > 4)
+          e.position.addScaledVector(_abV2.subVectors(_vortex.pos, e.position).normalize(), (12 + 30 * (1 - d / 80)) * dt);
+        e.userData.hp -= (e.userData.isRemote ? 270 : e.userData.maxHp || 100) * 0.06 * dt * (e.userData.isBoss ? 0.1 : 1);
+        if (e.userData.hp <= 0) _pendingKills.push(e);
+      }
+      if (_vortex.t <= 0) { _pulseFx(_vortex.pos, 30, 0xb066ff, 0.5); scene.remove(_vortex.g); _vortex = null; }
+    }
+    // Skyfall: follow the marked target, then strike
+    if (_skyfall) {
+      _skyfall.t -= dt;
+      if (_skyfall.target && enemies.indexOf(_skyfall.target) >= 0) _skyfall.pos.copy(_skyfall.target.position);
+      _skyfall.mark.position.copy(_skyfall.pos);
+      _skyfall.mark.scale.setScalar(0.6 + 0.4 * Math.abs(Math.sin(_skyfall.t * 9)));
+      if (_skyfall.t <= 0) {
+        var p = _skyfall.pos;
+        var bm = new THREE.MeshBasicMaterial({ color: 0xffeecc, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+        var beam = new THREE.Mesh(new THREE.CylinderGeometry(4, 6, 500, 16, 1, true), bm);
+        beam.position.set(p.x, p.y + 250, p.z);
+        _fx(beam, bm, 0.6, false, 0.9);
+        _pulseFx(p, 25, 0xffaa55, 0.6);
+        explode(p, 0xffaa44, 60);
+        _flashAt(0xffddaa, 9, 200, p, 400);
+        enemies.forEach(function(e) {
+          var d = e.position.distanceTo(p);
+          if (e === _skyfall.target) _hullDmg(e, 0.35);
+          else if (d < 25) _hullDmg(e, 0.2);
+        });
+        scene.remove(_skyfall.mark); _skyfall = null;
+      }
+    }
+    // Screen tints
+    var b = document.body.classList;
+    b.toggle('ab-cloak', _abActive('cloak'));
+    b.toggle('ab-stasis', _abActive('stasis'));
+    b.toggle('ab-mirror', _abActive('mirror'));
+    b.toggle('ab-siphon', _abActive('siphon'));
+    b.toggle('ab-overclock', _abActive('overclock'));
+    _flushKills();
+  }
+
   function useAbility() {
     if (!ability || gameState !== 'playing' || playerRespawning || _abCd > 0) return;
     _abCd = abilityCd || ability.cd;
@@ -2127,6 +2471,7 @@
       case 'cryo':      heat = 0; overheated = false; break;
       case 'emp':       _empPulse(45); break;
       case 'cataclysm': _empPulse(30); break;
+      default:          _useNewAbility(ability.id);
     }
     _muzzleFlash(0x88ddff, 10, 30, 160);
     _refreshAbilityHUD();
@@ -2138,6 +2483,7 @@
       if (ability && ability.id === 'repair') hp = Math.min(maxHp, hp + maxHp * 0.30 / ability.dur * Math.min(dt, _abT));
       _abT = Math.max(0, _abT - dt);
     }
+    _newAbilityTick(dt);
     _refreshAbilityHUD();
   }
 
@@ -2169,6 +2515,7 @@
     if (_abActive('overdrive')) return 0;
     var m = _chActive ? _chMods.heatMult : 1;
     if (_abActive('cryo')) m *= 0.5;
+    if (_abActive('overclock')) m *= 0.7;
     return m;
   }
   function _coolRate() {
@@ -3414,6 +3761,9 @@
     if (w.useCharges || w.style === 'venom-burst') t.push('3 CHARGES');
     if (w.style === 'missile') t.push('5 SALVOS');
     if (w.style === 'beam' || w.style === 'apex-beam') t.push('BEAM');
+    if (w.chain)       t.push('CHAIN ' + w.chain);
+    if (w.burn)        t.push('CORRODE');
+    if (w.slow)        t.push('CHILL');
     if (!w.heat)       t.push('NO HEAT');
     return t;
   }
@@ -5096,6 +5446,17 @@
     inferno:    { len: 4.3, w: 0.62, h: 0.56, plates: false, trim: 0xff5a1f, vents: 0xff6a00 },
     tempest:    { len: 4.4, w: 0.58, h: 0.55, plates: false, trim: 0xb07cff, coils: true },
     armageddon: { len: 4.6, w: 0.7,  h: 0.6,  plates: true,  trim: 0xff2233, vents: 0xff1133, dark: true },
+    rift:       { len: 4.4, w: 0.56, h: 0.5,  plates: false, trim: 0xaa66ff, coils: true },
+    seraph:     { len: 4.2, w: 0.64, h: 0.56, plates: false, trim: 0x44ff88, vents: 0x55ffaa },
+    surge:      { len: 4.3, w: 0.6,  h: 0.55, plates: false, trim: 0xffcc33, vents: 0xffaa00 },
+    mirage:     { len: 4.5, w: 0.55, h: 0.5,  plates: false, trim: 0x55ddff },
+    wraith:     { len: 4.8, w: 0.5,  h: 0.44, plates: false, trim: 0x6688aa, dark: true },
+    leech:      { len: 4.2, w: 0.66, h: 0.58, plates: true,  trim: 0xff3377, vents: 0xff2266 },
+    storm:      { len: 4.4, w: 0.6,  h: 0.55, plates: false, trim: 0x99ccff, coils: true },
+    prism:      { len: 4.3, w: 0.62, h: 0.56, plates: true,  trim: 0xccf6ff },
+    chrono:     { len: 4.5, w: 0.6,  h: 0.55, plates: false, trim: 0xffe08a, coils: true },
+    vortex:     { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0xb066ff, vents: 0x8844ff, dark: true },
+    herald:     { len: 4.7, w: 0.66, h: 0.6,  plates: true,  trim: 0xff3344, vents: 0xffaa55 },
   };
   // Hull -> fuselage armour detail
   var HULL_STYLE = {
@@ -5552,7 +5913,7 @@
     if (along > 0 && along < AEGIS.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
       if (off < AEGIS.beamR + 2.2) {
-        hp -= AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * dt * (_abActive('aegis') ? 0.45 : 1);
+        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * dt);
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
       }
@@ -5691,6 +6052,7 @@
     pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:actualDmg,
       pierce:pierce, pierced:0, area:area, col:col, crit:wep.crit||0, stun:wep.stun||0,
       critMult:wep.critMult||2, homing:false, target:null,
+      slow:wep.slow||0, burn:wep.burn||0, chain:wep.chain||0,
       isPlasma:isPlasma||false, trailTimer:0 });
   }
   function _spawnPlasma(r, col, startPos, dir, spd, dmg, life, area) {
@@ -5701,7 +6063,8 @@
     m.position.copy(startPos);
     scene.add(m);
     pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:actualDmg,
-      pierce:false, pierced:0, area:area, col:col, isPlasma:true, trailTimer:0 });
+      pierce:false, pierced:0, area:area, col:col, isPlasma:true, trailTimer:0,
+      slow:wep.slow||0, burn:wep.burn||0, chain:wep.chain||0 });
   }
 
   // ── Multi-hardpoint firing ─────────────────────────────────────────────────
@@ -7871,8 +8234,9 @@
       if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25); }
     }
     _crashCd -= dt;
-    fireCd = Math.max(0, fireCd - dt);
-    for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= dt;
+    var _gunDt = _abActive('overclock') ? dt * 1.6 : dt;     // Overclock: guns cycle 60% faster
+    fireCd = Math.max(0, fireCd - _gunDt);
+    for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= _gunDt;
     // Split triggers -> the primary slot drives the special-weapon logic below,
     // the other slot fires through _fireSecondaries
     shooting = !!_trig[primaryMount];
@@ -8106,6 +8470,7 @@
           hitEnemy.userData.stunTimer  = 3.0;
         }
         hitEnemy.userData.hp -= dmg;
+        if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
         flashShield(hitEnemy);
 
@@ -8166,14 +8531,15 @@
     // ── Enemy bullets ──────────────────────────────────────────────────────
     for (var i = eBullets.length-1; i >= 0; i--) {
       var b = eBullets[i];
-      b.life -= dt;
+      var _sf = _stasisF();
+      b.life -= dt * _sf;
 
       if (b.homing) {
         _toTarget.subVectors(camera.position, b.mesh.position).normalize();
         b.dir.lerp(_toTarget, 0.04); b.dir.normalize();
       }
 
-      b.mesh.position.addScaledVector(b.dir, (b.spd || 45) * dt);
+      b.mesh.position.addScaledVector(b.dir, (b.spd || 45) * dt * _sf);
       if (b.life <= 0) { scene.remove(b.mesh); eBullets.splice(i,1); continue; }
 
       var eBHit = false;
@@ -8181,7 +8547,7 @@
         // One evasion roll per bullet; a dodged bullet keeps flying past
         var _ev = evadeChance + (_abActive('afterburner') ? 0.30 : 0);
         if (_ev > 0 && Math.random() < _ev) { b.dodged = true; continue; }
-        hp -= (b.dmg || 15) * (_abActive('aegis') ? 0.45 : 1);
+        hp -= _takeDmg(b.dmg || 15);
         if (gameMode === 'training') _trainingOnHit(b.dmg || 15);
         if (_chActive && _chMods.instantDeath) hp = 0;
         _sfxHit();
@@ -8215,6 +8581,9 @@
     var _now = performance.now(); // cache once per frame
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
+      // Siphon: did anything of ours hit this ship since last frame?
+      if (e.userData._hpPrev !== undefined && e.userData.hp < e.userData._hpPrev - 0.01) _siphonHit = true;
+      e.userData._hpPrev = e.userData.hp;
       if (e.userData.isRemote) continue;            // another player: moved by _pvp, not AI
       if (e.userData.isBoss) { updateBoss(e, dt); continue; }
 
@@ -8242,16 +8611,20 @@
       // In team mode go for the nearest target (player or ally); otherwise the player
       var teamTargetPos = camera.position, tgtVel = flight.vel, tgtIsPlayer = true;
       if (gameMode === 'team' && allies.length > 0) {
-        var nearestTgtDist = playerRespawning ? Infinity : edist;
+        var nearestTgtDist = (playerRespawning || _abActive('cloak')) ? Infinity : edist;
         for (var ti = 0; ti < allies.length; ti++) {
           var td = e.position.distanceTo(allies[ti].position);
           if (td < nearestTgtDist) { nearestTgtDist = td; teamTargetPos = allies[ti].position; tgtVel = allies[ti].userData.vel || _aiZero; tgtIsPlayer = false; }
         }
       }
+      if (tgtIsPlayer) {                              // Holo Decoy / Phase Cloak fool the pilots
+        var _fk = _fakePlayer(e);
+        if (_fk) { teamTargetPos = _fk.pos; tgtVel = _fk.vel; }
+      }
       if (ud.slowTimer > 0) { ud.slowTimer -= dt; }
       _aiThreat.pos = camera.position; _aiThreat.fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       _aiOpts.target = teamTargetPos; _aiOpts.targetVel = tgtVel;
-      _aiOpts.threat = playerRespawning ? null : _aiThreat;
+      _aiOpts.threat = (playerRespawning || _abActive('cloak')) ? null : _aiThreat;
       _aiOpts.missile = _missileOn(e);
       _aiOpts.fireRange = gameMode === 'campaign' ? 350 : 230;
       _aiOpts.bulletSpd = ud.fireSpd || 45; _aiOpts.fireInt = ud.fireInt || 1.5;
@@ -8260,7 +8633,7 @@
       _aiOpts.bound = gameMode === 'team' ? _teamMapBoundary : 0;
       _aiOpts.sphere = (gameMode === 'team' || gameMode === 'explore') ? 0 : ARENA_R - 40;
       _aiOpts.speedMult = ud.slowTimer > 0 ? ud.slowMult : 1;
-      var _aimAt = _ai.step(e, ud, _aiOpts, dt);
+      var _aimAt = _ai.step(e, ud, _aiOpts, dt * _stasisF());
       if (gameMode === 'team' && _teamMapBoundary > 0) {
         var bm = _teamMapBoundary - 4;
         if (e.position.x >  bm) { e.position.x =  bm; ud.strafeDir.x *= -1; }
@@ -8316,6 +8689,7 @@
         for (var j = enemies.length-1; j >= 0; j--) {
           if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
           enemies[j].userData.hp -= b.dmg;
+          if (enemies[j].userData._hpPrev !== undefined) enemies[j].userData._hpPrev -= b.dmg;   // wingmen's hits don't feed Siphon
           flashShield(enemies[j]);
           explode(b.mesh.position, b.col || 0x00ccff, 10);
           if (enemies[j].userData.hp <= 0) killEnemy(j);
@@ -8693,6 +9067,7 @@
 
     function fire() {
       if (gameState !== 'playing' || playerRespawning) return;
+      _breakCloak();
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
       var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
       if (p < 0) return;                                     // both pylons reloading
@@ -8719,7 +9094,7 @@
 
     // Shared player-damage path (mirrors enemy bullet hits)
     function hurtPlayer(dmg) {
-      hp -= dmg * (_abActive('aegis') ? 0.45 : 1);
+      hp -= _takeDmg(dmg);
       if (gameMode === 'training') _trainingOnHit(dmg);
       if (_chActive && _chMods.instantDeath) hp = 0;
       _sfxHit(); showDamage();
@@ -8849,6 +9224,7 @@
       for (var i2 = st.eMsls.length - 1; i2 >= 0; i2--) {
         var em = st.eMsls[i2];
         em.life -= dt; em.spd = Math.min(STDM.eSpdMax, em.spd + STDM.eAccel * dt);
+        var _emF = _stasisF();
         if (em.tracking && !playerRespawning) {
           var a = steer(em, camera.position, STDM.eTurn, dt);
           if (a > STDM.eLose) {
@@ -8856,7 +9232,7 @@
             if (Math.random() < 0.5) radio('OVERWATCH', pick(['Missile evaded!', 'It lost you. Nice break.', "You shook it!"]));
           }
         }
-        em.mesh.position.addScaledVector(em.dir, em.spd * dt);
+        em.mesh.position.addScaledVector(em.dir, em.spd * dt * _emF);
         em.mesh.quaternion.setFromUnitVectors(_yUp, em.dir);
         smoke(em, dt);
         if (_planet && _bulletHitsMapCol(em.mesh.position)) {
@@ -9864,7 +10240,7 @@
         else if (m.type === 'pvp_snap') onSnap(m);
         else if (m.type === 'pvp_hurt') {
           if (playerRespawning || gameState !== 'playing') return;
-          hp -= m.dmg * (_abActive('aegis') ? 0.45 : 1);
+          hp -= _takeDmg(m.dmg);
           _sfxHit(); showDamage(); refreshHUD();
           if (hp <= 0) { hp = 0; startPlayerRespawn(); }
         }
@@ -11104,6 +11480,18 @@
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
     fit: function() { return _shipFit(); },
+    // test-only: ability state + gather AI enemies in front of the ship
+    abil: function() { return { id: ability && ability.id, abT: _abT, abCd: _abCd, decoy: !!_decoy, vortex: !!_vortex, skyfall: !!_skyfall, fx: _abFx.length,
+      hp: hp, maxHp: maxHp, pos: camera.position.toArray(), body: document.body.className,
+      enemies: enemies.filter(function(e) { return !e.userData.isRemote && !e.userData.isBoss; }).map(function(e) { return { hp: Math.round(e.userData.hp), max: e.userData.maxHp,
+        d: Math.round(e.position.distanceTo(camera.position)), stun: !!e.userData.stunned, slow: e.userData.slowTimer > 0, burn: e.userData.venomTimer > 0 }; }),
+      allies: allies.map(function(a) { return Math.round(a.userData.hp / a.userData.maxHp * 100); }) }; },
+    gather: function(dist, spread) {
+      var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), n = 0;
+      enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.position.copy(camera.position).addScaledVector(f, dist + n * 3).addScaledVector(r, (n - 2) * (spread || 8)); n++; });
+      return n; },
+    allyNear: function() { allies.forEach(function(a, i) { a.position.copy(camera.position).add(new THREE.Vector3(i * 8 - 12, 5, 20)); }); },
+    hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
     // test-only: 5-DOF / split-trigger / build state
     dof: function() { return { heaveIn: flight.heaveIn, vel: flight.vel.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(),
       trig: _trig.slice(), heat: heat, build: build && JSON.parse(JSON.stringify(build)), agility: agilityMult, heave: heaveMult, speed: speedMult,

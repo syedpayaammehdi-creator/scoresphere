@@ -542,6 +542,13 @@
     #ability-hud, #ally-hud, #team-match-hud, #trial-banner, #wave-msg, #kill-msg, #speed-hint, #player-resp-overlay,
     #boss-hp-wrap, .screen > *, #touch-steer-hint,
     #ranked-overlay > *, #sa-lobby > *, #sa-battle-dialog > * { zoom: var(--ui, 1); }
+    /* Screen tint while an ability is running */
+    #ab-tint { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:0; transition:opacity .25s; }
+    body.ab-cloak #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 45%, rgba(90,140,200,0.35)); backdrop-filter:saturate(0.4); -webkit-backdrop-filter:saturate(0.4); }
+    body.ab-stasis #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 40%, rgba(255,215,120,0.28)); }
+    body.ab-mirror #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 55%, rgba(200,245,255,0.35)); }
+    body.ab-siphon #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 60%, rgba(255,40,110,0.22)); }
+    body.ab-overclock #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 62%, rgba(255,190,40,0.2)); }
     .hint-touch { display:none; }
     body.touch .hint-touch { display:inline; } body.touch .hint-desk { display:none; }
     /* HUD readouts move clear of the touch controls (offsets set in game.js, in --ui units) */
@@ -1344,7 +1351,7 @@
       <button class="menu-item" id="ranked-btn"    data-desc="Matchmade 5v5. Win to climb from Rookie to Rifter.">Ranked</button>
       <button class="menu-item" id="friends-btn"   data-desc="Add pilots, see who's online, send private messages and invite friends to fly 5v5 on your team.">Friends <span id="friends-badge" style="display:none"></span></button>
       <div class="menu-group">Hangar</div>
-      <button class="menu-item" id="hangar-btn"    data-desc="Build your ship: hull, core, wings, thrusters and two guns. Everything is earned in play.">Workshop</button>
+      <button class="menu-item" id="hangar-btn"    data-desc="Build your ship: hull, a core with its own ability, wings, thrusters and two guns. Everything is earned in play.">Workshop</button>
       <p id="menu-desc">Fly a living star cluster. Scan for hidden signals, salvage wrecks, hack relays, raid pirate dens and sell the haul.</p>
     </nav>
 
@@ -1729,7 +1736,8 @@
     <div id="ac-callout"></div>
     <div id="ac-radio"></div>
     <div id="dmg-vig"></div>
-    <div id="speed-hint"><span class="hint-desk">MOUSE STEER · L/R CLICK GUNS · L LINK FIRE · R MISSILE · W/S THROTTLE · Q/E YAW · F/C UP/DOWN · SHIFT BURNER · T HIGH-G · TAB TARGET · G ABILITY · V CAMERA</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
+    <div id="speed-hint"><span class="hint-desk">L/R CLICK GUNS · L LINK · R MISSILE · F/C UP/DOWN · T HIGH-G · TAB TARGET · G ABILITY</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
+    <div id="ab-tint"></div>
     <div id="ability-hud"><span id="ability-icon"></span><span id="ability-name"></span><span id="ability-state"></span></div>
     <div id="ally-hud">
       <div class="ally-hud-title">ALLIES</div>
