@@ -1788,6 +1788,10 @@
     });
     document.getElementById('controls-btn').addEventListener('click', function() { sheet.classList.add('show'); });
     document.getElementById('controls-close').addEventListener('click', function() { sheet.classList.remove('show'); });
+    document.getElementById('tut-replay').addEventListener('click', function() {
+      if (gameState !== 'home') return;
+      sheet.classList.remove('show'); _tut.offer();
+    });
   }());
 
   document.getElementById('start-btn').addEventListener('click',       startExplore);
@@ -5581,7 +5585,7 @@
     } else if (gameMode === 'challenge') {
       _challengeOnKill();
       chips += CHIPS_PER_KILL; levelChipsEarned += CHIPS_PER_KILL; saveProgress();
-    } else if (gameMode !== 'trial') {
+    } else if (gameMode !== 'trial' && gameMode !== 'tutorial') {
       chips += CHIPS_PER_KILL;
       levelChipsEarned += CHIPS_PER_KILL;
       saveProgress();
@@ -7290,6 +7294,7 @@
   // ── Survival start ─────────────────────────────────────────────────────────
   function goHome() {
     if (gameMode === 'trial') { exitTrial(); return; }
+    if (gameMode === 'tutorial') _tut.cleanup();
     if (gameMode === 'explore') _explore.leave();
     if (gameState !== 'levelcomplete') _ranked.forfeit();
     allyHudEl.style.display      = 'none';
@@ -7318,6 +7323,7 @@
     gameState='paused'; pauseEl.style.display='flex';
     shooting = false;
     document.getElementById('leave-campaign-btn').style.display = gameMode === 'campaign' ? '' : 'none';
+    document.getElementById('home-btn').style.display = gameMode === 'tutorial' ? 'none' : '';   // flight school can't be skipped
     try { document.exitPointerLock(); } catch(e) {}
   }
 
@@ -7771,6 +7777,7 @@
     if (!playerRespawning) {
     if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
     if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
+    if (gameMode === 'tutorial') { _tut.tick(dt); if (gameState !== 'playing') return; }
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
       if (_planet) { _planetT += dt; _planetQuirks(dt); _planetGroundCheck(dt); }
@@ -8140,6 +8147,7 @@
       if (e.userData.isBoss) { updateBoss(e, dt); continue; }
 
       var ud = e.userData;
+      if (ud.dummy) { e.rotation.y += dt * 0.6; continue; }      // flight-school target drone: sits still, never shoots
 
       // Stun: freeze movement and firing for stunTimer seconds
       if (ud.stunned) {
@@ -8313,6 +8321,8 @@
           // level 100 (boss) handled via killEnemy → triggerVictory
         } else if (gameMode === 'team' || gameMode === 'explore') {
           // Team: enemies respawn via _respawnQueue. Explore: sites spawn their own
+        } else if (gameMode === 'tutorial') {
+          // Flight school places its own rings and drones
         } else if (gameMode === 'trial') {
           // Keep spawning fresh waves of easy bots
           spawnQ   = 3;
@@ -10579,6 +10589,238 @@
     return { open: open, close: close, _data: function() { return data; }, _dm: openDm };
   }());
 
+  // ── Flight School: first-time tutorial ───────────────────────────────────────
+  // Teaches the controls one at a time (rings to fly through, drones to shoot).
+  // Required (no skip) for a newly created account or a first-time guest: until
+  // it's finished it starts again every time they reach the menu. It can be
+  // replayed from the Controls sheet. Separate from Training, which drills skill.
+  var _tut = (function() {
+    function key(k) { return 'aegis_tut_' + k + '_' + (_currentUser || ''); }
+    var touch = hasTouchScreen;
+    var step = -1, stepT = 0, acc = 0, flag = false, rings = [], ringIdx = 0, dummies = [], camStart = '', mslSeen = false, finishT = 0;
+    var dom = null;
+    var tv = new THREE.Vector3(), tf = new THREE.Vector3(), tr = new THREE.Vector3(), tu = new THREE.Vector3(), prevPos = new THREE.Vector3();
+    var ringGeo = null, matNext = null, matLater = null, matDone = null;
+
+    function K(k) { return '<kbd>' + k + '</kbd>'; }
+    // Each step: title, how-to (PC / touch), set-up, and a check that returns true when done
+    var STEPS = [
+      { t: 'STEER', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
+        tc: 'Drag on the left half of the screen to steer. Fly through the rings.',
+        setup: function() { makeRings(3, 95, 24); }, check: ringsDone },
+      { t: 'THROTTLE UP', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
+        tc: 'Slide the throttle on the left edge all the way up.',
+        check: function() { return flight.throttle > 0.95; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
+      { t: 'THROTTLE DOWN', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
+        tc: 'Now slide it back down below 30%. Slower means tighter turns.',
+        check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
+      { t: 'ROLL', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll.',
+        tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll.',
+        check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
+        prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
+      { t: 'YAW', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
+        tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
+        check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
+        prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
+      { t: 'AFTERBURNER', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
+        tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
+        setup: function() { makeRings(3, 150, 18); },
+        check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
+      { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('Space') + ' while you turn for a much tighter high-G turn.',
+        tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
+        setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
+      { t: 'GUNS', pc: K('Left click') + ' fires your guns. Destroy the 3 target drones. Fire in bursts: the guns overheat if you hold the trigger.',
+        tc: 'Hold FIRE to shoot. Destroy the 3 target drones. Fire in bursts: the guns overheat if you hold it.',
+        setup: function() { makeDummies(3, 140); }, check: dummiesDone, prog: dummyProg },
+      { t: 'MISSILES', pc: 'Press ' + K('T') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('Right click') + ' or ' + K('F') + ' to fire. Finish it off.',
+        tc: 'Tap TGT to pick the drone and keep it in front of you until it says LOCK, then tap MSL to fire. Finish it off.',
+        setup: function() { makeDummies(1, 260); mslSeen = false; },
+        check: function() { if (_acx.state.msls.length) mslSeen = true; return mslSeen && dummiesDone(); }, prog: function() { return mslSeen ? 'missile away' : 'fire a missile'; } },
+      { t: 'SHIP ABILITY', pc: 'Press ' + K('C') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
+        tc: 'Tap ABILITY for your ship ability. Yours depends on your core: right now it is a shield.',
+        check: function() { return _abT > 0 || _abCd > 0; } },
+      { t: 'CAMERA', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
+        tc: 'Tap CAM to switch between the cockpit and the chase camera. Use whichever you like.',
+        setup: function() { camStart = camView; }, check: function() { return camView !== camStart; } }
+    ];
+
+    function E(id) { return document.getElementById(id); }
+    function initDom() {
+      if (dom) return;
+      dom = { intro: E('tut-intro'), card: E('tut-card'), step: E('tut-step'), title: E('tut-title'), text: E('tut-text'),
+              prog: E('tut-prog'), dots: E('tut-dots'), mark: E('tut-mark'), done: E('tut-done') };
+      E('tut-begin').addEventListener('click', begin);
+      E('tut-finish').addEventListener('click', finish);
+    }
+
+    // ── Rings ──
+    function basis() {
+      // Ahead of the ship, levelled; steer back toward the middle of the arena if far out
+      tf.set(0, 0, -1).applyQuaternion(camera.quaternion); tf.y *= 0.3; tf.normalize();
+      if (camera.position.length() > 380) { tv.copy(camera.position).negate(); tv.y = 0; tf.lerp(tv.normalize(), 0.7).normalize(); }
+      tr.crossVectors(tf, _yUp).normalize(); tu.crossVectors(tr, tf).normalize();
+    }
+    function makeRings(n, gap, wander) {
+      clearRings(); basis();
+      if (!ringGeo) {
+        ringGeo = new THREE.TorusGeometry(9, 0.7, 8, 40);
+        matNext = new THREE.MeshBasicMaterial({ color: 0xffb347 });
+        matLater = new THREE.MeshBasicMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.5 });
+        matDone = new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.35 });
+      }
+      var prev = camera.position.clone();
+      for (var i = 0; i < n; i++) {
+        var side = (i % 2 ? 1 : -1) * wander, up = (i % 3 - 1) * wander * 0.4;
+        var pos = camera.position.clone().addScaledVector(tf, gap * (i + 1)).addScaledVector(tr, side).addScaledVector(tu, up);
+        if (gap < 0) pos = camera.position.clone().addScaledVector(tf, gap).addScaledVector(tu, 6);
+        var nrm = gap < 0 ? tf.clone().negate() : pos.clone().sub(prev).normalize();
+        var m = new THREE.Mesh(ringGeo, matLater);
+        m.position.copy(pos); m.lookAt(tv.copy(pos).add(nrm));
+        scene.add(m);
+        rings.push({ m: m, n: nrm, done: false });
+        prev = pos;
+      }
+      ringIdx = 0; paintRings();
+    }
+    function paintRings() { rings.forEach(function(r, i) { r.m.material = r.done ? matDone : i === ringIdx ? matNext : matLater; }); }
+    function clearRings() { rings.forEach(function(r) { scene.remove(r.m); }); rings = []; ringIdx = 0; }
+    function tickRings() {
+      var r = rings[ringIdx]; if (!r) return;
+      var a = tv.copy(prevPos).sub(r.m.position).dot(r.n), b = tv.copy(camera.position).sub(r.m.position).dot(r.n);
+      if (a < 0 && b >= 0) {                                   // crossed the ring's plane this frame
+        tv.copy(camera.position).sub(r.m.position).addScaledVector(r.n, -b);
+        if (tv.length() < 10) {
+          r.done = true; ringIdx++; paintRings();
+          _flashAt(0x5dff9c, 3, 40, r.m.position, 200);
+          try { _play('confirm', 0.6); } catch (e) {}
+        }
+      }
+      r.m.rotation.z += 0;                                     // (rings stay put)
+    }
+    function ringsDone() { return rings.length > 0 && ringIdx >= rings.length; }
+
+    // ── Target drones: real enemies that don't move or shoot ──
+    function makeDummies(n, dist) {
+      clearDummies(); basis();
+      for (var i = 0; i < n; i++) {
+        spawnEnemy();
+        var e = enemies[enemies.length - 1];
+        e.position.copy(camera.position).addScaledVector(tf, dist + i * 40).addScaledVector(tr, (i - (n - 1) / 2) * 38).addScaledVector(tu, (i % 2) * 10);
+        e.userData.dummy = true; e.userData.hp = e.userData.maxHp = n > 1 ? 60 : 180;
+        e.lookAt(camera.position);
+        dummies.push(e);
+      }
+    }
+    function clearDummies() {
+      dummies.forEach(function(e) { var i = enemies.indexOf(e); if (i >= 0) { enemies.splice(i, 1); scene.remove(e); } });
+      dummies = [];
+    }
+    function dummiesDone() { return dummies.length > 0 && dummies.every(function(e) { return enemies.indexOf(e) < 0; }); }
+    function dummyProg() { var k = dummies.filter(function(e) { return enemies.indexOf(e) < 0; }).length; return k + ' / ' + dummies.length; }
+
+    // ── Guide marker: the next ring or drone, clamped to the screen edge ──
+    function tickMark() {
+      var tgt = rings[ringIdx] ? rings[ringIdx].m.position : null;
+      if (!tgt) for (var i = 0; i < dummies.length; i++) if (enemies.indexOf(dummies[i]) >= 0) { tgt = dummies[i].position; break; }
+      if (!tgt) { dom.mark.style.display = 'none'; return; }
+      var cam = _renderCam(); tv.copy(tgt).project(cam);
+      var behind = tv.z > 1, x = tv.x, y = tv.y;
+      if (behind) { x = -x; y = -y; }
+      var off = behind || Math.abs(x) > 0.92 || Math.abs(y) > 0.86;
+      if (off) { var s = Math.max(Math.abs(x) / 0.92, Math.abs(y) / 0.86, 1e-3); x /= s; y /= s; }
+      dom.mark.style.display = 'block';
+      dom.mark.classList.toggle('off', off);
+      dom.mark.style.left = ((x + 1) / 2 * 100) + '%'; dom.mark.style.top = ((1 - y) / 2 * 100) + '%';
+      dom.mark.style.transform = 'translate(-50%,-50%)' + (off ? ' rotate(' + Math.atan2(-y, x) + 'rad)' : '');
+    }
+
+    function showStep() {
+      var s = STEPS[step];
+      acc = 0; flag = false; stepT = 0;
+      clearRings();
+      if (s.setup) s.setup();
+      dom.step.textContent = 'FLIGHT SCHOOL · ' + (step + 1) + ' / ' + STEPS.length;
+      dom.title.textContent = s.t;
+      dom.text.innerHTML = touch ? s.tc : s.pc;
+      dom.prog.textContent = '';
+      dom.dots.innerHTML = STEPS.map(function(_, i) { return '<i class="' + (i < step ? 'ok' : i === step ? 'on' : '') + '"></i>'; }).join('');
+      dom.card.classList.remove('pass'); void dom.card.offsetWidth; dom.card.classList.add('in');
+    }
+
+    function tick(dt) {
+      if (step < 0) return;
+      hp = maxHp;                                              // nothing can hurt you in flight school
+      if (finishT > 0) { finishT -= dt; return; }
+      var s = STEPS[step];
+      if (!s) return;
+      stepT += dt;
+      tickRings(); prevPos.copy(camera.position);
+      tickMark();
+      if (s.prog) dom.prog.textContent = s.prog();
+      else if (rings.length) dom.prog.textContent = ringIdx + ' / ' + rings.length;
+      if (stepT > 0.6 && s.check(dt)) {
+        dom.card.classList.add('pass');
+        try { _play('confirm', 0.8); } catch (e) {}
+        step++;
+        if (step >= STEPS.length) { complete(); return; }
+        finishT = 0.9;
+        setTimeout(function() { if (step >= 0 && step < STEPS.length) showStep(); }, 900);
+      }
+    }
+
+    function complete() {
+      clearRings(); clearDummies();
+      dom.mark.style.display = 'none'; dom.card.style.display = 'none';
+      dom.done.style.display = 'flex';
+      gameState = 'tutorial-done'; shooting = false;
+      try { document.exitPointerLock(); } catch (e) {}
+      markDone();
+    }
+    function markDone() { try { localStorage.setItem(key('done'), '1'); localStorage.removeItem(key('due')); } catch (e) {} }
+    // A new account / first-time guest owes the tutorial until it's finished
+    function require() { try { if (localStorage.getItem(key('done')) !== '1') localStorage.setItem(key('due'), '1'); } catch (e) {} }
+    function due() { try { return localStorage.getItem(key('due')) === '1' && localStorage.getItem(key('done')) !== '1'; } catch (e) { return false; } }
+
+    // Called from goHome too, so leaving through the pause menu cleans up
+    function cleanup() {
+      step = -1; finishT = 0;
+      clearRings(); clearDummies();
+      if (dom) { dom.card.style.display = 'none'; dom.mark.style.display = 'none'; dom.done.style.display = 'none'; dom.intro.style.display = 'none'; }
+    }
+    function finish() {
+      cleanup();
+      gameMode = 'campaign';                                   // any non-tutorial mode; goHome resets the rest
+      goHome();
+    }
+
+    // The intro card: a click here also gives the page pointer lock for mouse steering
+    function offer() { initDom(); dom.intro.style.display = 'flex'; }
+    function begin() {
+      dom.intro.style.display = 'none';
+      gameMode = 'tutorial'; levelCfg = null;
+      applyShip();
+      homeEl.style.display = 'none'; hangarEl.style.display = 'none'; goEl.style.display = 'none'; pauseEl.style.display = 'none';
+      hudEl.style.display = 'block'; crosshair.style.display = 'block'; bossHpWrap.style.display = 'none'; bossRef = null;
+      score = 0; kills = 0; wave = 1; spawnQ = 0; waveTimer = 0; mouseDx = 0; mouseDy = 0;
+      _prepPlayerForRun(); hp = maxHp; heat = 0; overheated = false; fireCd = 0; _resetAbility();
+      missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false; burstQueue = [];
+      camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+      enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
+      enemies = []; pBullets = []; eBullets = []; particles = [];
+      prevPos.copy(camera.position);
+      dom.card.style.display = 'block';
+      step = 0; finishT = 0; showStep();
+      gameState = 'playing';
+      refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
+      showTouchControls();
+      try { document.body.requestPointerLock(); } catch (e) {}
+    }
+    function isDone() { try { return localStorage.getItem(key('done')) === '1'; } catch (e) { return true; } }
+
+    return { offer: offer, tick: tick, cleanup: cleanup, isDone: isDone, require: require, due: due, active: function() { return step >= 0; },
+             _step: function() { return step; }, _rings: function() { return rings; }, _dummies: function() { return dummies; } };
+  }());
+
   // ── Login screen logic ──────────────────────────────────────────────────────
   (function() {
     var loginScreen  = document.getElementById('login-screen');
@@ -10632,7 +10874,7 @@
       _loggedIn = true;
       if (m.token) _saveSession({ user: _currentUser, display: m.user, token: m.token });
       if (!wasLoggedIn) {
-        if (_pending && _pending.create) successEl.textContent = 'ACCOUNT CREATED — WELCOME, ' + m.user.toUpperCase() + '!';
+        if (_pending && _pending.create) { successEl.textContent = 'ACCOUNT CREATED — WELCOME, ' + m.user.toUpperCase() + '!'; _tut.require(); }
         afterLogin();
       }
       _pending = null;
@@ -10663,6 +10905,7 @@
       document.body.classList.add('guest');
       document.getElementById('signout-btn').textContent = 'Exit guest';
       try { localStorage.setItem(GUEST_KEY, '1'); } catch (e) {}
+      _tut.require();                // no-op once this device's guest has finished it
       afterLogin();
     }
     document.getElementById('guest-btn').addEventListener('click', enterGuest);
@@ -10727,6 +10970,7 @@
       document.getElementById('home-user-name').textContent = _getDisplayName();
       homeEl.style.display = 'flex';
       updateHomeInfo();
+      if (_tut.due()) _tut.offer();  // a new pilot flies flight school first (again, if they left mid-way)
     }
 
     // Resume a saved session: the server must confirm it (and that the account
@@ -10775,6 +11019,7 @@
     setHp: function(v) { hp = v; },
     frame: function(dt) { _frame(dt); },
     finisher: _finisher,
+    tut: _tut,
     campaign200: function() { startCampaignLevel(200); },
     campaign: function(n) { startCampaignLevel(n); },
     killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { enemies[i].userData.hp = 0; killEnemy(i); return true; } return false; },

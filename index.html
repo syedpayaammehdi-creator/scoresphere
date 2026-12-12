@@ -997,6 +997,39 @@
     #controls-sheet { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 70; display: none;
       width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; background: rgba(12,15,19,0.97); border: 1px solid var(--line-2); border-top: 2px solid var(--accent); padding: 16px 18px; }
     #controls-sheet.show { display: block; }
+    #controls-sheet .cs-head > span { display: flex; gap: 8px; }
+
+    /* ── Flight school ───────────────────────────────────────────────── */
+    .tut-overlay { position: fixed; inset: 0; z-index: 80; display: none; align-items: center; justify-content: center;
+      background: rgba(6,8,11,0.78); padding: 16px; }
+    .tut-panel { width: 440px; max-width: 100%; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--accent);
+      padding: 22px 24px 20px; display: flex; flex-direction: column; gap: 12px; zoom: var(--ui, 1); }
+    .tut-panel h2 { margin: 0; font: 700 30px/1 var(--cond); letter-spacing: .06em; color: var(--ink); }
+    .tut-panel p { margin: 0; font: 400 15px/1.5 var(--body); color: var(--ink-2); }
+    .tut-panel .btn { width: 100%; margin: 6px 0 0; min-width: 0; background: var(--accent); color: #17120a; border-color: var(--accent); }
+    #tut-card { position: fixed; left: 50%; top: 118px; transform: translateX(-50%); z-index: 60; display: none; pointer-events: none;
+      width: 480px; max-width: calc(100vw - 32px); background: rgba(12,15,19,0.9); border: 1px solid var(--line); border-left: 3px solid var(--accent);
+      padding: 12px 16px 10px; zoom: var(--ui, 1); }
+    #tut-card.pass { border-left-color: #5dff9c; }
+    #tut-card.pass #tut-title::after { content: '  ✓'; color: #5dff9c; }
+    #tut-step { font: 600 11px/1 var(--cond); letter-spacing: .16em; color: var(--ink-3); }
+    #tut-title { font: 700 22px/1.1 var(--cond); letter-spacing: .06em; color: var(--ink); margin: 6px 0 4px; }
+    #tut-text { font: 400 15px/1.45 var(--body); color: var(--ink-2); }
+    #tut-text kbd { font: 600 12px/1 var(--cond); letter-spacing: .06em; color: var(--ink); border: 1px solid var(--line-2);
+      padding: .2em .45em .12em; margin: 0 1px; background: rgba(255,255,255,0.04); }
+    #tut-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
+    #tut-dots { display: flex; gap: 4px; }
+    #tut-dots i { width: 14px; height: 3px; background: var(--line-2); }
+    #tut-dots i.on { background: var(--accent); } #tut-dots i.ok { background: #5dff9c; }
+    #tut-prog { font: 600 13px/1 var(--cond); letter-spacing: .1em; color: var(--accent); }
+    #tut-mark { position: fixed; z-index: 59; display: none; pointer-events: none; width: 30px; height: 30px;
+      border: 2px solid var(--accent); transform: translate(-50%,-50%); border-radius: 50%; }
+    #tut-mark.off { border: none; width: 0; height: 0; border-radius: 0;
+      border-top: 11px solid transparent; border-bottom: 11px solid transparent; border-left: 20px solid var(--accent); }
+    @media (max-width: 700px) {
+      #tut-card { top: 8px; padding: 9px 12px 8px; }
+      #tut-title { font-size: 18px; } #tut-text { font-size: 13px; }
+    }
     .cs-head { display: flex; justify-content: space-between; align-items: center; font: 700 22px/1 var(--cond); color: var(--ink); margin-bottom: 10px; }
     .cs-table { width: 100%; border-collapse: collapse; font: 400 14px/1.3 var(--body); color: var(--ink-2); }
     .cs-table td { padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -1305,7 +1338,7 @@
     </footer>
 
     <div id="controls-sheet" role="dialog" aria-label="Controls">
-      <div class="cs-head">Controls <button id="controls-close" class="foot-btn">Close</button></div>
+      <div class="cs-head">Controls <span><button id="tut-replay" class="foot-btn">Flight school</button> <button id="controls-close" class="foot-btn">Close</button></span></div>
       <table class="cs-table hint-desk-table">
         <tr><td>Mouse / trackpad</td><td>Steer and roll (the cursor stays where you leave it)</td></tr>
         <tr><td>Left click</td><td>Guns</td></tr>
@@ -1344,6 +1377,31 @@
   </div>
 
   <!-- ═══ BATTLE MODE DIALOG ═══ -->
+  <!-- ═══ FLIGHT SCHOOL (first-time tutorial) ═══ -->
+  <div id="tut-intro" class="tut-overlay">
+    <div class="tut-panel">
+      <div class="panel-label">New pilot</div>
+      <h2>FLIGHT SCHOOL</h2>
+      <p>Before you fly for real, learn the controls: 11 quick steps, a few minutes. You'll fly through rings and shoot target drones. Nothing can hurt you here.</p>
+      <button id="tut-begin" class="btn">BEGIN</button>
+    </div>
+  </div>
+  <div id="tut-card">
+    <div id="tut-step"></div>
+    <div id="tut-title"></div>
+    <div id="tut-text"></div>
+    <div id="tut-foot"><span id="tut-dots"></span><span id="tut-prog"></span></div>
+  </div>
+  <div id="tut-mark"></div>
+  <div id="tut-done" class="tut-overlay">
+    <div class="tut-panel">
+      <div class="panel-label">Flight school complete</div>
+      <h2>CLEARED TO FLY</h2>
+      <p>Campaign, Exploration and 5v5 are on the menu. Training has 500 drills when you want to get sharper. The controls are always under CONTROLS at the bottom of the menu.</p>
+      <button id="tut-finish" class="btn">TO THE MENU</button>
+    </div>
+  </div>
+
   <div id="sa-battle-dialog" style="display:none;position:fixed;inset:0;background:rgba(0,0,16,.88);z-index:9000;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-family:'Barlow Condensed', sans-serif;">
     <div style="font-size:1.4em;letter-spacing:.22em;color:#ff4444;text-shadow:0 0 20px #ff4444;">⚔ 5v5 TEAM BATTLE</div>
     <div style="font-size:.72em;letter-spacing:.14em;color:#668;margin-bottom:6px;">CHOOSE MODE</div>
