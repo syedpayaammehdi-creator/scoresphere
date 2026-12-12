@@ -22,7 +22,7 @@
     'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
     'gatling':1, 'burst-3':3, 'burst-4':4, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
     'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
-    'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1
+    'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
 
   // Cores carry the ship's active ability. Upgrading a core shortens its cooldown.
@@ -149,6 +149,15 @@
     { id:'gatling', name:'GATLING',       size:'L', cost:7500,  rarity:'epic',
       desc:'Blistering rate of fire with some spread.',
       wep:{ style:'gatling',      rate:0.055, dmg:11,  spd:140, col:0x00ff44, heat:2.1 } },
+    { id:'pinball',  name:'PINBALL',      size:'L', cost:7000,  rarity:'rare',
+      desc:'Rubbery bolts that ricochet off one enemy into the next. Up to three bounces.',
+      wep:{ style:'cannon-twin',  rate:0.15,  dmg:11,  spd:110, col:0xff55ff, heat:7.8, bounce:3 } },
+    { id:'mirrorshot', name:'MIRROR SHOT', size:'L', cost:7000, rarity:'rare',
+      desc:'Every shot also comes out of your tail. Something on your six? Not for long.',
+      wep:{ style:'hyper-twin',   rate:0.13,  dmg:12,  spd:165, col:0xf0f0ff, heat:5.0, rear:true } },
+    { id:'gambler',  name:'GAMBLER',      size:'L', cost:7500,  rarity:'epic',
+      desc:'Weak little pistol... until it rolls a jackpot. Almost half its shots crit for 3x.',
+      wep:{ style:'precision',    rate:0.12,  dmg:12,  spd:180, col:0xffd700, heat:4.6, crit:45, critMult:3.2 } },
     { id:'frostbite', name:'FROSTBITE NEEDLER', size:'L', cost:8000, rarity:'rare',
       desc:'Cryo darts. Every hit chills the target, slowing it to half speed.',
       wep:{ style:'precision',    rate:0.11,  dmg:17,  spd:175, col:0x99ddff, heat:3.7, slow:0.5 } },
@@ -180,6 +189,24 @@
     { id:'railpair', name:'RAIL PAIR',    size:'M', cost:15000, rarity:'legendary',
       desc:'Slow-firing twin rails that pierce everything in line.',
       wep:{ style:'railgun-twin', rate:0.45,  dmg:72,  spd:300, col:0xaaddff, heat:28 } },
+    { id:'yoinker',  name:'YOINKER',      size:'M', cost:12000, rarity:'epic',
+      desc:'A grappling round. Each hit drags the target 12m toward you. Get over here.',
+      wep:{ style:'precision',    rate:0.28,  dmg:42,  spd:200, col:0x55ff99, heat:6.4, knock:-12 } },
+    { id:'confetti', name:'CONFETTI CANNON', size:'M', cost:9500, rarity:'rare',
+      desc:'Six rainbow pellets per pop. Party for you, funeral for them.',
+      wep:{ style:'spread-6',     rate:0.20,  dmg:11,  spd:105, col:0xffffff, heat:16, rainbow:true, crit:20 } },
+    { id:'bees',     name:'DRUNK BEES',   size:'M', cost:12500, rarity:'epic',
+      desc:'Four angry bees per burst. They wobble all over the place, but they find you.',
+      wep:{ style:'burst-4',      rate:0.24,  dmg:10,  spd:55,  col:0xffdd00, heat:13.5, seek:1.5, wobble:16 } },
+    { id:'rockets',  name:'BOTTLE ROCKETS', size:'M', cost:11000, rarity:'rare',
+      desc:'Three cheap rockets that start slow, then scream off in roughly the right direction and pop.',
+      wep:{ style:'burst-3',      rate:0.22,  dmg:20,  spd:30,  col:0xff8844, heat:11.5, accel:3.2, wobble:7, area:4 } },
+    { id:'fractal',  name:'FRACTAL SPLITTER', size:'M', cost:14000, rarity:'legendary',
+      desc:'One bolt becomes three becomes nine. Mathematically rude.',
+      wep:{ style:'precision',    rate:0.22,  dmg:28,  spd:120, col:0x66ffdd, heat:7.2, split:2 } },
+    { id:'disco',    name:'DISCO LASER',  size:'M', cost:13000, rarity:'epic',
+      desc:'Rapid instant-hit rainbow lasers that snap to whatever is closest to your crosshair.',
+      wep:{ style:'zap',          rate:0.10,  dmg:14,  spd:0,   col:0xffffff, heat:2.6, rainbow:true, cone:5, range:260 } },
     { id:'corroder', name:'CORRODER',    size:'M', cost:10000, rarity:'rare',
       desc:'Acid slugs that keep eating the hull for 3 seconds after they hit.',
       wep:{ style:'burst-3',      rate:0.17,  dmg:13,  spd:120, col:0xaaff22, heat:8.0, burn:1.2 } },
@@ -199,6 +226,15 @@
     { id:'leviathan', name:'LEVIATHAN TRIO', size:'H', cost:22000, rarity:'epic',
       desc:'Three plasma orbs in a triangle.',
       wep:{ style:'plasma-triple',rate:0.17,  dmg:24,  spd:92,  col:0xff5500, heat:14.1, area:3.0 } },
+    { id:'haymaker', name:'HAYMAKER',     size:'H', cost:22000, rarity:'epic',
+      desc:'Launches giant plasma fists that punch enemies 35m across the sky.',
+      wep:{ style:'plasma-heavy', rate:0.30,  dmg:40,  spd:110, col:0xff8844, heat:15, area:3, knock:35, stun:0.25 } },
+    { id:'snail',    name:'SNAIL MORTAR', size:'H', cost:24000, rarity:'legendary',
+      desc:'A painfully slow orb that keeps growing. Fire it early, wait, and let it become a planet.',
+      wep:{ style:'plasma-mega',  rate:0.60,  dmg:70,  spd:24,  col:0x77ff55, heat:30, area:8, grow:0.9 } },
+    { id:'chainsaw', name:'PLASMA CHAINSAW', size:'H', cost:26000, rarity:'legendary',
+      desc:"A 45-metre lightning chainsaw. Absurd damage, if you're brave enough to get that close.",
+      wep:{ style:'zap',          rate:0.06,  dmg:21,  spd:0,   col:0xff4466, heat:5.0, cone:28, range:45, jagged:true } },
     { id:'magma',    name:'MAGMA HURLER', size:'H', cost:23000, rarity:'epic',
       desc:'Twin globs of molten slag. Splashes, then burns for 3 seconds.',
       wep:{ style:'plasma-heavy', rate:0.20,  dmg:33,  spd:85,  col:0xff7711, heat:14, area:3.5, burn:1.0 } },
@@ -296,7 +332,8 @@
     var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
-    var fx = 1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0);
+    var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
+      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.15 : 1) * (w.grow ? 1.9 : 1);
     return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0);
   }
   function weaponHeatPerSec(w) {
@@ -3963,6 +4000,15 @@
     if (w.chain)       t.push('CHAIN ' + w.chain);
     if (w.burn)        t.push('CORRODE');
     if (w.slow)        t.push('CHILL');
+    if (w.bounce)      t.push('RICOCHET ' + w.bounce);
+    if (w.knock > 0)   t.push('KNOCKBACK');
+    if (w.knock < 0)   t.push('PULLS');
+    if (w.split)       t.push('SPLITS');
+    if (w.grow)        t.push('GROWS');
+    if (w.seek)        t.push('SEEKS');
+    if (w.rear)        t.push('FIRES BACKWARDS TOO');
+    if (w.rainbow)     t.push('RAINBOW');
+    if (w.style === 'zap') t.push('INSTANT HIT · ' + w.range + 'M');
     if (!w.heat)       t.push('NO HEAT');
     return t;
   }
@@ -6247,7 +6293,129 @@
     if (!_plasmaGeos[k]) _plasmaGeos[k] = new THREE.SphereGeometry(r, 16, 12);
     return _plasmaGeos[k];
   }
+  // ── Weird-weapon projectile traits ─────────────────────────────────────────
+  // bounce: ricochets to the next enemy; knock: shoves the target (negative pulls
+  // it toward you); grow: swells and hits harder the longer it flies; wobble +
+  // seek: drunk homing; split: splits in three (recursively); accel: rocket
+  // boost; rainbow: random colour per shot; rear: also fires backwards.
+  var _RAINBOW = [0xff3355, 0xff9a22, 0xffee33, 0x44ff66, 0x33ccff, 0x8855ff, 0xff55dd];
+  function _wxProps(o) {
+    var w = wep;
+    if (w.bounce) o.bounce = w.bounce;
+    if (w.knock)  o.knock  = w.knock;
+    if (w.grow)   { o.grow = w.grow; o.baseDmg = o.dmg; o.age = 0; o.life = Math.max(o.life, 10); }   // slow orb: lives long enough to arrive
+    if (w.wobble) { o.wobble = w.wobble; o.wPh = Math.random() * 6; }
+    if (w.seek)   o.seek = w.seek;
+    if (w.split)  { o.split = w.split; o.splitT = 0.3; }
+    if (w.accel)  o.accel = w.accel;
+    o.wx = !!(w.bounce || w.knock || w.grow || w.wobble || w.seek || w.split || w.accel);
+    return o;
+  }
+  var _wxV = new THREE.Vector3(), _wxV2 = new THREE.Vector3();
+  function _wxBullet(b, i, dt) {
+    if (b.bounceT > 0) b.bounceT -= dt;
+    if (b.accel) b.spd = Math.min(b.spd * Math.pow(b.accel, dt), 260);
+    if (b.seek) {
+      var best = null, bd = 120;
+      for (var k = 0; k < enemies.length; k++) {
+        var d = enemies[k].position.distanceTo(b.mesh.position);
+        if (d < bd) { bd = d; best = enemies[k]; }
+      }
+      if (best) { _wxV.subVectors(best.position, b.mesh.position).normalize(); b.dir.lerp(_wxV, Math.min(1, b.seek * dt)).normalize(); }
+    }
+    if (b.wobble) {
+      b.wPh += dt * 9;
+      if (!b.wSide) { b.wSide = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(b.dir).normalize(); }
+      b.mesh.position.addScaledVector(b.wSide, Math.cos(b.wPh) * b.wobble * dt);
+      _wxV2.crossVectors(b.dir, b.wSide);
+      b.mesh.position.addScaledVector(_wxV2, Math.sin(b.wPh * 1.3) * b.wobble * 0.6 * dt);
+    }
+    if (b.seek || b.wobble || b.accel) b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
+    if (b.grow) {
+      b.age += dt;
+      var g = Math.min(1 + b.age * b.grow, 5);
+      b.mesh.scale.setScalar(g); b.hitR = 2.4 * g;
+      b.dmg = b.baseDmg * Math.min(1 + b.age * b.grow * 0.8, 4.5);
+    }
+    if (b.split > 0 && (b.splitT -= dt) <= 0) {
+      if (!b.wSide) b.wSide = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).cross(b.dir).normalize();
+      for (var s = -1; s <= 1; s++) {
+        var d2 = b.dir.clone().applyAxisAngle(b.wSide, s * 0.2).applyAxisAngle(b.dir, Math.random() * 3);
+        if (s === 0) d2.copy(b.dir);
+        var m = new THREE.Mesh(b.mesh.geometry, b.mesh.material);
+        m.position.copy(b.mesh.position); m.quaternion.setFromUnitVectors(_yUp, d2); m.scale.copy(b.mesh.scale);
+        scene.add(m);
+        pBullets.push({ mesh: m, dir: d2, life: b.life + 0.2, spd: b.spd, dmg: b.dmg * 0.55, pierce: false, pierced: 0, area: b.area,
+          col: b.col, crit: b.crit, stun: b.stun, critMult: b.critMult, homing: false, target: null, slow: b.slow, burn: b.burn, chain: b.chain,
+          isPlasma: b.isPlasma, isShard: true, trailTimer: 0, split: b.split - 1, splitT: 0.25, wx: b.split > 1, wSide: null });
+      }
+      _flashAt(b.col, 2, 20, b.mesh.position, 60);
+      b.life = -1;
+    }
+  }
+  // On hit: knockback / pull. Returns true if the bullet ricocheted instead of dying.
+  function _wxHit(b, e) {
+    var ud = e.userData;
+    if (b.knock && !ud.isBoss && !ud.isRemote) {
+      if (b.knock > 0) e.position.addScaledVector(b.dir, b.knock);
+      else {
+        _wxV.subVectors(camera.position, e.position);
+        var L = _wxV.length();
+        e.position.addScaledVector(_wxV.normalize(), Math.min(-b.knock, Math.max(0, L - 25)));
+      }
+      if (ud.ai) { ud.ai.stateT = 0; }
+    }
+    if (b.bounce > 0) {
+      var best = null, bd = 80;
+      for (var k = 0; k < enemies.length; k++) {
+        if (enemies[k] === e) continue;
+        var d = enemies[k].position.distanceTo(e.position);
+        if (d < bd) { bd = d; best = enemies[k]; }
+      }
+      if (best) {
+        b.bounce--; b.lastBounce = e; b.bounceT = 0.3; b.dmg *= 0.6;   // each ricochet hits softer
+        b.dir.subVectors(best.position, b.mesh.position).normalize();
+        b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
+        b.life = Math.max(b.life, 1.5);
+        _flashAt(b.col, 2, 18, b.mesh.position, 50);
+        return true;
+      }
+    }
+    return false;
+  }
+  // Hitscan "zap" weapons (Disco Laser, Plasma Chainsaw): instant hit on the
+  // enemy nearest the aim line inside the weapon's cone and range
+  function _fireZap() {
+    var o = camera.position, cosC = Math.cos((wep.cone || 5) * Math.PI / 180), best = null, bestC = cosC;
+    for (var k = 0; k < enemies.length; k++) {
+      _wxV.subVectors(enemies[k].position, o);
+      var L = _wxV.length();
+      if (L > wep.range || L < 0.1) continue;
+      var c = _wxV.dot(_fwd) / L;
+      if (c > bestC) { bestC = c; best = enemies[k]; }
+    }
+    var col = wep.rainbow ? _RAINBOW[Math.floor(Math.random() * _RAINBOW.length)] : wep.col;
+    var start = o.clone().addScaledVector(_fwd, 1.5);
+    var end = best ? best.position.clone() : o.clone().addScaledVector(_fwd, wep.range);
+    if (wep.jagged) _arcBolt(start, end, col);
+    else {
+      var mat = new THREE.LineBasicMaterial({ color: col, transparent: true, opacity: 1, blending: THREE.AdditiveBlending, depthWrite: false });
+      _fx(new THREE.Line(new THREE.BufferGeometry().setFromPoints([start, end]), mat), mat, 0.09, false, 1);
+    }
+    _muzzleFlash(col, 3, 12, 40);
+    if (!best) return;
+    var dmg = wep.dmg * _dmgScale();
+    if (_chActive && _chMods.playerDmgMult) dmg *= _chMods.playerDmgMult;
+    if (wep.crit && Math.random() * 100 < wep.crit) dmg *= (wep.critMult || 2);
+    best.userData.hp -= dmg; flashShield(best);
+    if (gameMode === 'training') _trainingOnShotHit();
+    if (Math.random() < 0.3) explode(best.position, col, 6);
+    if (best.userData.hp <= 0) _pendingKills.push(best);
+  }
+
+  var _rearShot = false;
   function _spawnBolt(geo, col, startPos, dir, spd, dmg, life, pierce, area, isPlasma) {
+    if (wep.rainbow) col = _RAINBOW[Math.floor(Math.random() * _RAINBOW.length)];
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(dmg * _chMods.playerDmgMult)) : dmg;
     var m = new THREE.Mesh(geo, _getMat(col));
@@ -6260,17 +6428,25 @@
       critMult:wep.critMult||2, homing:false, target:null,
       slow:wep.slow||0, burn:wep.burn||0, chain:wep.chain||0,
       isPlasma:isPlasma||false, trailTimer:0 });
+    _wxProps(pBullets[pBullets.length - 1]);
+    if (wep.rear && !_rearShot) {                     // Mirror Shot: the same bolt out of the tail
+      _rearShot = true;
+      try { _spawnBolt(geo, col, camera.position.clone().addScaledVector(dir, -3), dir.clone().negate(), spd, dmg, life, pierce, area, isPlasma); }
+      finally { _rearShot = false; }
+    }
   }
   function _spawnPlasma(r, col, startPos, dir, spd, dmg, life, area) {
     // Same challenge damage modifier as _spawnBolt -- plasma used to ignore it
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(dmg * _chMods.playerDmgMult)) : dmg;
+    if (wep.rainbow) col = _RAINBOW[Math.floor(Math.random() * _RAINBOW.length)];
     var m = new THREE.Mesh(_getPlasmaGeo(r), _getPlasmaMat(col));
     m.position.copy(startPos);
     scene.add(m);
     pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:actualDmg,
       pierce:false, pierced:0, area:area, col:col, isPlasma:true, trailTimer:0,
       slow:wep.slow||0, burn:wep.burn||0, chain:wep.chain||0 });
+    _wxProps(pBullets[pBullets.length - 1]);
   }
 
   // ── Multi-hardpoint firing ─────────────────────────────────────────────────
@@ -6333,6 +6509,7 @@
   function _dispatchStyle() {
     switch (wep.style) {
       case 'cannon-twin':   _fireCannonTwin();   break;
+      case 'zap':           _fireZap();          break;
       case 'cannon-cross':  _fireCannonCross();  break;
       case 'precision':     _firePrecision();    break;
       case 'hyper-twin':    _fireHyperTwin();    break;
@@ -8567,6 +8744,7 @@
         }
       }
 
+      if (b.wx) { _wxBullet(b, i, dt); if (b.life < 0) { scene.remove(b.mesh); pBullets.splice(i, 1); continue; } }
       b.mesh.position.addScaledVector(b.dir, b.spd * dt);
 
       // Homing bullets: rotate mesh to face travel direction each frame
@@ -8643,7 +8821,8 @@
       var bHit = false;
       var _bStepLen = b.spd * dt; // distance bullet travelled this frame
       for (var j = enemies.length-1; j >= 0; j--) {
-        var hitR = b.isMissile ? 4.5 : 2.4;
+        var hitR = b.hitR || (b.isMissile ? 4.5 : 2.4);
+        if (b.lastBounce === enemies[j] && b.bounceT > 0) continue;
         // Swept-sphere: for fast bullets reconstruct prev position and test
         // closest point on the travel segment to avoid tunnelling
         var hitDist;
@@ -8714,6 +8893,7 @@
           if (jNow !== -1) killEnemy(jNow);
         }
 
+        if ((b.knock || b.bounce > 0) && enemies.indexOf(hitEnemy) >= 0 && _wxHit(b, hitEnemy)) break;   // ricochet: keep flying
         if (b.isRevoker) {
           // Dart passes through — set cooldown so same enemy isn't hit every frame
           b.lastHitEnemy = hitEnemy;
@@ -11697,6 +11877,7 @@
       enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.position.copy(camera.position).addScaledVector(f, dist + n * 3).addScaledVector(r, (n - 2) * (spread || 8)); n++; });
       return n; },
     allyNear: function() { allies.forEach(function(a, i) { a.position.copy(camera.position).add(new THREE.Vector3(i * 8 - 12, 5, 20)); }); },
+    freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
     // test-only: 5-DOF / split-trigger / build state
     dof: function() { return { heaveIn: flight.heaveIn, vel: flight.vel.toArray(), up: new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion).toArray(),
