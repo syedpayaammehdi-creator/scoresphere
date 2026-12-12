@@ -66,35 +66,50 @@
   function smooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   function mix(a, b, t) { return a + (b - a) * t; }
 
-  // ── Planet types ───────────────────────────────────────────────────────────
-  // Colours are kept fairly dark: the game's sun is bright and bloom picks up
-  // anything that gets too close to white.
+  // ── Worlds ─────────────────────────────────────────────────────────────────
+  // Five alien battlefields. Each has its own unknown liquid, debris and a
+  // gravity quirk that pushes every ship the same way (player and bots alike):
+  //   gravity  steady vertical drift in m/s (+ floats you up, - drags you down)
+  //   tide     gravity that swings up and down: amplitude (m/s), period (s)
+  //   wells    gravity wells that drag ships toward their centre
+  //   vents    geysers that erupt on a cycle and fling ships upward
+  // Colours stay fairly dark: the sun is bright and bloom eats near-white.
   var BIOMES = [
-    { id: 'highland', name: 'HIGHLAND VALLEY',
-      sky: [0x2f5f93, 0x9cb7cc], fog: 0x93acc0, ground: 0x3a3428,
-      pal: { bed: 0x4a4436, bank: 0x6b6247, low: 0x3d5527, mid: 0x4d6230, high: 0x5f5a4c, cliff: 0x4d4a45, peak: 0xc9d1d8 },
-      rock: 0x575249, liquid: { color: 0x1f4f68, emissive: 0x000000, opacity: 0.86 },
-      mount: 1.0, snow: 0.70, trees: 1.0, tree: 0x1d3a1e, spires: 0, terrace: 0 },
-    { id: 'canyon', name: 'RED CANYON',
-      sky: [0x4c6f96, 0xd6b394], fog: 0xc9a283, ground: 0x4a2a1a,
-      pal: { bed: 0x6a4a32, bank: 0x8a6440, low: 0x8a4f2e, mid: 0x9a5a34, high: 0x7d4a2c, cliff: 0x6e3c24, peak: 0xa8724a },
-      rock: 0x7a4429, liquid: { color: 0x3f6a5c, emissive: 0x000000, opacity: 0.82 },
-      mount: 0.85, snow: 2, trees: 0.08, tree: 0x3d4a22, spires: 9, terrace: 11 },
-    { id: 'glacier', name: 'GLACIER RIDGE',
-      sky: [0x3c5d84, 0xb9cad8], fog: 0xaec0cf, ground: 0x5b6670,
-      pal: { bed: 0x56646e, bank: 0x7f8c95, low: 0x8f9ca6, mid: 0xa6b2bb, high: 0x7d8790, cliff: 0x5d6670, peak: 0xd8e2ea },
-      rock: 0x5d6670, liquid: { color: 0x5a8ea6, emissive: 0x000000, opacity: 0.9 },
-      mount: 1.15, snow: 0.35, trees: 0.35, tree: 0x1b2f26, spires: 4, terrace: 0 },
-    { id: 'volcanic', name: 'ASH FIELDS',
-      sky: [0x1d1416, 0x6b3a2a], fog: 0x4a2a22, ground: 0x1a1614,
-      pal: { bed: 0x2a1a14, bank: 0x3a2a22, low: 0x2b2725, mid: 0x34302d, high: 0x2a2624, cliff: 0x1f1c1b, peak: 0x48403a },
-      rock: 0x2a2523, liquid: { color: 0xff5a14, emissive: 0xff3a00, opacity: 1, lava: true },
-      mount: 1.05, snow: 2, trees: 0, tree: 0, spires: 12, terrace: 0 },
-    { id: 'gorge', name: 'VERDANT GORGE',
-      sky: [0x356a7a, 0xa9c4b4], fog: 0x8eac9c, ground: 0x2a3a22,
-      pal: { bed: 0x3c3a2c, bank: 0x4d5634, low: 0x2f5222, mid: 0x3a5f28, high: 0x4a5a3a, cliff: 0x48463c, peak: 0x6a6a58 },
-      rock: 0x4a483e, liquid: { color: 0x245a4a, emissive: 0x000000, opacity: 0.86 },
-      mount: 1.2, snow: 2, trees: 2.2, tree: 0x1a3a18, spires: 5, terrace: 0 }
+    { id: 'velkarra', name: "VEL'KARRA", title: 'THE GLASS WORLD', element: 'quicksilver',
+      brief: "Vel'Karra. Low gravity, you'll float if you let go of the stick. Those spires are living crystal: they'll gut a hull same as rock.",
+      sky: [0x22124a, 0xa66cc4], fog: 0x7a5698, ground: 0x2a2440,
+      pal: { bed: 0x2a2440, bank: 0x3a3358, low: 0x2e2a4a, mid: 0x38335c, high: 0x46406a, cliff: 0x24203a, peak: 0x7fc6d8 },
+      rock: 0x3b3656, liquid: { color: 0x9fb4c8, emissive: 0x18283a, opacity: 1, metal: true },
+      mount: 1.1, snow: 0.6, trees: 0.5, flora: 'crystal', tree: 0x2a8fa8, spires: 14, spireGlow: 0x2fc8ff, terrace: 0,
+      gravity: 2.4, debris: 'shards' },
+    { id: 'ossuar', name: 'OSSUAR', title: 'THE BONE FIELDS', element: 'verdigrine acid',
+      brief: "Ossuar. Something the size of a moon died here. Dense air, heavy gravity, keep your nose up. Don't touch the green.",
+      sky: [0x2e3a12, 0xb8b46a], fog: 0x989858, ground: 0x4a4632,
+      pal: { bed: 0x3a3a1e, bank: 0x6a6448, low: 0x7a7458, mid: 0x8a8468, high: 0x767058, cliff: 0x504c3e, peak: 0xb2ac92 },
+      rock: 0x7a7460, liquid: { color: 0x7ae030, emissive: 0x3a8a08, opacity: 0.92, glow: true },
+      mount: 0.95, snow: 2, trees: 0.7, flora: 'fungus', tree: 0x5a2a4a, spires: 5, terrace: 0,
+      gravity: -3.5, debris: 'ribs' },
+    { id: 'nhalix', name: 'NHALIX', title: 'THE BROKEN WORLD', element: 'void tar',
+      brief: "Nhalix. The planet's coming apart: rock hangs in the air and there are gravity wells out there. Fly near one and it'll drag you in.",
+      sky: [0x081e24, 0x347a78], fog: 0x245e5e, ground: 0x141a1c,
+      pal: { bed: 0x0e1214, bank: 0x182624, low: 0x1a3430, mid: 0x213c36, high: 0x1a2224, cliff: 0x111517, peak: 0x2f8a72 },
+      rock: 0x1c2224, liquid: { color: 0x100616, emissive: 0x30084a, opacity: 1 },
+      mount: 1.15, snow: 0.75, trees: 0.6, flora: 'fungus', tree: 0x16584a, spires: 5, terrace: 0,
+      gravity: 0, wells: 3, debris: 'islands' },
+    { id: 'pyrrhex', name: 'PYRRHEX', title: 'THE PLASMA WORLD', element: 'pyrrhic plasma',
+      brief: "Pyrrhex. Heavy gravity and plasma vents. When a vent blows it'll throw you a hundred metres straight up, so use it or stay clear.",
+      sky: [0x1a0614, 0x7a1c48], fog: 0x4e1632, ground: 0x1a0a12,
+      pal: { bed: 0x1a0a12, bank: 0x2a1420, low: 0x22141c, mid: 0x2a1822, high: 0x1e121a, cliff: 0x140a10, peak: 0x4a2238 },
+      rock: 0x1a1016, liquid: { color: 0xff2a9a, emissive: 0xe01a80, opacity: 1, lava: true },
+      mount: 1.05, snow: 2, trees: 0, flora: null, tree: 0, spires: 10, spireGlow: 0xc0186a, terrace: 0,
+      gravity: -5, vents: 6, debris: 'obsidian' },
+    { id: 'aurum', name: 'AURUM SERE', title: 'THE TIDE WORLD', element: 'solvane',
+      brief: "Aurum Sere. Gravity runs in tides here: every few seconds it pulls you down, then it lets go and lifts you. Whoever built those monoliths is long gone.",
+      sky: [0x2e2210, 0xd0a458], fog: 0xb08a48, ground: 0x5a4a28,
+      pal: { bed: 0x4a3c22, bank: 0x7a6234, low: 0x8a6c36, mid: 0x98763a, high: 0x7c6030, cliff: 0x5a4626, peak: 0xb08c4a },
+      rock: 0x5e4a2c, liquid: { color: 0x2ae0c4, emissive: 0x0a8070, opacity: 0.88, glow: true },
+      mount: 0.8, snow: 2, trees: 0, flora: null, tree: 0, spires: 4, terrace: 9,
+      gravity: 0, tide: [5, 16], debris: 'monoliths' }
   ];
 
   // ── Generation ─────────────────────────────────────────────────────────────
@@ -264,6 +279,71 @@
       trees.push({ x: tx2, z: tz2, y: ty, s: 0.7 + rand() * 0.8 });
     }
 
+    // Debris, gravity wells and vents: away from the spawns and the caves
+    function clearOf(x, z, r) {
+      if (Math.hypot(x - spawnA.x, z - spawnA.z) < r + 60 || Math.hypot(x - spawnB.x, z - spawnB.z) < r + 60) return false;
+      for (var c = 0; c < caves.length; c++) if (Math.hypot(x - caves[c].x, z - caves[c].z) < r + caves[c].len * 0.7) return false;
+      return true;
+    }
+    var debris = [], wells = [], vents = [], lite = opts.lite ? 0.6 : 1;
+    function place(n, r, fn) {
+      for (var tr = 0, got = 0; got < n && tr < n * 40; tr++) {
+        var x = (rand() * 2 - 1) * B * 0.85, z = (rand() * 2 - 1) * B * 0.85;
+        if (!clearOf(x, z, r)) continue;
+        var ok = true;
+        for (var q = 0; q < debris.length; q++) if (Math.hypot(x - debris[q].x, z - debris[q].z) < r + debris[q].r) { ok = false; break; }
+        if (!ok) continue;
+        var d = fn(x, z, heightAt(x, z)); if (!d) continue;
+        d.x = x; d.z = z; d.rot = rand() * 6.28; debris.push(d); got++;
+      }
+    }
+    if (bio.debris === 'shards') place(Math.round(34 * lite), 6, function (x, z, h) {
+      return { t: 'shard', y: h + 24 + rand() * 70, r: 2.5 + rand() * rand() * 7, tilt: (rand() - 0.5) * 1.2, bob: rand() * 6.28 };
+    });
+    if (bio.debris === 'ribs') place(2, 70, function (x, z, h) {
+      return h < 50 ? { t: 'ribs', y: h, r: 60, n: 8 + Math.floor(rand() * 3), span: 22 + rand() * 8 } : null;
+    });
+    if (bio.debris === 'islands') place(Math.round(8 * lite), 26, function (x, z, h) {
+      return { t: 'island', y: h + 55 + rand() * 45, r: 13 + rand() * 13, bob: rand() * 6.28 };
+    });
+    if (bio.debris === 'obsidian') place(Math.round(26 * lite), 8, function (x, z, h) {
+      return h < 60 ? { t: 'glass', y: h, r: 3 + rand() * 3, h: 12 + rand() * 24, lean: (rand() - 0.5) * 0.9 } : null;
+    });
+    if (bio.debris === 'monoliths') place(Math.round(9 * lite), 8, function (x, z, h) {
+      return h < 55 ? { t: 'monolith', y: h, r: 4, h: 40 + rand() * 34, w: 5 + rand() * 3 } : null;
+    });
+    for (var wi = 0, wt = 0; wells.length < (bio.wells || 0) && wt < 300; wt++) {
+      var wx = (rand() * 2 - 1) * B * 0.55, wz = (rand() * 2 - 1) * B * 0.55;
+      if (!clearOf(wx, wz, 60)) continue;
+      var near = false;
+      for (wi = 0; wi < wells.length; wi++) if (Math.hypot(wx - wells[wi].x, wz - wells[wi].z) < 150) near = true;
+      if (near) continue;
+      wells.push({ x: wx, z: wz, y: heightAt(wx, wz) + 55 + rand() * 30, r: 95, s: 15 });
+    }
+    for (var vt = 0; vents.length < (bio.vents || 0) && vt < 400; vt++) {
+      var vx = (rand() * 2 - 1) * B * 0.8, vz = (rand() * 2 - 1) * B * 0.8, vy = heightAt(vx, vz);
+      if (vy < W + 2 || vy > 45 || !clearOf(vx, vz, 20)) continue;
+      vents.push({ x: vx, z: vz, y: vy, r: 13, period: 9 + rand() * 5, dur: 2.6, phase: rand() * 12 });
+    }
+    function ventOn(v, t) { return ((t + v.phase) % v.period) < v.dur; }
+
+    // The quirk: how far the world pushes a ship this second (m/s), at time t
+    function force(x, y, z, t, out) {
+      out.x = 0; out.y = bio.gravity || 0; out.z = 0;
+      if (bio.tide) out.y += bio.tide[0] * Math.sin(t * Math.PI * 2 / bio.tide[1]);
+      for (var i = 0; i < wells.length; i++) {
+        var w = wells[i], dx = w.x - x, dy = w.y - y, dz = w.z - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+        if (d > w.r || d < 4) continue;
+        var k = w.s * (1 - d / w.r) / d;
+        out.x += dx * k; out.y += dy * k; out.z += dz * k;
+      }
+      for (i = 0; i < vents.length; i++) {
+        var v = vents[i];
+        if (y - v.y < 150 && Math.hypot(x - v.x, z - v.z) < v.r && ventOn(v, t)) out.y += 42;
+      }
+      return out;
+    }
+
     function spawnPoint(team) {
       var s = team === 'b' ? spawnB : spawnA, top = 0;
       for (var dx = -30; dx <= 30; dx += 10) for (var dz = -30; dz <= 30; dz += 10)
@@ -275,8 +355,8 @@
       seed: seedNum, biome: bio, biomeIdx: biomeIdx % BIOMES.length, name: bio.name,
       B: B, E: E, N: N, cs: cs, heights: H, maxH: maxH, water: W, ceiling: 240,
       river: river, trib: trib, caves: caves, crashes: crashes,
-      boulders: boulders, spires: spires, trees: trees,
-      heightAt: heightAt, slopeAt: slopeAt, spawnPoint: spawnPoint
+      boulders: boulders, spires: spires, trees: trees, debris: debris, wells: wells, vents: vents,
+      heightAt: heightAt, slopeAt: slopeAt, spawnPoint: spawnPoint, force: force, ventOn: ventOn
     };
   }
 
@@ -333,8 +413,8 @@
     // Water (or lava) sheet: shows wherever the ground dips below it
     var liq = bio.liquid;
     var wMat = new THREE.MeshStandardMaterial({
-      color: liq.color, emissive: liq.emissive, emissiveIntensity: liq.lava ? 0.9 : 0,
-      roughness: liq.lava ? 0.6 : 0.12, metalness: liq.lava ? 0 : 0.35,
+      color: liq.color, emissive: liq.emissive, emissiveIntensity: liq.lava ? 0.9 : liq.glow ? 0.7 : 0.6,
+      roughness: liq.lava ? 0.6 : liq.metal ? 0.08 : 0.12, metalness: liq.lava ? 0 : liq.metal ? 0.95 : 0.35,
       transparent: liq.opacity < 1, opacity: liq.opacity, depthWrite: liq.opacity >= 1,
       polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2   // banks win ties with the water
     });
@@ -469,7 +549,10 @@
       if (bd.r > 2.5) colliders.push({ t: 'c', cx: bd.x, cy: bd.y + bd.r * 0.3, cz: bd.z, r: bd.r * 0.9, hh: bd.r * 0.75 });
     });
 
-    // Rock spires (hoodoos / lava columns)
+    // Spires: rock, or glowing crystal / plasma-veined glass on some worlds
+    var spireMat = bio.spireGlow
+      ? new THREE.MeshStandardMaterial({ color: bio.rock, emissive: bio.spireGlow, emissiveIntensity: 0.55, roughness: 0.25, metalness: 0.4, flatShading: true })
+      : rockMat;
     map.spires.forEach(function (sp) {
       var geo = new THREE.CylinderGeometry(sp.r * 0.55, sp.r, sp.h, 7, 6), p = geo.attributes.position;
       for (var q = 0; q < p.count; q++) {
@@ -477,7 +560,7 @@
         p.setXYZ(q, vx * s + vy * sp.lean, vy, vz * s);
       }
       geo.computeVertexNormals();
-      var m = new THREE.Mesh(geo, rockMat);
+      var m = new THREE.Mesh(geo, spireMat);
       m.position.set(sp.x, sp.y + sp.h / 2 - 2, sp.z); m.rotation.y = sp.rot;
       objects.push(m);
       colliders.push({ t: 'c', cx: sp.x, cy: sp.y + sp.h / 2 - 2, cz: sp.z, r: sp.r * 0.95, hh: sp.h / 2 });
@@ -485,19 +568,114 @@
 
     // Trees: two instanced meshes (trunks + canopies); scenery only, no colliders
     if (map.trees.length && bio.tree) {
-      var tGeo = new THREE.CylinderGeometry(0.35, 0.5, 4, 5), cGeo = new THREE.ConeGeometry(2.6, 9, 7);
-      var tMat = new THREE.MeshStandardMaterial({ color: 0x3a2a1c, roughness: 0.95 });
-      var cMat = new THREE.MeshStandardMaterial({ color: bio.tree, roughness: 0.92, flatShading: true });
+      // Alien flora: fungal caps on thin stalks, or clusters of crystal
+      var cGeo = bio.flora === 'crystal' ? new THREE.OctahedronGeometry(2.4, 0) : new THREE.SphereGeometry(3.4, 9, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      if (bio.flora === 'crystal') cGeo.scale(0.8, 2.6, 0.8);
+      var tGeo = new THREE.CylinderGeometry(bio.flora === 'crystal' ? 0.6 : 0.3, 0.55, 4, 5);
+      var tMat = new THREE.MeshStandardMaterial({ color: bio.flora === 'crystal' ? bio.rock : 0x8a8070, roughness: 0.9 });
+      var cMat = new THREE.MeshStandardMaterial({ color: bio.tree, emissive: bio.tree, emissiveIntensity: 0.35, roughness: 0.6, flatShading: true });
       var trunks = new THREE.InstancedMesh(tGeo, tMat, map.trees.length);
       var crowns = new THREE.InstancedMesh(cGeo, cMat, map.trees.length);
       var mtx = new THREE.Matrix4(), q4 = new THREE.Quaternion(), sc = new THREE.Vector3(), ps = new THREE.Vector3();
       map.trees.forEach(function (tr, ti) {
         sc.set(tr.s, tr.s, tr.s);
         mtx.compose(ps.set(tr.x, tr.y + 2 * tr.s - 0.5, tr.z), q4, sc); trunks.setMatrixAt(ti, mtx);
-        mtx.compose(ps.set(tr.x, tr.y + 7.5 * tr.s - 0.5, tr.z), q4, sc); crowns.setMatrixAt(ti, mtx);
+        mtx.compose(ps.set(tr.x, tr.y + (bio.flora === 'crystal' ? 6.5 : 3.6) * tr.s - 0.5, tr.z), q4, sc); crowns.setMatrixAt(ti, mtx);
       });
       objects.push(trunks, crowns);
     }
+
+    // Debris: what makes each world strange
+    var floaters = [];
+    var shardMat = new THREE.MeshStandardMaterial({ color: 0x3a4a6a, emissive: bio.spireGlow || 0x2fc8ff, emissiveIntensity: 0.45, roughness: 0.2, metalness: 0.5, flatShading: true });
+    var boneMat = new THREE.MeshStandardMaterial({ color: 0xa8a28a, roughness: 0.85, flatShading: true });
+    var glassMat = new THREE.MeshStandardMaterial({ color: 0x0c0810, emissive: bio.spireGlow || 0xc0186a, emissiveIntensity: 0.25, roughness: 0.08, metalness: 0.6, flatShading: true });
+    var monoMat = new THREE.MeshStandardMaterial({ color: 0x0e0d0c, roughness: 0.4, metalness: 0.6 });
+    var glyphMat = new THREE.MeshBasicMaterial({ color: bio.liquid.color });
+    map.debris.forEach(function (d) {
+      if (d.t === 'shard') {
+        var m = new THREE.Mesh(new THREE.OctahedronGeometry(d.r, 0), shardMat);
+        m.scale.set(0.55, 1.9, 0.55); m.position.set(d.x, d.y, d.z); m.rotation.set(d.tilt, d.rot, d.tilt * 0.5);
+        objects.push(m); floaters.push({ m: m, y: d.y, ph: d.bob, amp: 1.2, spin: 0.15 });
+        if (d.r > 4) colliders.push({ t: 'c', cx: d.x, cy: d.y, cz: d.z, r: d.r * 0.6, hh: d.r * 1.6 });
+      } else if (d.t === 'island') {
+        var grp = new THREE.Group();
+        var top = new THREE.Mesh(rockBlob(d.r, 1, 0.42), rockMat); grp.add(top);
+        var root2 = new THREE.Mesh(new THREE.ConeGeometry(d.r * 0.8, d.r * 1.5, 7), rockMat);
+        root2.rotation.x = Math.PI; root2.position.y = -d.r * 0.85; grp.add(root2);
+        for (var b2 = 0; b2 < 4; b2++) {
+          var chip = new THREE.Mesh(rockBlob(1.5 + rand() * 2.5, 0, 0.8), rockMat);
+          var a2 = rand() * 6.28; chip.position.set(Math.cos(a2) * d.r * 1.4, -d.r * (0.4 + rand()), Math.sin(a2) * d.r * 1.4); grp.add(chip);
+        }
+        grp.position.set(d.x, d.y, d.z); grp.rotation.y = d.rot;
+        objects.push(grp); floaters.push({ m: grp, y: d.y, ph: d.bob, amp: 1.6, spin: 0.02 });
+        colliders.push({ t: 'c', cx: d.x, cy: d.y - d.r * 0.3, cz: d.z, r: d.r * 0.92, hh: d.r * 0.9 });
+      } else if (d.t === 'ribs') {
+        // A fossil: a spine of arching ribs and a skull at one end
+        var ca2 = Math.cos(d.rot), sa2 = Math.sin(d.rot), step = 15;
+        for (var r2 = 0; r2 < d.n; r2++) {
+          var off = (r2 - (d.n - 1) / 2) * step, rx2 = d.x + ca2 * off, rz2 = d.z + sa2 * off;
+          var sz = d.span * (1 - Math.abs(r2 - d.n * 0.4) / d.n * 0.8);
+          var rib = new THREE.Mesh(new THREE.TorusGeometry(sz, 1.3 + sz * 0.03, 6, 18, Math.PI * 1.15), boneMat);
+          rib.position.set(rx2, map.heightAt(rx2, rz2) - sz * 0.15, rz2); rib.rotation.set(0, -d.rot + Math.PI / 2, -0.08 * Math.PI);
+          objects.push(rib);
+          [-1, 1].forEach(function (sd) {   // the two feet of each rib are solid
+            var fx2 = rx2 - sa2 * sz * sd, fz2 = rz2 + ca2 * sz * sd, fy2 = map.heightAt(fx2, fz2);
+            colliders.push({ t: 'c', cx: fx2, cy: fy2 + sz * 0.4, cz: fz2, r: 2.4, hh: sz * 0.45 });
+          });
+          var vert = new THREE.Mesh(rockBlob(2.6, 0, 0.8), boneMat);
+          vert.position.set(rx2, map.heightAt(rx2, rz2) + sz * 0.82, rz2); objects.push(vert);
+        }
+        var sk = new THREE.Mesh(rockBlob(11, 1, 0.7), boneMat), skx = d.x + ca2 * (d.n / 2 + 1.2) * step, skz = d.z + sa2 * (d.n / 2 + 1.2) * step;
+        sk.position.set(skx, map.heightAt(skx, skz) + 4, skz); objects.push(sk);
+        colliders.push({ t: 'c', cx: skx, cy: map.heightAt(skx, skz) + 4, cz: skz, r: 10, hh: 8 });
+      } else if (d.t === 'glass') {
+        var gm = new THREE.Mesh(new THREE.ConeGeometry(d.r, d.h, 4), glassMat);
+        gm.position.set(d.x, d.y + d.h * 0.4, d.z); gm.rotation.set(d.lean, d.rot, d.lean * 0.6);
+        objects.push(gm);
+        colliders.push({ t: 'c', cx: d.x, cy: d.y + d.h * 0.4, cz: d.z, r: d.r * 0.8, hh: d.h * 0.45 });
+      } else if (d.t === 'monolith') {
+        var mg = new THREE.Group();
+        var slab = new THREE.Mesh(new THREE.BoxGeometry(d.w, d.h, d.w * 0.45), monoMat); slab.position.y = d.h / 2; mg.add(slab);
+        for (var gy = 0; gy < 5; gy++) {
+          var gl = new THREE.Mesh(new THREE.PlaneGeometry(d.w * 0.5, 0.7), glyphMat);
+          gl.position.set(0, d.h * (0.3 + gy * 0.12), d.w * 0.23); mg.add(gl);
+        }
+        mg.position.set(d.x, d.y - 2, d.z); mg.rotation.set((rand() - 0.5) * 0.12, d.rot, (rand() - 0.5) * 0.12);
+        objects.push(mg);
+        colliders.push({ t: 'c', cx: d.x, cy: d.y + d.h / 2 - 2, cz: d.z, r: d.w * 0.55, hh: d.h / 2 });
+      }
+    });
+
+    // Gravity wells: a slowly turning lens of warped light with a dark heart
+    var wellFx = [];
+    map.wells.forEach(function (w) {
+      var g2 = new THREE.Group(); g2.position.set(w.x, w.y, w.z);
+      var core = new THREE.Mesh(new THREE.SphereGeometry(5, 16, 12), new THREE.MeshBasicMaterial({ color: 0x050208 }));
+      var halo = new THREE.Mesh(new THREE.SphereGeometry(9, 20, 14), new THREE.MeshBasicMaterial({ color: 0x8a4aff, transparent: true, opacity: 0.25, depthWrite: false }));
+      g2.add(core, halo);
+      for (var rr = 0; rr < 3; rr++) {
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(16 + rr * 13, 0.5, 6, 48),
+          new THREE.MeshBasicMaterial({ color: 0x6a3aff, transparent: true, opacity: 0.35 - rr * 0.08, depthWrite: false }));
+        ring.rotation.set(rand() * 3, rand() * 3, 0); g2.add(ring);
+      }
+      var reach = new THREE.Mesh(new THREE.SphereGeometry(w.r, 24, 16), new THREE.MeshBasicMaterial({ color: 0x6a3aff, transparent: true, opacity: 0.05, depthWrite: false, side: THREE.BackSide }));
+      g2.add(reach);
+      objects.push(g2); wellFx.push(g2);
+    });
+
+    // Vents: a glowing crater; when it blows, a column of plasma
+    var ventFx = [];
+    map.vents.forEach(function (v) {
+      var lip = new THREE.Mesh(new THREE.TorusGeometry(v.r * 0.8, 2, 6, 20), rockMat);
+      lip.rotation.x = Math.PI / 2; lip.position.set(v.x, v.y + 0.5, v.z); objects.push(lip);
+      var pool = new THREE.Mesh(new THREE.CircleGeometry(v.r * 0.75, 20), new THREE.MeshBasicMaterial({ color: bio.liquid.color }));
+      pool.rotation.x = -Math.PI / 2; pool.position.set(v.x, v.y + 0.7, v.z); objects.push(pool);
+      var col = new THREE.Mesh(new THREE.CylinderGeometry(v.r * 0.55, v.r * 0.8, 150, 14, 1, true),
+        new THREE.MeshBasicMaterial({ color: bio.liquid.color, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide }));
+      col.position.set(v.x, v.y + 75, v.z); col.visible = false; objects.push(col);
+      ventFx.push({ v: v, col: col });
+    });
 
     // Sky dome with a zenith-to-horizon gradient
     var skyGeo = new THREE.SphereGeometry(1500, 32, 16), sp2 = skyGeo.attributes.position;
@@ -519,9 +697,24 @@
     return {
       objects: objects, colliders: colliders, water: water, sky: sky,
       fog: new THREE.Fog(bio.fog, 160, 1150),
-      update: function (dt, camPos) {
-        t0 += dt;
+      // t: the match clock, so vents erupt when map.force says they do
+      update: function (dt, camPos, t) {
+        t0 = t !== undefined ? t : t0 + dt;
         if (liq.lava) wMat.emissiveIntensity = 0.75 + Math.sin(t0 * 1.3) * 0.15;
+        for (var i = 0; i < floaters.length; i++) {
+          var f = floaters[i]; f.m.position.y = f.y + Math.sin(t0 * 0.6 + f.ph) * f.amp; f.m.rotation.y += f.spin * dt;
+        }
+        for (i = 0; i < wellFx.length; i++) {
+          var w = wellFx[i]; w.rotation.y += dt * 0.5;
+          for (var c = 2; c < 5; c++) w.children[c].rotation.z += dt * (0.6 + c * 0.3);
+          w.children[1].scale.setScalar(1 + Math.sin(t0 * 2.4 + i) * 0.12);
+        }
+        for (i = 0; i < ventFx.length; i++) {
+          var vf = ventFx[i], ph = (t0 + vf.v.phase) % vf.v.period, on = ph < vf.v.dur;
+          vf.col.visible = on || ph > vf.v.period - 0.8;          // a short sputter before it blows
+          vf.col.scale.set(on ? 1 : 0.35, on ? Math.min(1, ph / 0.3) : 0.12, on ? 1 : 0.35);
+          vf.col.position.y = vf.v.y + 75 * vf.col.scale.y;
+        }
         if (camPos) sky.position.copy(camPos);
       }
     };

@@ -3722,7 +3722,8 @@
     spawnQ = 5; spawnCd = 0.4; spawnInt = 0.5;
     _pvp.begin();            // online: real players take their slots; AI fills the rest
     var _tier = _skillTier();
-    showWaveMsg(_map.name + '  ·  TIER ' + _tier + ' ENEMIES');
+    showWaveMsg(_map.name + '  ·  ' + (_map.biome.title || '') + '  ·  TIER ' + _tier);
+    if (_map.biome.brief) setTimeout(function() { if (gameMode === 'team' && _planet) _acx.radio('OVERWATCH', _map.biome.brief); }, 2600);
     allyHudEl.style.display = 'flex';
     teamMatchHudEl.style.display = 'flex';
     updateTeamMatchHUD();
@@ -3908,6 +3909,22 @@
   var _planetSaved = null;      // background + bloom to restore afterwards
   var _teamSeed = null;         // set by ranked / online lobbies before a match
   var _crashCd = 0, _gpwsT = 0;
+  var _planetT = 0, _quirkCd = 0, _qF = new THREE.Vector3();   // match clock for the planet's gravity quirks
+
+  // The planet pushes every ship the same way: low/heavy gravity, tides,
+  // gravity wells and vents (see AegisTerrain worlds). Returns the push (m/s).
+  function _planetPush(obj, dt) {
+    var f = _planet.map.force(obj.position.x, obj.position.y, obj.position.z, _planetT, _qF);
+    obj.position.x += f.x * dt; obj.position.y += f.y * dt; obj.position.z += f.z * dt;
+    return f;
+  }
+  function _planetQuirks(dt) {
+    _quirkCd -= dt;
+    var f = _planetPush(camera, dt), side = Math.hypot(f.x, f.z);
+    if (_quirkCd > 0 || playerRespawning) return;
+    if (side > 5) { _acx.callout('GRAVITY WELL', 'miss'); _quirkCd = 4; }
+    else if (f.y > 30) { _acx.callout('VENT ERUPTING', 'miss'); _quirkCd = 4; }
+  }
 
   function _buildPlanetMap(seed) {
     _clearTeamMap();
@@ -3920,6 +3937,7 @@
     for (var x = -map.B; x <= map.B; x += 8) for (var z = -map.B; z <= map.B; z += 8) top = Math.max(top, map.heightAt(x, z));
     map.ceiling = Math.max(map.ceiling, top + 45);
     _planet = { map: map, built: built };
+    _planetT = 0; _quirkCd = 3;
 
     _planetHidden = [];
     scene.children.forEach(function(o) {
@@ -4088,6 +4106,7 @@
       _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = 1;
       var aimAt = _ai.step(a, ud, _aiOpts, dt);
       if (_planet) {
+        _planetPush(a, dt);
         _pushOutOfObstacles(a.position, 1.8);
         var _ag = _planet.map.heightAt(a.position.x, a.position.z) + 4;
         if (a.position.y < _ag) a.position.y = _ag;
@@ -7752,7 +7771,7 @@
     if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
-      if (_planet) _planetGroundCheck(dt);
+      if (_planet) { _planetT += dt; _planetQuirks(dt); _planetGroundCheck(dt); }
       _pushOutOfObstacles(camera.position, 2.2);
       var pb = _teamMapBoundary - 2;
       if (camera.position.x >  pb) camera.position.x =  pb;
@@ -8167,6 +8186,7 @@
         if (e.position.z >  bm) { e.position.z =  bm; ud.strafeDir.z *= -1; }
         if (e.position.z < -bm) { e.position.z = -bm; ud.strafeDir.z *= -1; }
         if (_planet) {
+          _planetPush(e, dt);
           e.position.y = Math.min(_planet.map.ceiling - 5, e.position.y);
           _pushOutOfObstacles(e.position, 1.8);
           var _eg = _planet.map.heightAt(e.position.x, e.position.z) + 4;
@@ -8408,7 +8428,7 @@
     _updateViewCams(dt);
     if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
     var rc = _renderCam();
-    if (_planet) _planet.built.update(dt, rc.position);
+    if (_planet) _planet.built.update(dt, rc.position, _planetT);
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
     _jetHud.draw(dt);
@@ -10725,6 +10745,7 @@
     frame: function(dt) { _frame(dt); },
     finisher: _finisher,
     campaign200: function() { startCampaignLevel(200); },
+    campaign: function(n) { startCampaignLevel(n); },
     killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { enemies[i].userData.hp = 0; killEnemy(i); return true; } return false; },
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
@@ -10752,9 +10773,9 @@
       return { reach: reach, dmg: before - e.userData.hp };
     },
     pvp: _pvp,
-    pose: function(x, y, z, yaw, pitch, spd) {
+    pose: function(x, y, z, yaw, pitch, spd, roll) {
       camera.position.set(x, y, z);
-      camera.quaternion.setFromEuler(new THREE.Euler(pitch || 0, yaw || 0, 0, 'YXZ'));
+      camera.quaternion.setFromEuler(new THREE.Euler(pitch || 0, yaw || 0, roll || 0, 'YXZ'));
       flight.vel.set(0, 0, -(spd || 0)).applyQuaternion(camera.quaternion);
     },
     enemyMissileNow: function() { if (!enemies.length) return false; enemies[0].userData.mslCd = 0; enemies[0].position.copy(camera.position).add(new THREE.Vector3(0, 0, 150)); return true; },
