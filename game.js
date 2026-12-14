@@ -20,7 +20,7 @@
   // hard-code these, so stats are derived from the style, not set per weapon).
   var STYLE_PROJ = {
     'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
-    'gatling':1, 'burst-3':3, 'burst-4':4, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
+    'gatling':1, 'burst-3':3, 'burst-4':4, 'shot-4':4, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
     'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
@@ -199,8 +199,8 @@
       desc:'Refracts one charge into six pellets across the spectrum. Some land critical.',
       wep:{ style:'spread-6',     rate:0.20,  dmg:11,  spd:105, col:0xffffff, heat:16, rainbow:true, crit:20 } },
     { id:'bees',     name:'NANITE',   size:'M', cost:12500, rarity:'epic',
-      desc:'Bursts of four erratic nanite clusters that hunt down the nearest hull.',
-      wep:{ style:'burst-4',      rate:0.24,  dmg:10,  spd:55,  col:0xffdd00, heat:13.5, seek:1.5, wobble:16 } },
+      desc:'Homing shotgun: four nanite clusters blast out in a cone at once, then each one hunts down the nearest hull. No lock needed.',
+      wep:{ style:'shot-4',       rate:0.24,  dmg:10,  spd:55,  col:0xffdd00, heat:13.5, seek:1.5, wobble:7 } },
     { id:'rockets',  name:'HORNET', size:'M', cost:11000, rarity:'rare',
       desc:'Three unguided micro-rockets. Slow off the rail, then they burn hard and detonate.',
       wep:{ style:'burst-3',      rate:0.22,  dmg:20,  spd:30,  col:0xff8844, heat:11.5, accel:3.2, wobble:7, area:4 } },
@@ -6570,6 +6570,7 @@
       case 'stream-twin':   _fireStreamTwin();   break;
       case 'burst-3':       _fireBurst3();       break;
       case 'burst-4':       _fireBurst4();       break;
+      case 'shot-4':        _fireHomingShot();   break;
       case 'quad-fan':      _fireQuadFan();      break;
       case 'spread-5':      _fireSpread5();      break;
       case 'spread-6':      _fireSpread6();      break;
@@ -6794,6 +6795,19 @@
     try { _spawnBolt(_geoCache.cannon, bq.col, pos, dir, bq.spd, bq.dmg, BULLET_LIFE, false, 0); }
     finally { wep = prev; }
     _muzzleFlash(bq.col, 3, 10, 35);
+  }
+
+  // ── NANITE: homing shotgun — 4 clusters at once in a ~9° cone ───────────────
+  function _fireHomingShot() {
+    var p0 = camera.position.clone().addScaledVector(_fwd, 2.0);
+    var right = _right.clone(), up = new THREE.Vector3().crossVectors(right, _fwd).normalize();
+    for (var i = 0; i < 4; i++) {
+      // one pellet per quadrant so the cone always opens evenly
+      var a = (i + Math.random() * 0.8) * Math.PI / 2, r = 0.06 + Math.random() * 0.10;
+      var dir = _fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      _spawnBolt(_geoCache.cannon, wep.col, p0.clone(), dir, wep.spd, wep.dmg, BULLET_LIFE, false, 0);
+    }
+    _muzzleFlash(wep.col, 7, 18, 70);
   }
 
   // ── FALCON: 4-way fan — ±4° inner pair, ±12° outer pair ──────────────────
