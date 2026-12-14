@@ -591,7 +591,7 @@
     }
     #touch-controls button:active, #touch-controls button.on { transform: scale(0.94); }
     /* Flight School: controls appear as they're taught, and stay */
-    body.tut-reveal #touch-controls > button:not(.tut-show):not(#touch-pause-btn),
+    body.tut-reveal #touch-controls > button:not(.tut-show):not(#touch-pause-btn):not(#touch-hud-btn),
     body.tut-reveal #touch-throttle-btn:not(.tut-show) { visibility: hidden !important; pointer-events: none !important; }
     .tut-new { animation: tut-new 0.8s ease-in-out 3; }
     @keyframes tut-new { 0%,100% { box-shadow: 0 0 0 0 rgba(255,179,71,0); } 50% { box-shadow: 0 0 0 8px rgba(255,179,71,0.55), 0 0 26px rgba(255,179,71,0.8); } }
@@ -709,6 +709,14 @@
       border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.38); color: rgba(255,255,255,0.8); font-size: 18px;
     }
     #touch-cam-btn { top: calc(18px + var(--tc-sm) + env(safe-area-inset-top, 0px)); font-size: 12px; color: #5dff9c; border-color: rgba(93,255,156,0.5); }
+    /* HUD toggle sits left of pause */
+    #touch-hud-btn { right: calc(var(--tc-r) + var(--tc-sm) + 8px); top: calc(10px + env(safe-area-inset-top, 0px));
+      width: var(--tc-sm); height: var(--tc-sm); border: 1px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.38);
+      color: rgba(255,255,255,0.8); font-size: calc(11px * var(--tc-k, 1)); }
+    #touch-hud-btn.on { background: rgba(255,255,255,0.22); color: #fff; text-decoration: line-through; }
+    /* Hidden HUD: a clean view; crosshair, touch controls and pop-ups that need an answer stay */
+    body.hud-off #hud, body.hud-off #jet-hud, body.hud-off #pvp-labels, body.hud-off #ex-hud, body.hud-off .ehp-wrap { visibility: hidden !important; }
+    body.hud-off #crosshair { visibility: visible; }   /* the HUD canvas drew the reticle: keep something to aim with */
     /* Ace Combat callouts + radio */
     #ac-callout { position:absolute; top:30%; left:50%; transform:translate(-50%,-50%) scale(1.25); opacity:0; pointer-events:none;
       font:900 26px/1 'Barlow Condensed', sans-serif; letter-spacing:6px; transition:opacity .15s, transform .15s; zoom: var(--ui, 1); }
@@ -1414,6 +1422,7 @@
         <tr><td>M</td><td>Exploration: next destination</td></tr>
         <tr><td>X</td><td>Exploration: warp to destination</td></tr>
         <tr><td>Z</td><td>Exploration: dock / use jump gate / challenge a nearby pilot to a race</td></tr>
+        <tr><td>H</td><td>Hide / show the HUD (mobile: the HUD button beside pause)</td></tr>
         <tr><td>Y / N</td><td>Exploration: accept / decline a race challenge</td></tr>
       </table>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
@@ -1883,6 +1892,7 @@
     <button id="touch-hig-btn">HI-G</button>
     <button id="touch-link-btn">LINK</button>
     <button id="touch-cam-btn">CAM</button>
+    <button id="touch-hud-btn">HUD</button>
     <button id="touch-tgt-btn">TGT</button>
     <button id="touch-boost-btn">BOOST</button>
     <button id="touch-yaw-btn">YAW</button>

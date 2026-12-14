@@ -1880,11 +1880,13 @@
     document.body.classList.toggle('portrait', h > w && hasTouchScreen);
     if (hasTouchScreen) {
       // Mirror the touch-control sizes from index.html so HUD readouts sit beside them
-      var cl = function(a, v, b) { return Math.max(a, Math.min(b, v)); };
-      var sm = cl(44, h * 0.12, 60), thr = cl(52, h * 0.14, 68), fire = cl(66, h * 0.21, 106);
-      var mid = cl(54, h * 0.16, 84), gap = cl(8, h * 0.024, 14), st = document.documentElement.style;
+      // (and the CONTROL SIZE setting, --tc-k on <body>)
+      var k = parseFloat(document.body.style.getPropertyValue('--tc-k')) || 1;
+      var cl = function(a, v, b) { return Math.max(a, Math.min(b, v)) * k; };
+      var sm = cl(38, h * 0.105, 54), thr = cl(46, h * 0.12, 62), fire = cl(56, h * 0.18, 96);
+      var mid = cl(46, h * 0.135, 76), gap = cl(6, h * 0.02, 12), st = document.documentElement.style;
       st.setProperty('--tc-hud-l', ((12 + thr + gap + sm + 16) / _uiScale).toFixed(1) + 'px');
-      st.setProperty('--tc-hud-r', ((14 + sm + 16) / _uiScale).toFixed(1) + 'px');
+      st.setProperty('--tc-hud-r', ((14 + sm * 2 + 8 + 16) / _uiScale).toFixed(1) + 'px');   // clear of pause + HUD buttons
       st.setProperty('--tc-hud-b', ((12 + fire + mid * 2 + gap * 3 + 12) / _uiScale).toFixed(1) + 'px');
     }
   }
@@ -4949,6 +4951,7 @@
     tap('touch-msl-btn', function() { _acx.fire(); _buzz(25); });
     tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
     tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
+    tap('touch-hud-btn', function() { if (gameState === 'playing') _toggleHud(); });
     // YAW toggle: sideways stick yaws (wings level) instead of banking into a turn
     var yawBtn = document.getElementById('touch-yaw-btn');
     function showYaw() { yawBtn.classList.toggle('on', flight.yawMode); yawBtn.textContent = flight.yawMode ? 'YAW ON' : 'YAW OFF'; }
@@ -8155,7 +8158,15 @@
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
+  // H / the HUD button: hide the HUD for a clean view (crosshair and touch controls stay).
+  // Only lasts for the current flight.
+  function _toggleHud(force) {
+    var off = typeof force === 'boolean' ? force : !document.body.classList.contains('hud-off');
+    document.body.classList.toggle('hud-off', off);
+    var b = document.getElementById('touch-hud-btn'); if (b) b.classList.toggle('on', off);
+  }
   function goHome() {
+    _toggleHud(false);
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'tutorial') _tut.cleanup();
     if (gameMode === 'explore') _explore.leave();
@@ -8371,6 +8382,7 @@
     if (e.code === 'KeyL' && !e.repeat) _toggleLinkFire();
     if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
     if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
+    if (e.code === 'KeyH' && !e.repeat && gameState === 'playing') _toggleHud();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
@@ -8458,6 +8470,7 @@
     var sliders = Array.prototype.slice.call(document.querySelectorAll('.tcsize-slider'));
     function apply() {
       document.body.style.setProperty('--tc-k', String(k));
+      if (typeof _applyUiScale === 'function') _applyUiScale();
       sliders.forEach(function(sl) { sl.value = k; sl.parentNode.querySelector('.sens-val').textContent = Math.round(k * 100) + '%'; });
     }
     sliders.forEach(function(sl) {
