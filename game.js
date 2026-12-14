@@ -79,7 +79,7 @@
     { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', output:0.92, ability:'magnetar',
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
     { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
-      desc:'Campaign victory reward. EMP pulse and reactor overdrive in one.' },
+      desc:'Campaign victory reward. EMP pulse, reactor overdrive and an orbital strike in one.' },
   ];
 
   // Hulls hold most of the ship's HP. mass 1.0 is the reference airframe.
@@ -283,7 +283,7 @@
     cryo:        { id:'cryo',        name:'CRYO',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
     overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
     emp:         { id:'emp',         name:'EMP',    icon:'◎', cd:24, dur:0, desc:'Stun enemies within 45m for 2.5s.' },
-    cataclysm:   { id:'cataclysm',   name:'CATACLYSM',    icon:'✸', cd:32, dur:4, desc:'EMP within 30m, then overdrive for 4s.' },
+    cataclysm:   { id:'cataclysm',   name:'CATACLYSM',    icon:'✸', cd:32, dur:4, desc:'EMP within 30m, overdrive for 4s, and an orbital strike on your target (or whatever is in front of you) 1.5s later.' },
     blink:       { id:'blink',       name:'BLINK',  icon:'⇥', cd:8,  dur:0, desc:'Teleport 70m straight ahead. Missiles chasing you lose track.' },
     triage:      { id:'triage',      name:'TRIAGE', icon:'✚', cd:24, dur:0, desc:'Restore 25% of your hull and 50% to every wingman within 150m.' },
     overclock:   { id:'overclock',   name:'OVERCLOCK',    icon:'⏩', cd:22, dur:5, desc:'Guns fire 60% faster and build 30% less heat for 5s.' },
@@ -2747,7 +2747,7 @@
     switch (ability.id) {
       case 'cryo':      heat = 0; overheated = false; break;
       case 'emp':       _empPulse(45); break;
-      case 'cataclysm': _empPulse(30); break;
+      case 'cataclysm': _empPulse(30); _useNewAbility('skyfall'); break;
       default:          _useNewAbility(ability.id);
     }
     _muzzleFlash(0x88ddff, 10, 30, 160);
@@ -8403,8 +8403,8 @@
     dampers: 1.6,           // 1/s: sideways/vertical drift decays
     cornerSpeed: 0.65,      // fraction of top speed where turning is sharpest
     levelAssist: 0.55,      // 1/s: gently rolls wings-level when not rolling
-    autoBank: 0.75,         // rad of bank per full sideways stick (touch)
-    cursorBank: 1.15,       // rad of bank per full sideways cursor (~65°): roll is built into cursor steering
+    autoBank: Math.PI / 2,  // rad of bank per full sideways stick (touch): a sharp 90°
+    cursorBank: Math.PI / 2, // rad of bank per full sideways cursor (90°): roll is built into cursor steering
     heave: 22,              // m/s² of vertical-thruster push (F/C); the dampers cap it near 14 m/s
   };
   var flight = {
@@ -8436,6 +8436,25 @@
       sl.addEventListener('keydown', function(e) { if (e.key !== 'Escape') e.stopPropagation(); });
     });
     show();
+  }());
+  // Touch CONTROL SIZE (pause menu + controls sheet), saved per device
+  (function() {
+    var k = 1;
+    try { var v = parseFloat(localStorage.getItem('sa_tcsize')); if (v >= 0.6 && v <= 1.3) k = v; } catch (e) {}
+    var sliders = Array.prototype.slice.call(document.querySelectorAll('.tcsize-slider'));
+    function apply() {
+      document.body.style.setProperty('--tc-k', String(k));
+      sliders.forEach(function(sl) { sl.value = k; sl.parentNode.querySelector('.sens-val').textContent = Math.round(k * 100) + '%'; });
+    }
+    sliders.forEach(function(sl) {
+      sl.addEventListener('input', function() {
+        k = Math.max(0.6, Math.min(1.3, parseFloat(sl.value) || 1));
+        try { localStorage.setItem('sa_tcsize', String(k)); } catch (e) {}
+        apply();
+      });
+      sl.addEventListener('keydown', function(e) { if (e.key !== 'Escape') e.stopPropagation(); });
+    });
+    apply();
   }());
   var _aiQa = new THREE.Quaternion();   // scratch for eased AI turning
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
@@ -8493,7 +8512,7 @@
       // Touch YAW mode: sideways stick slides the nose flat, wings held level.
       var flat = flight.touchStick && flight.yawMode;
       var wantBank = flat ? 0 : -S.x * (flight.touchStick ? FLIGHT.autoBank : FLIGHT.cursorBank);
-      tRoll += (wantBank - bank) * (flat ? 3.5 : flight.touchStick ? 2.2 : 3.2) * (1 - Math.abs(_flFwd.y));
+      tRoll += (wantBank - bank) * (flat ? 3.5 : flight.touchStick ? 3.0 : 3.8) * (1 - Math.abs(_flFwd.y));
     }
 
     // Rotational inertia: angular velocity eases toward the commanded rates
@@ -8509,7 +8528,7 @@
     fwdSpd = flight.vel.dot(_flFwd);
     var target = thr * cruise * (burn ? 2.2 : boosting ? BOOST.mult : 1);
     fwdSpd += (target - fwdSpd) * (1 - Math.exp(-FLIGHT.spool * dt));
-    if (hiG) fwdSpd *= Math.exp(-0.55 * dt);
+    if (hiG) fwdSpd *= Math.exp(-1.4 * dt);       // a high-G turn costs real speed: you settle near half speed
     _flLat.copy(flight.vel).addScaledVector(_flFwd, -flight.vel.dot(_flFwd)).multiplyScalar(Math.exp(-FLIGHT.dampers * dt));
     // Vertical thrusters (5th axis): push straight along the ship's up axis
     flight.heaveIn = flight.heaveKey || flight.heaveTouch;
@@ -11843,48 +11862,59 @@
     function K(k) { return '<kbd>' + k + '</kbd>'; }
     // Each step: title, how-to (PC / touch), set-up, and a check that returns true when done
     var STEPS = [
-      { t: 'STEER', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
-        tc: 'Drag on the left half of the screen to steer. Fly through the rings.',
-        setup: function() { makeRings(3, 95, 24); }, check: ringsDone },
       { t: 'THROTTLE UP', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
         tc: 'Slide the throttle on the left edge all the way up.',
+        show: ['touch-throttle-btn'], keys: 'W/S THROTTLE',
         check: function() { return flight.throttle > 0.95; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
+      { t: 'STEER', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
+        tc: 'Drag on the left half of the screen to steer. Fly through the rings.',
+        keys: 'MOUSE STEER',
+        setup: function() { makeRings(3, 95, 24); }, check: ringsDone },
       { t: 'THROTTLE DOWN', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
         tc: 'Now slide it back down below 30%. Slower means tighter turns.',
         check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
       { t: 'ROLL', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll.',
         tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll.',
+        keys: 'A/D ROLL',
         check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
       { t: 'YAW', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
+        show: ['touch-yaw-btn'], keys: 'Q/E YAW',
         check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
       { t: 'VERTICAL THRUSTERS', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
         tc: 'Hold UP or DN (beside the throttle) to thrust straight up or down without pitching the nose. Great for dodging and lining up shots. Try both.',
+        show: ['touch-up-btn', 'touch-dn-btn'], keys: 'F/C UP/DOWN',
         check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
         prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
       { t: 'AFTERBURNER', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
+        show: ['touch-boost-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
       { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
+        show: ['touch-hig-btn'], keys: 'T HIGH-G',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
       { t: 'GUNS', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
         tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge. (Tap LINK any time so either button fires both.)',
+        show: ['touch-lfire-btn', 'touch-fire-btn', 'touch-link-btn'], keys: 'L/R CLICK GUNS · L LINK',
         setup: function() { makeDummies(3, 140); },
         check: function() { if (_trig[0]) flag = true; if (_trig[1]) flag2 = true; return flag && flag2 && dummiesDone(); },
         prog: function() { return dummyProg() + ' · LEFT ' + (flag ? '✓' : '–') + ' RIGHT ' + (flag2 ? '✓' : '–'); } },
       { t: 'MISSILES', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
         tc: 'Tap TGT to pick the drone and keep it in front of you until it says LOCK, then tap MSL to fire. Finish it off.',
+        show: ['touch-tgt-btn', 'touch-msl-btn'], keys: 'TAB TARGET · R MISSILE',
         setup: function() { makeDummies(1, 260); mslSeen = false; },
         check: function() { if (_acx.state.msls.length) mslSeen = true; return mslSeen && dummiesDone(); }, prog: function() { return mslSeen ? 'missile away' : 'fire a missile'; } },
       { t: 'SHIP ABILITY', pc: 'Press ' + K('G') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
         tc: 'Tap ABILITY for your ship ability. Yours depends on your core: right now it is a shield.',
+        show: ['touch-ability-btn'], keys: 'G ABILITY',
         check: function() { return _abT > 0 || _abCd > 0; } },
       { t: 'CAMERA', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
         tc: 'Tap CAM to switch between the cockpit and the chase camera. Use whichever you like.',
+        show: ['touch-cam-btn'], keys: 'V CAMERA',
         setup: function() { camStart = camView; }, check: function() { return camView !== camStart; } }
     ];
 
@@ -11962,6 +11992,29 @@
     function dummiesDone() { return dummies.length > 0 && dummies.every(function(e) { return enemies.indexOf(e) < 0; }); }
     function dummyProg() { var k = dummies.filter(function(e) { return enemies.indexOf(e) < 0; }).length; return k + ' / ' + dummies.length; }
 
+    // ── Controls appear one step at a time and stay once taught ──
+    var deskHint = null;
+    function reveal(upTo) {
+      document.body.classList.add('tut-reveal');
+      var keys = [];
+      for (var i = 0; i <= upTo; i++) {
+        (STEPS[i].show || []).forEach(function(id) {
+          var el = E(id); if (!el || el.classList.contains('tut-show')) return;
+          el.classList.add('tut-show', 'tut-new');
+          setTimeout(function() { el.classList.remove('tut-new'); }, 2400);
+        });
+        if (STEPS[i].keys) keys.push(STEPS[i].keys);
+      }
+      var h = document.querySelector('#speed-hint .hint-desk');
+      if (h) { if (deskHint === null) deskHint = h.textContent; h.textContent = keys.join(' · '); }
+    }
+    function unreveal() {
+      document.body.classList.remove('tut-reveal');
+      Array.prototype.forEach.call(document.querySelectorAll('.tut-show'), function(el) { el.classList.remove('tut-show', 'tut-new'); });
+      var h = document.querySelector('#speed-hint .hint-desk');
+      if (h && deskHint !== null) { h.textContent = deskHint; deskHint = null; }
+    }
+
     // ── Guide marker: the next ring or drone, clamped to the screen edge ──
     function tickMark() {
       var tgt = rings[ringIdx] ? rings[ringIdx].m.position : null;
@@ -11983,6 +12036,7 @@
       acc = 0; acc2 = 0; flag = false; flag2 = false; stepT = 0;
       clearRings();
       if (s.setup) s.setup();
+      reveal(step);
       dom.step.textContent = 'FLIGHT SCHOOL · ' + (step + 1) + ' / ' + STEPS.length;
       dom.title.textContent = s.t;
       dom.text.innerHTML = touch ? s.tc : s.pc;
@@ -12028,6 +12082,7 @@
     // Called from goHome too, so leaving through the pause menu cleans up
     function cleanup() {
       step = -1; finishT = 0;
+      unreveal();
       clearRings(); clearDummies();
       if (dom) { dom.card.style.display = 'none'; dom.mark.style.display = 'none'; dom.done.style.display = 'none'; dom.intro.style.display = 'none'; }
     }
