@@ -20,7 +20,7 @@
   // hard-code these, so stats are derived from the style, not set per weapon).
   var STYLE_PROJ = {
     'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
-    'gatling':1, 'burst-3':3, 'burst-4':4, 'shot-4':4, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
+    'gatling':1, 'burst-3':3, 'burst-4':4, 'shot-4':4, 'flak-50':50, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
     'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
@@ -199,8 +199,8 @@
       desc:'Refracts one charge into six pellets across the spectrum. Some land critical.',
       wep:{ style:'spread-6',     rate:0.20,  dmg:11,  spd:105, col:0xffffff, heat:16, rainbow:true, crit:20 } },
     { id:'bees',     name:'NANITE',   size:'M', cost:12500, rarity:'epic',
-      desc:'Homing shotgun: four nanite clusters blast out in a cone at once, then each one hunts down the nearest hull. No lock needed.',
-      wep:{ style:'shot-4',       rate:0.24,  dmg:10,  spd:55,  col:0xffdd00, heat:13.5, seek:1.5, wobble:7 } },
+      desc:'Nanite flak: fifty fast pellets in a wide cone. Unguided and short-ranged, devastating up close.',
+      wep:{ style:'flak-50',      rate:0.42,  dmg:7,   spd:300, col:0xffdd00, heat:23.6, life:0.55, cone:0.22 } },
     { id:'rockets',  name:'HORNET', size:'M', cost:11000, rarity:'rare',
       desc:'Three unguided micro-rockets. Slow off the rail, then they burn hard and detonate.',
       wep:{ style:'burst-3',      rate:0.22,  dmg:20,  spd:30,  col:0xff8844, heat:11.5, accel:3.2, wobble:7, area:4 } },
@@ -328,6 +328,7 @@
       case 'missile':     return 4.0 * w.dmg;
       case 'beam':        return w.dmg;
       case 'apex-beam':   return w.dmg * 1.7;   // 70% of seconds crit for 2x
+      case 'flak-50':     return 50 * w.dmg / w.rate * 0.3;   // a wide cone: ~30% of the pellets land at fighting range
       case 'revoker':     return 1.5 * w.dmg / (2 * w.maxRange / w.spd); // the return pass doesn't always connect
       case 'venom-burst': return 2 * (w.dmg + w.dot * 5);
       case 'plasma-orb':  return 3 * 7 * w.dmg / 3;
@@ -7386,6 +7387,7 @@
       case 'burst-3':       _fireBurst3();       break;
       case 'burst-4':       _fireBurst4();       break;
       case 'shot-4':        _fireHomingShot();   break;
+      case 'flak-50':       _fireFlak50();       break;
       case 'quad-fan':      _fireQuadFan();      break;
       case 'spread-5':      _fireSpread5();      break;
       case 'spread-6':      _fireSpread6();      break;
@@ -7623,6 +7625,18 @@
       _spawnBolt(_geoCache.cannon, wep.col, p0.clone(), dir, wep.spd, wep.dmg, BULLET_LIFE, false, 0);
     }
     _muzzleFlash(wep.col, 7, 18, 70);
+  }
+
+  // ── NANITE: 50 unguided pellets, fast, in a wide cone (uniform over the disc)
+  function _fireFlak50() {
+    var p0 = camera.position.clone().addScaledVector(_fwd, 2.0);
+    var right = _right.clone(), up = new THREE.Vector3().crossVectors(right, _fwd).normalize(), cone = wep.cone || 0.22;
+    for (var i = 0; i < 50; i++) {
+      var a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()) * cone;
+      var dir = _fwd.clone().addScaledVector(right, Math.cos(a) * r).addScaledVector(up, Math.sin(a) * r).normalize();
+      _spawnBolt(_geoCache.cannon, wep.col, p0.clone(), dir, wep.spd, wep.dmg, (wep.life || 0.55) * (0.85 + Math.random() * 0.3), false, 0);
+    }
+    _muzzleFlash(wep.col, 10, 24, 80);
   }
 
   // ── FALCON: 4-way fan — ±4° inner pair, ±12° outer pair ──────────────────
@@ -15313,6 +15327,7 @@
     l200: function(p) { _l200._jump(p); return _l200.phase(); },
     foe: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? { style: e.userData.style && e.userData.style.id, gun: e.userData.gun && e.userData.gun.id, hp: Math.round(e.userData.maxHp), d: Math.round(e.position.distanceTo(camera.position)), state: e.userData.ai && e.userData.ai.state, skill: e.userData.ai && +e.userData.ai.skill.toFixed(2) } : null; },
     eShots: function() { return eBullets.length; },
+    foeHp: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? e.userData.hp : null; },
     fitR: function() { return levelCfg && levelCfg.fitR; },
     killNear: function() { var bi = -1, bd = 1e9; for (var i = 0; i < enemies.length; i++) { if (enemies[i].userData.isBoss) continue; var d = enemies[i].position.distanceTo(camera.position); if (d < bd) { bd = d; bi = i; } } if (bi >= 0) killEnemy(bi); return bi; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
