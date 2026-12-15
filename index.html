@@ -1414,6 +1414,19 @@
       font: 600 13px 'Barlow Condensed', sans-serif; letter-spacing: 1.5px; color: rgba(231,234,238,0.75); text-shadow: 0 1px 4px #000; }
     #l2-help b { color: var(--accent); font-weight: 700; }
     body.touch #l2-help { bottom: auto; top: 54px; font-size: 12px; }
+    #l2-ctrl { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); display: none; pointer-events: auto;
+      width: min(460px, 90vw); padding: 22px 26px 20px; background: rgba(8,10,14,0.92); border: 1px solid rgba(240,168,58,0.55);
+      font: 600 15px 'Barlow', sans-serif; color: #e7eaee; }
+    #l2-ctrl h3 { margin: 0 0 14px; font: 700 22px 'Barlow Condensed', sans-serif; letter-spacing: 4px; color: var(--accent); }
+    #l2-ctrl div { display: flex; align-items: center; gap: 12px; margin: 8px 0; }
+    #l2-ctrl div span { color: #c9cfd6; }
+    #l2-ctrl kbd { min-width: 22px; text-align: center; padding: 3px 8px; border: 1px solid rgba(255,255,255,0.35); background: rgba(255,255,255,0.06);
+      font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: 1.5px; color: #fff; white-space: nowrap; }
+    #l2-ctrl em { flex: 0 0 112px; font-style: normal; }
+    #l2-ctrl p { margin: 14px 0 16px; font-size: 13px; color: #9aa3ad; } #l2-ctrl p b { color: #e7eaee; }
+    #l2-ctrl button { display: block; margin: 0 auto; padding: 10px 26px; cursor: pointer; background: rgba(240,168,58,0.16); border: 2px solid var(--accent);
+      color: #fff; font: 700 18px 'Barlow Condensed', sans-serif; letter-spacing: 3px; }
+    #l2-ctrl button kbd { margin-left: 10px; border-color: var(--accent); color: var(--accent); }
     #l2-pop { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: all 0.18s;
       font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: #fff; text-shadow: 0 0 12px rgba(0,0,0,0.9); }
     #l2-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }

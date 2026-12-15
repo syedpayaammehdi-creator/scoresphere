@@ -8901,10 +8901,10 @@
         '<button id="l2-act"></button><div id="l2-tell"></div>' +
         '<div id="l2-bars"><div class="l2-bar"><span>YOU</span><i><b id="l2-php"></b></i></div>' +
         '<div class="l2-bar l2-g"><span>GUARD</span><i><b id="l2-ghp"></b></i></div></div>' +
-        '<div id="l2-help"></div><div id="l2-pop"></div>';
+        '<div id="l2-help"></div><div id="l2-pop"></div><div id="l2-ctrl"></div>';
       document.body.appendChild(d);
       ui = { root: d, fade: E('l2-fade'), red: E('l2-red'), sub: E('l2-sub'), act: E('l2-act'), tell: E('l2-tell'),
-             bars: E('l2-bars'), php: E('l2-php'), ghp: E('l2-ghp'), help: E('l2-help'), pop: E('l2-pop') };
+             bars: E('l2-bars'), php: E('l2-php'), ghp: E('l2-ghp'), help: E('l2-help'), pop: E('l2-pop'), ctrl: E('l2-ctrl') };
       function act(e) { if (e) e.preventDefault(); if (actionWanted) { var f = actionWanted; actionWanted = null; ui.act.style.display = 'none'; f(); } }
       ui.act.addEventListener('click', act);
       ui.act.addEventListener('touchstart', act, { passive: false });
@@ -8947,7 +8947,7 @@
       if (savedFar) { [camera, _chaseCam].forEach(function(c) { if (c) { c.far = savedFar; c.updateProjectionMatrix(); } }); savedFar = 0; }
       document.body.classList.remove('l2-brawl', 'l2-scene');
       _brawlLabels(false);
-      if (ui) { ui.root.style.display = 'none'; ui.act.style.display = 'none'; ui.sub.style.opacity = '0'; ui.fade.style.transition = 'none'; ui.fade.style.opacity = '0'; ui.bars.style.display = 'none'; ui.help.style.display = 'none'; ui.tell.className = ''; }
+      if (ui) { ui.root.style.display = 'none'; ui.act.style.display = 'none'; ui.sub.style.opacity = '0'; ui.fade.style.transition = 'none'; ui.fade.style.opacity = '0'; ui.bars.style.display = 'none'; ui.help.style.display = 'none'; ui.ctrl.style.display = 'none'; ui.tell.className = ''; }
     }
     function _brawlLabels(on) {
       var l = E('touch-lfire-btn'), r = E('touch-fire-btn');
@@ -9193,13 +9193,30 @@
       ui.help.innerHTML = hasTouchScreen
         ? '<b>L JAB</b> / <b>R CROSS</b> punch · <b>drag sideways</b> slip · <b>drag down</b> guard up'
         : '<b>Left / right click</b> jab / cross · <b>A / D</b> or mouse sideways: slip · <b>S</b> guard up';
-      pop('FIGHT!', 'big');
       bars();
+      // PC: the plane controls just turned into boxing controls, so spell them out once
+      // before the first punch. The fight is frozen until the card is dismissed.
+      if (!hasTouchScreen && !ctrlSeen) {
+        ctrlSeen = true; B.intro = true;
+        ui.ctrl.innerHTML = '<h3>BOXING CONTROLS</h3>' +
+          '<div><em><kbd>LEFT CLICK</kbd></em><span>Jab — quick, light</span></div>' +
+          '<div><em><kbd>RIGHT CLICK</kbd></em><span>Cross — slower, heavy</span></div>' +
+          '<div><em><kbd>A</kbd> <kbd>D</kbd></em><span>Slip left / right (or flick the mouse sideways)</span></div>' +
+          '<div><em><kbd>S</kbd></em><span>Guard up — blocks most of a hit, but you can\'t punch</span></div>' +
+          '<p>Watch for his tell: slip <b>away from the hook</b>, then counter while he\'s off balance.</p>' +
+          '<button>FIGHT <kbd>CLICK</kbd></button>';
+        ui.ctrl.style.display = 'block';
+        var go = function() { ui.ctrl.style.display = 'none'; B.intro = false; B.st0 = t; _trigTap[0] = _trigTap[1] = false; pop('FIGHT!', 'big'); };
+        ui.ctrl.querySelector('button').addEventListener('click', function(e) { e.preventDefault(); if (actionWanted === go) { actionWanted = null; go(); } });
+        actionWanted = go;
+      } else pop('FIGHT!', 'big');
     }
+    var ctrlSeen = false;
     var G_HP = 170;
     function bars() { ui.php.style.width = Math.max(0, B.pHp) + '%'; ui.ghp.style.width = Math.max(0, B.gHp / G_HP * 100) + '%'; }
     function tickBrawl(dt, mdx) {
       var g = guard, U = g.userData, wind = hasTouchScreen ? 0.78 : 0.62;
+      if (B.intro) { B.st0 = t; return; }
       // ── Inputs from the flight controls ──
       B.mx = (B.mx + mdx * 0.006) * Math.exp(-7 * dt);
       var sx = flight.touchStick ? flight.touchStick.x : B.mx, sy = flight.touchStick ? flight.touchStick.y : 0;
