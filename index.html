@@ -1357,6 +1357,28 @@
     #touch-warp-btn { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 1); border-color: rgba(88,214,255,0.8); color: #8fe4ff; background: rgba(0,30,50,0.4); }
     #touch-nav-btn  { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 2); }
     #touch-scan-btn { bottom: calc(var(--tc-b) + (var(--tc-sm) + var(--tc-gap)) * 3); }
+
+    /* ── Titles back in Orbitron (the original title face); body text stays Barlow ── */
+    .wm-text, .title, .hangar-title, .campaign-title, .go-title, .pause-title, .training-title, .lc-title, .victory-title,
+    #rq-title, .ti-title, #ch-title, #lore-title, #wave-msg, #exs-title, #tut-title, .cs-head, .fr-head {
+      font-family: 'Orbitron', 'Barlow Condensed', sans-serif !important;
+    }
+    .wm-text { font-weight: 900; font-size: 34px; letter-spacing: .04em; gap: 12px; }
+    .wm-text .wm-c { font-weight: 700; font-size: .5em; letter-spacing: .12em; }
+    .go-title, .pause-title, .training-title, .lc-title, .victory-title, #rq-title { font-weight: 900; letter-spacing: .08em !important; }
+    .go-title { font-size: 52px; } .victory-title { font-size: 48px; } .pause-title { font-size: 36px; }
+    .campaign-title { font-weight: 900; font-size: 38px; letter-spacing: 8px; }
+    .hangar-title { font-weight: 700; font-size: 24px; letter-spacing: 8px; }
+    #exs-title, #tut-title, .cs-head, .fr-head { font-weight: 700; letter-spacing: .06em; }
+    #tut-title { font-size: 19px; } .cs-head, .fr-head { font-size: 18px; }
+    #wave-msg { font-weight: 900; }
+    @media (max-width: 760px), (max-height: 520px) {
+      .wm-text { font-size: 24px; gap: 8px; }
+      .go-title { font-size: 34px; } .victory-title { font-size: 32px; } .pause-title { font-size: 26px; }
+      .campaign-title { font-size: 26px; letter-spacing: 5px; } .hangar-title { font-size: 15px; letter-spacing: 4px; }
+      #wave-msg { font-size: 26px !important; letter-spacing: 4px !important; }
+      #tut-title { font-size: 16px; }
+    }
   </style>
 </head>
 <body>
