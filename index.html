@@ -178,7 +178,6 @@
     #chat-send { padding:0 14px; border:1px solid rgba(0,221,255,0.55); border-radius:3px; background:rgba(0,221,255,0.12); color:#00ddff;
       font:700 10px 'Barlow Condensed', sans-serif; letter-spacing:2px; cursor:pointer; }
     #chat-send:disabled, #chat-input:disabled { opacity:0.4; cursor:default; }
-    #home-skill-rating { font:8px/1 'Barlow Condensed', sans-serif; letter-spacing:3px; color:rgba(255,200,0,0.55); margin-top:6px; }
 
     /* ── Training Hub ── */
     #training-screen { background: radial-gradient(ellipse at center, rgba(0,8,22,0.97) 0%, rgba(0,0,0,0.99) 100%); display:none; flex-direction:column; overflow:hidden; }
@@ -1064,7 +1063,6 @@
     .pc-stats { display: flex; gap: 22px; }
     .pc-stats span + span { display: block; margin-top: 4px; }
     #home-chips, #home-hs { font: 600 17px/1 var(--cond) !important; color: var(--ink) !important; letter-spacing: .03em !important; text-shadow: none !important; margin: 0 !important; }
-    #home-skill-rating { font: 500 12px/1.3 var(--body) !important; color: var(--ink-3) !important; letter-spacing: 0 !important; margin: 0 !important; }
     #home-rank { margin: 0; font: 500 12px/1 var(--body); letter-spacing: 0; color: var(--ink-2); gap: 10px; }
     #home-rank:empty { display: none; }
     .rank-badge { border-radius: 2px; font: 700 13px/1 var(--cond); letter-spacing: .1em; padding: 4px 8px; text-shadow: none !important; }
@@ -1175,7 +1173,6 @@
       /* landscape phone: two-column menu so it fits without scrolling */
       #main-menu { display: block; columns: 2; column-gap: 28px; width: min(620px, 100%); }
       .menu-item { display: block; }
-      #home-skill-rating { display: none; }
     }
     body.portrait #home-screen .home-top { flex-direction: column; }
 
@@ -1535,7 +1532,6 @@
           <div><span class="pc-label">Credits</span><span id="home-chips"></span></div>
           <div><span class="pc-label">Best run</span><span id="home-hs"></span></div>
         </div>
-        <div id="home-skill-rating"></div>
       </div>
       </div>
     </header>

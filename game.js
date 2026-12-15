@@ -1549,17 +1549,15 @@
     return Math.max(0, Math.min(1, (c.power - s.power) / (s.power * 1.1)));
   }
 
-  // Effective difficulty 1-10: player skill plus up to 2.5 tiers for ship power
-  // (rarity and upgrades), so a stronger ship meets stronger enemies.
-  function _skillTier() {
-    var powPts = Math.round(_shipPowerFrac() * 25);
-    var total = Math.min(100, _skillRating + powPts);
-    return Math.max(1, Math.min(10, Math.floor(total / 10) + 1));
+  // Unranked 5v5 difficulty 4-10, from ship power alone (rarity and upgrades):
+  // a stronger ship meets stronger bots. No hidden skill rating any more.
+  function _teamTier() {
+    return Math.max(1, Math.min(10, 4 + Math.round(_shipPowerFrac() * 6)));
   }
 
   // Returns a scaled enemy config for the adaptive team battle
   function _adaptedTeamEnemyCfg() {
-    var t = (_skillTier() - 1) / 9; // 0 (easiest) → 1 (hardest)
+    var t = (_teamTier() - 1) / 9; // 0 (easiest) → 1 (hardest)
     return {
       col: 0xbb1100, emit: 0x3a0000, fireCol: 0xff3300,
       hp:         Math.round(90  + t * 400),   // 90 → 490
@@ -1572,15 +1570,6 @@
     };
   }
 
-  // Update skill rating after a 5v5 match
-  function _updateSkillRating(weWon, teamKills, enemyKills, personalKills) {
-    var kd = teamKills / Math.max(1, enemyKills);
-    var winDelta  = weWon ? 10 : -8;
-    var kdDelta   = Math.round((kd - 1) * 6);
-    var killBonus = Math.min(7, Math.round(personalKills * 0.5));
-    var delta = winDelta + kdDelta + killBonus;
-    _skillRating = Math.max(0, Math.min(100, _skillRating + delta));
-  }
   // Map state
   var _teamMapObjs      = [];
   var _teamMapBoundary  = 0;
@@ -4630,7 +4619,7 @@
     for (var i = 0; i < 4; i++) spawnAlly(i);
     spawnQ = 5; spawnCd = 0.4; spawnInt = 0.5;
     _pvp.begin();            // online: real players take their slots; AI fills the rest
-    var _tier = _skillTier();
+    var _tier = _teamTier();
     showWaveMsg(_map.name + '  ·  ' + (_map.biome.title || '') + '  ·  TIER ' + _tier);
     if (_map.biome.brief) setTimeout(function() { if (gameMode === 'team' && _planet) _acx.radio('OVERWATCH', _map.biome.brief); }, 2600);
     allyHudEl.style.display = 'flex';
@@ -5111,14 +5100,10 @@
     if (_os) { teamPlayerKills = _os.ours; teamEnemyKills = _os.theirs; }
     var weWon = teamPlayerKills >= teamEnemyKills;
     var earned = weWon ? 1200 + teamPlayerKills * 50 : 200 + teamPlayerKills * 20;
-    var _prevRating = _skillRating;
-    _updateSkillRating(weWon, teamPlayerKills, teamEnemyKills, kills);
     chips += earned; saveProgress();
-    var _ratingDelta = _skillRating - _prevRating;
-    var _ratingStr = 'SKILL RATING: ' + _skillRating + '/100  (' + (_ratingDelta >= 0 ? '+' : '') + _ratingDelta + ')  ·  TIER ' + _skillTier();
     lcLevelEl.textContent = weWon ? '⚔ TEAM BATTLE — VICTORY!' : '⚔ TEAM BATTLE — DEFEAT';
     lcChipsEl.textContent = 'OUR KILLS: ' + teamPlayerKills + '   ENEMY KILLS: ' + teamEnemyKills + '   YOUR KILLS: ' + kills;
-    lcTotalEl.textContent = '+' + earned.toLocaleString() + ' CHIPS  ·  ' + _ratingStr;
+    lcTotalEl.textContent = '+' + earned.toLocaleString() + ' CHIPS';
     document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
     lvlcompEl.style.display = 'flex';
   }
@@ -8311,7 +8296,7 @@
       var fr = levelCfg && levelCfg.fitR ? levelCfg.fitR : 1;    // stronger ship, sharper pilots
       return Math.max(0.05, Math.min(1, base + (fr - 1) * 0.22));
     }
-    if (gameMode === 'team') return 0.08 + 0.72 * (_skillTier() - 1) / 9;
+    if (gameMode === 'team') return 0.08 + 0.72 * (_teamTier() - 1) / 9;
     if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
     return 0.4;
   }
@@ -10059,12 +10044,6 @@
     var top = getHS();
     homeHsEl.textContent    = top.length ? top[0].toLocaleString() : '—';
     homeChipsEl.textContent = chips.toLocaleString();
-    var _srEl = document.getElementById('home-skill-rating');
-    if (_srEl) {
-      var _labels = ['Recruit','Cadet','Pilot','Ace','Veteran','Elite','Legend'];
-      var _label = _labels[Math.min(6, Math.floor(_skillRating / 15))];
-      _srEl.textContent = 'Skill ' + _skillRating + '/100 · ' + _label + ' · facing tier ' + _skillTier() + ' enemies';
-    }
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
@@ -15246,7 +15225,7 @@
       mounts: mounts.map(function(m) { return { id: m.w.partId, slot: m.slot, cd: m.cd }; }), primary: primaryMount,
       bullets: pBullets.length }; },
     social: _social,
-    skillTier: function() { return _skillTier(); },
+    skillTier: function() { return _teamTier(); },
     build: function() { return build && _copyBuild(build); },
     setBuildRaw: function(b) { build = b; applyShip(); },
     grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
