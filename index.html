@@ -558,6 +558,13 @@
     body.touch #hud-heat, body.touch #missile-hud { bottom: var(--tc-hud-b, 260px); }
     body.touch #venom-hud { bottom: calc(var(--tc-hud-b, 260px) + 40px); }
     body.touch #touch-steer-hint { bottom:140px; }
+    #music-thanks { position:fixed; top:22px; left:50%; z-index:99990; display:flex; align-items:center; gap:10px; pointer-events:none;
+      transform:translate(-50%,-12px); opacity:0; transition:opacity .5s ease, transform .5s ease;
+      font:500 15px/1.2 'Barlow', 'Segoe UI', sans-serif; color:#e7eaee; white-space:nowrap;
+      background:rgba(10,13,17,0.88); border:1px solid rgba(231,234,238,0.16); border-left:3px solid #f0a83a; border-radius:2px; padding:10px 16px; }
+    #music-thanks b { color:#f0a83a; font-weight:600; }
+    #music-thanks .mt-note { color:#f0a83a; font-size:17px; }
+    #music-thanks.show { opacity:1; transform:translate(-50%,0); }
     #rotate-hint { display:none; position:fixed; inset:0; z-index:99999; background:rgba(0,0,10,0.92);
       flex-direction:column; align-items:center; justify-content:center; gap:14px;
       font:13px 'Barlow Condensed', sans-serif; letter-spacing:3px; color:#00eeff; text-align:center; padding:24px; }
@@ -1952,6 +1959,8 @@
     <button id="touch-act-btn">ACT</button>
   </div>
 
+  <!-- Shown briefly on launch (see the end of this file) -->
+  <div id="music-thanks" aria-live="polite"><span class="mt-note">♪</span><span>Soundtrack by <b>lchavasse</b> · thank you!</span></div>
   <div id="rotate-hint"><b>⟳</b>ROTATE YOUR DEVICE<br>Aegis Ops: 3169 plays best in landscape</div>
 
   <script src="lib/three.min.js"></script>
@@ -1966,5 +1975,15 @@
   <script src="config.js"></script>
   <script src="js/terrain.js"></script>
   <script src="game.js"></script>
+<script>
+  // Thank the composer for a few seconds on launch
+  (function () {
+    var el = document.getElementById('music-thanks');
+    if (!el) return;
+    setTimeout(function () { el.classList.add('show'); }, 700);
+    setTimeout(function () { el.classList.remove('show'); }, 4700);
+    setTimeout(function () { el.style.display = 'none'; }, 5400);
+  }());
+</script>
 </body>
 </html>
