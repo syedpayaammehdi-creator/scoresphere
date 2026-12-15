@@ -17,7 +17,7 @@ const { cleanBuild, cleanSkin } = require('./skin.js');
 
 const SNAP_HZ = 8;
 const LOBBY_MAX = 16;
-const SYSTEMS = 8;
+const SYSTEMS = 12;           // the lore cluster (game.js LORE_SYS)
 const POS_LIMIT = 20000;
 const CHALLENGE_RANGE = 800;      // m between the two pilots to challenge
 const INVITE_MS = 20000;

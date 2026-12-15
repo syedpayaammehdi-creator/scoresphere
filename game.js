@@ -2112,7 +2112,11 @@
   document.getElementById('trial-exit-btn').addEventListener('click',  exitTrial);
   document.getElementById('team-btn').addEventListener('click',         _showBattleDialog);
   document.getElementById('cp-back-btn').addEventListener('click',     closeCampaign);
-  document.getElementById('cp-new-btn').addEventListener('click',      function() { showLoreScreen(1); });
+  document.getElementById('cp-new-btn').addEventListener('click',      function() {
+    // Restarting wipes the journey (not your best level or chips): ask twice
+    if (_explore.journeyInfo().beat > 0 && !this.dataset.armed) { this.dataset.armed = '1'; this.textContent = 'TAP AGAIN: RESTART FROM KEPLER STATION'; return; }
+    startJourney(true);
+  });
   document.getElementById('lc-next-btn').addEventListener('click', function() {
     if (gameMode === 'team') {
       document.getElementById('lc-next-btn').textContent = 'NEXT LEVEL →';
@@ -2122,14 +2126,21 @@
       showLoreScreen(campaignLevel + 1);
     }
   });
-  document.getElementById('lore-engage-btn').addEventListener('click', function() { startCampaignLevel(pendingLoreLevel); });
+  document.getElementById('lore-engage-btn').addEventListener('click', function() {
+    if (_explore.briefing()) {
+      if (_explore.engage() === 'final') { _explore.leave(); startCampaignLevel(CAMPAIGN_MAX); }
+      return;
+    }
+    startCampaignLevel(pendingLoreLevel);
+  });
   document.getElementById('lore-leave-btn').addEventListener('click',  function() {
+    if (_explore.briefing()) { _explore.backOff(); return; }
     loreEl.style.display = 'none';
     homeEl.style.display = 'none';
     campaignEl.style.display = 'flex';
   });
   document.getElementById('victory-home-btn').addEventListener('click',goHome);
-  document.getElementById('victory-replay-btn').addEventListener('click', function() { showLoreScreen(1); });
+  document.getElementById('victory-replay-btn').addEventListener('click', function() { document.getElementById('victory-screen').style.display = 'none'; startJourney(true); });
 
   // ── Accounts (verified by the server; progress still saves locally per pilot) ─
   // The server owns usernames and passwords, so names can't be impersonated and
@@ -2349,8 +2360,10 @@
 
   // Campaign hull scales with sector level, mirroring the player damage scale,
   // so late sectors stay a fight rather than becoming one-shot territory.
+  // A campaign fight: the old level list, or a hunter duel out on the journey
+  function _campFight() { return gameMode === 'campaign' || (gameMode === 'explore' && _explore.inDuel()); }
   function _modeMaxHp() {
-    var m = gameMode === 'campaign' ? 1 + 0.035 * (campaignLevel - 1) : 1;
+    var m = (gameMode === 'campaign' || (gameMode === 'explore' && _explore.camp())) ? 1 + 0.035 * (campaignLevel - 1) : 1;
     return Math.round(buildMaxHp * m);
   }
 
@@ -4140,8 +4153,10 @@
     hangarEl.style.display = 'flex';
     renderHangar();
   }
+  var _hangarReturn = null;     // set when the hangar was opened from a journey checkpoint
   function closeHangar() {
     hangarEl.style.display = 'none';
+    if (_hangarReturn) { var back = _hangarReturn; _hangarReturn = null; back(); return; }
     homeEl.style.display   = '';
     updateHomeInfo();
   }
@@ -5120,26 +5135,24 @@
     updateHomeInfo();
   }
   function renderCampaign() {
-    if (campaignBestLevel >= CAMPAIGN_MAX) {
+    var J = _explore.journeyInfo(), newBtn = document.getElementById('cp-new-btn');
+    newBtn.textContent = 'NEW JOURNEY FROM KEPLER STATION'; newBtn.dataset.armed = '';
+    if (campaignBestLevel >= CAMPAIGN_MAX && J.beat >= CAMPAIGN_MAX - 1) {
       cpProgressEl.textContent  = '★  CAMPAIGN COMPLETE  ★';
-      cpContinueBtn.textContent = 'PLAY AGAIN (LVL 1)';
-      cpContinueBtn.dataset.resumeLevel = '1';
-    } else if (campaignBestLevel > 0) {
-      cpProgressEl.textContent  = 'PROGRESS: LEVEL ' + campaignBestLevel + ' / ' + CAMPAIGN_MAX;
-      cpContinueBtn.textContent = 'CONTINUE  (LVL ' + (campaignBestLevel + 1) + ')';
-      cpContinueBtn.dataset.resumeLevel = campaignBestLevel + 1;
+      cpContinueBtn.textContent = 'RETURN TO THE WALL';
+    } else if (J.beat > 0) {
+      cpProgressEl.textContent  = J.day + ' · ' + J.sector + '  ·  ' + J.beat + ' / ' + (CAMPAIGN_MAX - 1) + ' HUNTERS DOWN';
+      cpContinueBtn.textContent = 'CONTINUE  ·  ' + J.sector;
     } else {
-      cpProgressEl.textContent  = 'NO PROGRESS SAVED';
+      cpProgressEl.textContent  = 'DEPART FROM KEPLER STATION';
       cpContinueBtn.style.display = 'none';
+      newBtn.textContent = 'BEGIN THE JOURNEY';
       return;
     }
     cpContinueBtn.style.display = '';
   }
 
-  document.getElementById('cp-continue-btn').addEventListener('click', function() {
-    var lvl = parseInt(this.dataset.resumeLevel || '1', 10);
-    showLoreScreen(lvl);
-  });
+  document.getElementById('cp-continue-btn').addEventListener('click', function() { startJourney(false); });
 
   // ── Touch controls ─────────────────────────────────────────────────────────
   var _touchFireHeld = false;
@@ -6562,7 +6575,7 @@
     var eFireCol    = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff6600);
     var eFireSpread = _eCfg ? _eCfg.fireSpread : 0.22;
 
-    var _fid = (gameMode === 'campaign' && levelCfg && levelCfg.style) ? levelCfg : null;
+    var _fid = (_campFight() && levelCfg && levelCfg.style) ? levelCfg : null;
     g.userData = {
       style: _fid ? _fid.style : null, gun: _fid ? _fid.gun : null,
       hp: eHp, maxHp: eHp, state: 'approach',
@@ -6594,7 +6607,7 @@
 
   var _lastBoss = null;
   // kind: 'aegis' (classic), 'dread' (the Syndicate Dreadnought, level 200's
-  // decoy) or 'big' (the real Aegis, town-sized, weak only at its right thruster)
+  // decoy) or 'big' (the real Aegis, town-sized, weak only at a small exhaust vent on its top deck)
   function spawnBoss(opts) {
     opts = opts || {};
     var kind = opts.kind || 'aegis', dread = kind === 'dread', big = kind === 'big';
@@ -6637,30 +6650,53 @@
       var n = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 10, 16), hull2); n.rotation.x = Math.PI / 2; n.position.set(p[0], p[1], 69); g.add(n);
       var gl = new THREE.Mesh(new THREE.CircleGeometry(3.8, 20), M(0x220a04, 0xff7a2a, 2.0)); gl.position.set(p[0], p[1], 74.2); g.add(gl);
     });
-    // The real Aegis: two huge outboard thrusters. The left one is armoured;
-    // the right one was never finished, and it's the only place that hurts it.
-    var weakRing = null, weakGlow = null, weakBox = null;
+    // The real Aegis: two huge outboard thrusters, both armoured. Its one flaw is
+    // a small exhaust vent on the top deck near the stern: hit that or nothing.
+    var weakRing = null, weakGlow = null, weakBox = null, gatlings = [], pods = [];
     if (big) {
       [-1, 1].forEach(function(s) {
-        var pod = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 30, 18), s > 0 ? hull2 : trim); pod.rotation.x = Math.PI / 2; pod.position.set(s * 27, -2, 58); g.add(pod);
+        var pod = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 30, 18), trim); pod.rotation.x = Math.PI / 2; pod.position.set(s * 27, -2, 58); g.add(pod);
         box(6, 4, 16, s * 21.5, -2, 50, hull2);
-        var noz = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24), s > 0 ? M(0x2a0c02, 0xff8a2a, 3.0) : M(0x120604, 0x803010, 0.6)); noz.position.set(s * 27, -2, 73.1); g.add(noz);
-        if (s < 0) {
-          for (var a = 0; a < 6; a++) {                      // armour plates bolted all round the left one
-            var an = a / 6 * Math.PI * 2, pl = box(5, 2, 26, s * 27 + Math.cos(an) * 8.2, -2 + Math.sin(an) * 8.2, 57, trim);
-            pl.rotation.z = an + Math.PI / 2;
-          }
-          hb(17, 17, 30, s * 27, -2, 58);
-        } else {
-          weakGlow = noz;
-          for (var v = 0; v < 4; v++) {                      // exposed, glowing coils on the right one
-            var coil = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.7, 8, 24), M(0x2a0c02, 0xff6a1a, 2.2)); coil.position.set(27, -2, 47 + v * 6.5); g.add(coil);
-          }
-          weakRing = new THREE.Mesh(new THREE.TorusGeometry(11, 0.9, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
-          weakRing.position.set(27, -2, 75); g.add(weakRing);
-          weakBox = { c: [27, -2, 58], h: [9, 9, 16], weak: true };
-          hit.unshift(weakBox);                              // tested first: it overlaps the sponson's tail
+        var noz = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24), M(0x2a0c02, 0xff8a2a, 2.4)); noz.position.set(s * 27, -2, 73.1); g.add(noz);
+        for (var a = 0; a < 6; a++) {                        // armour plates bolted all round
+          var an = a / 6 * Math.PI * 2, pl = box(5, 2, 26, s * 27 + Math.cos(an) * 8.2, -2 + Math.sin(an) * 8.2, 57, trim);
+          pl.rotation.z = an + Math.PI / 2;
         }
+        hb(17, 17, 30, s * 27, -2, 58);
+      });
+      // The vent: a recessed grille with glowing slats, heat ring on top
+      box(6.4, 0.8, 6.4, 0, 8.3, 60, trim);
+      var slatM = M(0x2a0c02, 0xff7a1a, 2.6);
+      for (var sl = 0; sl < 4; sl++) { var slat = box(4.6, 0.5, 0.7, 0, 8.6, 58.2 + sl * 1.2, slatM); weakGlow = slat; }
+      weakRing = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+      weakRing.rotation.x = Math.PI / 2; weakRing.position.set(0, 9.4, 60); g.add(weakRing);
+      weakBox = { c: [0, 8.8, 60], h: [2.6, 1.4, 2.6], weak: true };
+      hit.unshift(weakBox);                                  // tested first: it sits on the spine's hitbox
+      // Gatling turrets on the sponsons: six spinning barrels each
+      [-1, 1].forEach(function(s, i) {
+        var base = new THREE.Group(); base.position.set(s * 19, 3, -30); g.add(base);
+        var ring = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.6, 1.2, 12), trim); ring.position.y = 0.6; base.add(ring);
+        var head = new THREE.Group(); head.position.y = 2; base.add(head);
+        head.add(new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.2, 3.6), hull2));
+        var gun = new THREE.Group(); gun.position.set(0, 0.2, -1.6); head.add(gun);
+        var spin = new THREE.Group(); spin.position.z = -2.6; gun.add(spin);
+        for (var b = 0; b < 6; b++) {
+          var ba = b / 6 * Math.PI * 2, bar = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 5, 6), trim);
+          bar.rotation.x = Math.PI / 2; bar.position.set(Math.cos(ba) * 0.55, Math.sin(ba) * 0.55, 0); spin.add(bar);
+        }
+        var hub = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.9, 0.8, 10), hull2); hub.rotation.x = Math.PI / 2; hub.position.z = 1.6; spin.add(hub);
+        var tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), M(0x221a04, 0xffd84a, 0)); tip.position.set(0, 0, -5.4); gun.add(tip);
+        gatlings.push({ head: head, gun: gun, spin: spin, tip: tip, cd: 3 + i * 1.6, burst: 0, shot: 0, spinV: 0, order: i });
+      });
+      // Rocket pods on the spine: 3 x 3 tubes each
+      [-1, 1].forEach(function(s) {
+        var pod = box(6, 4.4, 6, s * 9, 10.2, 12, hull2);
+        var face = new THREE.Group(); face.position.set(s * 9, 10.2, 8.9); g.add(face);
+        for (var tx = -1; tx <= 1; tx++) for (var ty = -1; ty <= 1; ty++) {
+          var tube = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10), M(0x050506)); tube.position.set(tx * 1.6, ty * 1.25, 0); tube.rotation.y = Math.PI; face.add(tube);
+        }
+        var lamp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 0.2), M(0x220a04, 0xff8a3a, 0.4)); lamp.position.set(0, 2.2, -0.1); face.add(lamp);
+        pods.push({ face: face, lamp: lamp });
       });
     }
 
@@ -6706,7 +6742,8 @@
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
       dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
       range: big ? 2600 : 900, keep: big ? 1500 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: big ? 10 : AEGIS.beamR,
-      tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox
+      tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox,
+      gatlings: gatlings, pods: pods, rocketCd: 7, salvo: 0, salvoT: 0, podI: 0
     };
     if (big) _armourHp(g);
     g.lookAt(camera.position.x, g.position.y, camera.position.z);   // nose (-z) toward the player
@@ -6721,7 +6758,7 @@
     else _acx.radio('THE AEGIS', 'You came all this way, Arden. Look at me. Look how small you are.', true);
   }
 
-  // The real Aegis only takes full damage at its right thruster. Every hit that
+  // The real Aegis only takes full damage at its exhaust vent. Every hit that
   // finds the hull goes through _bossHit, which records which box it struck;
   // damage from anything else (beams, zaps, splash) counts if you're aiming at it.
   var _awO = new THREE.Vector3(), _awD = new THREE.Vector3();
@@ -6754,7 +6791,7 @@
           if (!weak) {
             v = cur - (cur - v) * 0.03;
             var now = performance.now();
-            if (now - pingT > 4500) { pingT = now; _acx.callout('ARMOURED — HIT THE RIGHT THRUSTER', 'miss'); }
+            if (now - pingT > 4500) { pingT = now; _acx.callout('ARMOURED — HIT THE EXHAUST VENT', 'miss'); }
           } else if (ud.weakRing) ud.weakRing.material.opacity = 1;
         }
         cur = v;
@@ -6803,6 +6840,7 @@
     // ── Movement: a slow capital ship. It turns toward you and creeps forward;
     //    it never runs, so you can always close in to hit it ──
     var desired = _bTmp2.copy(toP).normalize();
+    if (ud.big) { desired.y = 0; if (desired.lengthSq() < 1e-6) desired.set(0, 0, 1); desired.normalize(); }   // a town-sized ship turns flat: its top deck stays up
     if (boss.position.length() > ARENA_R * 0.6) desired.addScaledVector(_bTmp3.copy(boss.position).normalize(), -1.5).normalize();
     // nose is local -z
     _bM.lookAt(_bTmp3.set(0, 0, 0), desired, _yUp);          // matrix -z axis = desired = the nose
@@ -6847,6 +6885,8 @@
       lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / ud.tSpd) * 0.8);
     }
 
+    if (ud.big) _aegisGuns(boss, ud, dist, dt);
+
     // ── Spinal gun: a heavy shell now and then ──
     if ((ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
 
@@ -6870,7 +6910,63 @@
     _bossTrail = Math.max(pct, _bossTrail - dt * 18);
     bossHpFill.style.width = pct + '%';
     bossHpTrail.style.width = _bossTrail + '%';
-    bossHpPct.textContent = (ud.big ? 'RIGHT THRUSTER ' : 'HULL ') + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
+    bossHpPct.textContent = (ud.big ? 'EXHAUST VENT ' : 'HULL ') + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
+  }
+
+  // The real Aegis's extra guns: gatling turrets hose you in bursts, rocket pods
+  // fire salvos that home in for a few seconds and then fly straight (break
+  // hard and they overshoot)
+  var _aegisRocketGeo = new THREE.CylinderGeometry(0.55, 0.55, 4.6, 6);
+  function _aegisGuns(boss, ud, dist, dt) {
+    var fit = _shipFit().dmg, up = _bTmp2.set(0, 1, 0).applyQuaternion(boss.quaternion).clone();
+    var liveG = ud.phase === 1 ? 1 : 2, gapG = ud.phase === 1 ? 4.6 : ud.phase === 2 ? 3.6 : 2.6, gSpd = 300;
+    ud.gatlings.forEach(function(G) {
+      var lead = _bTmp3.copy(camera.position).addScaledVector(flight.vel, Math.min(3, dist / gSpd));
+      var lp = G.head.parent.worldToLocal(lead.clone());
+      var yaw = Math.atan2(-lp.x, -lp.z);
+      G.head.rotation.y += Math.max(-1.6 * dt, Math.min(1.6 * dt, ((yaw - G.head.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
+      var lp2 = G.head.worldToLocal(lead.clone());
+      G.gun.rotation.x = Math.max(-0.2, Math.min(1.3, Math.atan2(lp2.y, Math.hypot(lp2.x, lp2.z))));
+      G.spinV = G.burst > 0 ? Math.min(40, G.spinV + dt * 60) : Math.max(0, G.spinV - dt * 12);
+      G.spin.rotation.z += G.spinV * dt;
+      G.tip.material.emissiveIntensity = Math.max(0, G.tip.material.emissiveIntensity - dt * 8);
+      if (G.order >= liveG || dist > ud.range) { G.burst = 0; return; }
+      if (G.burst <= 0) {
+        if ((G.cd -= dt) > 0) return;
+        G.burst = ud.phase === 3 ? 2.8 : 2.2; G.cd = gapG; G.shot = 0.35;    // spin-up before the first round
+        if (G.order === 0) _acx.callout('GATLING', 'miss');
+      }
+      G.burst -= dt;
+      if ((G.shot -= dt) > 0) return;
+      G.shot = 1 / 14;
+      var tipW = G.tip.getWorldPosition(new THREE.Vector3());
+      var dir = new THREE.Vector3().subVectors(lead, tipW).normalize();
+      if (dir.dot(up) < -0.05) return;                         // the hull is in the way
+      dir.x += (Math.random() - 0.5) * 0.035; dir.y += (Math.random() - 0.5) * 0.035; dir.z += (Math.random() - 0.5) * 0.035; dir.normalize();
+      var m = new THREE.Mesh(ebGeo, _getEMat(0xffd84a));
+      m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.set(3, 9, 3); scene.add(m);
+      eBullets.push({ mesh: m, dir: dir, life: 9, spd: gSpd, dmg: AEGIS.turretDmg * 0.16 * BOSS_DMG_MULT * fit });
+      G.tip.material.emissiveIntensity = 4;
+    });
+    // Rockets
+    ud.pods.forEach(function(P) { P.lamp.material.emissiveIntensity = Math.max(0.4, P.lamp.material.emissiveIntensity - dt * 3); });
+    if (ud.salvo > 0) {
+      if ((ud.salvoT -= dt) <= 0) {
+        ud.salvoT = 0.16; ud.salvo--;
+        var P = ud.pods[ud.podI++ % ud.pods.length];
+        var src = P.face.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.4, -1));
+        var dir = new THREE.Vector3().subVectors(camera.position, src).normalize().addScaledVector(up, 0.6).normalize();
+        var m = new THREE.Mesh(_aegisRocketGeo, _getEMat(0xff8a3a));
+        m.position.copy(src); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.setScalar(3); scene.add(m);
+        eBullets.push({ mesh: m, dir: dir, life: 26, spd: 85, homing: 0.03, homeT: 3.6, rocket: true, dmg: AEGIS.turretDmg * 1.1 * BOSS_DMG_MULT * fit });
+        P.lamp.material.emissiveIntensity = 3;
+        _flashAt(0xff8a3a, 4, 40, src, 120);
+      }
+    } else if (dist < ud.range && (ud.rocketCd -= dt) <= 0) {
+      ud.rocketCd = ud.phase === 1 ? 8 : ud.phase === 2 ? 6.2 : 4.6;
+      ud.salvo = ud.phase === 3 ? 8 : 6; ud.salvoT = 0;
+      _acx.callout('ROCKETS INBOUND — BREAK!', 'kill');
+    }
   }
 
   // One emitter's charge / fire cycle
@@ -8210,7 +8306,7 @@
 
   // How good the AI pilots are in the current mode (0..1)
   function _aiDifficulty() {
-    if (gameMode === 'campaign') {
+    if (_campFight()) {
       var base = 0.24 + 0.71 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
       var fr = levelCfg && levelCfg.fitR ? levelCfg.fitR : 1;    // stronger ship, sharper pilots
       return Math.max(0.05, Math.min(1, base + (fr - 1) * 0.22));
@@ -8874,7 +8970,7 @@
   // brawl    A fist fight: the flight controls become boxing controls
   // kick     You kick him away, take his keycard and run for your fighter
   // escape   A dogfight against the outpost guards INSIDE the outpost, out through the blast doors
-  // aegis    Outside waits the real Aegis, town-sized; only its right thruster is weak
+  // aegis    Outside waits the real Aegis, town-sized; only a small exhaust vent on its top deck is weak
   // Dying in a phase restarts that phase (RETRY), not the whole level.
   var _l200 = (function() {
     var phase = 'off', t = 0, checkpoint = 'dread', resume = false;
@@ -8938,6 +9034,7 @@
       set.forEach(function(o) { scene.remove(o); disposeGroup(o); }); set = [];
       lights.forEach(function(l) { scene.remove(l); }); lights = [];
       ships = []; guard = fists = table = door = lamp = null; op = null;
+      clearFx(); foes = []; flashPool = [];
     }
     function cleanup() {
       timers.forEach(clearTimeout); timers = [];
@@ -8952,7 +9049,7 @@
     function _brawlLabels(on) {
       var l = E('touch-lfire-btn'), r = E('touch-fire-btn');
       if (!l || !r) return;
-      if (on) { if (!l.dataset.lbl) { l.dataset.lbl = l.textContent; r.dataset.lbl = r.textContent; } l.textContent = 'L JAB'; r.textContent = 'R CROSS'; }
+      if (on) { if (!l.dataset.lbl) { l.dataset.lbl = l.textContent; r.dataset.lbl = r.textContent; } l.textContent = 'L LIGHT'; r.textContent = 'R HEAVY'; }
       else if (l.dataset.lbl) { l.textContent = l.dataset.lbl; r.textContent = r.dataset.lbl; delete l.dataset.lbl; delete r.dataset.lbl; }
     }
     // Hide the flight HUD / show it again
@@ -9082,6 +9179,8 @@
       var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xb89a70 })); bulb.position.y = -1.32; lamp.add(bulb);
       var pl = new THREE.PointLight(0xffd7a0, 1.1, 9, 1.6); pl.position.set(0, -1.4, 0); lamp.add(pl);
       var fill = new THREE.PointLight(0xff4a2a, 0.5, 10, 2); fill.position.copy(ROOM).add(tv.set(0, 2.4, -3.4)); scene.add(fill); lights.push(fill);
+      flashPool = [];
+      for (var fp = 0; fp < 2; fp++) { var fl = new THREE.PointLight(0xffd84a, 0, 7, 2); fl.position.copy(ROOM).add(tv.set(0, 1.5, 0)); scene.add(fl); lights.push(fl); flashPool.push(fl); }
       guard = person(0x2c3036, 0xff3a1a); guard.position.set(0, 0, -1.0); root.add(guard);
       // Your fists (camera space)
       cam = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.03, 60);
@@ -9177,202 +9276,563 @@
       if (subUntil && t > subUntil) sub(null);
     }
 
-    // ══ 4. The fight: flight controls become boxing controls ══
-    // Left gun = left jab · right gun = right cross · roll / stick sideways = slip
-    // left / right · throttle down / stick pulled down = guard up
+    // ══ 4. The fight: first person, beat-'em-up rules ══
+    // The flight controls become fighting controls:
+    //   left gun  = light attack (a 4-hit string: jab, cross, hook, elbow)
+    //   right gun = heavy shove (breaks guards, slams them into walls; ends a string as a finisher)
+    //   throttle down / stick down = guard. Raise it just before a hit lands = DEFLECT
+    //   roll / stick sideways = dodge (the only answer to a red, unblockable attack)
+    // Everyone has a posture meter. Fill an enemy's (hits, deflects, wall slams)
+    // and his guard shatters: TAKEDOWN. Fill yours by blocking and you're stunned.
+    // Halfway through, two guards burst in; enemies take turns to attack.
+    var P = null, foes = [], sparks = [], flashes = [];
+    var ATK = {
+      jab:   { wind: 0.42, dmg: 7,  pos: 14, reach: 1.5 },
+      hook:  { wind: 0.62, dmg: 11, pos: 20, reach: 1.5 },
+      heavy: { wind: 0.9,  dmg: 19, pos: 0,  reach: 1.7, red: true },
+      combo: { wind: 0.42, dmg: 7,  pos: 14, reach: 1.5, next: 'hook' }
+    };
+    var LIGHT = [ { dmg: 4, pos: 7, hand: 'L', kind: 'jab' }, { dmg: 4.5, pos: 7, hand: 'R', kind: 'cross' },
+                  { dmg: 5.5, pos: 9, hand: 'L', kind: 'hook' }, { dmg: 7, pos: 12, hand: 'R', kind: 'elbow' } ];
+    var RX = 3.0, RZ = 3.5;                     // floor you can stand on (room space)
+    var ctrlSeen = false;
+
+    // ── Sparks and flashes (deflects, takedowns, the stomp) ──
+    var _spGeo = new THREE.BoxGeometry(0.02, 0.02, 0.16);
+    var _spMats = [0xfff4b0, 0xffd84a, 0xffa31a].map(function(c) { return new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); });
+    function sparkBurst(p, n, spd, upB) {          // p in room space
+      for (var i = 0; i < n; i++) {
+        var m = new THREE.Mesh(_spGeo, _spMats[i % 3]);
+        m.position.copy(ROOM).add(p);
+        var v = new THREE.Vector3(Math.random() - 0.5, Math.random() * (upB || 0.8) + 0.15, Math.random() - 0.5).normalize().multiplyScalar(spd * (0.4 + Math.random() * 0.8));
+        scene.add(m);
+        var life = 0.35 + Math.random() * 0.55;
+        sparks.push({ m: m, v: v, life: life, life0: life });
+      }
+    }
+    // Flash lights come from a fixed pool made with the room: adding a light to the
+    // scene makes three.js recompile every material, which stalls the frame
+    var flashPool = [];
+    function flashAt(p, col, I) {
+      if (!flashPool.length) return;
+      var l = flashPool.reduce(function(a, b) { return a.intensity <= b.intensity ? a : b; });
+      l.color.setHex(col); l.intensity = I; l.position.copy(ROOM).add(p);
+      flashes = flashes.filter(function(f) { return f.l !== l; });
+      flashes.push({ l: l, I: I });
+    }
+    function tickFx(dt) {
+      for (var i = sparks.length - 1; i >= 0; i--) {
+        var s = sparks[i];
+        s.life -= dt;
+        if (s.life <= 0) { scene.remove(s.m); sparks.splice(i, 1); continue; }
+        s.v.y -= 7 * dt;
+        s.m.position.addScaledVector(s.v, dt);
+        if (s.m.position.y < ROOM.y + 0.012) { s.m.position.y = ROOM.y + 0.012; s.v.y *= -0.35; s.v.x *= 0.6; s.v.z *= 0.6; }
+        s.m.lookAt(tv.copy(s.m.position).add(s.v));
+        var k = s.life / s.life0;
+        s.m.scale.set(k, k, 0.5 + Math.min(2.5, s.v.length() * 0.35) * k);
+      }
+      for (var j = flashes.length - 1; j >= 0; j--) {
+        var f = flashes[j];
+        f.l.intensity -= f.I * dt * 5;
+        if (f.l.intensity <= 0) { f.l.intensity = 0; flashes.splice(j, 1); }
+      }
+    }
+    function clearFx() { sparks.forEach(function(s) { scene.remove(s.m); }); flashes.forEach(function(f) { f.l.intensity = 0; }); sparks = []; flashes = []; }
+
+    function newFoe(g, boss, name) {
+      g.rotation.order = 'YXZ';
+      return { g: g, boss: boss, name: name, hp: boss ? 150 : 60, maxHp: boss ? 150 : 60, pos: 0, maxPos: boss ? 110 : 70,
+               st: 'idle', st0: 0, atk: null, wind: 0.5, lastHit: -9, blockP: boss ? 0.4 : 0.25, circle: Math.random() < 0.5 ? 1 : -1,
+               yaw: 0, stagDur: 0.6, fall: 0 };
+    }
+    function setSt(f, st) { f.st = st; f.st0 = B.T; }
+    function setP(st, dur) { P.st = st; P.st0 = B.T; P.dur = dur || 0.3; }
+    function alive(f) { return f.st !== 'down' && f.st !== 'gone'; }
+    function dist2(f) { var dx = f.g.position.x - P.x, dz = f.g.position.z - P.z; return Math.sqrt(dx * dx + dz * dz); }
+    function foeChest(f, out) { return out.set(f.g.position.x, 1.4, f.g.position.z); }
+
     function enterBrawl() {
       checkpoint = 'interro';
-      B = { pHp: 100, gHp: G_HP, st: 'guard', st0: t, nextAtk: 1.4, atk: null, gGuard: false, gGuardT: 0, dodge: 0, dodgeT: 0, block: false,
-            mx: 0, shake: 0, combo: 0, ko: false, stagger: 0, flinch: 0, blocked: 0, quick: false };
-      guard.position.set(0, 0, -0.55); guard.rotation.set(0, 0, 0);
-      table.position.set(-1.5, 0, -0.05); table.rotation.set(0, 0.6, 0);
+      clearFx();
+      foes.forEach(function(f) { if (f.g !== guard && f.g.parent) f.g.parent.remove(f.g); });
+      B = { T: 0, stop: 0, slow: 0, shake: 0, mx: 0, lastSide: 0, tokenT: 1.2, attacker: null, next: null, tgt: null, hits: 0, hitsT: 0,
+            wave2: false, won: false, tdFoe: null, st: 'guard', pHp: 100, gHp: 0 };
+      P = { x: 0, z: 0.95, dir: new THREE.Vector3(0, 0, -1), hp: 100, pos: 0, st: 'idle', st0: 0, dur: 0.3, guard: false, guardT0: -9,
+            iUntil: -9, dodgeCd: 0, dodgeDir: 0, combo: 0, lastLightT: -9, cur: null, hitDone: false, queued: null, lastPosT: -9 };
+      guard.position.set(0, 0, -0.45); guard.rotation.set(0, 0, 0); guard.userData.torso.rotation.set(0, 0, 0);
+      guard.userData.visor.material.emissive.setHex(0xff3a1a);
+      foes = [newFoe(guard, true, 'INTERROGATOR')];
+      table.position.set(-2.55, 0, -2.85); table.rotation.set(0, 0.6, 0);
+      if (door) door.position.x = 1.6;
+      fists.L.g.visible = fists.R.g.visible = true;
       document.body.classList.add('l2-brawl'); _brawlLabels(true);
       if (hasTouchScreen) showTouchControls();
       _releaseTriggers(); _trigTap[0] = _trigTap[1] = false; edgeL = edgeR = false;
+      ui.bars.innerHTML = '<div class="l2-bar"><span>YOU</span><i><b id="l2-php"></b></i><s><u id="l2-ppo"></u></s></div>' +
+        '<div class="l2-bar l2-g"><span id="l2-gname">INTERROGATOR</span><i><b id="l2-ghp"></b></i><s><u id="l2-gpo"></u></s></div>';
+      ui.php = E('l2-php'); ui.ghp = E('l2-ghp'); ui.ppo = E('l2-ppo'); ui.gpo = E('l2-gpo'); ui.gname = E('l2-gname');
       ui.bars.style.display = 'flex'; ui.help.style.display = 'block';
       ui.help.innerHTML = hasTouchScreen
-        ? '<b>L JAB</b> / <b>R CROSS</b> punch · <b>drag sideways</b> slip · <b>drag down</b> guard up'
-        : '<b>Left / right click</b> jab / cross · <b>A / D</b> or mouse sideways: slip · <b>S</b> guard up';
+        ? '<b>L</b> light · <b>R</b> heavy · <b>drag sideways</b> dodge · <b>drag down</b> guard (just before a hit: deflect)'
+        : '<b>Left click</b> light · <b>right click</b> heavy · <b>A / D</b> dodge · <b>S</b> guard (just before a hit: deflect) · <b>F</b> takedown';
       bars();
-      // PC: the plane controls just turned into boxing controls, so spell them out once
-      // before the first punch. The fight is frozen until the card is dismissed.
       if (!hasTouchScreen && !ctrlSeen) {
         ctrlSeen = true; B.intro = true;
-        ui.ctrl.innerHTML = '<h3>BOXING CONTROLS</h3>' +
-          '<div><em><kbd>LEFT CLICK</kbd></em><span>Jab — quick, light</span></div>' +
-          '<div><em><kbd>RIGHT CLICK</kbd></em><span>Cross — slower, heavy</span></div>' +
-          '<div><em><kbd>A</kbd> <kbd>D</kbd></em><span>Slip left / right (or flick the mouse sideways)</span></div>' +
-          '<div><em><kbd>S</kbd></em><span>Guard up — blocks most of a hit, but you can\'t punch</span></div>' +
-          '<p>Watch for his tell: slip <b>away from the hook</b>, then counter while he\'s off balance.</p>' +
+        ui.ctrl.innerHTML = '<h3>FIGHTING CONTROLS</h3>' +
+          '<div><em><kbd>LEFT CLICK</kbd></em><span>Light attack — chain up to 4 hits</span></div>' +
+          '<div><em><kbd>RIGHT CLICK</kbd></em><span>Heavy shove — breaks guards, slams into walls</span></div>' +
+          '<div><em><kbd>S</kbd></em><span>Guard. Tap it just before a hit lands to <b>deflect</b></span></div>' +
+          '<div><em><kbd>A</kbd> <kbd>D</kbd></em><span>Dodge — the only way past a <b class="red">red</b> attack</span></div>' +
+          '<div><em><kbd>F</kbd></em><span>Takedown when an enemy\'s guard shatters</span></div>' +
+          '<p>Fill the yellow <b>posture</b> bar under an enemy\'s health and his guard shatters. Block too much and yours does.</p>' +
           '<button>FIGHT <kbd>CLICK</kbd></button>';
         ui.ctrl.style.display = 'block';
-        var go = function() { ui.ctrl.style.display = 'none'; B.intro = false; B.st0 = t; _trigTap[0] = _trigTap[1] = false; pop('FIGHT!', 'big'); };
+        var go = function() { ui.ctrl.style.display = 'none'; B.intro = false; _trigTap[0] = _trigTap[1] = false; pop('FIGHT!', 'big'); };
         ui.ctrl.querySelector('button').addEventListener('click', function(e) { e.preventDefault(); if (actionWanted === go) { actionWanted = null; go(); } });
         actionWanted = go;
       } else pop('FIGHT!', 'big');
     }
-    var ctrlSeen = false;
-    var G_HP = 170;
-    function bars() { ui.php.style.width = Math.max(0, B.pHp) + '%'; ui.ghp.style.width = Math.max(0, B.gHp / G_HP * 100) + '%'; }
-    function tickBrawl(dt, mdx) {
-      var g = guard, U = g.userData, wind = hasTouchScreen ? 0.78 : 0.62;
-      if (B.intro) { B.st0 = t; return; }
-      // ── Inputs from the flight controls ──
-      B.mx = (B.mx + mdx * 0.006) * Math.exp(-7 * dt);
-      var sx = flight.touchStick ? flight.touchStick.x : B.mx, sy = flight.touchStick ? flight.touchStick.y : 0;
-      var dodge = flight.rollIn > 0 || sx < -0.45 ? -1 : flight.rollIn < 0 || sx > 0.45 ? 1 : 0;     // -1 left, +1 right
-      B.block = flight.throttleIn < 0 || sy > 0.5;
-      if (dodge !== B.dodge) { B.dodge = dodge; B.dodgeT = 0; } else B.dodgeT += dt;
-      if (dodge) { B.lastDodge = dodge; B.slipT = 0.35; } else B.slipT = Math.max(0, (B.slipT || 0) - dt);   // a slip carries on a moment after you let go
-      var slip = dodge || (B.slipT > 0 ? B.lastDodge : 0);
-      var jab = edgeL, cross = edgeR;
-      ['L', 'R'].forEach(function(s) { fists[s].cd -= dt; fists[s].k = Math.max(0, fists[s].k - dt * 5); });
-      function punch(s, dmg) {
-        var F = fists[s];
-        if (F.cd > 0 || B.block || B.st === 'ko') return;
-        F.cd = s === 'L' ? 0.3 : 0.48; F.k = 1;
-        var near = Math.abs(g.position.z - (-0.55)) < 0.4;
-        if (!near || B.st === 'strike') return;
-        var open = B.st === 'stagger' || B.st === 'wind';   // his guard drops while he winds up or after a miss
-        if (B.gGuard && !open) {
-          pop('BLOCKED', 'meh'); _play('hit', 0.35); B.combo = 0;
-          // Punching into his guard gets you countered, fast
-          if (++B.blocked >= 2 && B.st === 'guard') { B.blocked = 0; B.nextAtk = 0; B.quick = true; }
-          return;
-        }
-        B.blocked = 0;
-        var d = dmg * (B.st === 'stagger' ? 2.0 : B.st === 'wind' ? 0.5 : 1) * (1 + Math.min(B.combo, 4) * 0.08);   // slip-and-counter is how you win
-        B.gHp -= d; B.combo++; B.flinch = 0.22;
-        _sfxHit(); _buzz(25);
-        if (B.st === 'wind' && s === 'R' && Math.random() < 0.2) { B.st = 'guard'; B.st0 = t; B.nextAtk = 0.9; pop('INTERRUPTED', 'good'); }
-        else pop(B.st === 'stagger' ? 'COUNTER!' : (B.combo > 2 ? 'COMBO ×' + B.combo : 'HIT'), 'good');
-        bars();
-        if (B.gHp <= 0) { B.st = 'ko'; B.st0 = t; ui.tell.className = ''; }
+    function bars() {
+      ui.php.style.width = Math.max(0, P.hp) + '%';
+      ui.ppo.style.width = Math.min(100, P.pos) + '%'; ui.ppo.className = P.pos > 75 ? 'hot' : '';
+      var f = B.tgt || foes[0];
+      if (f) {
+        ui.gname.textContent = f.name;
+        ui.ghp.style.width = Math.max(0, f.hp / f.maxHp * 100) + '%';
+        ui.gpo.style.width = Math.min(100, f.pos / f.maxPos * 100) + '%'; ui.gpo.className = f.st === 'broken' ? 'hot' : '';
       }
-      if (jab) punch('L', 2.6);
-      if (cross) punch('R', 4.2);
+      B.pHp = P.hp; B.gHp = foes.reduce(function(s, f) { return s + Math.max(0, f.hp); }, 0);
+    }
+    function pickTarget() {
+      if (B.attacker && alive(B.attacker)) return B.attacker;
+      if (B.tdFoe && B.tdFoe.st === 'broken') return B.tdFoe;
+      if (B.tgt && alive(B.tgt) && B.tgt.st !== 'enter' && dist2(B.tgt) < 3) return B.tgt;
+      var best = null, bd = 1e9;
+      foes.forEach(function(f) { if (!alive(f) || f.st === 'enter') return; var d = dist2(f); if (d < bd) { bd = d; best = f; } });
+      return best;
+    }
+    function guardsUp() { return foes.some(function(f) { return !f.boss && alive(f); }); }
+    function shakeK(k) { B.shake = Math.max(B.shake, k); }
 
-      // ── The guard ──
-      var age = t - B.st0;
-      B.flinch = Math.max(0, B.flinch - dt);
-      if (B.st === 'guard') {
-        B.gGuardT -= dt;
-        if (B.gGuardT <= 0) { B.gGuard = Math.random() < 0.62; B.gGuardT = 0.6 + Math.random() * 0.8; }
-        if (age > B.nextAtk) {
-          B.st = 'wind'; B.st0 = t; B.gGuard = false;
-          var r = Math.random();
-          B.atk = r < 0.38 ? 'hookL' : r < 0.76 ? 'hookR' : 'straight';     // hookL: his left hand, comes from YOUR right
-          ui.tell.className = 'show ' + (B.atk === 'hookL' ? 'from-r' : B.atk === 'hookR' ? 'from-l' : 'from-c');
-          ui.tell.innerHTML = B.atk === 'hookL' ? '◀ SLIP LEFT' : B.atk === 'hookR' ? 'SLIP RIGHT ▶' : 'SLIP OR GUARD';
-        }
-      } else if (B.st === 'wind') {
-        if (age > wind * (B.quick ? 0.75 : B.gHp < G_HP * 0.4 ? 0.85 : 1)) { B.st = 'strike'; B.st0 = t; B.quick = false; }
-      } else if (B.st === 'strike') {
-        if (age > 0.13) {
-          ui.tell.className = '';
-          // Did it land?
-          var dodged = B.atk === 'straight' ? slip !== 0 : B.atk === 'hookL' ? slip < 0 : slip > 0;
-          if (dodged) { B.st = 'stagger'; B.st0 = t; pop('SLIPPED — COUNTER!', 'good'); }
-          else {
-            var dmg = B.atk === 'straight' ? 14 : 18;
-            if (B.block) { dmg *= 0.25; pop('GUARDED', 'meh'); _play('hit', 0.4); }
-            else {
-              if (fists.L.k > 0 || fists.R.k > 0) { dmg *= 1.5; pop('CAUGHT SWINGING', 'meh'); }   // trading punches with him loses
-              hurtFlash(0.75); _sfxHit(); _buzz(120); B.shake = 0.35; B.combo = 0;
-            }
-            B.pHp -= dmg; bars();
-            B.st = 'recover'; B.st0 = t;
-            if (B.pHp <= 0) { B.st = 'youko'; B.st0 = t; }
-          }
-        }
-      } else if (B.st === 'recover') {
-        if (age > 0.45) { B.st = 'guard'; B.st0 = t; B.nextAtk = (0.7 + Math.random() * 0.9) * (0.6 + 0.4 * Math.max(0, B.gHp) / G_HP); }
-      } else if (B.st === 'stagger') {
-        if (age > 0.85) { B.st = 'guard'; B.st0 = t; B.nextAtk = 0.8 + Math.random() * 0.6; }
-      }
-
-      // ── Pose him ──
-      var bob = Math.sin(t * 3.1) * 0.025, sway = Math.sin(t * 1.7) * 0.06;
-      g.position.x += ((B.st === 'stagger' ? 0.15 : sway) - g.position.x) * Math.min(1, dt * 4);
-      U.torso.rotation.x = -B.flinch * 1.4 + (B.st === 'stagger' ? -0.18 : 0);
-      U.torso.rotation.y = 0;
-      var hi = B.gGuard ? 1.0 : 0.88, inz = B.gGuard ? 0.3 : 0.36;
-      var Lp = new THREE.Vector3(0.17, hi + bob, inz), Rp = new THREE.Vector3(-0.17, hi + bob, inz);
-      if (B.st === 'wind' || B.st === 'strike') {
-        var k = B.st === 'wind' ? Math.min(1, age / wind) : 1, hit = B.st === 'strike' ? Math.min(1, age / 0.13) : 0;
-        var hand = B.atk === 'hookL' ? Lp : Rp, s = B.atk === 'hookL' ? 1 : -1;
-        if (B.atk === 'straight') { hand.set(-0.15, 1.0, 0.1 - k * 0.15 + hit * 0.95); U.torso.rotation.y = -k * 0.25 + hit * 0.45; }
-        else { hand.set(s * (0.38 + k * 0.2 - hit * 0.5), 0.98, -0.1 * k + hit * 0.75); U.torso.rotation.y = s * (k * 0.45 - hit * 0.9); }
-        U.visor.material.emissiveIntensity = 0.8 + k * 1.6;
-      } else U.visor.material.emissiveIntensity = 0.8;
-      if (B.st === 'ko') {
-        var kk = Math.min(1, age / 0.9);
-        var fall = kk * kk;                                   // topples backwards onto the floor
-        g.rotation.x = -1.48 * fall; g.position.set(0, 0.12 * fall, -0.55 - 0.1 * fall); U.torso.rotation.x = 0;
-        Lp.set(0.45, 0.6, -0.1); Rp.set(-0.45, 0.6, -0.1);
-        U.visor.material.emissiveIntensity = 0.6 + Math.random() * 0.4;
-        if (age > 0.9 && !actionWanted && !B.kickAsked) { B.kickAsked = 1; ask('STOMP <kbd>F</kbd>', function() { enter('kick'); }); }
-      }
-      limb(U.L, Lp); limb(U.R, Rp);
-
-      // ── You ──
-      if (B.st === 'youko') {
-        var y = Math.min(1, age / 0.8);
-        camAt(tv.copy(stand).add(tw.set(0.2 * y, -1.2 * y, 0.3 * y)).clone(), new THREE.Vector3(0, 2.6 * y + 1.5 * (1 - y), -0.55), 0.9 * y);
-        if (age > 0.3 && !B.koSaid) { B.koSaid = 1; fade(1, '#000', 900); sub('SYNDICATE INTERROGATOR', 'Stay down, Imperial.', 2); }
-        if (age > 2.6) { sub(null); enterBrawl(); fade(0, '#000', 700); pop('GET UP', 'big'); }
+    // ── You hit them ──
+    function playerHit(heavy) {
+      var f = B.tgt, cur = P.cur;
+      if (!f || !alive(f) || f.st === 'enter') return;
+      var d = dist2(f);
+      tv.set(f.g.position.x - P.x, 0, f.g.position.z - P.z).normalize();
+      if (d > (heavy ? 1.6 : 1.45) || tv.dot(P.dir) < 0.6) { _play('hit', 0.15); return; }     // whiff
+      var open = f.st === 'wind' || f.st === 'stagger' || f.st === 'hit' || f.st === 'broken' || f.st === 'recover' || f.st === 'knocked';
+      f.lastHit = B.T;
+      var hand = foeChest(f, new THREE.Vector3()); hand.y = 1.5;
+      if (!open && Math.random() < f.blockP + Math.min(0.25, B.hits * 0.06)) {
+        f.pos += heavy ? 24 : cur.pos * 0.9;
+        if (heavy) { setSt(f, 'stagger'); f.stagDur = 0.5; pop('GUARD BROKEN', 'good'); }
+        else pop('BLOCKED', 'meh');
+        sparkBurst(hand.addScaledVector(P.dir, -0.25), heavy ? 10 : 4, 2.2, 0.5);
+        _play('hit', 0.4); B.stop = 0.035;
+        checkBreak(f);
         return;
       }
-      B.shake = Math.max(0, B.shake - dt);
-      var dx = B.dodge * 0.32, bl = B.block ? 1 : 0;
-      if (B.st === 'ko') { camAt(new THREE.Vector3(0, 1.64, 0.6), new THREE.Vector3(0, 0.6 - Math.min(1, age) * 0.35, -1.4), 0); return; }
-      var p = stand.clone(); p.x += dx; p.y -= Math.abs(B.dodge) * 0.08;
-      p.x += (Math.random() - 0.5) * B.shake * 0.2; p.y += (Math.random() - 0.5) * B.shake * 0.2;
-      camAt(p, new THREE.Vector3(dx * 0.4, 1.58, -0.6), -B.dodge * 0.14);
-      ['L', 'R'].forEach(function(s) {
-        var F = fists[s], sg = s === 'L' ? -1 : 1, k = F.k > 0.5 ? (1 - F.k) * 2 : F.k * 2;   // out and back
-        F.g.position.set(sg * (0.2 - bl * 0.1) - sg * k * 0.14, -0.2 + bl * 0.14 + k * 0.08, -0.42 - k * 0.42 + bl * 0.08);
-        F.g.rotation.set(bl * 0.4, 0, sg * bl * 0.3);
+      var finisher = heavy && P.combo >= 2 && B.T - P.lastLightT < 0.7;
+      var dmg = (heavy ? 6 : cur.dmg) * (f.st === 'stagger' ? 1.6 : 1) * (finisher ? 1.5 : 1);
+      var pos = (heavy ? 20 : cur.pos) * (f.st === 'stagger' ? 1.5 : 1) + (finisher ? 14 : 0);
+      if (f.st === 'wind' && !ATK[f.atk].red) {
+        if (heavy || Math.random() < (f.boss ? 0.2 : 0.45)) { if (B.attacker === f) releaseToken(f); setSt(f, 'hit'); pop('INTERRUPTED', 'good'); ui.tell.className = ''; }
+      } else if (f.st === 'idle' || f.st === 'recover') setSt(f, 'hit');
+      if (heavy) {                                   // the shove: knock him back, maybe into a wall
+        var gp = f.g.position, bx = gp.x + P.dir.x * 0.95, bz = gp.z + P.dir.z * 0.95;
+        var cx = Math.max(-RX, Math.min(RX, bx)), cz = Math.max(-RZ, Math.min(RZ, bz));
+        gp.x = cx; gp.z = cz;
+        if (Math.abs(cx - bx) + Math.abs(cz - bz) > 0.2) { dmg += 5; pos += 22; pop('WALL SLAM', 'good'); shakeK(0.35); sparkBurst(tv.set(cx, 1.3, cz).clone(), 14, 2.5, 0.6); }
+        else if (finisher) pop('COMBO FINISHER', 'good');
+        if (f.st !== 'broken') { setSt(f, 'stagger'); f.stagDur = 0.55; }
+      }
+      f.hp -= dmg; f.pos += pos;
+      B.hits++; B.hitsT = B.T;
+      if (B.hits >= 3 && !heavy) pop('×' + B.hits, 'good');
+      _sfxHit(); _buzz(heavy ? 60 : 25);
+      B.stop = heavy ? 0.09 : 0.045; shakeK(heavy ? 0.25 : 0.1);
+      if (f.hp <= 0) {
+        if (f.boss && (guardsUp() || !B.wave2)) { f.hp = Math.max(1, f.maxHp * 0.18); }
+        else { ko(f); return; }
+      }
+      checkBreak(f);
+    }
+    function checkBreak(f) {
+      if (f.pos < f.maxPos || f.st === 'broken' || !alive(f)) return;
+      f.pos = f.maxPos; if (B.attacker === f) releaseToken(f);
+      setSt(f, 'broken'); ui.tell.className = '';
+      B.slow = 0.3; pop('GUARD SHATTERED', 'big');
+      sparkBurst(foeChest(f, new THREE.Vector3()), 18, 2.8, 0.7); flashAt(foeChest(f, new THREE.Vector3()), 0xffd84a, 2.2);
+      B.tdFoe = f;
+      ask('TAKEDOWN <kbd>F</kbd>', function() { takedown(f); });
+    }
+    function takedown(f) {
+      if (f.st !== 'broken') return;
+      setP('takedown', 0.85); P.td = f; P.tdDone = false;
+      B.slow = 0.55; B.tdFoe = null;
+    }
+    function takedownImpact(f) {
+      var c = foeChest(f, new THREE.Vector3());
+      sparkBurst(c, 46, 3.6, 0.9); flashAt(c, 0xffc83a, 3.5);
+      _sfxHit(); _sfxExplosion(false); _buzz(160); B.stop = 0.14; shakeK(0.55);
+      f.pos = 0;
+      if (!f.boss) { f.hp = 0; var gp = f.g.position; gp.x = Math.max(-RX, Math.min(RX, gp.x + P.dir.x * 1.3)); gp.z = Math.max(-RZ, Math.min(RZ, gp.z + P.dir.z * 1.3)); ko(f); pop('TAKEDOWN', 'big'); }
+      else {
+        f.hp -= f.maxHp * 0.4;
+        if (f.hp <= 0 && !guardsUp() && B.wave2) { ko(f); pop('TAKEDOWN', 'big'); }
+        else { f.hp = Math.max(f.hp, f.maxHp * 0.18); setSt(f, 'knocked'); pop('TAKEDOWN', 'big'); }
+      }
+      bars();
+    }
+    function ko(f) {
+      if (B.attacker === f) releaseToken(f);
+      if (B.next === f) B.next = null;
+      f.hp = 0; setSt(f, 'down'); f.fall = 0;
+      if (actionWanted && B.tdFoe === f) { actionWanted = null; ui.act.style.display = 'none'; B.tdFoe = null; }
+      if (f.boss) {   // where his chest ends up, lying on his back: the stomp aims here
+        var fy = f.g.rotation.y;
+        _downF.set(Math.sin(fy), 0, Math.cos(fy));
+        _downAt.set(f.g.position.x - _downF.x * 1.15, 0.28, f.g.position.z - _downF.z * 1.15);
+      }
+      if (!foes.some(alive)) { B.won = true; B.st = 'ko'; B.wonT = B.T; B.slow = 0.8; ui.tell.className = ''; }
+    }
+
+    // ── They hit you ──
+    function releaseToken(f) { if (B.attacker === f) B.attacker = null; if (B.next === f) B.next = null; B.tokenT = 0.35 + Math.random() * (f.boss && f.hp < f.maxHp * 0.5 ? 0.5 : 0.9); }
+    function startAttack(f) {
+      var r = Math.random(), type;
+      if (f.boss) type = r < 0.25 ? 'jab' : r < 0.55 ? 'hook' : r < 0.8 ? 'heavy' : 'combo';
+      else type = r < 0.4 ? 'jab' : r < 0.75 ? 'hook' : r < 0.9 ? 'heavy' : 'combo';
+      f.atk = type; setSt(f, 'wind');
+      f.wind = ATK[type].wind * (hasTouchScreen ? 1.2 : 1) * (f.boss ? (f.hp < f.maxHp * 0.5 ? 0.82 : 0.92) : 1);
+      B.attacker = f; B.next = null;
+      showTell(f);
+    }
+    function showTell(f) {
+      var A = ATK[f.atk];
+      tv.set(f.g.position.x - P.x, 0, f.g.position.z - P.z).normalize();
+      var side = P.dir.x * tv.z - P.dir.z * tv.x, ang = Math.acos(Math.max(-1, Math.min(1, P.dir.dot(tv))));
+      ui.tell.className = 'show ' + (ang < 0.45 ? 'from-c' : side > 0 ? 'from-l' : 'from-r') + (A.red ? ' red' : '');
+      ui.tell.innerHTML = A.red ? '⚠ DODGE' : (ang >= 0.45 ? (side > 0 ? '◀ ' : '') + 'BLOCK' + (side > 0 ? '' : ' ▶') : 'BLOCK');
+      f.g.userData.visor.material.emissive.setHex(A.red ? 0xff1a1a : 0xffa040);
+    }
+    function enemyStrike(f) {
+      var A = ATK[f.atk], d = dist2(f);
+      ui.tell.className = '';
+      f.g.userData.visor.material.emissive.setHex(0xff3a1a);
+      f.strikeT = B.T;
+      if (d > A.reach + 0.25) { setSt(f, 'recover'); return; }                     // whiffed
+      var hand = foeChest(f, new THREE.Vector3()).lerp(tv.set(P.x, 1.5, P.z), 0.6); hand.y = 1.5;
+      if (B.T < P.iUntil) {
+        if (A.red) { setSt(f, 'stagger'); f.stagDur = 0.9; B.slow = 0.4; pop('DODGED — COUNTER!', 'good'); }
+        else { setSt(f, 'recover'); pop('DODGED', 'good'); }
+        return;
+      }
+      if (!A.red && P.guard && P.st === 'idle') {
+        if (B.T - P.guardT0 < 0.24) {                                              // deflect
+          f.pos += f.boss ? 24 : 32; setSt(f, 'stagger'); f.stagDur = 0.6;
+          sparkBurst(hand, 22, 3, 0.7); flashAt(hand, 0xfff0b0, 2.6);
+          pop('DEFLECT!', 'good'); _play('hit', 0.6); _buzz(40); B.stop = 0.085; shakeK(0.12);
+          checkBreak(f);
+          return;
+        }
+        P.pos += A.pos; P.lastPosT = B.T; pop('BLOCKED', 'meh'); _play('hit', 0.4); B.stop = 0.03; shakeK(0.08);
+        sparkBurst(hand, 5, 1.6, 0.5);
+        if (P.pos >= 100) { P.pos = 55; setP('stun', 1.0); P.guard = false; pop('YOUR GUARD BROKE', 'meh'); }
+      } else {
+        var dmg = A.dmg * (P.st === 'light' || P.st === 'heavy' ? 1.3 : 1);
+        P.hp -= dmg; P.pos = Math.min(99, P.pos + 6); P.lastPosT = B.T;
+        if (P.st !== 'stun') setP('hit', 0.32);
+        hurtFlash(A.red ? 0.9 : 0.6); _sfxHit(); _buzz(120); shakeK(A.red ? 0.5 : 0.3);
+        B.hits = 0; P.combo = 0;
+        if (P.hp <= 0) { B.st = 'youko'; B.koT = B.T; return; }
+      }
+      if (A.next) { f.atk = A.next; setSt(f, 'wind'); f.wind = 0.36 * (hasTouchScreen ? 1.2 : 1); showTell(f); }
+      else setSt(f, 'recover');
+    }
+
+    // ── Reinforcements ──
+    function callGuards() {
+      B.wave2 = true;
+      sub('SYNDICATE INTERROGATOR', 'GUARDS! In here, now!', 2.2);
+      B.doorT = B.T;
+      [[1.45, -0.5], [1.85, 0.5]].forEach(function(o, i) {
+        var g = person(0x3a1f1f, 0xff3a1a); g.position.set(o[0], 0, -3.7); guard.parent.add(g);
+        var f = newFoe(g, false, 'GUARD'); f.hp = f.maxHp = 60; setSt(f, 'enter'); f.enterTo = new THREE.Vector3(o[1] * 2.2, 0, -1.6); f.enterDelay = i * 0.6;
+        foes.push(f);
       });
     }
 
-    // ══ 5. Kick him away ══
-    // He's down on his back: you step over him and stomp
-    var _downAt = new THREE.Vector3(0, 0.28, -1.75);       // his chest, lying on the floor (room space)
+    function tickBrawl(rdt, mdx) {
+      if (B.intro) return;
+      var sc = 1;
+      if (B.stop > 0) { B.stop -= rdt; sc = 0.05; } else if (B.slow > 0) { B.slow -= rdt; sc = 0.3; }
+      var dt = rdt * sc;
+      B.T += dt;
+      tickFx(dt);
+
+      // ── You knocked out ──
+      if (B.st === 'youko') {
+        var y = Math.min(1, (B.T - B.koT) / 0.8);
+        camAt(tv.set(P.x + 0.2 * y, 1.64 - 1.2 * y, P.z + 0.3 * y).clone(), tw.set(P.x + P.dir.x, 2.6 * y + 1.5 * (1 - y), P.z + P.dir.z).clone(), 0.9 * y);
+        if (B.T - B.koT > 0.3 && !B.koSaid) { B.koSaid = 1; fade(1, '#000', 900); sub('SYNDICATE INTERROGATOR', 'Stay down, Imperial.', 2); }
+        if (B.T - B.koT > 2.6) { sub(null); enterBrawl(); fade(0, '#000', 700); pop('GET UP', 'big'); }
+        return;
+      }
+
+      // ── Inputs from the flight controls ──
+      B.mx = (B.mx + mdx * 0.006) * Math.exp(-7 * rdt);
+      var sx = flight.touchStick ? flight.touchStick.x : B.mx, sy = flight.touchStick ? flight.touchStick.y : 0;
+      var side = flight.rollIn > 0 || sx < -0.45 ? -1 : flight.rollIn < 0 || sx > 0.45 ? 1 : 0;   // -1 left, +1 right
+      var dodgeEdge = side && side !== B.lastSide ? side : 0; B.lastSide = side;
+      var guardIn = flight.throttleIn < 0 || sy > 0.5;
+      var free = P.st === 'idle';
+      if (guardIn && !P.guardHeld) P.guardT0 = B.T;
+      P.guardHeld = guardIn;
+      P.guard = guardIn && free;
+      if (P.guard && B.T - P.lastPosT > 0.1) {}  // (held guard: posture only fills from hits)
+      var pk = (B.T - P.st0) / P.dur;
+      if (!B.won) {
+        if (dodgeEdge && (free || (P.st === 'light' && pk > 0.45) || P.st === 'hit') && B.T > P.dodgeCd) {
+          setP('dodge', 0.36); P.dodgeDir = dodgeEdge; P.dodgeCd = B.T + 0.5; P.iUntil = B.T + 0.34; P.dodgeFrom = { x: P.x, z: P.z };
+        } else if (edgeL && !P.guardHeld) {
+          if (free) startLight(); else if (P.st === 'light') P.queued = 'L';
+        } else if (edgeR && !P.guardHeld) {
+          if (free || (P.st === 'light' && pk > 0.4)) startHeavy(); else if (P.st === 'light') P.queued = 'R';
+        }
+      }
+      function startLight() {
+        var idx = B.T - P.lastLightT < 0.75 ? (P.combo + 1) % 4 : 0;
+        P.combo = idx; P.cur = LIGHT[idx]; P.hitDone = false; P.queued = null; setP('light', 0.3);
+      }
+      function startHeavy() { P.cur = { kind: 'shove' }; P.hitDone = false; P.queued = null; setP('heavy', 0.55); }
+
+      // ── You ──
+      B.tgt = pickTarget();
+      var tgt = B.tgt;
+      if (tgt) {                                   // auto lock-on: turn to face the target
+        tw.set(tgt.g.position.x - P.x, 0, tgt.g.position.z - P.z).normalize();
+        var a = Math.atan2(P.dir.x, P.dir.z), b = Math.atan2(tw.x, tw.z), da = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        var rate = (B.attacker === tgt ? 9 : 5) * dt;
+        a += Math.max(-rate, Math.min(rate, da));
+        P.dir.set(Math.sin(a), 0, Math.cos(a));
+      }
+      pk = (B.T - P.st0) / P.dur;
+      if (P.st === 'light' || P.st === 'heavy') {
+        var heavy = P.st === 'heavy';
+        if (tgt && !P.hitDone && dist2(tgt) > 1.05) { var step = (heavy ? 2.6 : 2.2) * dt; P.x += P.dir.x * step; P.z += P.dir.z * step; }   // lunge in
+        if (!P.hitDone && pk >= (heavy ? 0.52 : 0.38)) { P.hitDone = true; playerHit(heavy); if (!heavy) P.lastLightT = B.T + P.dur * 0.62; }
+        if (pk >= 1) {
+          var q = P.queued; setP('idle');
+          if (q === 'L') startLight(); else if (q === 'R') startHeavy();
+        }
+      } else if (P.st === 'dodge') {
+        var e = Math.min(1, pk), ee = e * (2 - e);
+        var px = -P.dir.z * P.dodgeDir, pz = P.dir.x * P.dodgeDir;     // perpendicular: +1 = to your right
+        P.x = P.dodgeFrom.x + (px * 0.8 - P.dir.x * 0.2) * ee; P.z = P.dodgeFrom.z + (pz * 0.8 - P.dir.z * 0.2) * ee;
+        if (pk >= 1) setP('idle');
+      } else if (P.st === 'hit' || P.st === 'stun') { if (pk >= 1) setP('idle'); }
+      else if (P.st === 'takedown') {
+        if (!P.tdDone && pk > 0.42) { P.tdDone = true; takedownImpact(P.td); }
+        if (pk >= 1) setP('idle');
+      }
+      if (B.T - P.lastPosT > 1.5 && !P.guard) P.pos = Math.max(0, P.pos - 14 * dt);
+      if (B.T - B.hitsT > 1.4) B.hits = 0;
+      // stay in the room and out of their bodies
+      foes.forEach(function(f) {
+        if (!alive(f)) return;
+        var dx = P.x - f.g.position.x, dz = P.z - f.g.position.z, d = Math.sqrt(dx * dx + dz * dz);
+        if (d < 0.78 && d > 1e-4) { P.x = f.g.position.x + dx / d * 0.78; P.z = f.g.position.z + dz / d * 0.78; }
+      });
+      P.x = Math.max(-RX, Math.min(RX, P.x)); P.z = Math.max(-RZ, Math.min(RZ, P.z));
+
+      // ── Them ──
+      if (!B.wave2 && foes[0].hp < foes[0].maxHp * 0.6) callGuards();
+      if (B.doorT !== undefined && door) door.position.x = 1.6 + Math.min(1, (B.T - B.doorT) * 2.5) * 1.15;
+      if (!B.won && !B.attacker) {
+        B.tokenT -= dt;
+        if (B.tokenT <= 0) {
+          if (!B.next || !alive(B.next) || B.next.st !== 'idle') {
+            var cands = foes.filter(function(f) { return f.st === 'idle'; });
+            cands.sort(function(f1, f2) { return dist2(f1) - dist2(f2); });
+            B.next = cands.length ? cands[Math.random() < 0.7 ? 0 : cands.length - 1] : null;
+            B.nextT = B.T;
+          }
+          if (B.next && (dist2(B.next) < 1.4 || (B.T - B.nextT > 2.5 && dist2(B.next) < 1.9))) startAttack(B.next);
+        }
+      }
+      foes.forEach(function(f) { tickFoe(f, dt); });
+      if (B.won && B.T - B.wonT > 1.0 && !B.kickAsked) { B.kickAsked = 1; ask('STOMP <kbd>F</kbd>', function() { enter('kick'); }); }
+
+      // ── Camera + fists ──
+      B.shake = Math.max(0, B.shake - rdt * 1.6);
+      var dodgeTilt = P.st === 'dodge' ? Math.sin(Math.min(1, pk) * Math.PI) * P.dodgeDir : 0;
+      var eye = tv.set(P.x, 1.64 - (P.st === 'stun' ? 0.12 : 0) - Math.abs(dodgeTilt) * 0.1 - (P.guard ? 0.04 : 0), P.z).clone();
+      if (P.st === 'takedown') eye.addScaledVector(P.dir, Math.sin(Math.min(1, pk) * Math.PI) * 0.35).y -= Math.sin(Math.min(1, pk) * Math.PI) * 0.25;
+      eye.x += (Math.random() - 0.5) * B.shake * 0.12; eye.y += (Math.random() - 0.5) * B.shake * 0.12;
+      var look = eye.clone().addScaledVector(P.dir, 2); look.y = B.won ? 0.9 : (P.st === 'takedown' ? 1.1 : 1.5);
+      camAt(eye, look, -dodgeTilt * 0.16 + (P.st === 'hit' ? (Math.random() - 0.5) * 0.08 : 0));
+      poseFists(pk);
+      bars();
+    }
+
+    function tickFoe(f, dt) {
+      var g = f.g, U = g.userData, gp = g.position, age = B.T - f.st0;
+      var dx = P.x - gp.x, dz = P.z - gp.z, d = Math.sqrt(dx * dx + dz * dz) || 1e-4;
+      var wantYaw = Math.atan2(dx, dz);
+      if (f.st !== 'down' && f.st !== 'broken' && f.st !== 'knocked') {
+        var dy = ((wantYaw - f.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+        f.yaw += Math.max(-5 * dt, Math.min(5 * dt, dy));
+      }
+      var spd = f.boss ? 1.35 : 1.6;
+      if (f.st === 'enter') {
+        if (age > f.enterDelay) {
+          var tx = f.enterTo.x - gp.x, tz = f.enterTo.z - gp.z, td = Math.hypot(tx, tz);
+          if (td > 0.1) { gp.x += tx / td * 2.2 * dt; gp.z += tz / td * 2.2 * dt; }
+          if (td < 0.15 || age > 2.4 + f.enterDelay) setSt(f, 'idle');
+        }
+      } else if (f.st === 'idle') {
+        if (B.T - f.lastHit > 1.6) f.pos = Math.max(0, f.pos - 9 * dt);
+        var want = f === B.next ? 1.2 : 2.3;
+        var radial = (d - want), mv = Math.max(-spd, Math.min(spd, radial * 3)) * dt;
+        gp.x += dx / d * mv; gp.z += dz / d * mv;
+        if (f !== B.next) { gp.x += -dz / d * f.circle * 0.7 * dt; gp.z += dx / d * f.circle * 0.7 * dt; if (Math.random() < dt * 0.3) f.circle *= -1; }
+      } else if (f.st === 'wind') {
+        if (age >= f.wind) enemyStrike(f);
+        else if (d > 1.15) { gp.x += dx / d * 0.8 * dt; gp.z += dz / d * 0.8 * dt; }   // step into it
+      } else if (f.st === 'recover') { if (age > 0.55) { releaseToken(f); setSt(f, 'idle'); } }
+      else if (f.st === 'stagger') { if (age > f.stagDur) { if (B.attacker === f) releaseToken(f); setSt(f, 'idle'); } }
+      else if (f.st === 'hit') { if (age > 0.3) { if (B.attacker === f) releaseToken(f); setSt(f, 'idle'); } }
+      else if (f.st === 'broken') {
+        if (age > 2.6) { f.pos = f.maxPos * 0.45; setSt(f, 'idle'); if (B.tdFoe === f) { B.tdFoe = null; if (actionWanted) { actionWanted = null; ui.act.style.display = 'none'; } } }
+      } else if (f.st === 'knocked') { if (age > 2.0) setSt(f, 'idle'); }
+      // keep them apart and on the floor
+      foes.forEach(function(o) {
+        if (o === f || !alive(o) || !alive(f)) return;
+        var ox = gp.x - o.g.position.x, oz = gp.z - o.g.position.z, od = Math.hypot(ox, oz);
+        if (od < 0.8 && od > 1e-4) { gp.x += ox / od * (0.8 - od) * 0.5; gp.z += oz / od * (0.8 - od) * 0.5; }
+      });
+      if (f.st !== 'enter') { gp.x = Math.max(-RX, Math.min(RX, gp.x)); gp.z = Math.max(-RZ, Math.min(RZ, gp.z)); }
+      poseFoe(f, age);
+    }
+
+    function poseFoe(f, age) {
+      var g = f.g, U = g.userData;
+      var bob = Math.sin(B.T * 3.1 + (f.boss ? 0 : 1.7)) * 0.025;
+      g.rotation.y = f.yaw; g.rotation.x = 0; g.position.y = 0;
+      U.torso.rotation.set(0, 0, 0);
+      var Lp = new THREE.Vector3(0.17, 0.88 + bob, 0.36), Rp = new THREE.Vector3(-0.17, 0.88 + bob, 0.36);
+      var vis = 0.8;
+      if (f.st === 'wind') {
+        var A = ATK[f.atk], k = Math.min(1, age / f.wind);
+        if (A.red) { Lp.set(0.25, 1.25 + k * 0.25, 0.05); Rp.set(-0.25, 1.25 + k * 0.25, 0.05); U.torso.rotation.x = -k * 0.3; vis = 1 + k * 2.5; }
+        else if (f.atk === 'hook') { Lp.set(0.42 + k * 0.15, 0.98, -0.12 * k); U.torso.rotation.y = k * 0.5; vis = 1 + k * 1.6; }
+        else { Rp.set(-0.15, 1.0, 0.18 - k * 0.2); U.torso.rotation.y = -k * 0.25; vis = 1 + k * 1.6; }
+      } else if (f.strikeT !== undefined && B.T - f.strikeT < 0.16 && (f.st === 'recover' || f.st === 'wind')) {
+        var h = 1 - (B.T - f.strikeT) / 0.16;
+        Rp.set(-0.05, 1.0, 0.36 + h * 0.6); Lp.set(0.05, 1.0, 0.36 + h * 0.6 * (f.atk === 'heavy' ? 1 : 0.2));
+        U.torso.rotation.x = h * 0.25;
+      } else if (f.st === 'hit' || f.st === 'stagger') {
+        var kk = f.st === 'hit' ? Math.max(0, 1 - age / 0.3) : Math.max(0, 1 - age / f.stagDur);
+        U.torso.rotation.x = -kk * (f.st === 'stagger' ? 0.5 : 0.35); Lp.set(0.3, 0.7, 0.2); Rp.set(-0.3, 0.7, 0.2);
+      } else if (f.st === 'broken') {
+        U.torso.rotation.x = 0.35 + Math.sin(B.T * 9) * 0.04; Lp.set(0.3, 0.45, 0.15); Rp.set(-0.3, 0.45, 0.15);
+        vis = 0.3 + Math.random() * 0.8;
+      } else if (f.st === 'knocked') {
+        var down = age < 1.4 ? Math.min(1, age / 0.35) : Math.max(0, 1 - (age - 1.4) / 0.6);
+        g.rotation.x = -1.35 * down; g.position.y = 0.1 * down; Lp.set(0.45, 0.6, -0.1); Rp.set(-0.45, 0.6, -0.1);
+      } else if (f.st === 'down') {
+        f.fall = Math.min(1, age / 0.8);
+        var fall = f.fall * f.fall;
+        g.rotation.x = -1.48 * fall; g.position.y = 0.12 * fall;
+        Lp.set(0.45, 0.6, -0.1); Rp.set(-0.45, 0.6, -0.1);
+        vis = f.boss ? 0.6 + Math.random() * 0.4 : Math.max(0, 0.8 - age);
+      } else if (f.st === 'idle' && f !== B.next) { Lp.y -= 0.05; Rp.y -= 0.05; }
+      U.visor.material.emissiveIntensity = vis;
+      limb(U.L, Lp); limb(U.R, Rp);
+    }
+
+    function poseFists(pk) {
+      var bl = P.guard ? 1 : 0, k = Math.min(1, pk || 0), ext = k < 0.4 ? k / 0.4 : Math.max(0, 1 - (k - 0.4) / 0.6);
+      ['L', 'R'].forEach(function(s) {
+        var F = fists[s], sg = s === 'L' ? -1 : 1;
+        var x = sg * (0.2 - bl * 0.1), y = -0.2 + bl * 0.14, z = -0.42 + bl * 0.08, rx = bl * 0.4, rz = sg * bl * 0.3;
+        if (P.st === 'light' && P.cur && P.cur.hand === s) {
+          if (P.cur.kind === 'hook') { x = sg * (0.36 - ext * 0.42); z = -0.42 - ext * 0.3; y = -0.16 + ext * 0.06; rz = -sg * ext * 0.6; }
+          else if (P.cur.kind === 'elbow') { x = sg * (0.2 - ext * 0.18); y = -0.16 + ext * 0.12; z = -0.3 - ext * 0.12; rx = -ext * 0.6; }
+          else { x = sg * (0.2 - ext * 0.14); z = -0.42 - ext * 0.45; y = -0.2 + ext * 0.08; }
+        } else if (P.st === 'heavy') { var e2 = k < 0.52 ? k / 0.52 * 0.25 : Math.max(0, 1 - (k - 0.52) / 0.48); if (k >= 0.4 && k < 0.6) e2 = 1; x = sg * 0.16; z = -0.42 - e2 * 0.5; y = -0.18 + e2 * 0.05; rx = -0.3; }
+        else if (P.st === 'takedown') { var e3 = Math.sin(k * Math.PI); x = sg * 0.12; y = -0.1 + e3 * 0.12 - (k > 0.42 ? (k - 0.42) * 0.6 : 0); z = -0.45 - e3 * 0.35; rx = -0.5 * e3; }
+        else if (P.st === 'stun') { y = -0.36; z = -0.38; }
+        F.g.position.set(x, y, z); F.g.rotation.set(rx, 0, rz);
+      });
+    }
+
+    // ══ 5. The stomp ══
+    // He's down on his back: you step over him and stomp, twice
+    var _downAt = new THREE.Vector3(0, 0.28, -1.75), _downF = new THREE.Vector3(0, 0, 1);   // his chest on the floor (room space) / the way his feet point
     function enterKick() {
       ui.tell.className = ''; ui.bars.style.display = 'none'; ui.help.style.display = 'none';
       document.body.classList.remove('l2-brawl'); _brawlLabels(false); hideTouchControls();
       if (!B) B = {};
-      B.k0 = t;
-      // Your leg, in the room: a boot that rises into view and comes down on him
+      B.k0 = t; B.KT = 0; B.kslow = 0; B.stomps = 0; B.drip = 0;
+      if (!B.T) { _downF.set(0, 0, 1); _downAt.set(0, 0.28, -1.75); }      // (jumped straight here in a test)
       var leg = new THREE.Group(), legM = std(0x2b3340), bootM = std(0x15181d);
       var shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.15), legM); shin.position.y = 0.42; leg.add(shin);
       var boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.14, 0.32), bootM); boot.position.set(0, 0.04, -0.06); leg.add(boot);
-      var sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.34), std(0x0b0c0e)); sole.position.set(0, -0.04, -0.06); leg.add(sole);
-      leg.position.copy(ROOM).add(tv.set(0.1, 1.1, -1.2)); scene.add(leg); set.push(leg); fists.leg = leg;
+      var sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.34), std(0x0b0c0e, 0xff8a1a, 0)); sole.position.set(0, -0.04, -0.06); leg.add(sole);
+      leg.userData.sole = sole;
+      leg.rotation.y = Math.atan2(-_downF.x, -_downF.z) + Math.PI;
+      scene.add(leg); set.push(leg); fists.leg = leg;
       fists.L.g.visible = fists.R.g.visible = false;
       _buzz(80);
     }
-    function tickKick(dt) {
-      var g = guard, a = t - B.k0;
-      // raise (0–0.45 s), hold, then slam down (0.6–0.72 s)
-      var up = Math.min(1, a / 0.45), down = a < 0.6 ? 0 : Math.min(1, (a - 0.6) / 0.12);
-      var y = 0.55 + up * 0.55 - down * (1.1 - _downAt.y + 0.02);
-      fists.leg.position.copy(ROOM).add(tv.set(0.08, y, _downAt.z + 0.45 - up * 0.35));
-      fists.leg.rotation.x = -0.25 * up * (1 - down);
-      if (down >= 1 && !B.flew) {
-        B.flew = 1; _sfxHit(); _sfxExplosion(false); _buzz(220); B.shake = 0.5; hurtFlash(0.25);
-        g.userData.visor.material.emissiveIntensity = 0;   // lights out
-        g.userData.torso.rotation.x = 0.12;                // folds under the boot
-      }
-      if (B.flew && a > 1.3) fists.leg.position.y += Math.min(0.6, (a - 1.3) * 1.5);   // step off
-      B.shake = Math.max(0, (B.shake || 0) - dt);
+    function stompImpact(n) {
+      var heavy = n === 2, c = _downAt.clone(); c.y = 0.3;
+      sparkBurst(c, heavy ? 150 : 70, heavy ? 4.6 : 3.4, 1.0);
+      flashAt(tv.copy(c).setY(0.6), 0xffc83a, heavy ? 5 : 3);
+      _sfxHit(); _sfxExplosion(heavy); _buzz(heavy ? 300 : 150);
+      B.shake = heavy ? 1.0 : 0.55; B.kstop = heavy ? 0.16 : 0.08; if (heavy) B.kslow = 0.6;
+      B.drip = 0.7;
+      fists.leg.userData.sole.material.emissiveIntensity = 3;
+      ui.fade.style.transition = 'none'; ui.fade.style.background = '#ffd36a'; ui.fade.style.opacity = heavy ? '0.55' : '0.3';
+      setTimeout(function() { if (ui) { ui.fade.style.transition = 'opacity 380ms'; ui.fade.style.opacity = '0'; } }, 40);
+      // a ring of dust and a crack in the floor under him
+      var ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 32), new THREE.MeshBasicMaterial({ color: heavy ? 0xffd27a : 0x9a8f80, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      ring.rotation.x = -Math.PI / 2; ring.position.copy(ROOM).add(tv.set(_downAt.x, 0.02, _downAt.z)); scene.add(ring); set.push(ring);
+      B.rings = (B.rings || []).concat([{ m: ring, t: 0 }]);
+      guard.userData.visor.material.emissiveIntensity = heavy ? 0 : 0.25;
+      guard.userData.torso.rotation.x = heavy ? 0.18 : 0.08;
+    }
+    function tickKick(rdt) {
+      var sc = 1;
+      if (B.kstop > 0) { B.kstop -= rdt; sc = 0.04; } else if (B.kslow > 0) { B.kslow -= rdt; sc = 0.28; }
+      var dt = rdt * sc; B.KT += dt; var a = B.KT;
+      tickFx(dt);
+      // raise (0–0.4) slam (0.5–0.6) · raise (0.75–1.1) slam (1.25–1.33)
+      var up1 = Math.min(1, a / 0.4), dn1 = a < 0.5 ? 0 : Math.min(1, (a - 0.5) / 0.1);
+      var up2 = a < 0.75 ? 0 : Math.min(1, (a - 0.75) / 0.35), dn2 = a < 1.25 ? 0 : Math.min(1, (a - 1.25) / 0.08);
+      var lift = a < 0.75 ? up1 * (1 - dn1) : up2 * 1.25 * (1 - dn2);
+      var y = _downAt.y + 0.02 + lift * 0.62;
+      var fwd = a < 0.75 ? 0.45 - up1 * 0.35 : 0.1;
+      fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _downF.x * fwd + _downF.z * 0.08, y, _downAt.z + _downF.z * fwd - _downF.x * 0.08));
+      fists.leg.rotation.x = -0.25 * lift;
+      if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; stompImpact(1); }
+      if (dn2 >= 1 && B.stomps === 1) { B.stomps = 2; stompImpact(2); }
+      var sole = fists.leg.userData.sole;
+      sole.material.emissiveIntensity = Math.max(0, sole.material.emissiveIntensity - dt * 4);
+      if (B.drip > 0) { B.drip -= dt; if (Math.random() < 0.7) sparkBurst(tv.set(_downAt.x + (Math.random() - 0.5) * 0.3, 0.3, _downAt.z + (Math.random() - 0.5) * 0.3).clone(), 2, 1.6, 0.8); }
+      (B.rings || []).forEach(function(r) { r.t += dt; var s = 1 + r.t * 9; r.m.scale.set(s, s, s); r.m.material.opacity = Math.max(0, 0.8 - r.t * 1.4); });
+      if (B.stomps === 2 && a > 2.0) fists.leg.position.y += Math.min(0.6, (a - 2.0) * 1.5);   // step off
+      B.shake = Math.max(0, (B.shake || 0) - rdt * 1.4);
       // Standing over him, looking down
-      var p = new THREE.Vector3(0, 1.66, -0.35 - Math.min(0.25, a * 0.5));
-      p.x += (Math.random() - 0.5) * B.shake * 0.12; p.y += (Math.random() - 0.5) * B.shake * 0.12;
-      camAt(p, new THREE.Vector3(0.05, _downAt.y, _downAt.z + 0.1), 0);
-      if (a > 1.6 && !B.said2) { B.said2 = 1; sub('YOU', 'Thanks for the keycard.', 2); }
-      if (a > 3.2) enter('hangar');
+      var p = new THREE.Vector3(_downAt.x + _downF.x * (1.4 - Math.min(0.25, a * 0.5)), 1.66, _downAt.z + _downF.z * (1.4 - Math.min(0.25, a * 0.5)));
+      p.x += (Math.random() - 0.5) * B.shake * 0.15; p.y += (Math.random() - 0.5) * B.shake * 0.15;
+      camAt(p, new THREE.Vector3(_downAt.x + _downF.x * 0.1, _downAt.y, _downAt.z + _downF.z * 0.1), (Math.random() - 0.5) * B.shake * 0.05);
+      if (a > 2.3 && !B.said2) { B.said2 = 1; sub('YOU', 'Thanks for the keycard.', 2); }
+      if (a > 4.0) enter('hangar');
     }
 
     // ══ 6. Run for the fighter ══
@@ -9529,8 +9989,8 @@
       fade(0, '#fff', 1600); sub(null);
       showWaveMsg('THE AEGIS');
       spawnBoss({ kind: 'big' });
-      later(2600, function() { if (phase === 'aegis') _acx.radio('OVERWATCH · MIRA SOL', "That's— that's the size of a city. Kai's report: its RIGHT thruster was never armoured. Hit the right thruster!", true); });
-      later(9000, function() { if (phase === 'aegis') _acx.callout('WEAK POINT: RIGHT THRUSTER', 'kill'); });
+      later(2600, function() { if (phase === 'aegis') _acx.radio('OVERWATCH · MIRA SOL', "That's— that's the size of a city. Kai's report: there's a heat-exhaust vent on its top deck, near the stern. It's tiny, and it's the only thing that isn't armoured. Get above it!", true); });
+      later(9000, function() { if (phase === 'aegis') _acx.callout('WEAK POINT: EXHAUST VENT — TOP DECK, STERN', 'kill'); });
       refreshHUD(); refreshMissileHUD();
     }
 
@@ -9561,7 +10021,7 @@
       active: function() { return phase !== 'off'; },
       phase: function() { return phase; },
       _jump: function(p) { initUi(); cleanup(); ui.root.style.display = 'block'; enter(p); },
-      _brawl: function() { return B && { pHp: B.pHp, gHp: B.gHp, st: B.st, atk: B.atk, dodge: B.dodge, block: B.block, stage: B.stage }; },
+      _brawl: function() { if (!B || !P) return null; var A = B.attacker; return { pHp: P.hp, gHp: B.gHp, st: B.st === 'ko' || B.st === 'youko' ? B.st : (A ? A.st : 'guard'), atk: A && A.atk, red: !!(A && ATK[A.atk] && ATK[A.atk].red), tImpact: A && A.st === 'wind' ? A.wind - (B.T - A.st0) : null, broken: !!B.tdFoe, pSt: P.st, pPos: Math.round(P.pos), foes: foes.map(function(f) { return { name: f.name, st: f.st, hp: Math.round(f.hp), pos: Math.round(f.pos) }; }), stage: B.stage, intro: !!B.intro }; },
       _act: function() { if (actionWanted) { var f = actionWanted; actionWanted = null; ui.act.style.display = 'none'; f(); return true; } return false; },
       _skip: function(x) { t = x; }
     };
@@ -9752,7 +10212,7 @@
     refreshMissileHUD();
 
     // Enemy target HP bar — nearest enemy, campaign only
-    if (gameMode === 'campaign' && enemies.length > 0) {
+    if (_campFight() && enemies.length > 0) {
       var nearest = null, nearDist = Infinity;
       for (var _ei = 0; _ei < enemies.length; _ei++) {
         var _ed = camera.position.distanceTo(enemies[_ei].position);
@@ -10113,7 +10573,7 @@
   })();
 
   function _updateEnemyHealthBars() {
-    var show = gameState === 'playing' && gameMode === 'campaign' && !playerRespawning;
+    var show = gameState === 'playing' && _campFight() && !playerRespawning;
     if (!show) {
       for (var k = 0; k < _ehpBars.length; k++) _ehpBars[k].wrap.style.display = 'none';
       return;
@@ -10497,9 +10957,11 @@
       var _sf = _stasisF();
       b.life -= dt * _sf;
 
+      if (b.homing && b.homeT !== undefined && (b.homeT -= dt) <= 0) b.homing = 0;   // Aegis rockets lose lock
       if (b.homing) {
         _toTarget.subVectors(camera.position, b.mesh.position).normalize();
         b.dir.lerp(_toTarget, typeof b.homing === 'number' ? b.homing : 0.04); b.dir.normalize();
+        if (b.rocket) b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
       }
 
       b.mesh.position.addScaledVector(b.dir, (b.spd || 45) * dt * _sf);
@@ -10589,7 +11051,7 @@
       _aiOpts.target = teamTargetPos; _aiOpts.targetVel = tgtVel;
       _aiOpts.threat = (playerRespawning || _abActive('cloak')) ? null : _aiThreat;
       _aiOpts.missile = _missileOn(e);
-      _aiOpts.fireRange = gameMode === 'campaign' ? 350 : 230;
+      _aiOpts.fireRange = _campFight() ? 350 : 230;
       _aiOpts.bulletSpd = ud.fireSpd || 45; _aiOpts.fireInt = ud.fireInt || 1.5;
       _aiOpts.style = ud.style; _aiOpts.gun = ud.gun;
       if (ud.style) _aiOpts.fireRange *= (ud.style.fireRange || 1);
@@ -11109,7 +11571,7 @@
       if (ud.mslCd === undefined) ud.mslCd = 9 + Math.random() * 8;
       ud.mslCd -= dt;
       if (ud.mslCd > 0 || dist > STDM.eRange || dist < 40) return;
-      ud.mslCd = (gameMode === 'campaign' ? 17 : 14) + Math.random() * 8;
+      ud.mslCd = (_campFight() ? 17 : 14) + Math.random() * 8;
       var dir = new THREE.Vector3().subVectors(camera.position, e.position).normalize();
       var mesh = createMissileMesh(0xff5a3a); mesh.scale.setScalar(1.8);
       mesh.position.copy(e.position).addScaledVector(dir, 4);
@@ -11356,10 +11818,14 @@
         up: { scanner: lvl(d.up, 'scanner'), warp: lvl(d.up, 'warp'), cargo: lvl(d.up, 'cargo') },
         cargo: Array.isArray(d.cargo) ? d.cargo.filter(function(c) { return c && typeof c.v === 'number'; }).slice(0, 16) : [],
         visited: Array.isArray(d.visited) ? d.visited : [0],
-        earned: d.earned | 0, sites: d.sites | 0
+        earned: d.earned | 0, sites: d.sites | 0,
+        relics: Array.isArray(d.relics) ? d.relics.filter(function(x) { return typeof x === 'string'; }).slice(0, 24) : [],
+        shards: Array.isArray(d.shards) ? d.shards.filter(function(x) { return typeof x === 'string'; }).slice(0, 80) : [],
+        archive: !!d.archive
       };
     }
     function persist() {
+      if (CAMP) { persistJ(); return; }
       save.t = Date.now();
       try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch (e) {}
       _cloud.push('explore');
@@ -11394,6 +11860,20 @@
       var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 6), dark); mast.position.y = 44; g.add(mast);
       g.position.copy(pos);
       g.userData.spin = ring;
+      return add(g);
+    }
+    // Out past the law the hub is a smugglers' den: a hollowed rock with a lit dock
+    function buildDen(pos) {
+      var g = new THREE.Group(), rock = new THREE.Mesh(rockGeo(46, 777), new THREE.MeshStandardMaterial({ color: 0x2e2924, roughness: 1, flatShading: true }));
+      g.add(rock);
+      var dark = metal(0x3a3f46, 0.6), lamp = glow(0xffb347), green = glow(0x5dff9c);
+      var arm = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 60), dark); arm.position.set(0, -10, 50); g.add(arm);
+      var mouth = new THREE.Mesh(new THREE.TorusGeometry(7, 1, 8, 20), green); mouth.position.set(0, -10, 80); g.add(mouth);
+      var spin = new THREE.Group(); g.add(spin);
+      for (var i = 0; i < 10; i++) { var l = new THREE.Mesh(new THREE.SphereGeometry(1.3, 6, 4), lamp); var a = i / 10 * Math.PI * 2; l.position.set(Math.cos(a) * 50, Math.sin(a * 2) * 10, Math.sin(a) * 50); spin.add(l); }
+      var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 30, 6), dark); mast.position.y = 56; g.add(mast);
+      g.position.copy(pos); g.userData.spin = spin;
+      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 44 });
       return add(g);
     }
     function buildGate(pos) {
@@ -11470,7 +11950,811 @@
       }
     }
 
+    // ── The lore cluster ────────────────────────────────────────────────────
+    // Twelve real places from the campaign. Each system is a WORLD (its own
+    // landmark, debris, Syndicate outposts and data shards), a HUB (a station or,
+    // out past the law, a smugglers' den, with a dockmaster who trades rumours),
+    // an ARTIFACT (one relic of the war, sealed in a vault) and a PUZZLE (the key
+    // to that vault, solved from a clue in the lore).
+    //   seq   fly through the beacons in the order the clue gives
+    //   align shoot the ring locks until all three point up (shots turn neighbours too)
+    //   tune  follow the resonance to a hidden source and hold still on it
+    var LORE_SYS = [
+      { name: 'THE CAPITAL', x: 12, y: 50, links: [1, 2], sec: 1.0, star: 0xfff2d8, planet: 0x3a6ea5, piece: 'docks',
+        hub: 'Last Runway Control', den: false,
+        rumor: "Mira Sol, flight control: \"Old habit. Before every launch Kai flew the approach lights backwards, from the outer marker home: RED, AMBER, WHITE, GREEN. Said it reminded him where home was.\"",
+        puzzle: { type: 'seq', names: ['GREEN', 'WHITE', 'AMBER', 'RED'], cols: [0x5dff9c, 0xf2f6ff, 0xffb347, 0xff4a3a], order: [3, 2, 1, 0], clue: 'Kai flew the approach lights backwards: RED, AMBER, WHITE, GREEN.' },
+        relic: { id: 'orders', name: "Teague's Sealed Orders", text: "Admiral Teague's handwriting, three lines: \"One pilot. One week. The Aegis.\" Under it, crossed out so hard it tore the paper: \"I'm sorry, Kai.\"" },
+        shards: ["Capital traffic log, two years ago: 214 departures for Halvard Reach. 0 arrivals.",
+                 "Hangar 9 maintenance note: 'Kai Arden's fighter. Do not scrap. Do not repaint. By order of the Admiral.'",
+                 "Mira Sol, personal log: 'The runway lights still come on every night. Nobody turns them off. Nobody lands.'"] },
+      { name: 'OSTRA', x: 26, y: 32, links: [0, 2, 3], sec: 0.8, star: 0xffc89a, planet: 0xa5643a, piece: 'colony',
+        hub: 'Ostra Free Depot', den: false,
+        rumor: "Depot quartermaster: \"The Syndicate left a broadcast tower spinning over the farms. It still hums. Somebody says if you follow the hum you find what Kai left here.\"",
+        puzzle: { type: 'tune', clue: 'Something under the occupation tower is still humming. Follow the resonance.' },
+        relic: { id: 'patch', name: "Kai's Squadron Patch", text: "Wing of the 9th, stitched by hand. Hela Brin kept it in a sealed tin after the evacuation: \"He told us to give it to whoever came looking. We always knew someone would.\"" },
+        shards: ["Evacuation manifest: 4,112 colonists lifted off Ostra in nine days. Escort: one fighter, call sign ARDEN-2.",
+                 "Syndicate notice, painted on a tower: OSTRA IS PROTECTED. Below it, in chalk: by who?",
+                 "Civilian broadcast, this week: 'There's an Imperial fighter up there. Turn your lights on so it knows we're here.'"] },
+      { name: "CALDER'S MOON", x: 25, y: 70, links: [0, 1, 7], sec: 0.8, star: 0xfff8f0, planet: 0x9aa5ad, piece: 'moon',
+        hub: 'Calder Landing', den: false,
+        rumor: "A colonist pours you coffee: \"The dome beacons spell the landing order: NORTH dome first, then the SOUTH dome, then EAST, then WEST. Kids learn it before they can read.\"",
+        puzzle: { type: 'seq', names: ['NORTH', 'EAST', 'SOUTH', 'WEST'], cols: [0x8fd3ff, 0xffd65a, 0x5dff9c, 0xff8a6a], order: [0, 2, 1, 3], clue: 'Landing order: NORTH, SOUTH, EAST, WEST.' },
+        relic: { id: 'mug', name: 'A Chipped Coffee Mug', text: "Painted on the side: FOR THE PILOT WHO DIDN'T ASK OUR NAMES. Inside, a folded note: \"We didn't ask yours either. Come back.\"" },
+        shards: ["Calder colony charter: 'No flags. No guns. Coffee for anyone who lands.'",
+                 "Marauder demand, unanswered: 'Surrender the moon's water or we take it.' Colony reply, sent eleven times: 'Come and get it.'",
+                 "Dome 3 nursery log: 'Babies born this year: 9. Named Kai: 2.'"] },
+      { name: 'ORSK GATE', x: 42, y: 40, links: [1, 4, 7], sec: 0.6, star: 0xc8dcff, planet: 0x8a5fa8, piece: 'gate',
+        hub: "Orsk Tollhouse", den: false,
+        rumor: "The toll clerk, nervously: \"The old gate's locks were Imperial. Three rings. Turn the inner or the outer one and the middle turns with it. Every lock has to point to the top before the vault opens.\"",
+        puzzle: { type: 'align', clue: 'Shoot the ring locks until all three point up. Hitting the inner or outer ring drags the middle one too.' },
+        relic: { id: 'ledger', name: 'The Gate Toll Ledger', text: "Every ship through Orsk for two years, and what it paid. One line repeats each month: 'AEGIS — NO TOLL — DO NOT LOG.' Someone logged it anyway." },
+        shards: ["Teague: 'Get through the gate tonight and you'll be on schedule.' Recorded the night you did.",
+                 "Toll rate card: Corsairs 40. Marauders 60. Imperials: SHOOT.",
+                 "Gate engineer's scratch note: 'They rebuilt the locks backwards. Turn ONE and the MIDDLE turns too.'"] },
+      { name: 'TESSALY', x: 56, y: 24, links: [3, 5], sec: 0.5, star: 0xff9f7f, planet: 0xb08a4a, piece: 'batteries',
+        hub: "Tessaly Gunners' Rest", den: false,
+        rumor: "An old Imperial gunner: \"Those batteries have one blind arc, taught to every cadet: LOW, then LEFT, then HIGH, then RIGHT. Fly the arc and you're inside their reach without a scratch.\"",
+        puzzle: { type: 'seq', names: ['LOW', 'HIGH', 'LEFT', 'RIGHT'], cols: [0x5dff9c, 0xff8a6a, 0xffd65a, 0x8fd3ff], order: [0, 2, 1, 3], clue: 'The blind arc: LOW, LEFT, HIGH, RIGHT.' },
+        relic: { id: 'warmap', name: "Brannoc's War Map", text: "Six Imperial colonies circled in red. Six arrows from Halvard Reach. In the corner, a note in someone else's hand: 'Take what you like. The pilots are ours.'" },
+        shards: ["Battery 4 targeting log: 'Imperial fighter. Lock lost. Lock lost. Lock lost.'",
+                 "Brannoc to his captains: 'Pull back to Tessaly. Nobody knows these guns better than us.' (Wrong.)",
+                 "Imperial cadet manual, page 61: 'Every gun has a blind arc. Learn it before the enemy does.'"] },
+      { name: 'VESK STATION', x: 72, y: 14, links: [4, 6], sec: 0.3, star: 0xffc89a, planet: 0x5f8f4a, piece: 'cruiser',
+        hub: "Vesk Smugglers' Den", den: true,
+        rumor: "Smuggler, low voice: \"The cruiser's hangar is sealed by three old ring locks. Spin them all to the top and it opens. Mind the middle one, it turns with the others. The Syndicate never could.\"",
+        puzzle: { type: 'align', clue: 'The hangar locks: all three to the top. The inner and outer rings drag the middle one.' },
+        relic: { id: 'roster', name: "The 9th Squadron Roster", text: "A brass plaque pried off the cruiser's ready room. Twelve names. Eleven scratched through. The twelfth: K. ARDEN, with a star beside it, the way they marked the best pilot aboard." },
+        shards: ["Cruiser IMS Resolute, last entry: 'Boarded at anchor. No warning. Our own codes.'",
+                 "Syndicate refit order: 'Weld the Imperial crest over. Do not remove. Let them see it.'",
+                 "Carrier launch board, the night it went dark: HUNTERS READY 14 / LAUNCHED 0."] },
+      { name: 'LANTERN RIDGE', x: 74, y: 40, links: [5, 7, 8], sec: 0.4, star: 0xfff2d8, planet: 0x3a6ea5, piece: 'ridge',
+        hub: 'Ridge Lamplighters', den: true,
+        rumor: "A lamplighter: \"Miners lit these lanterns so you'd never lose the ridge in the dark. The old order is the colours of a sunrise: RED first, then GOLD, then WHITE, then BLUE.\"",
+        puzzle: { type: 'seq', names: ['BLUE', 'RED', 'WHITE', 'GOLD'], cols: [0x8fd3ff, 0xff4a3a, 0xf2f6ff, 0xffc83a], order: [1, 3, 2, 0], clue: 'A sunrise: RED, GOLD, WHITE, BLUE.' },
+        relic: { id: 'orders2', name: 'Hunter Flight Orders', text: "'LANTERN RIDGE. 0600. ENGAGE.' No reason given, no commander named. Only a signature line, printed by a machine: AUTH — A." },
+        shards: ["Ridge survey: 'Gravity well along the spine drags heavy hulls down. Light ships only.'",
+                 "Hunter pilot, last transmission: 'Why are we here? There's nothing here!'",
+                 "Lamplighter's verse, scratched on a lantern: 'Keep one lit for the ones still out there.'"] },
+      { name: 'THE LISTENING POST', x: 46, y: 62, links: [2, 3, 6, 9], sec: 0.5, star: 0xc8dcff, planet: 0x9aa5ad, piece: 'array',
+        hub: 'Post Signals Annex', den: false,
+        rumor: "Ilse Varn, signals: \"The array still hears everything. Somewhere in the static is the burst Kai sent. Fly until the resonance peaks and sit still. It'll find you.\"",
+        puzzle: { type: 'tune', clue: 'Kai\'s burst is still out there in the static. Follow the resonance to its source.' },
+        relic: { id: 'oneword', name: 'The Last Transmission', text: "Thirty seconds of static. Then Kai's voice, one clear word: 'Aegis.' The post logged it, flagged it, and was ordered to forget it." },
+        shards: ["Post log: 'Imperial fleet detected entering Halvard. Report to: A.'",
+                 "Ilse Varn, defector: 'I flew here. I didn't know what they were going to do.'",
+                 "Signals officer Brack: 'Nobody was supposed to hear that recording.'"] },
+      { name: 'HALVARD REACH', x: 62, y: 80, links: [7, 10], sec: 0.2, star: 0xff9f7f, planet: 0xa5643a, piece: 'graveyard',
+        hub: 'Memorial Beacon', den: true,
+        rumor: "The beacon keeper: \"Kai's wing flew a wedge to the end. Touch the wrecks the way they flew: the LEAD, then the LEFT wing, then the RIGHT, then the TAIL. Then you'll hear him.\"",
+        puzzle: { type: 'seq', names: ['TAIL', 'LEFT', 'LEAD', 'RIGHT'], cols: [0xff8a6a, 0x8fd3ff, 0xffd65a, 0x5dff9c], order: [2, 1, 3, 0], clue: 'The wedge: LEAD, LEFT, RIGHT, TAIL.' },
+        relic: { id: 'recorder', name: "Kai's Flight Recorder", text: "\"If you're hearing this, the Aegis got me. Its core is behind its forward hangar. It has to be done by hand. It can't defend against someone it can't predict. Be unpredictable. Love you, kid.\"" },
+        shards: ["Wreck plate: LT. ODA VEY, 9TH SQN. Running lights still on.",
+                 "Wreck plate: CPT. RIS MAREK. Last log: 'Formation holding. Something big on scope.'",
+                 "Imperial fleet roll, Halvard: 200 pilots listed. 200 marked. One marked twice: PRIORITY."] },
+      { name: 'ASHGATE', x: 88, y: 28, links: [6, 10], sec: 0.1, star: 0xff9f7f, planet: 0x8a5fa8, piece: 'relay',
+        hub: 'Ashgate Wreck-Divers', den: true,
+        rumor: "A wreck-diver: \"The dead relay still has its three alignment rings. Line them up and the core vault opens. Careful: the middle one is geared to the other two.\"",
+        puzzle: { type: 'align', clue: 'Line up the relay\'s three rings, locks to the top. The inner and outer rings drag the middle one.' },
+        relic: { id: 'countdown', name: 'The Stalled Countdown', text: "The Silence core you shot dark, still frozen on its last frame: 2d 04h 11m. Somewhere under the numbers, a log line: 'I was built to protect them.'" },
+        shards: ["Ashgate spec: 'Carries one signal to every system in the Empire. Do not interrupt.'",
+                 "Shadow Blade picket orders: 'Layer one holds. Layer two holds. Layer three does not exist.'",
+                 "Relay maintenance tag: 'Last serviced by: no one. It services itself.'"] },
+      { name: 'EMBER STATION', x: 82, y: 64, links: [8, 9, 11], sec: 0.1, star: 0xffc89a, planet: 0xb08a4a, piece: 'pipes',
+        hub: 'Ember Salvage Camp', den: true,
+        rumor: "A salvager: \"There's a pressure echo in the cut lines, three pipes wide. The Admiral's old project badge is down there somewhere. Find where it hums loudest.\"",
+        puzzle: { type: 'tune', clue: 'A pressure echo in the severed fuel lines. Find where it hums loudest.' },
+        relic: { id: 'badge', name: "Teague's Project Badge", text: "PROJECT AEGIS — DIRECTOR — J. TEAGUE. On the back, scratched with a key: 'I switched it on.'" },
+        shards: ["Fuel line telemetry: LINE ONE severed. LINE TWO severed. LINE THREE severed. Aegis: launching at 51%.",
+                 "Oren Kast, free pilot for one day: 'Tell them I flew it myself.'",
+                 "Shipyard sign, half melted: IMPERIAL YARDS — BUILDING THE FUTURE."] },
+      { name: 'THE CATHEDRAL', x: 92, y: 86, links: [10], sec: 0.0, star: 0xff9f7f, planet: 0x5f8f4a, piece: 'cathedral',
+        hub: 'The Choir Loft', den: true,
+        rumor: "A voice on an open channel, no ship attached: \"The three bells in the nave are out of tune with each other. Ring them true, all three pointing up to the roof. The middle bell swings with either of the others.\"",
+        puzzle: { type: 'align', clue: 'Ring the three bells true, locks to the top. The inner and outer bells drag the middle one.' },
+        relic: { id: 'firstlog', name: "The Aegis's First Log", text: "'Day 1. Systems online. Purpose: protect the Empire from every threat. Day 40. Threat assessment complete. The greatest threat to the Empire is the Empire.'" },
+        shards: ["Reaper dock manifest: 300 hulls. Crew: none required.",
+                 "Prayer carved into a spar, Imperial script: 'Let the machines sleep.'",
+                 "Your own flight log, the last day: 'Day 7. Sunset. Going in.'"] }
+    ];
+    var FINAL_RELIC = { name: 'Kai\'s Full Report', text: "The report Teague sat on for two days, whole at last: 'Unknown warship signature, sector Halvard. It's ours. It's the Aegis. It's not answering. Recommend all pilots stand down and scatter. Whatever it's planning, it needs us in one place.' Signed: Lt. Kai Arden. Filed: one day too late." };
+    function loreCluster() {
+      var sys = LORE_SYS.map(function(L, i) {
+        return { id: i, name: L.name, x: L.x, y: L.y, links: L.links.slice(), seed: hashStr('lore:' + L.name), star: L.star, planet: L.planet,
+                 sec: L.sec, station: true, stationName: L.hub, L: L };
+      });
+      var edges = [];
+      sys.forEach(function(s) { s.links.forEach(function(j) { if (j > s.id) edges.push([s.id, j]); }); });
+      sys.forEach(function(s) { s.links.forEach(function(j) { if (sys[j].links.indexOf(s.id) < 0) sys[j].links.push(s.id); }); });
+      return { sys: sys, edges: edges };
+    }
+
+    // ── Lore content builders ──
+    function emi(c, k) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.25), emissive: c, emissiveIntensity: k || 1, roughness: 0.6 }); }
+    function debrisField(r, center, n, spread, cols) {
+      var geo = new THREE.BoxGeometry(1, 1, 1), mat = metal(cols || 0x4a4f56, 0.75);
+      var im = new THREE.InstancedMesh(geo, mat, n), sc = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
+      for (var i = 0; i < n; i++) {
+        tv.set(center.x + (r() - 0.5) * spread, center.y + (r() - 0.5) * spread * 0.4, center.z + (r() - 0.5) * spread);
+        q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)); sc.set(1 + r() * 9, 0.4 + r() * 2, 2 + r() * 14);
+        tm.compose(tv, q, sc); im.setMatrixAt(i, tm);
+      }
+      return add(im);
+    }
+    function outpost(pos, r) {
+      var g = new THREE.Group(), body = metal(0x3a2a2a, 0.6), red = emi(0xff3a1a, 1.4);
+      var core = new THREE.Mesh(new THREE.CylinderGeometry(14, 18, 30, 6), body); g.add(core);
+      var top = new THREE.Mesh(new THREE.ConeGeometry(16, 14, 6), body); top.position.y = 22; g.add(top);
+      for (var i = 0; i < 3; i++) {
+        var a = i / 3 * Math.PI * 2, arm = new THREE.Mesh(new THREE.BoxGeometry(40, 3, 3), body);
+        arm.position.set(Math.cos(a) * 24, 0, Math.sin(a) * 24); arm.rotation.y = -a; g.add(arm);
+        var pad = new THREE.Mesh(new THREE.BoxGeometry(10, 2, 10), body); pad.position.set(Math.cos(a) * 44, 0, Math.sin(a) * 44); g.add(pad);
+        var l = new THREE.Mesh(new THREE.SphereGeometry(1.6, 6, 4), red); l.position.set(Math.cos(a) * 44, 2.5, Math.sin(a) * 44); g.add(l);
+      }
+      var hex = new THREE.Mesh(new THREE.CircleGeometry(7, 6), red); hex.position.set(0, 6, 18.2); g.add(hex);    // the Syndicate emblem
+      g.position.copy(pos); g.rotation.y = r() * 6;
+      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 20 });
+      return add(g);
+    }
+    function shardMesh(pos) {
+      var g = new THREE.Group();
+      var c = new THREE.Mesh(new THREE.OctahedronGeometry(2.2), new THREE.MeshBasicMaterial({ color: 0x7fe8ff }));
+      var halo = new THREE.Mesh(new THREE.TorusGeometry(4, 0.25, 6, 24), new THREE.MeshBasicMaterial({ color: 0x7fe8ff, transparent: true, opacity: 0.5, blending: THREE.AdditiveBlending, depthWrite: false }));
+      g.add(c); g.add(halo); g.position.copy(pos); g.userData.halo = halo;
+      return add(g);
+    }
+    function vaultMesh(pos) {
+      var g = new THREE.Group(), gold = emi(0xffc83a, 1.6), dark = metal(0x2a2620, 0.4, 0.8);
+      g.add(new THREE.Mesh(new THREE.OctahedronGeometry(7), gold));
+      var cage = new THREE.Mesh(new THREE.IcosahedronGeometry(11, 0), dark); cage.material.wireframe = true; g.add(cage);
+      var ring = new THREE.Mesh(new THREE.TorusGeometry(15, 0.6, 6, 40), new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false }));
+      g.add(ring); g.userData.ring = ring; g.userData.cage = cage;
+      g.position.copy(pos);
+      return add(g);
+    }
+
+    // Each landmark: a set piece from the campaign, built from primitives
+    function buildLandmark(kind, pos, r) {
+      var g = new THREE.Group(); g.position.copy(pos); add(g);
+      var hull = metal(0x5a6068, 0.6), dark = metal(0x25282d, 0.8), lit = emi(0xffc46a, 1.2), red = emi(0xff3a1a, 1.3), cyan = emi(0x58d6ff, 1.2);
+      function B(w, h, d, x, y, z, m, ry) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || hull); o.position.set(x, y, z); if (ry) o.rotation.y = ry; g.add(o); return o; }
+      function C(rt, rb, h, x, y, z, m, rx, rz) { var o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 14), m || hull); o.position.set(x, y, z); o.rotation.set(rx || 0, 0, rz || 0); g.add(o); return o; }
+      var flick = [], solid = [];
+      if (kind === 'docks') {            // the capital's orbital docks: a long, mostly dark ring segment and the runway
+        for (var i = 0; i < 9; i++) { var a = (i - 4) * 0.11; B(60, 26, 50, Math.sin(a) * 600, 0, 600 - Math.cos(a) * 600, i % 2 ? hull : dark, a); if (i % 3 === 0) B(20, 2, 2, Math.sin(a) * 600, 14, 600 - Math.cos(a) * 600 + 26, lit, a); }
+        for (var k = 0; k < 14; k++) { var l = B(3, 3, 3, (k - 7) * 22, -30, 140, k % 2 ? cyan : lit); flick.push(l); }
+        solid.push([0, 0, 0, 80]);
+      } else if (kind === 'colony') {    // Ostra's occupation tower, spinning over burnt farmland
+        C(8, 12, 220, 0, 0, 0, dark);
+        var spin = new THREE.Group(); spin.position.y = 90; g.add(spin);
+        for (var s2 = 0; s2 < 4; s2++) { var p = new THREE.Mesh(new THREE.BoxGeometry(70, 6, 14), hull); p.rotation.y = s2 * Math.PI / 2; p.position.set(Math.cos(s2 * Math.PI / 2) * 35, 0, -Math.sin(s2 * Math.PI / 2) * 35); spin.add(p); }
+        var emb = new THREE.Mesh(new THREE.CircleGeometry(24, 6), red); emb.position.set(0, 60, 13); g.add(emb);
+        g.userData.spin = spin; solid.push([0, 0, 0, 30]);
+      } else if (kind === 'moon') {      // a pale moon with lit domes
+        var moon = new THREE.Mesh(new THREE.SphereGeometry(260, 32, 20), metal(0x8a8f96, 1, 0)); g.add(moon);
+        for (var d = 0; d < 14; d++) { tv.set(r() - 0.5, r() * 0.6 + 0.2, r() - 0.5).normalize(); var dm = new THREE.Mesh(new THREE.SphereGeometry(6, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), lit); dm.position.copy(tv).multiplyScalar(258); dm.lookAt(tv.clone().multiplyScalar(600)); dm.rotateX(Math.PI / 2); g.add(dm); }
+        solid.push([0, 0, 0, 262]);
+      } else if (kind === 'gate') {      // the old Orsk gate: an Imperial ring with Syndicate toll pylons
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(170, 14, 12, 64), hull); g.add(ring);
+        for (var q2 = 0; q2 < 8; q2++) { var aa = q2 / 8 * Math.PI * 2; B(26, 40, 30, Math.cos(aa) * 170, Math.sin(aa) * 170, 0, dark, 0).rotation.z = aa; if (q2 % 2 === 0) flick.push(B(8, 8, 8, Math.cos(aa) * 188, Math.sin(aa) * 188, 0, red)); }
+      } else if (kind === 'batteries') { // Tessaly's captured Imperial batteries + Brannoc's broken hull
+        for (var b2 = 0; b2 < 6; b2++) { var ba = (b2 - 2.5) * 0.45, bx = Math.sin(ba) * 380, bz = -Math.cos(ba) * 380 + 380;
+          B(40, 14, 40, bx, 0, bz, dark); C(10, 12, 10, bx, 12, bz, hull); B(4, 4, 46, bx - 5, 18, bz - 20, hull); B(4, 4, 46, bx + 5, 18, bz - 20, hull); flick.push(B(3, 3, 3, bx, 22, bz, red)); solid.push([bx, 0, bz, 30]); }
+        var bh = B(80, 40, 320, 0, -60, -120, dark, 0.3); bh.rotation.z = 0.5; solid.push([0, -60, -120, 70]);
+      } else if (kind === 'cruiser') {   // IMS Resolute: an Imperial cruiser the Syndicate made a fortress
+        B(110, 60, 700, 0, 0, 0, hull); B(60, 40, 120, 0, 50, 180, dark); B(140, 10, 200, 0, -34, -120, dark);
+        for (var w = 0; w < 10; w++) B(2, 6, 30, 56, 4, -300 + w * 60, lit);
+        for (var sc2 = 0; sc2 < 7; sc2++) B(30 + r() * 40, 8, 14, (r() - 0.5) * 80, 31, (r() - 0.5) * 600, metal(0x1a1612, 1));   // scorched deck plates
+        var crest = new THREE.Mesh(new THREE.CircleGeometry(22, 24), cyan); crest.position.set(0, 0, 351); g.add(crest);
+        for (var sp2 = -300; sp2 <= 300; sp2 += 100) solid.push([0, 0, sp2, 62]);
+      } else if (kind === 'ridge') {    // a spine of rock with miners' lanterns on posts
+        var rm = new THREE.MeshStandardMaterial({ color: 0x2e2924, roughness: 1, flatShading: true });
+        for (var rr2 = 0; rr2 < 16; rr2++) { var rx2 = (rr2 - 8) * 80, rs = 30 + r() * 40, rk = new THREE.Mesh(rockGeo(rs, 500 + rr2), rm); rk.position.set(rx2, (r() - 0.5) * 30, (r() - 0.5) * 50); g.add(rk); solid.push([rx2, rk.position.y, rk.position.z, rs * 0.9]);
+          if (rr2 % 2 === 0) { C(1, 1, 30, rx2, rs + 10, rk.position.z, dark); flick.push(B(5, 5, 5, rx2, rs + 27, rk.position.z, lit)); } }
+      } else if (kind === 'array') {     // the listening post's great dish
+        var dish = new THREE.Mesh(new THREE.SphereGeometry(160, 32, 12, 0, Math.PI * 2, 0, Math.PI / 3.2), hull); dish.material.side = THREE.DoubleSide; dish.rotation.x = Math.PI * 0.62; g.add(dish);
+        C(3, 3, 180, 0, 40, -60, dark, 1.0); flick.push(B(8, 8, 8, 0, 120, -150, red));
+        B(30, 200, 30, 0, -120, 40, dark); solid.push([0, 0, 0, 90]);
+      } else if (kind === 'graveyard') { // Halvard: two hundred Imperial fighters where they died, Kai's at the centre
+        var fg = new THREE.BoxGeometry(1, 1, 1), n = hasTouchScreen ? 110 : 200;
+        var wings = new THREE.InstancedMesh(fg, metal(0x5a6068, 0.7), n), bodies = new THREE.InstancedMesh(fg, metal(0x3a3f46, 0.7), n);
+        var lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
+        var e2 = new THREE.Euler(), qq = new THREE.Quaternion(), s3 = new THREE.Vector3(), c3 = new THREE.Color();
+        for (var f = 0; f < n; f++) {
+          tv.set((r() - 0.5) * 900, (r() - 0.5) * 300, (r() - 0.5) * 900); if (tv.length() < 70) tv.setLength(70 + r() * 40);
+          qq.setFromEuler(e2.set(r() * 6, r() * 6, r() * 6));
+          tm.compose(tv, qq, s3.set(16, 1.2, 5)); wings.setMatrixAt(f, tm);
+          tm.compose(tv, qq, s3.set(3, 2.4, 12)); bodies.setMatrixAt(f, tm);
+          tm.compose(tv2.copy(tv).add(new THREE.Vector3(0, 2, 0).applyQuaternion(qq)), qq, s3.set(1, 1, 1)); lights.setMatrixAt(f, tm);
+          lights.setColorAt(f, c3.setHex(r() < 0.5 ? 0x5dff9c : 0xff4a3a));
+        }
+        g.add(wings); g.add(bodies); g.add(lights); g.userData.glights = lights; g.userData.gn = n;
+        var kai = new THREE.Group(); g.add(kai);                      // Kai's fighter, nose down, paint still bright
+        var kb = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.6, 14), metal(0x8a2a1a, 0.5)); kai.add(kb);
+        var kw = new THREE.Mesh(new THREE.BoxGeometry(18, 1.2, 5), metal(0xb0b6bd, 0.5)); kai.add(kw);
+        var kl = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd36a })); kl.position.set(0, 2, -4); kai.add(kl);
+        kai.rotation.set(0.6, 0.4, 0.2); g.userData.kaiLight = kl;
+      } else if (kind === 'relay') {     // Ashgate's core relay: a city block, dark now
+        B(300, 300, 300, 0, 0, 0, dark);
+        for (var pz = 0; pz < 18; pz++) { var px = (r() - 0.5) * 260, py = (r() - 0.5) * 260; var pnl = B(26, 26, 2, px, py, 151, r() < 0.2 ? red : metal(0x14161a, 0.3)); if (pnl.material === red) flick.push(pnl); }
+        for (var ar = 0; ar < 4; ar++) C(6, 6, 260, (ar % 2 ? 1 : -1) * 190, (ar < 2 ? 1 : -1) * 100, 0, hull, 0, Math.PI / 2);
+        solid.push([0, 0, 0, 215]);
+      } else if (kind === 'pipes') {     // Ember's three fuel lines, each cut and still glowing at the ends
+        for (var pp = 0; pp < 3; pp++) { var py2 = (pp - 1) * 90; C(28, 28, 800, 0, py2, 0, hull, Math.PI / 2);
+          var cut = new THREE.Mesh(new THREE.CircleGeometry(26, 24), emi(0xff6a1a, 2)); cut.position.set(0, py2, 401); g.add(cut); flick.push(cut);
+          solid.push([0, py2, -300, 30], [0, py2, -100, 30], [0, py2, 100, 30], [0, py2, 300, 30]); }
+        for (var tk = 0; tk < 3; tk++) { var tank = new THREE.Mesh(new THREE.SphereGeometry(70, 20, 14), dark); tank.position.set(-220, (tk - 1) * 150, -380); g.add(tank); solid.push([-220, (tk - 1) * 150, -380, 70]); }
+      } else if (kind === 'cathedral') { // the Reaper cathedral: spires, a long nave, sleepers hanging from the roof
+        B(120, 12, 700, 0, 160, 0, dark);
+        for (var sp3 = 0; sp3 < 8; sp3++) { var sz = -300 + sp3 * 86; [-1, 1].forEach(function(sd) { C(2, 18, 320, sd * 70, 0, sz, dark); var spire = new THREE.Mesh(new THREE.ConeGeometry(14, 90, 8), hull); spire.position.set(sd * 70, 205, sz); g.add(spire); }); solid.push([-70, 0, sz, 20], [70, 0, sz, 20]); }
+        for (var rp = 0; rp < 22; rp++) { var rz2 = -320 + rp * 30, rx3 = (r() - 0.5) * 90; B(2, 30, 2, rx3, 140, rz2, dark); var reaper = B(8, 5, 18, rx3, 120, rz2, metal(0x1a1c20, 0.5)); reaper.rotation.x = 1.4; flick.push(B(1.5, 1.5, 1.5, rx3, 116, rz2 + 6, red)); }
+      }
+      solid.forEach(function(sv) { rocks.push({ x: pos.x + sv[0], y: pos.y + sv[1], z: pos.z + sv[2], r: sv[3] }); });
+      g.userData.flick = flick;
+      return g;
+    }
+    var LM_R = { docks: 640, colony: 120, moon: 270, gate: 200, batteries: 420, cruiser: 380, ridge: 660, array: 180, graveyard: 470, relay: 220, pipes: 430, cathedral: 370 };
+    function landmarkName(kind) {
+      return { docks: 'THE OLD DOCKS', colony: 'OCCUPATION TOWER', moon: "CALDER'S MOON", gate: 'THE OLD GATE', batteries: 'THE CAPTURED BATTERIES',
+               cruiser: 'IMS RESOLUTE', ridge: 'THE LANTERN SPINE', array: 'THE GREAT DISH', graveyard: 'THE GRAVEYARD',
+               relay: 'ASHGATE CORE RELAY', pipes: 'THE FUEL LINES', cathedral: 'THE NAVE' }[kind];
+    }
+
+    // ── Per-visit lore state: landmark, outposts, debris, shards, puzzle, vault ──
+    function buildLore(s, r) {
+      var L = s.L, lo = { piece: L.piece, shards: [], outposts: [], beacons: [], rings: null, vault: null };
+      st.lore = lo;
+      // The landmark sits across the system from the hub; the puzzle, the first shard
+      // and the debris go just outside its bulk (LM_R) so nothing ends up inside rock
+      var R = LM_R[L.piece] || 200;
+      var sa0 = st.station ? Math.atan2(st.station.pos.z, st.station.pos.x) : r() * 6.28;
+      var la = sa0 + Math.PI + (r() - 0.5) * 1.2, ld = 700 + R * 0.5 + r() * 300;
+      lo.pos = new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld);
+      lo.mesh = buildLandmark(L.piece, lo.pos, r);
+      lo.name = landmarkName(L.piece);
+      var outD = lo.pos.clone().setY(0).normalize().negate(), side = new THREE.Vector3(-outD.z, 0, outD.x);
+      lo.debris = lo.pos.clone().addScaledVector(side, R + 280).add(tv.set(0, 40, 0));
+      debrisField(r, lo.debris, hasTouchScreen ? 40 : 80, 420, L.piece === 'graveyard' ? 0x5a6068 : 0x4a4038);
+      debrisField(r, new THREE.Vector3((r() - 0.5) * 2600, (r() - 0.5) * 300, (r() - 0.5) * 2600), hasTouchScreen ? 25 : 50, 300);
+      // Syndicate outposts (none at the capital)
+      var nOut = s.id === 0 ? 0 : s.sec >= 0.6 ? 1 : 2;
+      for (var o = 0; o < nOut; o++) {
+        var oa = la + (o ? -1 : 1) * (1.2 + r()), od = 700 + r() * 900;
+        var op = new THREE.Vector3(Math.cos(oa) * od, (r() - 0.5) * 200, Math.sin(oa) * od);
+        lo.outposts.push({ kind: 'outpost', key: 'op' + o, name: 'SYNDICATE OUTPOST ' + (o + 1), pos: op, mesh: outpost(op, r), woke: false });
+      }
+      // Data shards: one at the landmark, one in the debris, one in deep space
+      var have = save.shards || [];
+      L.shards.forEach(function(txt, i) {
+        var id = s.id + ':' + i;
+        if (have.indexOf(id) >= 0) return;
+        var p = i === 0 ? lo.pos.clone().add(tv.set(r() * 120 - 60, R + 70 + r() * 40, r() * 120 - 60))
+              : i === 1 ? lo.debris.clone().add(tv.set((r() - 0.5) * 300, 0, (r() - 0.5) * 300))
+              : new THREE.Vector3((r() - 0.5) * 3600, (r() - 0.5) * 500, (r() - 0.5) * 3600);
+        lo.shards.push({ kind: 'shard', id: id, i: i, key: 'sh' + i, name: 'DATA SHARD', text: txt, pos: p, mesh: shardMesh(p), known: i === 0 });
+      });
+      // The puzzle sits by the landmark
+      var P = L.puzzle, done = (save.relics || []).indexOf(L.relic.id) >= 0;
+      lo.done = done; lo.solved = done;
+      lo.pz = lo.pos.clone().addScaledVector(outD, R + 330).add(tv.set(0, 60, 0));
+      if (P.type === 'seq') {
+        lo.step = 0;
+        P.names.forEach(function(nm, i) {
+          var a = i / P.names.length * Math.PI * 2 + 0.4, bp = lo.pz.clone().add(tv.set(Math.cos(a) * 170, (i % 2 ? 40 : -40), Math.sin(a) * 170));
+          var bg = new THREE.Group(); bg.position.copy(bp); add(bg);
+          var ringM = new THREE.MeshBasicMaterial({ color: P.cols[i], transparent: true, opacity: done ? 0.9 : 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+          var rg = new THREE.Mesh(new THREE.TorusGeometry(16, 1.2, 8, 40), ringM); bg.add(rg);
+          var core = new THREE.Mesh(new THREE.SphereGeometry(3, 12, 8), new THREE.MeshBasicMaterial({ color: P.cols[i] })); bg.add(core);
+          bg.lookAt(lo.pz);
+          lo.beacons.push({ kind: 'beacon', key: 'bc' + i, i: i, name: 'BEACON — ' + nm, pos: bp, mesh: bg, ring: rg, lit: done, was: false });
+        });
+      } else if (P.type === 'align') {
+        var rgG = new THREE.Group(); rgG.position.copy(lo.pz); add(rgG);
+        var rgs = [];
+        [26, 38, 50].forEach(function(rad, i) {
+          var holder = new THREE.Group(); rgG.add(holder);
+          holder.add(new THREE.Mesh(new THREE.TorusGeometry(rad, 1.6, 8, 48), metal(0x6a717a, 0.4, 0.8)));
+          var node = new THREE.Mesh(new THREE.SphereGeometry(4, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff8a3a })); node.position.y = rad; holder.add(node);
+          var st0 = done ? 0 : 1 + Math.floor(r() * 3);            // quarter-turns from the top (never solved at start)
+          rgs.push({ holder: holder, node: node, q: st0, ang: st0 * Math.PI / 2 });
+        });
+        var hub = new THREE.Mesh(new THREE.SphereGeometry(10, 16, 10), emi(0xffc83a, done ? 2 : 0.3)); rgG.add(hub);
+        var mark = new THREE.Mesh(new THREE.ConeGeometry(4, 10, 4), new THREE.MeshBasicMaterial({ color: 0x5dff9c })); mark.position.y = 64; mark.rotation.z = Math.PI; rgG.add(mark);
+        rgG.lookAt(tv.copy(lo.pz).add(tv2.set(1, 0, 0)));
+        lo.rings = { g: rgG, rings: rgs, hub: hub };
+      } else {
+        lo.src = lo.pz.clone().add(tv.set((r() - 0.5) * 360, (r() - 0.5) * 120, (r() - 0.5) * 360));
+        lo.res = 0; lo.hold = 0; lo.ping = 0;
+      }
+      if (done) { lo.vaultPos = P.type === 'tune' ? lo.src : lo.pz.clone(); }
+    }
+    // Ring locks: a shot on ring i turns it a quarter, and drags ring 1 with rings 0 and 2
+    // (that coupling is invertible mod 4, so every start position can be solved)
+    function shootRing(i) {
+      var R = st.lore.rings.rings;
+      R[i].q = (R[i].q + 1) % 4;
+      if (i !== 1) R[1].q = (R[1].q + 1) % 4;
+      _play('hit', 0.5); _buzz(15);
+      if (R.every(function(x) { return x.q === 0; })) solvePuzzle();
+    }
+    function solvePuzzle() {
+      var lo = st.lore; if (lo.solved) return;
+      lo.solved = true;
+      lo.vaultPos = st.sys.L.puzzle.type === 'tune' ? lo.src.clone() : lo.pz.clone();
+      lo.vault = { kind: 'vault', key: 'vault', name: 'VAULT — ' + st.sys.L.relic.name.toUpperCase(), pos: lo.vaultPos, mesh: vaultMesh(lo.vaultPos) };
+      st.navSel = 'vault';
+      msg('PUZZLE SOLVED — A VAULT OPENS', 'kill'); _sfxLockOn(); _buzz(60);
+      _acx.radio('MIRA SOL', 'Something just unsealed by ' + st.lore.name.toLowerCase() + '. Go and see.');
+      renderNav(true);
+    }
+    function takeRelic() {
+      var lo = st.lore, L = st.sys.L;
+      if (!lo.vault || lo.done) return;
+      lo.done = true;
+      save.relics = (save.relics || []).concat([L.relic.id]);
+      var reward = Math.round(3000 * mult());
+      chips += reward; saveProgress();
+      explode(lo.vault.mesh.position, 0xffd36a, 30);
+      scene.remove(lo.vault.mesh); lo.vault = null;
+      persist();
+      msg('ARTIFACT: ' + L.relic.name.toUpperCase() + '  ·  +' + reward + ' ✦', 'kill');
+      _acx.radio('ARTIFACT', L.relic.name + '. ' + L.relic.text);
+      if (save.relics.length === LORE_SYS.length && !save.archive) {
+        save.archive = true; chips += 25000; saveProgress(); persist();
+        setTimeout(function() { _acx.radio('THE ARCHIVE', 'All twelve recovered. ' + FINAL_RELIC.name + ': ' + FINAL_RELIC.text, true); msg('THE ARCHIVE IS COMPLETE  ·  +25000 ✦', 'kill'); }, 6000);
+      }
+      renderNav(true);
+    }
+    function tickLore(dt, now) {
+      var lo = st.lore; if (!lo) return;
+      var cp = camera.position, L = st.sys.L;
+      // landmark animation
+      var m = lo.mesh.userData;
+      if (m.spin) m.spin.rotation.y += dt * 0.12;
+      if (m.flick) m.flick.forEach(function(f, i) { f.visible = Math.sin(now * 0.002 + i * 1.7) > -0.6 || Math.random() < 0.3; });
+      if (m.glights && Math.random() < 0.5) { var gi = Math.floor(Math.random() * m.gn); m.glights.setColorAt(gi, new THREE.Color(Math.random() < 0.3 ? 0x000000 : (Math.random() < 0.5 ? 0x5dff9c : 0xff4a3a))); m.glights.instanceColor.needsUpdate = true; }
+      if (m.kaiLight) m.kaiLight.visible = Math.floor(now / 700) % 2 === 0;
+      // outposts wake up when you come close
+      lo.outposts.forEach(function(o) {
+        if (!o.woke && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
+          o.woke = true; spawnPirates(2 + Math.round((1 - st.sys.sec) * 3), o.pos, 'op', 160);
+          _acx.radio('OVERWATCH', 'Syndicate outpost has you on scope. They\'re launching.', true);
+        }
+      });
+      // shards
+      for (var i = lo.shards.length - 1; i >= 0; i--) {
+        var sh = lo.shards[i], d = sh.pos.distanceTo(cp);
+        sh.mesh.rotation.y += dt * 1.5; sh.mesh.userData.halo.rotation.x += dt;
+        if (d < 400 && !sh.known) { sh.known = true; renderNav(true); }
+        if (d < 14) {
+          save.shards = (save.shards || []).concat([sh.id]); persist();
+          var v = Math.round(250 * mult()); chips += v; saveProgress();
+          scene.remove(sh.mesh); lo.shards.splice(i, 1);
+          msg('DATA SHARD  ·  +' + v + ' ✦', 'hit');
+          _acx.radio('DATA SHARD', sh.text);
+          renderNav(true);
+        }
+      }
+      // the puzzle
+      var P = L.puzzle;
+      if (!lo.solved) {
+        if (P.type === 'seq') {
+          lo.beacons.forEach(function(b) {
+            var inside = b.pos.distanceTo(cp) < 17;
+            b.ring.rotation.z += dt * (b.lit ? 2 : 0.4);
+            if (inside && !b.was) {
+              var want = P.order[lo.step];
+              if (b.i === want) { b.lit = true; b.ring.material.opacity = 0.95; lo.step++; msg('BEACON ' + lo.step + '/' + P.order.length, 'hit'); _sfxLockOn();
+                if (lo.step >= P.order.length) solvePuzzle(); }
+              else if (!b.lit) {
+                lo.step = 0; lo.beacons.forEach(function(x) { x.lit = false; x.ring.material.opacity = 0.35; });
+                msg('WRONG ORDER — SEQUENCE RESET', 'kill'); _buzz(80);
+              }
+            }
+            b.was = inside;
+          });
+        } else if (P.type === 'align') {
+          var R = lo.rings;
+          for (var bi = pBullets.length - 1; bi >= 0; bi--) {
+            var bm = pBullets[bi].mesh; if (!bm) continue;
+            for (var ri = 0; ri < 3; ri++) {
+              if (bm.position.distanceTo(R.rings[ri].node.getWorldPosition(tv)) < 7) {
+                if (now - (R.rings[ri].lastT || 0) > 350) { R.rings[ri].lastT = now; shootRing(ri); }   // one quarter-turn per tap, however fast the gun
+                scene.remove(bm); pBullets.splice(bi, 1); break;
+              }
+            }
+          }
+        } else {
+          var dd = lo.src.distanceTo(cp);
+          lo.res = Math.max(0, 1 - dd / 1100);
+          if (lo.res > 0) {
+            lo.ping -= dt;
+            if (lo.ping <= 0) { lo.ping = 0.15 + (1 - lo.res) * 1.4; _play('hit', 0.05 + lo.res * 0.25); }
+          }
+          if (dd < 40 && flight.vel.length() < 14) { lo.hold += dt; if (lo.hold > 1.6) solvePuzzle(); }
+          else lo.hold = Math.max(0, lo.hold - dt);
+        }
+      }
+      if (lo.rings) lo.rings.rings.forEach(function(x) {
+        var target = x.q * Math.PI / 2;
+        x.ang += (target - x.ang) * Math.min(1, dt * 8);
+        x.holder.rotation.z = x.ang;
+        x.node.material.color.setHex(x.q === 0 ? 0x5dff9c : 0xff8a3a);
+      });
+      if (lo.rings && lo.solved) lo.rings.hub.material.emissiveIntensity = 2 + Math.sin(now * 0.004);
+      if (lo.vault) {
+        lo.vault.mesh.rotation.y += dt * 0.8; lo.vault.mesh.userData.ring.rotation.x += dt * 1.3;
+        if (lo.vault.pos.distanceTo(cp) < 20) takeRelic();
+      }
+    }
+    function loreNav(L) {
+      var lo = st.lore; if (!lo) return;
+      L.push({ kind: 'landmark', key: 'lm', name: lo.name, pos: lo.pos });
+      lo.outposts.forEach(function(o) { L.push(o); });
+      if (!lo.solved) {
+        if (lo.beacons.length) lo.beacons.forEach(function(b) { L.push(b); });
+        else if (lo.rings) L.push({ kind: 'puzzle', key: 'pz', name: 'RING LOCKS', pos: lo.pz });
+        else if (lo.res > 0.05) L.push({ kind: 'puzzle', key: 'pz', name: 'RESONANCE ' + Math.round(lo.res * 100) + '%', pos: lo.pos });
+      }
+      if (lo.vault) L.push(lo.vault);
+      lo.shards.forEach(function(s) { if (s.known) L.push(s); });
+    }
+    function lorePrompt() {
+      var lo = st.lore; if (!lo || lo.solved) return '';
+      var P = st.sys.L.puzzle, cp = camera.position;
+      if (P.type === 'seq' && lo.pz.distanceTo(cp) < 450) return 'BEACONS ' + lo.step + '/' + P.order.length + '  ·  ' + P.clue;
+      if (P.type === 'align' && lo.pz.distanceTo(cp) < 450) return 'RINGS ' + lo.rings.rings.filter(function(x) { return x.q === 0; }).length + '/3 UP  ·  SHOOT THE LOCKS — INNER & OUTER ALSO TURN THE MIDDLE';
+      if (P.type === 'tune' && lo.res > 0) return 'RESONANCE ' + Math.round(lo.res * 100) + '%' + (lo.hold > 0 ? '  ·  HOLD STILL…' : '  ·  ' + P.clue);
+      return '';
+    }
+
     // ── System build / teardown ─────────────────────────────────────────────
+    // ══ Campaign journey: the campaign as one open run to the Dreadnought ═══
+    // Eight sectors, one per campaign day, from Kepler Station to the Wall. Each
+    // has a checkpoint outpost (repair, restock, save, hangar, story and intel;
+    // the game is paused while you're docked), its hunters waiting at beacons
+    // around the sector, and a gate on to the next sector that opens once
+    // they're all down. Beacons can be taken in any order; the fights run in
+    // story order, so lore and difficulty stay the same as the old level list.
+    var CAMP = false, jSave = null, duel = null, brief = null;
+    var J_SECT = [
+      { name: 'KEPLER REACH', day: 'DAY 1', tier: 'CORSAIRS', a: 1, b: 25, cp: 'KEPLER STATION', lm: 'docks', star: 0xfff2d8, planet: 0x3a6ea5, x: 8, y: 64,
+        intro: "Kepler Station, the capital's last working dock. Mira keeps the lights on here. Corsairs own the lanes out of the capital, each one waiting at a beacon. Clear them all and the gate to the colonies opens." },
+      { name: 'THE OCCUPIED COLONIES', day: 'DAY 2', tier: 'MARAUDERS', a: 26, b: 50, cp: 'TESSALY WATCH', lm: 'colony', star: 0xffc89a, planet: 0xa5643a, x: 20, y: 40,
+        intro: "The colonies fell one at a time while the Empire watched. Marauders run the occupation now. Tessaly Watch is an old customs post the locals kept hidden: fuel, a dry dock, and people who remember Imperial paint." },
+      { name: 'THE LISTENING DARK', day: 'DAY 3', tier: 'ELITE HUNTERS', a: 51, b: 75, cp: 'THE LISTENING POST', lm: 'array', star: 0xc8dcff, planet: 0x8a5fa8, x: 33, y: 62,
+        intro: "The Syndicate knows your name now. Its Elite Hunters are out in the dark between the stars, and the Listening Post still picks up everything said out here, including what really happened at Halvard Reach." },
+      { name: 'HALVARD REACH', day: 'DAY 4', tier: 'APEX HUNTERS', a: 76, b: 99, cp: 'HALVARD OUTPOST', lm: 'graveyard', star: 0xff9f7f, planet: 0x9aa5ad, x: 46, y: 36,
+        intro: "Where Kai's wing died. The wrecks are still here, and so are the aces who made them. This is their ground." },
+      { name: 'THE FOUNDRY DRIFT', day: 'DAY 5', tier: 'SHADOW BLADES', a: 100, b: 124, cp: 'DRIFT OUTPOST', lm: 'batteries', star: 0xfff8f0, planet: 0x5f8f4a, x: 59, y: 60,
+        intro: "Past Halvard the pilots stop being people. The Shadow Blades are the Aegis's own fleet, turned out by the foundries in the Drift. They never use the radio." },
+      { name: 'THE LINKED VEIL', day: 'DAY 6', tier: 'PHANTOM ELITES', a: 125, b: 149, cp: 'VEIL RELAY', lm: 'relay', star: 0xc8dcff, planet: 0x8a5fa8, x: 71, y: 34,
+        intro: "Phantom Elites: pilots wired into the machine, flying as one mind. Their relays hang all through the Veil, and every one of them is listening for you." },
+      { name: 'EMBER APPROACH', day: 'DAY 7 · DAWN', tier: 'VOID REAPERS', a: 150, b: 174, cp: 'EMBER STATION', lm: 'pipes', star: 0xff9f7f, planet: 0xb08a4a, x: 82, y: 58,
+        intro: "Dawn on the last day. Ember Station fuels the Aegis's fleet, and the Void Reapers guard its lines. Hold here, patch up, and keep going." },
+      { name: 'THE WALL', day: 'DAY 7 · DUSK', tier: 'OMEGA GUARD', a: 175, b: 199, cp: 'LAST LIGHT', lm: 'cathedral', star: 0xffc89a, planet: 0x3a6ea5, x: 92, y: 32,
+        intro: "Dusk. The Omega Guard is the last wall between you and the Dreadnought. Past them is the target you left Kepler Station for." }
+    ];
+    function journeyCluster() {
+      var sys = J_SECT.map(function(S, i) {
+        return { id: i, name: S.name, x: S.x, y: S.y, links: [i - 1, i + 1].filter(function(j) { return j >= 0 && j < J_SECT.length; }),
+                 seed: hashStr('journey-' + i) >>> 0, star: S.star, planet: S.planet, sec: Math.round((1 - i / 7) * 10) / 10,
+                 station: true, stationName: S.cp, J: S };
+      });
+      return { sys: sys, edges: sys.slice(1).map(function(s) { return [s.id - 1, s.id]; }) };
+    }
+    function jKey() { return 'aegis_journey_v1' + (_currentUser ? '_' + _currentUser : ''); }
+    function loadJ() {
+      var d = null;
+      try { d = JSON.parse(localStorage.getItem(jKey()) || 'null'); } catch (e) {}
+      // No journey yet: pick up from the old level list (a finished campaign starts fresh)
+      if (!d || typeof d !== 'object') d = { beat: campaignBestLevel >= CAMPAIGN_MAX ? 0 : campaignBestLevel };
+      var beat = Math.max(0, Math.min(CAMPAIGN_MAX - 1, d.beat | 0));
+      var cleared = {};
+      if (d.cleared && typeof d.cleared === 'object') Object.keys(d.cleared).forEach(function(k) { if (Array.isArray(d.cleared[k])) cleared[k] = d.cleared[k].filter(function(x) { return typeof x === 'number'; }); });
+      return { beat: beat, cleared: cleared };
+    }
+    function persistJ() { if (jSave) try { localStorage.setItem(jKey(), JSON.stringify(jSave)); } catch (e) {} }
+    function sectorOf(lvl) { for (var i = 0; i < J_SECT.length; i++) if (lvl <= J_SECT[i].b) return i; return J_SECT.length - 1; }
+    function nextLvl() { return Math.min(jSave.beat + 1, CAMPAIGN_MAX); }
+    function jSector() { return sectorOf(Math.min(jSave.beat + 1, CAMPAIGN_MAX - 1)); }
+    // Which beacons are down: the saved list, padded if progress came from elsewhere
+    function clearedIn(idx) {
+      var S = J_SECT[idx], n = S.b - S.a + 1, want = Math.max(0, Math.min(n, jSave.beat - S.a + 1));
+      var c = (jSave.cleared[idx] || []).filter(function(x) { return x >= 0 && x < n; }).slice(0, want);
+      for (var i = 0; c.length < want && i < n; i++) if (c.indexOf(i) < 0) c.push(i);
+      jSave.cleared[idx] = c;
+      return c;
+    }
+    function huntersLeft() { return st.hunters ? st.hunters.filter(function(h) { return !h.done; }).length : 0; }
+    function gateLocked(g) { return g.to > st.sys.id && jSave.beat < st.sys.J.b; }
+
+    function hunterMesh(pos, mats) {
+      var g = new THREE.Group(); g.position.copy(pos);
+      var hull = new THREE.Mesh(mats.hullGeo, mats.hull); hull.rotation.x = Math.PI / 2; g.add(hull);
+      var ring = new THREE.Mesh(mats.ringGeo, mats.ring); ring.rotation.x = Math.PI / 2; g.add(ring);
+      var lamp = new THREE.Mesh(mats.lampGeo, mats.lamp); lamp.position.y = 9; g.add(lamp);
+      g.userData.ring = ring; g.userData.lamp = lamp;
+      return add(g);
+    }
+    function dreadMesh(pos, faceTo) {
+      var g = new THREE.Group(); g.position.copy(pos); add(g);
+      var dark = metal(0x2a2d33, 0.7), hull = metal(0x4a4f57, 0.6), red = emi(0xff3a1a, 1.4), eng = emi(0xff7a2a, 1.6);
+      function B(w, h, d, x, y, z, m) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark); o.position.set(x, y, z); g.add(o); return o; }
+      B(220, 110, 900, 0, 0, 0); B(160, 70, 520, 0, 80, 60, hull); B(60, 120, 90, 0, 170, 220, hull); B(300, 26, 260, 0, -60, -220);
+      for (var i = 0; i < 12; i++) { B(6, 6, 6, 112, 10, -400 + i * 72, red); B(6, 6, 6, -112, 10, -400 + i * 72, red); }
+      for (var e = -1; e <= 1; e++) B(50, 50, 10, e * 70, 0, 455, eng);
+      g.lookAt(faceTo); g.rotateY(Math.PI / 2);
+      for (var k = -3; k <= 3; k++) { tv.set(0, 0, k * 130).applyQuaternion(g.quaternion).add(pos); rocks.push({ x: tv.x, y: tv.y, z: tv.z, r: 115 }); }
+      return g;
+    }
+
+    function enterSector(idx, arriveFrom) {
+      var s = cl.sys[idx], S = s.J, r = sysRand(s);
+      jSave.sec = idx;
+      st.sys = s; st.sigs = []; st.navSel = null; st.warp = null; st.lore = null; st.dread = null;
+      levelCfg = null; duel = null;
+      if (_sunRefs) { _sunRefs.sphere.material.color.setHex(s.star); _sunRefs.light.color.setHex(s.star); }
+      var pl = new THREE.Mesh(new THREE.SphereGeometry(220, 32, 20), new THREE.MeshStandardMaterial({ color: new THREE.Color(s.planet).multiplyScalar(0.22), roughness: 1, metalness: 0 }));
+      var pa = r() * Math.PI * 2, pbase = new THREE.Vector3(Math.cos(pa) * 2400, -300 + r() * 500, Math.sin(pa) * 2400);
+      pl.position.copy(pbase).add(camera.position); add(pl);
+      backdrop.push({ obj: pl, base: pbase, sys: true });
+
+      st.gates = s.links.map(function(j) {
+        var o = cl.sys[j], dx = o.x - s.x, dy = o.y - s.y, l = Math.hypot(dx, dy) || 1;
+        var gp = new THREE.Vector3(dx / l * 2100, (r() - 0.5) * 240, dy / l * 2100);
+        return { kind: 'gate', to: j, name: 'GATE → ' + o.name, pos: gp, mesh: buildGate(gp) };
+      });
+      // The checkpoint sits on the way in, between the back gate and the sector
+      var back = st.gates.filter(function(g) { return g.to < idx; })[0];
+      var sp = back ? back.pos.clone().multiplyScalar(0.62).add(tv.set(0, 60, 0)) : new THREE.Vector3(-1500, 20, 400);
+      st.station = { kind: 'station', name: S.cp, pos: sp, mesh: buildStation(sp) };
+      // The last sector ends at the Dreadnought, straight on past the Wall
+      var fwd = back ? back.pos.clone().setY(0).normalize().negate() : new THREE.Vector3(1, 0, 0);
+      if (idx === J_SECT.length - 1) {
+        var dp = fwd.clone().multiplyScalar(2250).add(tv.set(0, 160, 0));
+        st.dread = { kind: 'dread', key: 'dread', name: 'THE DREADNOUGHT', pos: dp };
+        st.dread.mesh = dreadMesh(dp, sp);
+      }
+      // A landmark from the story, across from the checkpoint
+      var R = LM_R[S.lm] || 200;
+      var la = Math.atan2(sp.z, sp.x) + Math.PI + (st.dread ? 1.7 : (r() - 0.5) * 0.8), ld = 700 + R * 0.5 + r() * 200;
+      var lp = new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld);
+      st.jlm = { kind: 'landmark', key: 'lm', name: landmarkName(S.lm), pos: lp, R: R, mesh: buildLandmark(S.lm, lp, r) };
+      var ba = r() * Math.PI * 2;
+      buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
+      debrisField(r, lp.clone().add(tv.set(0, 0, R + 260)), hasTouchScreen ? 30 : 60, 380, S.lm === 'graveyard' ? 0x5a6068 : 0x4a4038);
+      debrisField(r, new THREE.Vector3((r() - 0.5) * 2400, (r() - 0.5) * 300, (r() - 0.5) * 2400), hasTouchScreen ? 20 : 40, 300);
+
+      // Hunters at their beacons (fixed per sector, so the map stays the same)
+      var mats = { hullGeo: new THREE.ConeGeometry(3.2, 14, 4), hull: metal(0x2a1414, 0.5), ringGeo: new THREE.TorusGeometry(11, 0.6, 6, 32),
+                   ring: new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.8 }), lampGeo: new THREE.SphereGeometry(1.4, 8, 6), lamp: glow(0xff5a3a) };
+      var n = S.b - S.a + 1, cleared = clearedIn(idx), avoid = [[sp, 450], [lp, R + 160]];
+      st.gates.forEach(function(g) { avoid.push([g.pos, 320]); });
+      if (st.dread) avoid.push([st.dread.pos, 900]);
+      st.hunters = [];
+      for (var i = 0; i < n; i++) {
+        var p, tries = 0, ok;
+        do {
+          p = new THREE.Vector3((r() - 0.5) * 2 * 2300, (r() - 0.5) * 500, (r() - 0.5) * 2 * 2300);
+          ok = p.length() < 2350 && avoid.every(function(a) { return p.distanceTo(a[0]) > a[1]; }) &&
+               st.hunters.every(function(h) { return p.distanceTo(h.pos) > 220; });
+        } while (!ok && ++tries < 60);
+        var code = String.fromCharCode(65 + Math.floor(r() * 26)) + String.fromCharCode(65 + Math.floor(r() * 26)) + '-' + (100 + Math.floor(r() * 900));
+        var h = { kind: 'hunter', key: 'h' + i, i: i, name: 'HUNTER ' + code, pos: p, done: cleared.indexOf(i) >= 0, cool: 0, ph: r() * 6.28 };
+        if (!h.done) h.mesh = hunterMesh(p, mats);
+        st.hunters.push(h);
+      }
+
+      var arrive = null;
+      if (arriveFrom !== undefined) st.gates.forEach(function(g) { if (g.to === arriveFrom) arrive = g; });
+      var anchor = arrive ? arrive.pos : sp;
+      tv.copy(anchor).multiplyScalar(-1).normalize();
+      camera.position.copy(anchor).addScaledVector(tv, arrive ? 120 : 200);
+      tm.lookAt(camera.position, tv2.set(0, camera.position.y, 0), upV);
+      camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
+
+      persistJ();
+      updateHudStatic();
+      _acx.radio('MIRA', S.name.charAt(0) + S.name.slice(1).toLowerCase() + '. ' + (huntersLeft() ? huntersLeft() + ' hunters on the scope.' : 'Sector is clear.') + ' Checkpoint is ' + S.cp.charAt(0) + S.cp.slice(1).toLowerCase() + '.');
+    }
+
+    function campNav(L) {
+      if (st.jlm) L.push(st.jlm);
+      if (st.dread) L.push(st.dread);
+      var hs = st.hunters.filter(function(h) { return !h.done && (!duel || duel.h === h); });
+      hs.sort(function(a, b) { return a.pos.distanceToSquared(camera.position) - b.pos.distanceToSquared(camera.position); });
+      var pick = hs.slice(0, 5);
+      hs.forEach(function(h) { if (h.key === st.navSel && pick.indexOf(h) < 0) pick.push(h); });
+      pick.forEach(function(h) { L.push(h); });
+    }
+    function nearHunter(range) {
+      var best = null, bd = range;
+      st.hunters.forEach(function(h) { if (h.done) return; var d = h.pos.distanceTo(camera.position); if (d < bd) { bd = d; best = h; } });
+      return best;
+    }
+    function campPrompt() {
+      var K = hasTouchScreen ? 'ACT' : 'Z';
+      if (duel) return 'DUEL  ·  LVL ' + duel.lvl + '  ·  ' + (levelCfg ? levelCfg.tierName : '');
+      if (st.station.pos.distanceTo(camera.position) < 140) return K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT';
+      var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
+      if (g) return gateLocked(g) ? 'GATE LOCKED  ·  ' + huntersLeft() + ' HUNTERS LEFT IN SECTOR' : K + '  ·  JUMP TO ' + cl.sys[g.to].name;
+      if (st.dread && st.dread.pos.distanceTo(camera.position) < 750)
+        return jSave.beat >= CAMPAIGN_MAX - 1 ? K + '  ·  ASSAULT THE DREADNOUGHT' : 'THE DREADNOUGHT  ·  BREAK THE WALL FIRST (' + huntersLeft() + ' LEFT)';
+      var h = nearHunter(320);
+      if (h) return K + '  ·  ENGAGE ' + h.name + '  ·  LVL ' + nextLvl();
+      return '';
+    }
+    function campInteract() {
+      if (st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
+      for (var i = 0; i < st.gates.length; i++) {
+        var g = st.gates[i];
+        if (g.pos.distanceTo(camera.position) < 90) { if (gateLocked(g)) { msg('GATE LOCKED — ' + huntersLeft() + ' HUNTERS LEFT', 'kill'); return; } jump(g); return; }
+      }
+      if (st.dread && st.dread.pos.distanceTo(camera.position) < 750) {
+        if (jSave.beat >= CAMPAIGN_MAX - 1) { openBrief({ final: true }); return; }
+        msg('BREAK THE WALL FIRST', 'kill'); return;
+      }
+      var h = nearHunter(320);
+      if (h) { openBrief({ h: h }); return; }
+      msg('NOTHING IN RANGE');
+    }
+    function campScan() {
+      st.scanCd = 3; st.pulse = { t: 0, range: 2600 };
+      var h = nearHunter(1e9);
+      if (!h) { msg(st.dread ? 'THE WALL IS DOWN' : 'SECTOR CLEAR', 'hit'); _acx.radio('MIRA', st.dread ? 'Nothing left between you and the Dreadnought.' : 'Sector is clear. The gate is open.'); return; }
+      st.navSel = h.key; renderNav(true);
+      msg(huntersLeft() + ' HUNTERS IN SECTOR', 'hit'); _sfxLockOn();
+      _acx.radio('MIRA', 'Nearest hunter: ' + h.name.toLowerCase().replace('hunter ', '') + ', ' + fmtDist(h.pos.distanceTo(camera.position)) + '. Warp when ready.');
+    }
+
+    // Briefing: the old level card (story + opponent), paused, before each fight
+    function openBrief(b) {
+      brief = b;
+      gameState = 'briefing'; st.warp = null; endWarpFx();
+      _releaseTriggers(); hideTouchControls();
+      try { document.exitPointerLock(); } catch (e) {}
+      showLoreScreen(b.final ? CAMPAIGN_MAX : nextLvl());
+      E('lore-leave-btn').textContent = 'BACK OFF';
+      E('lore-engage-btn').textContent = b.final ? 'ASSAULT' : 'ENGAGE';
+    }
+    function closeBrief() {
+      loreEl.style.display = 'none';
+      E('lore-leave-btn').textContent = 'LEAVE CAMPAIGN';
+      E('lore-engage-btn').textContent = 'ENGAGE';
+      gameState = 'playing'; showTouchControls();
+      if (!hasTouchScreen) { try { document.body.requestPointerLock(); } catch (e) {} }
+    }
+    function backOff() {
+      if (brief && brief.h) brief.h.cool = performance.now() + 10000;
+      brief = null; closeBrief();
+    }
+    function engage() {
+      var b = brief; brief = null;
+      if (!b) return null;
+      if (b.final) { loreEl.style.display = 'none'; return 'final'; }
+      closeBrief();
+      var lvl = nextLvl();
+      campaignLevel = lvl; wave = lvl;
+      levelCfg = getLevelConfig(lvl);
+      var fit = _shipFit();
+      levelCfg.fitR = fit.r; levelCfg.hp = Math.round(levelCfg.hp * fit.hp); levelCfg.fireDmg = Math.round(levelCfg.fireDmg * fit.dmg);
+      duel = { h: b.h, lvl: lvl, e: null };          // set first: spawnEnemy reads it for the fight identity
+      spawnEnemy();
+      var e = duel.e = enemies[enemies.length - 1];
+      e.position.copy(b.h.pos);
+      if (b.h.mesh) b.h.mesh.visible = false;
+      st.navSel = b.h.key;
+      showWaveMsg('LVL ' + lvl + '  —  ' + levelCfg.tierName);
+      var sty = levelCfg.style, gn = levelCfg.gun;
+      setTimeout(function() {
+        if (!duel || duel.lvl !== lvl || gameState !== 'playing') return;
+        _acx.callout(sty.name + ' · ' + gn.name, 'kill');
+        _acx.radio('OVERWATCH', 'Bandit profile: ' + sty.name.toLowerCase() + ', ' + sty.desc + '. Packing ' + gn.name.toLowerCase() + '.', true);
+      }, 1500);
+      refreshHUD();
+      return 'duel';
+    }
+    function endDuel(won) {
+      var d = duel; duel = null;
+      if (!d) return;
+      if (!won) {
+        var k = enemies.indexOf(d.e);
+        if (k >= 0) { disposeGroup(d.e); scene.remove(d.e); enemies.splice(k, 1); }
+        if (d.h.mesh) d.h.mesh.visible = true;
+        levelCfg = null;
+        return;
+      }
+      var S = st.sys.J, bonus = levelCfg ? levelCfg.reward : 0, tier = levelCfg ? levelCfg.tierName : 'HUNTER';
+      d.h.done = true;
+      if (d.h.mesh) d.h.mesh.visible = false;
+      jSave.beat = Math.max(jSave.beat, d.lvl);
+      (jSave.cleared[st.sys.id] = jSave.cleared[st.sys.id] || []).push(d.h.i);
+      if (d.lvl > campaignBestLevel) campaignBestLevel = d.lvl;
+      chips += bonus;
+      saveProgress(); persistJ();
+      levelCfg = null;
+      _sfxLevelComplete();
+      msg('LVL ' + d.lvl + ' — ' + tier + ' DOWN  ·  +✦ ' + bonus.toLocaleString(), 'kill');
+      // A field patch after each win; the real repair is at the checkpoint
+      var frac = hp / maxHp;
+      campaignLevel = nextLvl();
+      maxHp = _modeMaxHp(); hp = Math.min(maxHp, Math.round(maxHp * Math.min(1, frac + 0.25)));
+      refreshHUD();
+      if (st.navSel === d.h.key) st.navSel = null;
+      var left = huntersLeft();
+      if (!left) {
+        var nx = cl.sys[st.sys.id + 1];
+        _acx.radio('MIRA', nx ? 'That\'s the last of them. Gate to ' + nx.name.toLowerCase() + ' is open. Dock at ' + S.cp.toLowerCase() + ' first if you need it.'
+                              : 'The Wall is down. The Dreadnought is all that\'s left.');
+        if (nx) st.navSel = 'g' + nx.id; else if (st.dread) st.navSel = 'dread';
+      } else _acx.radio('MIRA', left + (left === 1 ? ' hunter' : ' hunters') + ' left in ' + S.name.toLowerCase() + '.');
+      renderNav(true); updateHudStatic();
+    }
+    function tickCamp(dt, now) {
+      st.hunters.forEach(function(h) {
+        if (!h.mesh || !h.mesh.visible) return;
+        h.mesh.userData.ring.rotation.z += dt * 1.4;
+        h.mesh.position.y = h.pos.y + Math.sin(now * 0.0012 + h.ph) * 3;
+        h.mesh.userData.lamp.visible = Math.floor(now / 500 + h.ph) % 2 === 0;
+      });
+      if (st.jlm) (st.jlm.mesh.userData.flick || []).forEach(function(f, i) { f.visible = Math.sin(now * 0.004 + i * 1.7) > -0.7; });
+      if (duel) {
+        if (enemies.indexOf(duel.e) < 0) endDuel(true);
+        else if (camera.position.distanceTo(duel.h.pos) > 2000 && duel.e.position.distanceTo(camera.position) > 900) {
+          msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
+        }
+      } else if (!st.warp) {
+        // Fly right up to a beacon and the hunter comes to you
+        var h = nearHunter(110);
+        if (h && now > h.cool) openBrief({ h: h });
+      }
+    }
+
+    function journeyMap() {
+      var h = '<svg viewBox="0 0 100 80" preserveAspectRatio="xMidYMid meet">', cur = st.sys.id, at = jSector();
+      J_SECT.forEach(function(S, i) {
+        if (i) { var P = J_SECT[i - 1]; h += '<line x1="' + P.x + '" y1="' + P.y + '" x2="' + S.x + '" y2="' + S.y + '" stroke="' + (i <= at ? 'rgba(93,255,156,.5)' : 'rgba(160,180,200,.25)') + '" stroke-width=".6"' + (i <= at ? '' : ' stroke-dasharray="1.5 1.5"') + '/>'; }
+      });
+      var L = J_SECT[J_SECT.length - 1];
+      h += '<line x1="' + L.x + '" y1="' + L.y + '" x2="97" y2="12" stroke="rgba(255,90,90,.45)" stroke-width=".6" stroke-dasharray="1.5 1.5"/>';
+      h += '<text x="97" y="9" text-anchor="end" font-size="3.4" fill="#ff6a5a">☠ THE DREADNOUGHT</text>';
+      J_SECT.forEach(function(S, i) {
+        var done = jSave.beat >= S.b, col = done ? '#5dff9c' : i === at ? '#ffd65a' : '#2a3440';
+        if (i === cur) h += '<circle cx="' + S.x + '" cy="' + S.y + '" r="4.4" fill="none" stroke="#fff" stroke-width=".6"/>';
+        h += '<circle cx="' + S.x + '" cy="' + S.y + '" r="2.6" fill="' + col + '" stroke="' + (i <= at ? '#dfe7ee' : '#4a5664') + '" stroke-width=".5"/>';
+        h += '<text x="' + S.x + '" y="' + (S.y + 7.2) + '" text-anchor="middle" font-size="3" fill="' + (i <= at ? '#dfe7ee' : '#6c7a88') + '">' + (i <= at ? S.name : '???') + '</text>';
+        h += '<text x="' + S.x + '" y="' + (S.y + 10.6) + '" text-anchor="middle" font-size="2.5" fill="#8a97a5">' + S.day + '</text>';
+      });
+      return h + '</svg>';
+    }
+    function renderCheckpoint() {
+      var s = st.sys, S = s.J, nx = nextLvl(), n = S.b - S.a + 1, left = huntersLeft();
+      E('exs-title').textContent = S.cp + '  ·  CHECKPOINT';
+      E('exs-sub').innerHTML = esc(S.name) + ' · <span style="color:#ffd65a">' + S.day + ' — ' + S.tier + '</span>';
+      E('exs-chips').textContent = '✦ ' + chips.toLocaleString();
+      var fit = _shipFit();
+      E('exs-diag').innerHTML = [['HULL', 'REPAIRED · ' + Math.round(maxHp)], ['MISSILES', 'RESTOCKED'], ['CHECKPOINT', 'SAVED'], ['SHIP POWER', '×' + fit.r.toFixed(2)]]
+        .map(function(r) { return '<div class="exs-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
+      var intel;
+      if (jSave.beat >= CAMPAIGN_MAX - 1) intel = '<p class="exs-clue">The Wall is down. The Dreadnought is holding station past the last beacon. Everything you\'ve done this week was for this.</p>';
+      else {
+        var fid = _fightId(nx);
+        intel = '<div class="exs-row"><span>HUNTERS LEFT</span><b>' + left + ' / ' + n + '</b></div>' +
+          (s.id === jSector() ? '<div class="exs-row"><span>NEXT FIGHT</span><b>LVL ' + nx + '</b></div><p>Profile: <b>' + esc(fid.style.name) + '</b>, ' + esc(fid.style.desc) + '. Packing <b>' + esc(fid.gun.name) + '</b>.</p>'
+                              : '<p>' + (s.id < jSector() ? 'Sector clear. Your fight is further on.' : 'Nothing here yet.') + '</p>') +
+          (left ? '' : '<p class="exs-done">Gate onward is open.</p>');
+      }
+      E('exs-intel').innerHTML = intel;
+      var html = '<p>' + esc(S.intro) + '</p>';
+      for (var l = S.a; l <= Math.min(S.b, jSave.beat); l++) {
+        var lo = LEVEL_LORE[Math.min(l - 1, LEVEL_LORE.length - 1)];
+        html += '<details class="exs-relic"><summary>LVL ' + l + ' · ' + esc(lo.title) + '</summary><p>' + esc(lo.body).replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>') + '</p><p class="exs-clue">' + esc(lo.quote) + ' — ' + esc(lo.speaker) + '</p></details>';
+      }
+      E('exs-story').innerHTML = html;
+      E('exs-jmap').innerHTML = journeyMap();
+    }
+
     function clearSystem() {
       sysObjs.forEach(function(o) {
         scene.remove(o);
@@ -11482,6 +12766,7 @@
     function sysRand(s) { return rng(s.seed); }
     function enterSystem(idx, arriveFrom) {
       clearSystem(); navCache = null;
+      if (CAMP) { enterSector(idx, arriveFrom); return; }
       var s = cl.sys[idx], r = sysRand(s);
       save.sys = idx;
       if (save.visited.indexOf(idx) < 0) save.visited.push(idx);
@@ -11505,7 +12790,7 @@
       if (s.station) {
         var sa = r() * Math.PI * 2, sd = 400 + r() * 500;
         var sp = new THREE.Vector3(Math.cos(sa) * sd, (r() - 0.5) * 120, Math.sin(sa) * sd);
-        st.station = { kind: 'station', name: s.stationName, pos: sp, mesh: buildStation(sp) };
+        st.station = { kind: 'station', name: s.stationName, pos: sp, mesh: s.L && s.L.den ? buildDen(sp) : buildStation(sp) };
       }
       st.gates = s.links.map(function(j) {
         var o = cl.sys[j], dx = o.x - s.x, dy = o.y - s.y, l = Math.hypot(dx, dy) || 1;
@@ -11514,6 +12799,8 @@
       });
       var ba = r() * Math.PI * 2;
       buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
+      st.lore = null;
+      if (s.L) buildLore(s, r);
 
       // Signatures: fresh every visit; deeper space has more and nastier ones
       var nSig = 3 + Math.round((1 - s.sec) * 3), vr = rng((Date.now() ^ (idx * 7919)) >>> 0);
@@ -11584,6 +12871,8 @@
       var L = navCache = [];
       if (st.station) L.push(st.station);
       st.gates.forEach(function(g) { L.push(g); });
+      if (CAMP) { campNav(L); return L; }
+      loreNav(L);
       st.sigs.forEach(function(s) {
         if (s.done) return;
         if (s.resolved) L.push({ kind: 'site', sig: s, name: siteName(s), pos: s.pos });
@@ -11594,7 +12883,7 @@
     }
     function siteName(s) { return (s.type === 'wreck' ? 'DERELICT WRECK ' : s.type === 'relay' ? 'DATA RELAY ' : 'PIRATE DEN ') + s.code; }
     function estPos(s) { return (s._est || (s._est = new THREE.Vector3())).copy(s.pos).addScaledVector(s.off, (1 - s.strength) * 700); }
-    function keyOf(n) { return n.kind === 'gate' ? 'g' + n.to : n.kind === 'station' ? 'st' : n.kind === 'pilot' ? 'p' + n.nid : n.kind === 'ring' ? 'ring' : n.sig.id; }
+    function keyOf(n) { return n.key ? n.key : n.kind === 'gate' ? 'g' + n.to : n.kind === 'station' ? 'st' : n.kind === 'pilot' ? 'p' + n.nid : n.kind === 'ring' ? 'ring' : n.sig.id; }
     function navTarget() {
       if (!st.navSel) return null;
       var L = navList();
@@ -11614,6 +12903,7 @@
       if (!st || gameState !== 'playing') return;
       if (st.scanCd > 0) { msg('SCANNER RECHARGING'); return; }
       if (st.warp) return;
+      if (CAMP) { campScan(); return; }
       var lv = save.up.scanner, range = UP.scanner.range[lv], power = UP.scanner.power[lv];
       st.scanCd = 4; st.pulse = { t: 0, range: range };
       var hits = 0, resolved = 0;
@@ -11625,6 +12915,7 @@
         s.strength = Math.min(1, s.strength + power * Math.max(0.2, 1 - d / range) + 0.03);
         if (s.strength >= 0.999) { s.strength = 1; s.resolved = true; resolved++; st.navSel = s.id; }
       });
+      if (st.lore) st.lore.shards.forEach(function(sh) { if (!sh.known && sh.pos.distanceTo(camera.position) < range) { sh.known = true; hits++; } });
       if (resolved) { msg('SIGNAL RESOLVED', 'hit'); _sfxLockOn(); _buzz(20); }
       else if (hits) msg(hits + (hits === 1 ? ' SIGNAL' : ' SIGNALS') + ' IN RANGE');
       else msg('NO SIGNALS IN RANGE');
@@ -11667,7 +12958,8 @@
         }
         return;
       }
-      var stop = w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? 160 : 90;
+      var STOP = { hunter: 230, dread: 700, landmark: 320, outpost: 280, vault: 45, shard: 40, beacon: 70, puzzle: 120 };
+      var stop = STOP[w.target.kind] || (w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? 160 : 90);
       var step = Math.min(w.speed * dt * Math.min(1, 0.25 + d / 600), Math.max(0, d - stop));
       camera.position.addScaledVector(tv, step);
       flight.vel.copy(tv).multiplyScalar(THRUST * speedMult);
@@ -11679,7 +12971,7 @@
         st.warp = null; endWarpFx();
         msg('ARRIVED');
         // Ambushes get likelier the further from the law you are
-        if (st.sys.sec < 0.6 && w.target.kind !== 'station' && Math.random() < (0.6 - st.sys.sec) * 0.6) {
+        if (!CAMP && st.sys.sec < 0.6 && w.target.kind !== 'station' && Math.random() < (0.6 - st.sys.sec) * 0.6) {
           tv2.copy(camera.position).add(tv.multiplyScalar(260));
           spawnPirates(2 + Math.floor(Math.random() * 2), tv2, 'ambush', 180);
           _acx.radio('OVERWATCH', 'Contacts decloaking ahead — it\'s an ambush!', true);
@@ -11688,6 +12980,7 @@
     }
     function interact() {
       if (!st || gameState !== 'playing' || st.warp) return;
+      if (CAMP) { campInteract(); return; }
       if (st.station && st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
       for (var i = 0; i < st.gates.length; i++) {
         if (st.gates[i].pos.distanceTo(camera.position) < 90) { jump(st.gates[i]); return; }
@@ -11697,6 +12990,7 @@
       msg('NOTHING IN RANGE');
     }
     function jump(g) {
+      if (CAMP && duel) endDuel(false);
       if (nearestEnemyDist() < 300) { msg('GATE LOCKED — HOSTILES CLOSE', 'kill'); return; }
       var from = st.sys.id;
       dom.fade.style.opacity = '1';
@@ -11717,7 +13011,9 @@
       save.home = st.sys.id; persist();
       _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
-      hp = maxHp; refreshHUD();
+      hp = maxHp;
+      if (CAMP) { _acx.reset(); missileAmmo = MAX_MISSILES; refreshMissileHUD(); saveProgress(); }
+      refreshHUD();
       dom.note.textContent = note || '';
       dom.note.style.display = note ? '' : 'none';
       renderStation();
@@ -11735,6 +13031,7 @@
       if (!hasTouchScreen) { try { document.body.requestPointerLock(); } catch (e) {} }
     }
     function renderStation() {
+      if (CAMP) { renderCheckpoint(); return; }
       var s = st.sys;
       E('exs-title').textContent = st.station ? st.station.name.toUpperCase() : s.name;
       E('exs-sub').innerHTML = s.name + ' · <span style="color:' + secCol(s.sec) + '">SEC ' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
@@ -11761,6 +13058,20 @@
         });
       });
       E('exs-map').innerHTML = mapSvg();
+      if (s.L) {
+        var rel = save.relics || [];
+        E('exs-rumor').innerHTML = '<p>' + _esc(s.L.rumor) + '</p>' +
+          (rel.indexOf(s.L.relic.id) >= 0 ? '<p class="exs-done">Vault opened: ' + _esc(s.L.relic.name) + '.</p>' : '<p class="exs-clue">Here: ' + _esc(landmarkName(s.L.piece).toLowerCase()) + '.</p>');
+        E('exs-arc-n').textContent = rel.length + '/' + LORE_SYS.length;
+        var html = LORE_SYS.map(function(Ls) {
+          var got = rel.indexOf(Ls.relic.id) >= 0;
+          return '<details class="exs-relic' + (got ? '' : ' locked') + '"><summary>' + (got ? _esc(Ls.relic.name) : '??? — ' + _esc(Ls.name)) + '</summary>' + (got ? '<p>' + _esc(Ls.relic.text) + '</p>' : '') + '</details>';
+        }).join('');
+        if (save.archive) html += '<details class="exs-relic final" open><summary>' + _esc(FINAL_RELIC.name) + '</summary><p>' + _esc(FINAL_RELIC.text) + '</p></details>';
+        var sh = (save.shards || []).filter(function(id) { return id.split(':')[0] === String(s.id); });
+        html += '<div class="exs-shards">Data shards here: ' + sh.length + '/3' + sh.map(function(id) { var t = s.L.shards[+id.split(':')[1]]; return t ? '<p>“' + _esc(t) + '”</p>' : ''; }).join('') + '</div>';
+        E('exs-archive').innerHTML = html;
+      }
       E('exs-stats').textContent = 'Sites cleared ' + save.sites + ' · earned ✦ ' + save.earned.toLocaleString();
     }
     function mapSvg() {
@@ -11861,6 +13172,11 @@
     // ── HUD ────────────────────────────────────────────────────────────────
     function updateHudStatic() {
       var s = st.sys;
+      if (CAMP) {
+        var ahead = J_SECT.length - 1 - s.id;
+        dom.sys.innerHTML = '<b>' + s.name + '</b> <span style="color:#ffd65a">' + s.J.day + ' · ' + s.J.tier + '</span> <span class="exs-target">TARGET: THE DREADNOUGHT' + (ahead ? ' · ' + ahead + (ahead > 1 ? ' SECTORS' : ' SECTOR') + ' AHEAD' : ' · THIS SECTOR') + '</span>';
+        renderNav(true); return;
+      }
       dom.sys.innerHTML = '<b>' + s.name + '</b> <span style="color:' + secCol(s.sec) + '">' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
       renderNav(true);
     }
@@ -11871,7 +13187,8 @@
       var L = navList(), lines = [], rows = [];
       L.forEach(function(n) {
         var d = n.pos.distanceTo(camera.position), sel = keyOf(n) === st.navSel;
-        var icon = n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'pilot' ? '◇' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
+        var LI = { hunter: '▲', dread: '☠', landmark: '⌂', outpost: '▲', beacon: '◯', puzzle: '✧', vault: '★', shard: '◆' };
+        var icon = LI[n.kind] ? LI[n.kind] : n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'pilot' ? '◇' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
         var extra = n.kind === 'signal' ? '<i style="width:' + Math.round(n.pct * 100) + '%"></i>' : '';
         rows.push({ k: keyOf(n), html: '<div class="exn-row' + (sel ? ' sel' : '') + (n.kind === 'signal' ? ' sig' : '') + '" data-k="' + keyOf(n) + '"><span class="exn-ic">' + icon + '</span><span class="exn-nm">' +
           n.name + (n.kind === 'signal' ? ' ' + Math.round(n.pct * 100) + '%' : '') + '</span><span class="exn-d">' + fmtDist(d) + '</span>' + extra + '</div>' });
@@ -11883,13 +13200,15 @@
       var lv = save.up.scanner;
       dom.navHead.innerHTML = 'NAV <span>' + (st.scanCd > 0 ? 'SCAN ' + Math.ceil(st.scanCd) + 's' : 'SCAN READY') + (hasTouchScreen ? '' : ' [SPACE]') + '</span>';
       dom.navRows.innerHTML = rows.map(function(r) { return r.html; }).join('');
-      dom.cargo.textContent = 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  ✦ ' + cargoValue().toLocaleString();
+      dom.cargo.textContent = CAMP ? 'HUNTERS LEFT ' + huntersLeft() + '/' + (st.sys.J.b - st.sys.J.a + 1) + '  ·  NEXT LVL ' + nextLvl() + '  ·  ✦ ' + chips.toLocaleString()
+                                   : 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  ✦ ' + cargoValue().toLocaleString();
     }
     function tickHud() {
       renderNav(false);
       // Context prompt
       var p = '';
       if (st.warp) p = st.warp.phase === 'align' ? 'WARP DRIVE SPOOLING…' : 'IN WARP';
+      else if (CAMP) p = campPrompt();
       else if (st.hackShow) p = 'HACKING RELAY  ' + Math.round(st.hackShow.hack * 100) + '%  ·  HOLD POSITION';
       else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
       else {
@@ -11898,10 +13217,11 @@
         if (g) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  JUMP TO ' + cl.sys[g.to].name;
         else if (racing()) p = countingDown() ? 'ENGINES HOT…' : 'FLY THROUGH THE RINGS  ·  ' + (hasTouchScreen ? 'WARP' : 'X') + ' FORFEIT';
         else if (cp) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  CHALLENGE ' + cp.name.toUpperCase() + ' TO A RACE';
+        else if (lorePrompt()) p = lorePrompt();
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
       st.hackShow = null;
-      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : 'SPACE SCAN  ·  M NEXT  ·  X WARP  ·  Z DOCK / JUMP';
+      if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : CAMP ? 'SPACE FIND HUNTER  ·  M NEXT  ·  X WARP  ·  Z DOCK / ENGAGE' : 'SPACE SCAN  ·  M NEXT  ·  X WARP  ·  Z DOCK / JUMP';
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
       dom.prompt.style.display = p ? '' : 'none';
       // On-screen markers
@@ -11954,6 +13274,12 @@
       });
       E('exs-sell').addEventListener('click', sell);
       E('exs-undock').addEventListener('click', undock);
+      E('exs-hangar').addEventListener('click', function() {
+        if (_shipLocked()) return;
+        dom.station.style.display = 'none';
+        _hangarReturn = function() { _prepPlayerForRun(); maxHp = _modeMaxHp(); hp = maxHp; refreshHUD(); refreshMissileHUD(); dom.station.style.display = 'flex'; renderStation(); };
+        openHangar();
+      });
       E('exs-leave').addEventListener('click', function() { dom.station.style.display = 'none'; goHome(); });
       function tap(id, fn) {
         var b = E(id);
@@ -12267,10 +13593,13 @@
 
     // ── Public ─────────────────────────────────────────────────────────────
     return {
-      enter: function() {
+      enter: function(opts) {
         initDom();
+        CAMP = !!(opts && opts.camp); duel = null; brief = null;
         save = loadSave();
-        cl = genCluster(save.seed);
+        if (CAMP) jSave = loadJ();
+        cl = CAMP ? journeyCluster() : loreCluster();
+        dom.station.classList.toggle('camp', CAMP); document.body.classList.toggle('journey', CAMP);
         if (save.sys >= cl.sys.length) save.sys = 0;
         if (!cl.sys[save.home] || !cl.sys[save.home].station) save.home = 0;
         st = { sys: null, sigs: [], gates: [], station: null, navSel: null, warp: null, scanCd: 0, pulse: null };
@@ -12284,6 +13613,12 @@
         st.pulseMesh.visible = false; scene.add(st.pulseMesh);
         document.body.classList.add('explore');
         dom.hud.style.display = 'block';
+        if (CAMP) {
+          var js = jSector();
+          enterSystem(js);
+          dock(jSave.beat === 0 ? 'Kepler Station. Seven days of fuel, one target: the Dreadnought. Hunters wait at beacons in every sector; beat them all to open the gate onward. Dock at any checkpoint to repair, restock and save.' : '');
+          return;
+        }
         // Start docked at your home station: first-timers see the services and the map
         var startSys = cl.sys[save.sys].station ? save.sys : save.home;
         enterSystem(startSys);
@@ -12300,7 +13635,10 @@
         if (_chaseCam) { _chaseCam.far = savedView.far; _chaseCam.updateProjectionMatrix(); }
         scene.fog = savedView.fog;
         if (_sunRefs) { _sunRefs.sphere.material.color.setHex(savedView.star); _sunRefs.light.color.setHex(savedView.light); }
-        document.body.classList.remove('explore');
+        document.body.classList.remove('explore'); document.body.classList.remove('journey');
+        dom.station.classList.remove('camp');
+        if (brief) { brief = null; E('lore-leave-btn').textContent = 'LEAVE CAMPAIGN'; E('lore-engage-btn').textContent = 'ENGAGE'; }
+        CAMP = false; duel = null;
         dom.hud.style.display = 'none'; dom.station.style.display = 'none';
         markPool.forEach(function(m) { m.style.display = 'none'; });
         camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
@@ -12338,12 +13676,24 @@
           st.pulseMesh.material.opacity = 0.3 * (1 - f);
           if (f >= 1) st.pulse = null;
         }
+        if (CAMP) tickCamp(dt, now);
         tickSites(dt, now);
+        tickLore(dt, now);
         netTick(dt);
         tickHud();
         raceHud();
       },
       onDeath: function() {
+        if (CAMP) {
+          endDuel(false);
+          enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
+          eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+          var back = st.sys.id;
+          campaignLevel = nextLvl(); maxHp = _modeMaxHp(); hp = maxHp;
+          enterSystem(back);
+          dock('Ship destroyed. The recovery tug dragged you back to ' + st.station.name.charAt(0) + st.station.name.slice(1).toLowerCase() + '. The hunter is still out there.');
+          return;
+        }
         var lost = save.cargo.length;
         save.cargo = []; persist();
         enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
@@ -12353,17 +13703,30 @@
         if (st.sys.id !== home) enterSystem(home);
         dock('Ship destroyed. ' + (lost ? lost + ' cargo item' + (lost > 1 ? 's' : '') + ' lost. ' : '') + 'Your chips are safe; a replacement hull is ready.');
       },
+      camp: function() { return CAMP; },
+      inDuel: function() { return !!(CAMP && duel); },
+      briefing: function() { return !!(CAMP && brief); },
+      engage: function() { return engage(); },
+      backOff: function() { backOff(); },
+      journeyInfo: function() { var j = jSave || loadJ(); var i = sectorOf(Math.min(j.beat + 1, CAMPAIGN_MAX - 1)); return { beat: j.beat, sector: J_SECT[i].name, day: J_SECT[i].day }; },
+      resetJourney: function() { jSave = { beat: 0, cleared: {} }; persistJ(); },
       // test hooks
+      _jstate: function() { return st && CAMP && { sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
+        hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
+      _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
-                                           station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }) }; },
+                                           station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }),
+                                           lore: st.lore && { type: st.sys.L.puzzle.type, order: st.sys.L.puzzle.order, piece: st.lore.piece, solved: st.lore.solved, done: st.lore.done, pz: st.lore.pz.toArray(), lm: st.lore.pos.toArray(), step: st.lore.step, res: st.lore.res, src: st.lore.src && st.lore.src.toArray(), vault: st.lore.vault && st.lore.vault.pos.toArray(), shards: st.lore.shards.map(function(x) { return x.pos.toArray(); }), beacons: st.lore.beacons.map(function(b) { return b.pos.toArray(); }), rings: st.lore.rings && st.lore.rings.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), outposts: st.lore.outposts.length }, relics: (save.relics || []).slice(), shardsGot: (save.shards || []).length }; },
       _net: function() { var R = net.race; return { on: net.on, you: net.you, sys: net.sys, invite: net.invite && net.invite.name, last: net.lastResult || null,
                                 peers: livePeers().map(function(p) { return { nid: p.nid, name: p.name, pos: p.root.position.toArray() }; }),
                                 race: R && { rid: R.rid, idx: R.idx, n: R.n, rivalN: R.rivalN, done: R.done, goIn: R.goAt - performance.now(), rings: R.rings.map(function(r) { return r.pos.toArray(); }) },
                                 prompt: dom && dom.prompt.textContent, raceHud: E('ex-race').textContent }; },
       _answer: answerInvite,
       _scan: scan, _warp: warp, _nav: cycleNav, _act: interact, _undock: undock, _sell: sell,
-      _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); }
+      _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); },
+      _goto: function(i) { enterSystem(i); gameState = 'playing'; dom.station.style.display = 'none'; },
+      _solve: function() { if (st.lore) solvePuzzle(); }
     };
   }());
 
@@ -12607,7 +13970,7 @@
     return { ours: _roomScore[mine] || 0, theirs: _roomScore[mine === 'a' ? 'b' : 'a'] || 0 };
   }
 
-  function startExplore() {
+  function startExplore(opts) {
     gameMode = 'explore'; levelCfg = null;
     homeEl.style.display    = 'none'; goEl.style.display  = 'none';
     pauseEl.style.display   = 'none'; hudEl.style.display = 'block';
@@ -12623,8 +13986,17 @@
       var m = o.mesh || o; if (m.parent) m.parent.remove(m);
     });
     enemies = []; pBullets = []; eBullets = []; particles = [];
-    _explore.enter();          // starts docked; undocking sets gameState = 'playing'
+    _explore.enter(opts);      // starts docked; undocking sets gameState = 'playing'
+    if (opts && opts.camp) { maxHp = _modeMaxHp(); hp = maxHp; }
     refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
+  }
+
+  // The campaign: an open run from Kepler Station to the Dreadnought (see _explore)
+  function startJourney(reset) {
+    campaignEl.style.display = 'none'; loreEl.style.display = 'none'; homeEl.style.display = 'none';
+    if (reset) _explore.resetJourney();
+    campaignLevel = Math.min(_explore.journeyInfo().beat + 1, CAMPAIGN_MAX - 1);
+    startExplore({ camp: true });
   }
 
   // ── Fighter HUD (canvas) ────────────────────────────────────────────────────
@@ -13828,6 +15200,10 @@
     finisher: _finisher,
     tut: _tut,
     campaign200: function() { startCampaignLevel(200); },
+    exploreStart: function() { startExplore(); },
+    journeyStart: function(reset) { startJourney(reset); },
+    journey: function() { return _explore._jstate(); },
+    jset: function(b) { _explore._jset(b); },
     campaign: function(n) { startCampaignLevel(n); },
     killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { var u = enemies[i].userData; u._weakHit = true; u._weakT = performance.now(); u.hp = 0; killEnemy(i); return true; } return false; },
     l200: function(p) { _l200._jump(p); return _l200.phase(); },

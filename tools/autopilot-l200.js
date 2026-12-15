@@ -7,6 +7,7 @@
 //   NODE_PATH=<dir with playwright>/node_modules node tools/autopilot-l200.js
 //
 // Env: NOSHOT=1 no screenshots (fast run-through, ~4x quicker)
+//      SHOTAT=1400,1950 only screenshot these frame numbers (fast + targeted)
 //      DBG=1    print the pilot's state every 15 frames
 //      MAXF=n   frame cap (default 14000)
 //      OUT=dir  where frames go (fNNNNN.jpg, 30 fps of game time; encode with ffmpeg
@@ -96,14 +97,15 @@ const MAXF = +(process.env.MAXF || 14000);
     window.__setQ = (a) => { const st = window.__SA.state(); const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(a), 'YXZ'); window.__SA.pose(st.pos[0], st.pos[1], st.pos[2], e.y, e.x, Math.max(st.flight.speed, 25), e.z); };
   });
   let f = 0, wall = Date.now(), firing = false, keyHeld = null;
-  const snap = async () => { if (process.env.NOSHOT) { f++; return; } fs.writeFileSync(`${OUT}/f${String(f).padStart(5, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 85 })); f++;
+  const SHOTAT = process.env.SHOTAT ? new Set(process.env.SHOTAT.split(',').map(Number)) : null;
+  const snap = async () => { if (process.env.NOSHOT || (SHOTAT && !SHOTAT.has(f))) { f++; return; } fs.writeFileSync(`${OUT}/f${String(f).padStart(5, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 85 })); f++;
     if (f % 60 === 0) { const per = (Date.now() - wall) / 60; wall = Date.now(); await cdp.send('Animation.setPlaybackRate', { playbackRate: Math.max(0.02, Math.min(1, 33.3 / per)) }); } };
   const step = async (fn) => { await p.clock.runFor(33); const r = fn ? await p.evaluate(fn) : null; await p.evaluate(() => window.__SA.frame(1 / 30)); await snap(); return r; };
   const setFire = async (on) => { if (on === firing) return; firing = on; if (on) await p.mouse.down(); else await p.mouse.up(); };
   const st = () => p.evaluate(() => ({ ph: window.__SA.l200State().phase, gs: window.__SA.state().gameState, act: (() => { const a = document.getElementById('l2-act'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : ''; })(), fin: (() => { const e = document.getElementById('fin-prompt'); return !!e && getComputedStyle(e).display !== 'none'; })() }));
   await p.mouse.move(640, 360);
   await p.evaluate(() => window.__SA.campaign(200));
-  let s = await st(), lastPh = '', t0 = Date.now(), brawlCd = 0, wpStage = 0;
+  let s = await st(), lastPh = '', t0 = Date.now(), brawlCd = 0, wpStage = 0, comboN = 0;
   while (f < MAXF) {
     s = await st();
     if (f % 600 === 0) console.log('…frame', f, s.ph);
@@ -127,10 +129,26 @@ const MAXF = +(process.env.MAXF || 14000);
         const card = await p.evaluate(() => getComputedStyle(document.getElementById('l2-ctrl')).display !== 'none');
         if (card) { for (let i = 0; i < 75; i++) await step(); await p.keyboard.press('Enter'); }
         const B = (await p.evaluate(() => window.__SA.l200State().brawl)) || {};
-        const want = B.st === 'wind' || B.st === 'strike' ? (B.atk === 'hookL' ? 'KeyA' : 'KeyD') : null;
-        if (want !== keyHeld) { if (keyHeld) await p.keyboard.up(keyHeld); if (want) await p.keyboard.down(want); keyHeld = want; }
-        if (!want && --brawlCd <= 0 && B.st !== 'ko') { const btn = B.st === 'stagger' ? 'right' : Math.random() < 0.6 ? 'left' : 'right'; await p.mouse.down({ button: btn }); await p.mouse.up({ button: btn }); brawlCd = B.st === 'stagger' ? 5 : 11; }
-      } else if (keyHeld) { await p.keyboard.up(keyHeld); keyHeld = null; }
+        // Beat-'em-up rules: deflect normal attacks (guard just before impact), dodge red
+        // ones, take down anyone whose guard shatters, otherwise light x3 + heavy finisher
+        const skill = +(process.env.BRAWL_SKILL || 0.85);         // chance to read each attack right
+        if (B.st === 'wind' && B.tImpact !== null) {
+          if (!B._read) B._read = {};
+          const key = B.red ? 'KeyA' : 'KeyS', when = B.red ? 0.24 : 0.16;
+          if (B.tImpact < when && keyHeld !== key && keyHeld !== 'miss') {
+            if (Math.random() < skill) { if (keyHeld) await p.keyboard.up(keyHeld); await p.keyboard.down(key); keyHeld = key; }
+            else { keyHeld = 'miss'; }
+          }
+        } else if (keyHeld) { if (keyHeld !== 'miss') await p.keyboard.up(keyHeld); keyHeld = null; }
+        if (B.broken && B.st !== 'wind') { await p.keyboard.press('f'); brawlCd = 12; }
+        else if (!keyHeld && B.st !== 'ko' && B.pSt === 'idle' && --brawlCd <= 0) {
+          comboN = (comboN || 0) + 1;
+          const btn = comboN % 4 === 0 ? 'right' : 'left';
+          await p.mouse.down({ button: btn }); await p.mouse.up({ button: btn });
+          brawlCd = 3;
+        }
+        if (process.env.DBG && f % 15 === 0) console.log('BRAWL', f, JSON.stringify({ st: B.st, atk: B.atk, red: B.red, t: B.tImpact && +B.tImpact.toFixed(2), p: Math.round(B.pHp), pp: B.pPos, pSt: B.pSt, foes: B.foes && B.foes.map(x => x.name[0] + ':' + x.st + ':' + x.hp + '/' + x.pos).join(' ') }));
+      } else if (keyHeld) { if (keyHeld !== 'miss') await p.keyboard.up(keyHeld); keyHeld = null; }
       if (s.fin) { await p.keyboard.press('f'); }
       await step(() => { window.__SA.stick(null); });
     }
