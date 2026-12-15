@@ -11451,12 +11451,16 @@
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
     // Missiles fly at believable speeds: a little quicker than the fastest ships
     spd0: 40, spdMax: 95, accel: 60, turn: 2.2, life: 7, loseAngle: 1.35,
-    // Enemy missiles (eased): 80 m/s top, turn 1.0 rad/s, lose you past ~57 deg off their nose
-    eSpd0: 35, eSpdMax: 80, eAccel: 45, eTurn: 1.0, eLife: 8, eLose: 1.0, eRange: 320,
+    // Enemy missiles: 88 m/s top, turn 1.7 rad/s, lose you past ~86 deg off their nose
+    eSpd0: 35, eSpdMax: 88, eAccel: 48, eTurn: 1.7, eLife: 10, eLose: 1.5, eRange: 320,
     // Breaking a lock: once it's inside eWindow m, every rad/s you turn above eBreak
     // strains the seeker (x1.6 in a high-G turn, x1.2 boosting); past eStrain it loses you.
-    // Flying straight, gentle turns or breaking too early still get you hit.
-    eWindow: 140, eBreak: 0.9, eStrain: 0.5,
+    // Flying straight, gentle turns or breaking early get you hit: it takes a late, hard break.
+    // Off its nose it keeps trying to come back round for eLoseT s before it gives up.
+    eWindow: 90, eBreak: 1.6, eStrain: 0.6, eLoseT: 1.2,
+    // Like a real SAM: the motor burns eBurn s, then it coasts, bleeding speed and
+    // turning worse as it slows, and gives up below eDead m/s. Outlast it or out-turn it.
+    eBurn: 5.5, eDrag: 0.45, eDead: 34,
   };
   var _acx = (function() {
     var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
@@ -11677,18 +11681,32 @@
       var threat = false;
       for (var i2 = st.eMsls.length - 1; i2 >= 0; i2--) {
         var em = st.eMsls[i2];
-        em.life -= dt; em.spd = Math.min(STDM.eSpdMax, em.spd + STDM.eAccel * dt);
+        em.life -= dt; em.t = (em.t || 0) + dt;
+        if (em.t < STDM.eBurn) em.spd = Math.min(STDM.eSpdMax, em.spd + STDM.eAccel * dt);
+        else {
+          em.spd *= Math.exp(-STDM.eDrag * dt);                 // motor out: coasting
+          if (em.tracking && em.spd < STDM.eDead) {
+            em.tracking = false;
+            if (Math.random() < 0.6) radio('OVERWATCH', pick(['Missile burned out. You outran it.', "It's out of fuel — falling away.", 'Motor burnout. You\'re clear.']));
+          }
+        }
         var _emF = _stasisF();
         if (em.tracking && !playerRespawning) {
           // A hard break turn inside the window strains the seeker
           tv.subVectors(camera.position, em.mesh.position);
           var losD = tv.length(); tv.divideScalar(losD || 1);
           var turnR = Math.sqrt(flight.ang.x * flight.ang.x + flight.ang.y * flight.ang.y);
-          var over = losD < STDM.eWindow ? (turnR - STDM.eBreak) * (flight.highG ? 1.6 : 1) * (flight.boosting ? 1.2 : 1) : -0.6;
+          // A turn you were already holding when it closed in barely counts: ease off, then break
+          if (losD < STDM.eWindow) {
+            if (em.held === undefined) em.held = turnR > STDM.eBreak * 0.8;
+            else if (turnR < STDM.eBreak * 0.6) em.held = false;
+          }
+          var over = losD < STDM.eWindow ? (turnR - STDM.eBreak) * (flight.highG ? 1.6 : 1) * (flight.boosting ? 1.2 : 1) * (em.held ? 0.3 : 1) : -0.6;
           em.strain = Math.max(0, (em.strain || 0) + (over > 0 ? over : -0.6) * dt);
-          var a = steer(em, camera.position, STDM.eTurn, dt);
+          var a = steer(em, camera.position, STDM.eTurn * Math.max(0.35, Math.min(1, em.spd / STDM.eSpdMax)), dt);   // slower = wider turns
           // Lost: off its nose, out-turned, or overshot you up close
-          if (a > STDM.eLose || em.strain > STDM.eStrain || (losD < 22 && em.dir.dot(tv) < 0.8)) {
+          em.offT = a > STDM.eLose ? (em.offT || 0) + dt : 0;
+          if (em.offT > STDM.eLoseT || em.strain > STDM.eStrain || (losD < 22 && em.dir.dot(tv) < 0.8)) {
             em.tracking = false;
             if (Math.random() < 0.5) radio('OVERWATCH', pick(['Missile evaded!', 'It lost you. Nice break.', "You shook it!"]));
           }
@@ -15293,7 +15311,7 @@
       var mesh = createMissileMesh(0xff5a3a); mesh.position.copy(p); scene.add(mesh);
       _acx.state.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, dmg: 30 });
     },
-    eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0 }; }); },
+    eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
