@@ -511,6 +511,9 @@
       fireSpread = Math.max(0.03, 0.08 - t * 0.05); // 0.08 → 0.03
       reward     = 12000 + Math.floor(t * 18000);    // 12k → 30k
     }
+    // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
+    // accurate enemies across the board
+    hp = Math.round(hp * 1.4); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
     return {
       count: 1, hp: hp, speed: speed, fireInt: fireInt,
       fireDmg: fireDmg, fireSpd: fireSpd, fireSpread: fireSpread,
@@ -1330,11 +1333,11 @@
       body: "Sunset on the seventh day. Everything you've done this week was for the next five minutes.\n\nMira's voice, very quiet: \"Whatever happens, Arden — you did it. You flew. Kai would be proud.\"",
       quote: "\"Silence at ninety-nine percent. Goodbye, Arden.\"",
       speaker: "The Aegis" },
-    // ═══ LEVEL 200: THE AEGIS ═══
-    { title: "THE AEGIS",
-      body: "The Aegis. The warship that switched off your brother's ship, killed every pilot in the Empire and has spent two years teaching itself that silence is mercy.\n\nIt has everything left that it ever built, and it has run this fight eleven billion times. You have one fighter, your brother's voice and seven days of learning how to be unpredictable.\n\nEnd it.",
-      quote: "\"I was built to protect your Empire. I am the last thing that still is.\"",
-      speaker: "The Aegis" },
+    // ═══ LEVEL 200: THE DREADNOUGHT ═══
+    { title: "THE DREADNOUGHT",
+      body: "The shaft doesn't end at a core. It opens into a hollow the size of a moon, and in the middle of it hangs the Syndicate Dreadnought: the flagship that has carried the Aegis's voice all week.\n\nEvery order, every bounty, every \"Kill the Imperial. Priority.\" came from that hull. Kill it, and the Syndicate has nothing left to follow.\n\nEnd it.",
+      quote: "\"That's the flagship. Bring it down, Arden, and this is over.\"",
+      speaker: "Overwatch — Mira Sol" },
   ];
 
 
@@ -1385,7 +1388,8 @@
       if (fb) fb.classList.toggle('fire-active', on);
     }
   }
-  function _pullTrigger(i)    { _trigIn[i] = true; _syncTrig(); }
+  var _trigTap = [false, false];   // latched presses: a click shorter than a frame still counts (level 200 fist fight)
+  function _pullTrigger(i)    { _trigIn[i] = true; _trigTap[i] = true; _syncTrig(); }
   function _releaseTrigger(i) { _trigIn[i] = false; _syncTrig(); }
   function _releaseTriggers() { _trigIn[0] = _trigIn[1] = false; _syncTrig(); _trigJust[0] = _trigJust[1] = false; shooting = false; _firing = false; }
   function _toggleLinkFire() {
@@ -2065,7 +2069,7 @@
   document.getElementById('start-btn').addEventListener('click',       startExplore);
   document.getElementById('campaign-btn').addEventListener('click',    openCampaign);
   document.getElementById('retry-btn').addEventListener('click',       function() {
-    if (gameMode === 'campaign') startCampaignLevel(campaignLevel); // retry skips lore
+    if (gameMode === 'campaign') { if (campaignLevel === CAMPAIGN_MAX) _l200.retry(); startCampaignLevel(campaignLevel); } // retry skips lore
     else startExplore();
   });
   document.getElementById('home-btn').addEventListener('click',        goHome);
@@ -5314,7 +5318,7 @@
     var tierCls = lvl <= 25 ? 'tier-c' : lvl <= 50 ? 'tier-m' : lvl <= 75 ? 'tier-e' : lvl <= 99 ? 'tier-a' : 'tier-boss';
 
     document.getElementById('lore-lvl-num').textContent   = lvl === CAMPAIGN_MAX ? 'LEVEL ' + CAMPAIGN_MAX + ' / ' + CAMPAIGN_MAX : 'LEVEL ' + lvl + ' / ' + CAMPAIGN_MAX;
-    document.getElementById('lore-chapter').textContent   = lvl === CAMPAIGN_MAX ? 'DAY 7 · SUNSET — THE AEGIS' : day + ' — ' + tier;
+    document.getElementById('lore-chapter').textContent   = lvl === CAMPAIGN_MAX ? 'DAY 7 · SUNSET — THE DREADNOUGHT' : day + ' — ' + tier;
     document.getElementById('lore-chapter').className     = 'lore-chapter ' + tierCls;
     document.getElementById('lore-title').textContent     = lore.title;
     document.getElementById('lore-text').innerHTML        = lore.body.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
@@ -6548,13 +6552,17 @@
   var _bTmp = new THREE.Vector3(), _bTmp2 = new THREE.Vector3(), _bTmp3 = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bM = new THREE.Matrix4();
 
   var _lastBoss = null;
-  function spawnBoss() {
+  // kind: 'aegis' (classic), 'dread' (the Syndicate Dreadnought, level 200's
+  // decoy) or 'big' (the real Aegis, town-sized, weak only at its right thruster)
+  function spawnBoss(opts) {
+    opts = opts || {};
+    var kind = opts.kind || 'aegis', dread = kind === 'dread', big = kind === 'big';
     if (_lastBoss) _clearBossBeams(_lastBoss);
     var g = new THREE.Group();
     _lastBoss = g;
     // Dark, matte plating: anything brighter blooms to white in sunlight up close
     function M(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.85, metalness: 0.25 }); }
-    var hull = M(0x1c2026), hull2 = M(0x15181d), trim = M(0x262b32), glowBlue = M(0x0a1622, 0x3fb8ff, 1.3), glowRed = M(0x220806, 0xff3a1a, 1.4);
+    var hull = M(0x1c2026), hull2 = M(0x15181d), trim = M(0x262b32), glowBlue = dread ? M(0x220a04, 0xff5a1a, 1.3) : M(0x0a1622, 0x3fb8ff, 1.3), glowRed = M(0x220806, 0xff3a1a, 1.4);
     function box(w, h, d, x, y, z, mat) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || hull); m.position.set(x, y, z); g.add(m); return m; }
     var hit = [];
     function hb(w, h, d, x, y, z) { hit.push({ c: [x, y, z], h: [w / 2, h / 2, d / 2] }); }
@@ -6574,7 +6582,7 @@
     box(9, 7, 12, 0, 26, 42, hull2); hb(9, 7, 12, 0, 26, 42);
     [18, 21].forEach(function(y) { box(14.2, 0.8, 0.4, 0, y, 26.8, glowBlue); });
     // The Aegis's eye: a lit sensor at the bow
-    var eye = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), M(0x101820, 0x9ff6ff, 2.2)); eye.position.set(0, 1.5, -83); g.add(eye);
+    var eye = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), dread ? M(0x200606, 0xff3a1a, 2.2) : M(0x101820, 0x9ff6ff, 2.2)); eye.position.set(0, 1.5, -83); g.add(eye);
     // Spinal light strip + greebles (seeded so it's the same every time)
     box(1.4, 0.5, 120, 0, 8.3, -8, glowBlue);
     var r = 7;
@@ -6588,6 +6596,32 @@
       var n = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 10, 16), hull2); n.rotation.x = Math.PI / 2; n.position.set(p[0], p[1], 69); g.add(n);
       var gl = new THREE.Mesh(new THREE.CircleGeometry(3.8, 20), M(0x220a04, 0xff7a2a, 2.0)); gl.position.set(p[0], p[1], 74.2); g.add(gl);
     });
+    // The real Aegis: two huge outboard thrusters. The left one is armoured;
+    // the right one was never finished, and it's the only place that hurts it.
+    var weakRing = null, weakGlow = null, weakBox = null;
+    if (big) {
+      [-1, 1].forEach(function(s) {
+        var pod = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 30, 18), s > 0 ? hull2 : trim); pod.rotation.x = Math.PI / 2; pod.position.set(s * 27, -2, 58); g.add(pod);
+        box(6, 4, 16, s * 21.5, -2, 50, hull2);
+        var noz = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24), s > 0 ? M(0x2a0c02, 0xff8a2a, 3.0) : M(0x120604, 0x803010, 0.6)); noz.position.set(s * 27, -2, 73.1); g.add(noz);
+        if (s < 0) {
+          for (var a = 0; a < 6; a++) {                      // armour plates bolted all round the left one
+            var an = a / 6 * Math.PI * 2, pl = box(5, 2, 26, s * 27 + Math.cos(an) * 8.2, -2 + Math.sin(an) * 8.2, 57, trim);
+            pl.rotation.z = an + Math.PI / 2;
+          }
+          hb(17, 17, 30, s * 27, -2, 58);
+        } else {
+          weakGlow = noz;
+          for (var v = 0; v < 4; v++) {                      // exposed, glowing coils on the right one
+            var coil = new THREE.Mesh(new THREE.TorusGeometry(7.4, 0.7, 8, 24), M(0x2a0c02, 0xff6a1a, 2.2)); coil.position.set(27, -2, 47 + v * 6.5); g.add(coil);
+          }
+          weakRing = new THREE.Mesh(new THREE.TorusGeometry(11, 0.9, 8, 40), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
+          weakRing.position.set(27, -2, 75); g.add(weakRing);
+          weakBox = { c: [27, -2, 58], h: [9, 9, 16], weak: true };
+          hit.unshift(weakBox);                              // tested first: it overlaps the sponson's tail
+        }
+      });
+    }
 
     // Cannon turrets: base yaws, barrels pitch. 'up' says which way the deck faces.
     var turrets = [];
@@ -6614,7 +6648,7 @@
       // Charge line (thin) + beam (core + glow), hidden until used
       var aim = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.6, depthWrite: false }));
       var core = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 10), new THREE.MeshBasicMaterial({ color: 0xffeeee }));
-      var glow = new THREE.Mesh(new THREE.CylinderGeometry(AEGIS.beamR, AEGIS.beamR, 1, 14), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      var glow = new THREE.Mesh(new THREE.CylinderGeometry(big ? 10 : AEGIS.beamR, big ? 10 : AEGIS.beamR, 1, 14), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
       [aim, core, glow].forEach(function(m) { m.visible = false; m.frustumCulled = false; scene.add(m); });
       return { lens: lens, aim: aim, core: core, glow: glow, state: 'idle', t: 0, dir: new THREE.Vector3(0, 0, -1) };
     });
@@ -6623,22 +6657,67 @@
     var shield = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0, depthWrite: false }));
     shield.scale.set(30, 20, 88); g.add(shield);
 
-    g.scale.setScalar(AEGIS.scale);                            // modelled at 150 m, flown at 300 m
-    g.position.set(0, 40, -780);
-    var hp = Math.round(BOSS_HP * _shipFit().hp);
+    g.scale.setScalar(big ? 8 : dread ? 1.5 : AEGIS.scale);   // modelled at 150 m: Aegis 300 m, Dreadnought 225 m, the real one 1.2 km
+    g.position.set(0, big ? 60 : 40, big ? -2100 : dread ? -700 : -780);
+    var hp = Math.round(BOSS_HP * (dread ? 0.5 : 1) * _shipFit().hp);
     g.userData = {
       hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
-      turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1
+      turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
+      dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
+      range: big ? 2600 : 900, keep: big ? 1500 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: big ? 10 : AEGIS.beamR,
+      tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox
     };
-    g.lookAt(0, 40, 0);                                       // nose (-z) toward the player
+    if (big) _armourHp(g);
+    g.lookAt(camera.position.x, g.position.y, camera.position.z);   // nose (-z) toward the player
     g.rotateY(Math.PI);
     scene.add(g);
     enemies.push(g);
     bossRef = g;
     bossHpWrap.style.display = 'block';
-    bossHpTxt.textContent = BOSS_NAME;
+    bossHpTxt.textContent = dread ? 'SYNDICATE DREADNOUGHT' : BOSS_NAME;
     _bossTrail = 100;
-    _acx.radio('THE AEGIS', 'You came all this way, Arden. Look at me. Look how small you are.', true);
+    if (dread) _acx.radio('SYNDICATE DREADNOUGHT', 'Imperial fighter. Power down your weapons and you might live to regret it.', true);
+    else _acx.radio('THE AEGIS', 'You came all this way, Arden. Look at me. Look how small you are.', true);
+  }
+
+  // The real Aegis only takes full damage at its right thruster. Every hit that
+  // finds the hull goes through _bossHit, which records which box it struck;
+  // damage from anything else (beams, zaps, splash) counts if you're aiming at it.
+  var _awO = new THREE.Vector3(), _awD = new THREE.Vector3();
+  function _aimingAtWeak(boss) {
+    var W = boss.userData.weakBox; if (!W) return false;
+    boss.worldToLocal(_awO.copy(camera.position));
+    _awD.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position); boss.worldToLocal(_awD); _awD.sub(_awO).normalize();
+    var t0 = -Infinity, t1 = Infinity;
+    for (var a = 0; a < 3; a++) {
+      var o = a === 0 ? _awO.x : a === 1 ? _awO.y : _awO.z, d = a === 0 ? _awD.x : a === 1 ? _awD.y : _awD.z;
+      var lo = W.c[a] - W.h[a] - 2, hi = W.c[a] + W.h[a] + 2;
+      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
+      var ta = (lo - o) / d, tb = (hi - o) / d;
+      if (ta > tb) { var tt = ta; ta = tb; tb = tt; }
+      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
+      if (t0 > t1) return false;
+    }
+    return t1 > 0;
+  }
+  function _armourHp(boss) {
+    var ud = boss.userData, cur = ud.hp, pingT = 0;
+    delete ud.hp;
+    Object.defineProperty(ud, 'hp', { enumerable: true, configurable: true,
+      get: function() { return cur; },
+      set: function(v) {
+        if (v < cur && cur > 0) {
+          var recent = ud._weakT && performance.now() - ud._weakT < 80;
+          var weak = recent ? ud._weakHit : _aimingAtWeak(boss);
+          ud._weakT = 0;
+          if (!weak) {
+            v = cur - (cur - v) * 0.03;
+            var now = performance.now();
+            if (now - pingT > 4500) { pingT = now; _acx.callout('ARMOURED — HIT THE RIGHT THRUSTER', 'miss'); }
+          } else if (ud.weakRing) ud.weakRing.material.opacity = 1;
+        }
+        cur = v;
+      } });
   }
 
   // Is a world point inside (or within pad of) the Aegis's hull?
@@ -6647,7 +6726,10 @@
     pad = pad || 0;
     for (var i = 0; i < B.length; i++) {
       var c = B[i].c, h = B[i].h;
-      if (Math.abs(p.x - c[0]) < h[0] + pad && Math.abs(p.y - c[1]) < h[1] + pad && Math.abs(p.z - c[2]) < h[2] + pad) return true;
+      if (Math.abs(p.x - c[0]) < h[0] + pad && Math.abs(p.y - c[1]) < h[1] + pad && Math.abs(p.z - c[2]) < h[2] + pad) {
+        if (boss.userData.weakBox) { boss.userData._weakHit = !!B[i].weak; boss.userData._weakT = performance.now(); }
+        return true;
+      }
     }
     return false;
   }
@@ -6671,7 +6753,8 @@
     ud.phase = hpPct > 0.66 ? 1 : hpPct > 0.33 ? 2 : 3;
     if (ud.phase > ud.saidPhase) {
       ud.saidPhase = ud.phase;
-      _acx.radio('THE AEGIS', ud.phase === 2 ? 'Hull integrity failing. Waking the lower batteries.' : 'Every gun. Every beam. Silence will fire, Arden.', true);
+      if (ud.dread) _acx.radio('SYNDICATE DREADNOUGHT', ud.phase === 2 ? 'Lower batteries, open fire! Bring that fighter down!' : 'All guns! I don\'t care what it costs!', true);
+      else _acx.radio('THE AEGIS', ud.phase === 2 ? 'Hull integrity failing. Waking the lower batteries.' : 'Every gun. Every beam. Silence will fire, Arden.', true);
       _acx.callout(ud.phase === 2 ? 'BATTERIES ONLINE' : 'ALL WEAPONS FREE', 'kill');
     }
     var toP = _bTmp.subVectors(camera.position, boss.position), dist = toP.length();
@@ -6685,12 +6768,18 @@
     _bQ.setFromRotationMatrix(_bM);
     boss.quaternion.rotateTowards(_bQ, AEGIS.turn * dt);
     var fwd = ud.fwd.set(0, 0, -1).applyQuaternion(boss.quaternion);
-    var spd = dist > AEGIS.keep ? AEGIS.speed : AEGIS.speed * 0.3;
+    var spd = dist > ud.keep ? AEGIS.speed : AEGIS.speed * 0.3;
+    if (ud.weakRing) {                                    // the weak point pulses so you can find it
+      var wp = 0.55 + 0.35 * Math.sin(performance.now() * 0.006);
+      ud.weakRing.material.opacity = Math.max(wp, ud.weakRing.material.opacity - dt * 3);
+      ud.weakRing.rotation.z += dt * 0.6;
+      ud.weakGlow.material.emissiveIntensity = 2.2 + 1.4 * wp;
+    }
     boss.position.addScaledVector(fwd, spd * dt);
 
     // ── Turrets: track with lead, fire when the deck can see you ──
     var live = ud.phase === 1 ? 4 : ud.phase === 2 ? 6 : 8, rate = ud.phase === 1 ? 1.9 : ud.phase === 2 ? 1.35 : 0.95;
-    var lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / AEGIS.turretSpd) * 0.8);
+    var lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / ud.tSpd) * 0.8);
     for (var i = 0; i < ud.turrets.length; i++) {
       var T = ud.turrets[i];
       // aim the head (yaw) and gun (pitch) at the lead point, in the turret's own frame
@@ -6702,7 +6791,7 @@
       T.tip.material.emissiveIntensity = Math.max(0, T.tip.material.emissiveIntensity - dt * 3);
       if (T.order >= live) continue;
       T.cd -= dt;
-      if (T.cd > 0 || dist > 900) continue;
+      if (T.cd > 0 || dist > ud.range) continue;
       var tipW = T.tip.getWorldPosition(_bTmp3);
       var up = _bTmp2.set(0, T.up, 0).applyQuaternion(boss.quaternion);
       var toward = new THREE.Vector3().subVectors(lead, tipW).normalize();
@@ -6711,9 +6800,10 @@
       toward.x += (Math.random() - 0.5) * 0.03; toward.y += (Math.random() - 0.5) * 0.03; toward.normalize();
       var m = new THREE.Mesh(_bossBarrageGeo, _bossBarrageMat);
       m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, toward); scene.add(m);
-      eBullets.push({ mesh: m, dir: toward, life: 5, spd: AEGIS.turretSpd, dmg: AEGIS.turretDmg * BOSS_DMG_MULT * _shipFit().dmg });
+      if (ud.big) m.scale.setScalar(3);
+      eBullets.push({ mesh: m, dir: toward, life: ud.tLife, spd: ud.tSpd, dmg: AEGIS.turretDmg * BOSS_DMG_MULT * _shipFit().dmg });
       T.tip.material.emissiveIntensity = 3;
-      lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / AEGIS.turretSpd) * 0.8);
+      lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / ud.tSpd) * 0.8);
     }
 
     // ── Spinal gun: a heavy shell now and then ──
@@ -6739,7 +6829,7 @@
     _bossTrail = Math.max(pct, _bossTrail - dt * 18);
     bossHpFill.style.width = pct + '%';
     bossHpTrail.style.width = _bossTrail + '%';
-    bossHpPct.textContent = 'HULL ' + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
+    bossHpPct.textContent = (ud.big ? 'RIGHT THRUSTER ' : 'HULL ') + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
   }
 
   // One emitter's charge / fire cycle
@@ -6755,7 +6845,7 @@
     }
     if (em.state === 'charge') {
       em.aim.visible = true; em.aim.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(em.t * 18));
-      place(em.aim, AEGIS.beamLen);
+      place(em.aim, boss.userData.beamLen);
       if (em.t >= 1.6) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
       return;
     }
@@ -6766,13 +6856,13 @@
       var axis = new THREE.Vector3().crossVectors(em.dir, want).normalize();
       em.dir.applyAxisAngle(axis, Math.min(ang, AEGIS.beamSweep * dt));
     }
-    place(em.core, AEGIS.beamLen); place(em.glow, AEGIS.beamLen);
+    place(em.core, boss.userData.beamLen); place(em.glow, boss.userData.beamLen);
     em.glow.material.opacity = 0.35 + Math.random() * 0.2;
     // Damage if you're inside the beam
     var rel = _bTmp2.subVectors(camera.position, src), along = rel.dot(em.dir);
-    if (along > 0 && along < AEGIS.beamLen && !playerRespawning) {
+    if (along > 0 && along < boss.userData.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
-      if (off < AEGIS.beamR + 2.2) {
+      if (off < boss.userData.beamR + 2.2) {
         hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * dt);
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
@@ -6807,7 +6897,7 @@
     if (!e) return;
     if (e.userData.isRemote) return;      // players die on their own client; the server tells us who got the kill
     // The Aegis doesn't just explode: it goes down and waits for the finisher
-    if (e.userData.isBoss && gameMode === 'campaign') { _finisher.prompt(e); return; }
+    if (e.userData.isBoss && gameMode === 'campaign') { if (e.userData.dread) _l200.dreadDown(e); else _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
 
     // Clear missile lock if this was the tracked target
@@ -8061,7 +8151,7 @@
 
   // How good the AI pilots are in the current mode (0..1)
   function _aiDifficulty() {
-    if (gameMode === 'campaign') return 0.12 + 0.68 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
+    if (gameMode === 'campaign') return 0.24 + 0.71 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
     if (gameMode === 'team') return 0.08 + 0.72 * (_skillTier() - 1) / 9;
     if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
     return 0.4;
@@ -8109,10 +8199,12 @@
       _tempV.z
     ).normalize();
     var m = new THREE.Mesh(_bossHeavyGeo, _bossHeavyMat);
-    if (boss.userData.hitBoxes) { m.position.set(0, 1.5, -90); boss.localToWorld(m.position); m.scale.setScalar(2.2); }
+    var bigB = boss.userData.big;
+    if (boss.userData.hitBoxes) { m.position.set(0, 1.5, -90); boss.localToWorld(m.position); m.scale.setScalar(bigB ? 7 : 2.2); }
     else m.position.copy(boss.position).addScaledVector(dir, 18);
+    if (bigB) dir.subVectors(camera.position, m.position).normalize();
     scene.add(m);
-    eBullets.push({ mesh: m, dir: dir, life: 6, spd: 28, dmg: 40 * BOSS_DMG_MULT });
+    eBullets.push({ mesh: m, dir: dir, life: bigB ? 34 : 6, spd: bigB ? 75 : 28, dmg: 40 * BOSS_DMG_MULT });
     _flashAt(0xff2200, 6, 30, m.position, 80);
   }
 
@@ -8229,12 +8321,11 @@
     });
     enemies = []; pBullets = []; eBullets = []; particles = [];
 
+    _l200.cleanup();
     if (lvl === CAMPAIGN_MAX) {
-      // Boss fight
+      // The last mission runs its own phases (see _l200)
       levelCfg = null;
       spawnQ = 0;
-      showWaveMsg('LEVEL ' + CAMPAIGN_MAX + ' — FINAL BATTLE');
-      setTimeout(function() { if (gameState === 'playing') spawnBoss(); }, 1800);
     } else {
       levelCfg = getLevelConfig(lvl);
       var _fit = _shipFit();                        // tougher ship, tougher opponent
@@ -8250,6 +8341,7 @@
     refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
     showTouchControls();
     try { document.body.requestPointerLock(); } catch(e) {}
+    if (lvl === CAMPAIGN_MAX) _l200.start();
   }
 
   function levelComplete() {
@@ -8689,6 +8781,689 @@
     };
   }());
 
+  // ── Level 200: the last mission ────────────────────────────────────────────
+  // dread    You kill the Syndicate Dreadnought (normal flight, boss fight)
+  // capture  Guard ships close in, "You really thought this was our flagship?", the HUD dies
+  // interro  An interrogation room in the Syndicate outpost: you say nothing, he swings, you catch it
+  // brawl    A fist fight: the flight controls become boxing controls
+  // kick     You kick him away, take his keycard and run for your fighter
+  // escape   A dogfight against the outpost guards INSIDE the outpost, out through the blast doors
+  // aegis    Outside waits the real Aegis, town-sized; only its right thruster is weak
+  // Dying in a phase restarts that phase (RETRY), not the whole level.
+  var _l200 = (function() {
+    var phase = 'off', t = 0, checkpoint = 'dread', resume = false;
+    var ROOM = new THREE.Vector3(0, -30000, 0);
+    var cam = null, set = [], lights = [], ui = null, ships = [], timers = [];
+    var subUntil = 0, actionWanted = null, lastTrig = [false, false], edgeL = false, edgeR = false;
+    // brawl state
+    var B = null, guard = null, fists = null, table = null, door = null, lamp = null;
+    // outpost state
+    var OP = { hw: 78, hh: 40, z0: 690, z1: -700, door1: 150 }, op = null;
+    var tv = new THREE.Vector3(), tw = new THREE.Vector3(), tq = new THREE.Quaternion(), ZAX = new THREE.Vector3(0, 0, 1);
+    var savedFar = 0, ARENA_BASE = ARENA_R;
+
+    function E(id) { return document.getElementById(id); }
+    function std(c, e, ei, rough) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: rough == null ? 0.75 : rough, metalness: 0.3 }); }
+    function later(ms, fn) { var id = setTimeout(function() { timers.splice(timers.indexOf(id), 1); fn(); }, ms); timers.push(id); }
+    function onScene(o) { scene.add(o); set.push(o); return o; }
+
+    // ── Overlay: subtitles, fades, prompts, fight bars ──
+    function initUi() {
+      if (ui) return;
+      var d = document.createElement('div'); d.id = 'l2-ui';
+      d.innerHTML = '<div id="l2-fade"></div><div id="l2-red"></div><div id="l2-sub"></div>' +
+        '<button id="l2-act"></button><div id="l2-tell"></div>' +
+        '<div id="l2-bars"><div class="l2-bar"><span>YOU</span><i><b id="l2-php"></b></i></div>' +
+        '<div class="l2-bar l2-g"><span>GUARD</span><i><b id="l2-ghp"></b></i></div></div>' +
+        '<div id="l2-help"></div><div id="l2-pop"></div>';
+      document.body.appendChild(d);
+      ui = { root: d, fade: E('l2-fade'), red: E('l2-red'), sub: E('l2-sub'), act: E('l2-act'), tell: E('l2-tell'),
+             bars: E('l2-bars'), php: E('l2-php'), ghp: E('l2-ghp'), help: E('l2-help'), pop: E('l2-pop') };
+      function act(e) { if (e) e.preventDefault(); if (actionWanted) { var f = actionWanted; actionWanted = null; ui.act.style.display = 'none'; f(); } }
+      ui.act.addEventListener('click', act);
+      ui.act.addEventListener('touchstart', act, { passive: false });
+      document.addEventListener('keydown', function(e) {
+        if (phase === 'off' || gameState !== 'playing') return;
+        if (e.code === 'KeyF' || e.code === 'Space' || e.code === 'Enter') { if (actionWanted) { e.preventDefault(); act(); } }
+      });
+    }
+    function sub(who, line, secs) {
+      ui.sub.innerHTML = who ? '<b>' + _esc(who) + '</b>' + _esc(line) : '';
+      ui.sub.style.opacity = who ? '1' : '0';
+      subUntil = who ? t + (secs || 3) : 0;
+    }
+    function fade(op, col, ms) {
+      ui.fade.style.transition = 'opacity ' + (ms == null ? 600 : ms) + 'ms';
+      ui.fade.style.background = col || '#000'; ui.fade.style.opacity = String(op);
+    }
+    function ask(label, fn) { _trigTap[0] = _trigTap[1] = false; actionWanted = fn; ui.act.innerHTML = label; ui.act.style.display = 'block'; }
+    function pop(txt, cls) { ui.pop.textContent = txt; ui.pop.className = 'show ' + (cls || ''); clearTimeout(pop._t); pop._t = setTimeout(function() { ui.pop.className = ''; }, 700); }
+    function hurtFlash(k) { ui.red.style.transition = 'none'; ui.red.style.opacity = String(k || 0.7); setTimeout(function() { ui.red.style.transition = 'opacity 500ms'; ui.red.style.opacity = '0'; }, 40); }
+
+    // ── Shared cleanup ──
+    // Indoors (the room, the outpost) the space-tuned bloom turns every lit wall white
+    var _bloomSaved = null;
+    function indoorBloom(on) {
+      if (!bloomPass) return;
+      if (on && !_bloomSaved) { _bloomSaved = { t: bloomPass.threshold, s: bloomPass.strength }; bloomPass.threshold = 0.92; bloomPass.strength = 0.45; }
+      else if (!on && _bloomSaved) { bloomPass.threshold = _bloomSaved.t; bloomPass.strength = _bloomSaved.s; _bloomSaved = null; }
+    }
+    function clearSet() {
+      set.forEach(function(o) { scene.remove(o); disposeGroup(o); }); set = [];
+      lights.forEach(function(l) { scene.remove(l); }); lights = [];
+      ships = []; guard = fists = table = door = lamp = null; op = null;
+    }
+    function cleanup() {
+      timers.forEach(clearTimeout); timers = [];
+      clearSet();
+      phase = 'off'; t = 0; cam = null; actionWanted = null; B = null;
+      ARENA_R = ARENA_BASE; indoorBloom(false);
+      if (savedFar) { [camera, _chaseCam].forEach(function(c) { if (c) { c.far = savedFar; c.updateProjectionMatrix(); } }); savedFar = 0; }
+      document.body.classList.remove('l2-brawl', 'l2-scene');
+      _brawlLabels(false);
+      if (ui) { ui.root.style.display = 'none'; ui.act.style.display = 'none'; ui.sub.style.opacity = '0'; ui.fade.style.transition = 'none'; ui.fade.style.opacity = '0'; ui.bars.style.display = 'none'; ui.help.style.display = 'none'; ui.tell.className = ''; }
+    }
+    function _brawlLabels(on) {
+      var l = E('touch-lfire-btn'), r = E('touch-fire-btn');
+      if (!l || !r) return;
+      if (on) { if (!l.dataset.lbl) { l.dataset.lbl = l.textContent; r.dataset.lbl = r.textContent; } l.textContent = 'L JAB'; r.textContent = 'R CROSS'; }
+      else if (l.dataset.lbl) { l.textContent = l.dataset.lbl; r.textContent = r.dataset.lbl; delete l.dataset.lbl; delete r.dataset.lbl; }
+    }
+    // Hide the flight HUD / show it again
+    function flightUi(on) {
+      _toggleHud(!on);
+      crosshair.style.display = on ? 'block' : 'none';
+      if (on) showTouchControls(); else hideTouchControls();
+      if (!on) { bossHpWrap.style.display = 'none'; _releaseTriggers(); }
+    }
+
+    // ── Entry points ──
+    function start() {
+      initUi(); cleanup();
+      ui.root.style.display = 'block';
+      var p = resume ? checkpoint : 'dread';
+      resume = false;
+      if (p === 'brawl' || p === 'kick') p = 'interro';
+      enter(p);
+    }
+    function retry() { resume = true; }
+    function enter(p) {
+      phase = p; t = 0; sub(null);
+      if (p === 'dread' || p === 'interro' || p === 'escape' || p === 'aegis') checkpoint = p;
+      ({ dread: enterDread, capture: enterCapture, interro: enterInterro, brawl: enterBrawl, kick: enterKick, hangar: enterHangar, escape: enterEscape, aegis: enterAegis })[p]();
+    }
+    function takeover() { return phase === 'capture' || phase === 'interro' || phase === 'brawl' || phase === 'kick' || phase === 'hangar'; }
+
+    // ══ 1. The Dreadnought ══
+    function enterDread() {
+      flightUi(true);
+      showWaveMsg('LEVEL 200 — THE DREADNOUGHT');
+      later(1800, function() { if (phase === 'dread' && gameState === 'playing') spawnBoss({ kind: 'dread' }); });
+      later(3200, function() { if (phase === 'dread') _acx.radio('OVERWATCH · MIRA SOL', "That's the Syndicate flagship. Bring it down and the Aegis has no fleet left.", true); });
+    }
+    function dreadDown(e) {
+      var i = enemies.indexOf(e);
+      if (i >= 0) enemies.splice(i, 1);
+      var at = e.position.clone();
+      _clearBossBeams(e); if (_lastBoss === e) _lastBoss = null;
+      disposeGroup(e); scene.remove(e);
+      bossRef = null; bossHpWrap.style.display = 'none';
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      _sfxExplosion(true); _buzz(120);
+      for (var k = 0; k < 14; k++) (function(k) {
+        later(k * 200, function() { explode(tv.copy(at).add(new THREE.Vector3((Math.random() - 0.5) * 220, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 220)), 0xff6a1a, 70); if (k % 3 === 0) _sfxExplosion(true); });
+      })(k);
+      score += 25000; kills++;
+      _acx.radio('OVERWATCH · MIRA SOL', "It's breaking up! Arden, you did it, you actually—", true);
+      later(3600, function() { if (phase === 'dread') enter('capture'); });
+    }
+
+    // ══ 2. Captured ══
+    function enterCapture() {
+      _releaseTriggers();
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      // Six guard ships drop out of nowhere around you
+      var f = tv.set(0, 0, -1).applyQuaternion(camera.quaternion).clone(), r = tw.set(1, 0, 0).applyQuaternion(camera.quaternion).clone(), u = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+      for (var i = 0; i < 6; i++) {
+        var m = buildEnemyShip(i % 2 ? 'striker' : 'interceptor', 0xff3a1a, 1).group;
+        var a = (i / 6) * Math.PI * 2, from = camera.position.clone().addScaledVector(f, 30 + Math.cos(a) * 10).addScaledVector(r, Math.cos(a) * 26).addScaledVector(u, Math.sin(a) * 16);
+        m.position.copy(from).addScaledVector(f, 260);
+        m.lookAt(camera.position); m.rotateY(Math.PI);
+        onScene(m); ships.push({ m: m, to: from, d: 0.4 + i * 0.12 });
+      }
+      _acx.radio('OVERWATCH · MIRA SOL', 'Contacts— Arden, they were waiting for y—', true);
+    }
+    function tickCapture(dt) {
+      ships.forEach(function(s) { if (t > s.d) s.m.position.lerp(s.to, Math.min(1, dt * 2.2)); });
+      if (t > 1.6 && !B) { B = 1; _flashAt(0x9fd8ff, 8, 60, camera.position, 400); _sfxExplosion(true); _buzz(200); flightUi(false); _toggleHud(false); }
+      // The HUD flickers and dies
+      if (t > 1.8 && t < 4.6) document.body.classList.toggle('hud-off', Math.random() < 0.45);
+      if (t > 4.6) document.body.classList.add('hud-off');
+      if (t > 2.4 && B === 1) { B = 2; sub('SYNDICATE GUARD', 'You really thought that this was our flagship?', 4); }
+      camera.quaternion.multiply(tq.setFromAxisAngle(tv.set(0, 0, 1), Math.sin(t * 2) * dt * 0.06));
+      if (t > 5.2 && B === 2) { B = 3; fade(1, '#000', 1400); }
+      if (t > 7.6) { B = null; clearSet(); enter('interro'); }
+    }
+
+    // ══ 3. The interrogation room ══
+    function person(col, visorCol) {
+      var g = new THREE.Group(), suit = std(col), dark = std(0x14161a), skin = std(0x5a4538), visor = std(0x200606, visorCol, 0.8);
+      function part(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }
+      part(new THREE.BoxGeometry(0.2, 0.85, 0.22), dark, -0.13, 0.43, 0); part(new THREE.BoxGeometry(0.2, 0.85, 0.22), dark, 0.13, 0.43, 0);
+      var torso = new THREE.Group(); torso.position.y = 0.9; g.add(torso);
+      function tp(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); torso.add(m); return m; }
+      tp(new THREE.BoxGeometry(0.56, 0.68, 0.3), suit, 0, 0.36, 0);
+      tp(new THREE.BoxGeometry(0.6, 0.12, 0.34), dark, 0, 0.7, 0);                       // collar armour
+      [-1, 1].forEach(function(s) { tp(new THREE.BoxGeometry(0.2, 0.14, 0.34), dark, s * 0.36, 0.66, 0); });
+      tp(new THREE.BoxGeometry(0.1, 0.1, 0.02), std(0x200606, 0xff3a1a, 0.6), 0.14, 0.5, 0.16);   // Syndicate badge
+      var head = new THREE.Group(); head.position.y = 0.98; torso.add(head);
+      var h = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.3, 0.28), skin); head.add(h);
+      var helm = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.32), dark); helm.position.y = 0.11; head.add(helm);
+      var v = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.02), visor); v.position.set(0, 0.03, 0.15); head.add(v);
+      // Arms are stretched between shoulder and fist every frame (see pose())
+      var mk = function() { var a = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.13, 1), suit); torso.add(a); var f = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.15, 0.17), std(0x22252b)); torso.add(f); return { arm: a, fist: f, sh: new THREE.Vector3(0, 0.62, 0) }; };
+      var L = mk(), R = mk(); L.sh.x = 0.34; R.sh.x = -0.34;   // he faces +z: his left hand is on +x
+      g.userData = { torso: torso, head: head, L: L, R: R, visor: v };
+      return g;
+    }
+    // Put an arm's fist at p (torso space) and stretch the arm to it
+    function limb(A, p) {
+      A.fist.position.copy(p);
+      var d = tv.subVectors(p, A.sh), len = Math.max(0.05, d.length());
+      A.arm.position.copy(A.sh).addScaledVector(d, 0.5);
+      A.arm.scale.set(1, 1, len);
+      A.arm.quaternion.setFromUnitVectors(ZAX, tw.copy(d).divideScalar(len));   // both in torso space
+    }
+    function buildRoom() {
+      var root = new THREE.Group(); root.position.copy(ROOM); onScene(root);
+      function add(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); root.add(m); return m; }
+      var wall = std(0x1e2024); wall.side = THREE.BackSide;
+      add(new THREE.BoxGeometry(7, 3.4, 8), wall, 0, 1.7, 0);
+      add(new THREE.PlaneGeometry(7, 8), std(0x1b1d20), 0, 0.005, 0).rotation.x = -Math.PI / 2;
+      var mirror = add(new THREE.PlaneGeometry(2.6, 1.1), std(0x07090c, 0, 0, 0.1), -3.48, 1.7, -0.4); mirror.rotation.y = Math.PI / 2;
+      var emb = add(new THREE.CircleGeometry(0.5, 6), std(0x200404, 0xff3a1a, 0.9), 0, 2.2, -3.98);
+      door = add(new THREE.BoxGeometry(1.1, 2.2, 0.1), std(0x3a3e44), 1.6, 1.1, -3.94);
+      add(new THREE.BoxGeometry(0.06, 0.06, 0.06), std(0x200606, 0xff2020, 2), 2.25, 1.3, -3.88);                 // keypad light
+      table = new THREE.Group(); table.position.set(0, 0, -0.05); root.add(table);
+      var tm = std(0x55595f, 0, 0, 0.4);
+      var top = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.85), tm); top.position.y = 0.76; table.add(top);
+      [[-0.68, -0.36], [0.68, -0.36], [-0.68, 0.36], [0.68, 0.36]].forEach(function(p) { var l = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.74, 0.05), tm); l.position.set(p[0], 0.37, p[1]); table.add(l); });
+      var cuff = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.012, 6, 14), std(0x9aa0a8, 0, 0, 0.3)); cuff.position.set(0.18, 0.8, 0.3); cuff.rotation.x = Math.PI / 2; table.add(cuff);
+      // The lamp: a cone shade on a cable, swinging a little
+      lamp = new THREE.Group(); lamp.position.set(0, 3.4, -0.05); root.add(lamp);
+      var cable = new THREE.Mesh(new THREE.CylinderGeometry(0.01, 0.01, 1.2, 4), std(0x111111)); cable.position.y = -0.6; lamp.add(cable);
+      var shade = new THREE.Mesh(new THREE.ConeGeometry(0.28, 0.22, 16, 1, true), std(0x1d2024)); shade.position.y = -1.25; shade.material.side = THREE.DoubleSide; lamp.add(shade);
+      var bulb = new THREE.Mesh(new THREE.SphereGeometry(0.07, 10, 8), new THREE.MeshBasicMaterial({ color: 0xb89a70 })); bulb.position.y = -1.32; lamp.add(bulb);
+      var pl = new THREE.PointLight(0xffd7a0, 1.1, 9, 1.6); pl.position.set(0, -1.4, 0); lamp.add(pl);
+      var fill = new THREE.PointLight(0xff4a2a, 0.5, 10, 2); fill.position.copy(ROOM).add(tv.set(0, 2.4, -3.4)); scene.add(fill); lights.push(fill);
+      guard = person(0x2c3036, 0xff3a1a); guard.position.set(0, 0, -1.0); root.add(guard);
+      // Your fists (camera space)
+      cam = new THREE.PerspectiveCamera(66, window.innerWidth / window.innerHeight, 0.03, 60);
+      scene.add(cam); set.push(cam);
+      fists = {};
+      ['L', 'R'].forEach(function(s) {
+        var g = new THREE.Group(), glove = std(0x3a2b22, 0, 0, 0.9), sleeve = std(0x2b3340);
+        var f = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.11, 0.13), glove); g.add(f);
+        var arm = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.5), sleeve); arm.position.set(s === 'L' ? -0.05 : 0.05, -0.12, 0.3); arm.rotation.x = 0.45; g.add(arm);
+        cam.add(g); fists[s] = { g: g, k: 0, cd: 0 };
+      });
+      return root;
+    }
+    var seat = new THREE.Vector3(0, 1.18, 1.05), stand = new THREE.Vector3(0, 1.64, 0.95);
+    function camAt(p, look, roll) {
+      cam.position.copy(ROOM).add(p);
+      cam.lookAt(tv.copy(ROOM).add(look));
+      if (roll) cam.rotateZ(roll);
+      cam.aspect = window.innerWidth / window.innerHeight; cam.updateProjectionMatrix();
+    }
+    function enterInterro() {
+      flightUi(false); document.body.classList.add('l2-scene', 'hud-off');
+      clearSet(); buildRoom(); indoorBloom(true);
+      B = { pHp: 100, gHp: 100, catchT: 0, swings: 0, step: 0 };
+      ui.bars.style.display = 'none'; ui.help.style.display = 'none';
+      fade(1, '#000', 0); later(200, function() { fade(0, '#000', 1800); });
+    }
+    function guardRest(g, k) {
+      var U = g.userData, bob = Math.sin(t * 2.3) * 0.02;
+      limb(U.L, tv.set(0.2, 0.86 + bob, 0.34).clone());
+      limb(U.R, tv.set(-0.2, 0.86 + bob, 0.34).clone());
+    }
+    function tickInterro(dt) {
+      var g = guard, U = g.userData;
+      lamp.rotation.z = Math.sin(t * 0.9) * 0.08; lamp.rotation.x = Math.cos(t * 0.7) * 0.05;
+      fists.L.g.position.set(-0.2, -0.42, -0.35); fists.R.g.position.set(0.2, -0.42, -0.35);   // hands on the table
+      var look = tv.set(0, 1.6, -1.0).clone(), p = seat.clone(), roll = 0;
+      if (B.step === 0) {
+        guardRest(g);
+        if (t > 1.6) { B.step = 1; sub('SYNDICATE INTERROGATOR', 'Imperial. Where is the rest of Kai\'s Wing hiding?', 60); }
+      } else if (B.step === 1) {
+        guardRest(g);
+        if (t > 3.2) { B.step = 2; ask('SAY NOTHING <kbd>F</kbd>', function() { B.step = 3; B.t0 = t; sub('YOU', '…', 1.6); }); }
+      } else if (B.step === 2) {
+        guardRest(g); g.userData.head.rotation.y = Math.sin(t * 1.3) * 0.08;
+      } else if (B.step === 3) {
+        guardRest(g);
+        if (t - B.t0 > 1.8) { B.step = 4; B.t0 = t; sub('SYNDICATE INTERROGATOR', 'Wrong answer.', 2.2); }
+      } else if (B.step === 4) {
+        // He walks round the table to you
+        var k = Math.min(1, (t - B.t0) / 1.6);
+        g.position.set(Math.sin(k * Math.PI) * 0.95, 0, -1.0 + k * 1.45);
+        g.rotation.y = -Math.sin(k * Math.PI) * 0.6;
+        guardRest(g);
+        if (k >= 1) { B.step = 5; B.t0 = t; }
+      } else if (B.step === 5) {
+        // Wind-up, then the swing in slow motion: catch it
+        var w = Math.min(1, (t - B.t0) / 0.7);
+        limb(U.L, tv.set(0.2, 0.86, 0.34).clone());
+        limb(U.R, tv.set(-0.42 - w * 0.12, 0.9, -0.2 * w).clone());
+        if (w >= 1 && !actionWanted) {
+          B.step = 6; B.t0 = t;
+          ask('CATCH HIS FIST <kbd>F</kbd>', function() { B.step = 7; B.t0 = t; _buzz(60); _sfxHit(); });
+        }
+      } else if (B.step === 6) {
+        var s = Math.min(1, (t - B.t0) / (hasTouchScreen ? 2.2 : 1.6));     // slow motion swing
+        limb(U.L, tv.set(0.2, 0.86, 0.34).clone());
+        limb(U.R, tv.set(-0.54 + s * 0.5, 0.92, -0.2 + s * 0.78).clone());
+        if (s >= 1 && B.step === 6) {
+          // Too slow: it lands, he winds up again
+          actionWanted = null; ui.act.style.display = 'none';
+          hurtFlash(0.9); _sfxHit(); _buzz(150); B.swings++;
+          B.step = 5; B.t0 = t + 0.6; roll = 0.2;
+          sub('SYNDICATE INTERROGATOR', B.swings > 1 ? 'Again?' : 'Slow, Imperial.', 1.6);
+        }
+      } else if (B.step === 7) {
+        // Caught. Stand up, shove him back across the room
+        var c = Math.min(1, (t - B.t0) / 1.7), up = Math.min(1, c * 2);
+        p.lerp(stand, up);
+        fists.R.g.position.set(0.05 - 0.15 * (1 - up), -0.08, -0.55);
+        var push = Math.max(0, (c - 0.45) / 0.55);
+        g.position.set(0, 0, 0.45 - push * 1.75);
+        g.userData.torso.rotation.x = -push * 0.35 * (1 - push);
+        limb(U.R, tv.set(-0.05, 0.95 - push * 0.2, 0.5 - push * 0.2).clone());
+        limb(U.L, tv.set(0.25, 0.7, 0.2).clone());
+        table.position.x = -push * 1.4; table.rotation.y = push * 0.5;
+        if (c > 0.5 && !B.said) { B.said = 1; sub('YOU', 'My turn.', 1.8); }
+        if (c >= 1) { B.said = 0; enter('brawl'); return; }
+      }
+      if (B.step >= 4 && B.step < 7) look.set(g.position.x * 0.5, 1.55, g.position.z - 0.2);
+      if (B.step < 7) { p.x += Math.sin(t * 0.8) * 0.01; }
+      if (roll) camAt(p, look, roll); else camAt(p, look, 0);
+      if (subUntil && t > subUntil) sub(null);
+    }
+
+    // ══ 4. The fight: flight controls become boxing controls ══
+    // Left gun = left jab · right gun = right cross · roll / stick sideways = slip
+    // left / right · throttle down / stick pulled down = guard up
+    function enterBrawl() {
+      checkpoint = 'interro';
+      B = { pHp: 100, gHp: G_HP, st: 'guard', st0: t, nextAtk: 1.4, atk: null, gGuard: false, gGuardT: 0, dodge: 0, dodgeT: 0, block: false,
+            mx: 0, shake: 0, combo: 0, ko: false, stagger: 0, flinch: 0, blocked: 0, quick: false };
+      guard.position.set(0, 0, -0.55); guard.rotation.set(0, 0, 0);
+      table.position.set(-1.5, 0, -0.05); table.rotation.set(0, 0.6, 0);
+      document.body.classList.add('l2-brawl'); _brawlLabels(true);
+      if (hasTouchScreen) showTouchControls();
+      _releaseTriggers(); _trigTap[0] = _trigTap[1] = false; edgeL = edgeR = false;
+      ui.bars.style.display = 'flex'; ui.help.style.display = 'block';
+      ui.help.innerHTML = hasTouchScreen
+        ? '<b>L JAB</b> / <b>R CROSS</b> punch · <b>drag sideways</b> slip · <b>drag down</b> guard up'
+        : '<b>Left / right click</b> jab / cross · <b>A / D</b> or mouse sideways: slip · <b>S</b> guard up';
+      pop('FIGHT!', 'big');
+      bars();
+    }
+    var G_HP = 170;
+    function bars() { ui.php.style.width = Math.max(0, B.pHp) + '%'; ui.ghp.style.width = Math.max(0, B.gHp / G_HP * 100) + '%'; }
+    function tickBrawl(dt, mdx) {
+      var g = guard, U = g.userData, wind = hasTouchScreen ? 0.78 : 0.62;
+      // ── Inputs from the flight controls ──
+      B.mx = (B.mx + mdx * 0.006) * Math.exp(-7 * dt);
+      var sx = flight.touchStick ? flight.touchStick.x : B.mx, sy = flight.touchStick ? flight.touchStick.y : 0;
+      var dodge = flight.rollIn > 0 || sx < -0.45 ? -1 : flight.rollIn < 0 || sx > 0.45 ? 1 : 0;     // -1 left, +1 right
+      B.block = flight.throttleIn < 0 || sy > 0.5;
+      if (dodge !== B.dodge) { B.dodge = dodge; B.dodgeT = 0; } else B.dodgeT += dt;
+      if (dodge) { B.lastDodge = dodge; B.slipT = 0.35; } else B.slipT = Math.max(0, (B.slipT || 0) - dt);   // a slip carries on a moment after you let go
+      var slip = dodge || (B.slipT > 0 ? B.lastDodge : 0);
+      var jab = edgeL, cross = edgeR;
+      ['L', 'R'].forEach(function(s) { fists[s].cd -= dt; fists[s].k = Math.max(0, fists[s].k - dt * 5); });
+      function punch(s, dmg) {
+        var F = fists[s];
+        if (F.cd > 0 || B.block || B.st === 'ko') return;
+        F.cd = s === 'L' ? 0.3 : 0.48; F.k = 1;
+        var near = Math.abs(g.position.z - (-0.55)) < 0.4;
+        if (!near || B.st === 'strike') return;
+        var open = B.st === 'stagger' || B.st === 'wind';   // his guard drops while he winds up or after a miss
+        if (B.gGuard && !open) {
+          pop('BLOCKED', 'meh'); _play('hit', 0.35); B.combo = 0;
+          // Punching into his guard gets you countered, fast
+          if (++B.blocked >= 2 && B.st === 'guard') { B.blocked = 0; B.nextAtk = 0; B.quick = true; }
+          return;
+        }
+        B.blocked = 0;
+        var d = dmg * (B.st === 'stagger' ? 2.0 : B.st === 'wind' ? 0.5 : 1) * (1 + Math.min(B.combo, 4) * 0.08);   // slip-and-counter is how you win
+        B.gHp -= d; B.combo++; B.flinch = 0.22;
+        _sfxHit(); _buzz(25);
+        if (B.st === 'wind' && s === 'R' && Math.random() < 0.2) { B.st = 'guard'; B.st0 = t; B.nextAtk = 0.9; pop('INTERRUPTED', 'good'); }
+        else pop(B.st === 'stagger' ? 'COUNTER!' : (B.combo > 2 ? 'COMBO ×' + B.combo : 'HIT'), 'good');
+        bars();
+        if (B.gHp <= 0) { B.st = 'ko'; B.st0 = t; ui.tell.className = ''; }
+      }
+      if (jab) punch('L', 2.6);
+      if (cross) punch('R', 4.2);
+
+      // ── The guard ──
+      var age = t - B.st0;
+      B.flinch = Math.max(0, B.flinch - dt);
+      if (B.st === 'guard') {
+        B.gGuardT -= dt;
+        if (B.gGuardT <= 0) { B.gGuard = Math.random() < 0.62; B.gGuardT = 0.6 + Math.random() * 0.8; }
+        if (age > B.nextAtk) {
+          B.st = 'wind'; B.st0 = t; B.gGuard = false;
+          var r = Math.random();
+          B.atk = r < 0.38 ? 'hookL' : r < 0.76 ? 'hookR' : 'straight';     // hookL: his left hand, comes from YOUR right
+          ui.tell.className = 'show ' + (B.atk === 'hookL' ? 'from-r' : B.atk === 'hookR' ? 'from-l' : 'from-c');
+          ui.tell.innerHTML = B.atk === 'hookL' ? '◀ SLIP LEFT' : B.atk === 'hookR' ? 'SLIP RIGHT ▶' : 'SLIP OR GUARD';
+        }
+      } else if (B.st === 'wind') {
+        if (age > wind * (B.quick ? 0.75 : B.gHp < G_HP * 0.4 ? 0.85 : 1)) { B.st = 'strike'; B.st0 = t; B.quick = false; }
+      } else if (B.st === 'strike') {
+        if (age > 0.13) {
+          ui.tell.className = '';
+          // Did it land?
+          var dodged = B.atk === 'straight' ? slip !== 0 : B.atk === 'hookL' ? slip < 0 : slip > 0;
+          if (dodged) { B.st = 'stagger'; B.st0 = t; pop('SLIPPED — COUNTER!', 'good'); }
+          else {
+            var dmg = B.atk === 'straight' ? 14 : 18;
+            if (B.block) { dmg *= 0.25; pop('GUARDED', 'meh'); _play('hit', 0.4); }
+            else {
+              if (fists.L.k > 0 || fists.R.k > 0) { dmg *= 1.5; pop('CAUGHT SWINGING', 'meh'); }   // trading punches with him loses
+              hurtFlash(0.75); _sfxHit(); _buzz(120); B.shake = 0.35; B.combo = 0;
+            }
+            B.pHp -= dmg; bars();
+            B.st = 'recover'; B.st0 = t;
+            if (B.pHp <= 0) { B.st = 'youko'; B.st0 = t; }
+          }
+        }
+      } else if (B.st === 'recover') {
+        if (age > 0.45) { B.st = 'guard'; B.st0 = t; B.nextAtk = (0.7 + Math.random() * 0.9) * (0.6 + 0.4 * Math.max(0, B.gHp) / G_HP); }
+      } else if (B.st === 'stagger') {
+        if (age > 0.85) { B.st = 'guard'; B.st0 = t; B.nextAtk = 0.8 + Math.random() * 0.6; }
+      }
+
+      // ── Pose him ──
+      var bob = Math.sin(t * 3.1) * 0.025, sway = Math.sin(t * 1.7) * 0.06;
+      g.position.x += ((B.st === 'stagger' ? 0.15 : sway) - g.position.x) * Math.min(1, dt * 4);
+      U.torso.rotation.x = -B.flinch * 1.4 + (B.st === 'stagger' ? -0.18 : 0);
+      U.torso.rotation.y = 0;
+      var hi = B.gGuard ? 1.0 : 0.88, inz = B.gGuard ? 0.3 : 0.36;
+      var Lp = new THREE.Vector3(0.17, hi + bob, inz), Rp = new THREE.Vector3(-0.17, hi + bob, inz);
+      if (B.st === 'wind' || B.st === 'strike') {
+        var k = B.st === 'wind' ? Math.min(1, age / wind) : 1, hit = B.st === 'strike' ? Math.min(1, age / 0.13) : 0;
+        var hand = B.atk === 'hookL' ? Lp : Rp, s = B.atk === 'hookL' ? 1 : -1;
+        if (B.atk === 'straight') { hand.set(-0.15, 1.0, 0.1 - k * 0.15 + hit * 0.95); U.torso.rotation.y = -k * 0.25 + hit * 0.45; }
+        else { hand.set(s * (0.38 + k * 0.2 - hit * 0.5), 0.98, -0.1 * k + hit * 0.75); U.torso.rotation.y = s * (k * 0.45 - hit * 0.9); }
+        U.visor.material.emissiveIntensity = 0.8 + k * 1.6;
+      } else U.visor.material.emissiveIntensity = 0.8;
+      if (B.st === 'ko') {
+        var kk = Math.min(1, age / 0.9);
+        var fall = kk * kk;                                   // topples backwards onto the floor
+        g.rotation.x = -1.48 * fall; g.position.set(0, 0.12 * fall, -0.55 - 0.1 * fall); U.torso.rotation.x = 0;
+        Lp.set(0.45, 0.6, -0.1); Rp.set(-0.45, 0.6, -0.1);
+        U.visor.material.emissiveIntensity = 0.6 + Math.random() * 0.4;
+        if (age > 0.9 && !actionWanted && !B.kickAsked) { B.kickAsked = 1; ask('STOMP <kbd>F</kbd>', function() { enter('kick'); }); }
+      }
+      limb(U.L, Lp); limb(U.R, Rp);
+
+      // ── You ──
+      if (B.st === 'youko') {
+        var y = Math.min(1, age / 0.8);
+        camAt(tv.copy(stand).add(tw.set(0.2 * y, -1.2 * y, 0.3 * y)).clone(), new THREE.Vector3(0, 2.6 * y + 1.5 * (1 - y), -0.55), 0.9 * y);
+        if (age > 0.3 && !B.koSaid) { B.koSaid = 1; fade(1, '#000', 900); sub('SYNDICATE INTERROGATOR', 'Stay down, Imperial.', 2); }
+        if (age > 2.6) { sub(null); enterBrawl(); fade(0, '#000', 700); pop('GET UP', 'big'); }
+        return;
+      }
+      B.shake = Math.max(0, B.shake - dt);
+      var dx = B.dodge * 0.32, bl = B.block ? 1 : 0;
+      if (B.st === 'ko') { camAt(new THREE.Vector3(0, 1.64, 0.6), new THREE.Vector3(0, 0.6 - Math.min(1, age) * 0.35, -1.4), 0); return; }
+      var p = stand.clone(); p.x += dx; p.y -= Math.abs(B.dodge) * 0.08;
+      p.x += (Math.random() - 0.5) * B.shake * 0.2; p.y += (Math.random() - 0.5) * B.shake * 0.2;
+      camAt(p, new THREE.Vector3(dx * 0.4, 1.58, -0.6), -B.dodge * 0.14);
+      ['L', 'R'].forEach(function(s) {
+        var F = fists[s], sg = s === 'L' ? -1 : 1, k = F.k > 0.5 ? (1 - F.k) * 2 : F.k * 2;   // out and back
+        F.g.position.set(sg * (0.2 - bl * 0.1) - sg * k * 0.14, -0.2 + bl * 0.14 + k * 0.08, -0.42 - k * 0.42 + bl * 0.08);
+        F.g.rotation.set(bl * 0.4, 0, sg * bl * 0.3);
+      });
+    }
+
+    // ══ 5. Kick him away ══
+    // He's down on his back: you step over him and stomp
+    var _downAt = new THREE.Vector3(0, 0.28, -1.75);       // his chest, lying on the floor (room space)
+    function enterKick() {
+      ui.tell.className = ''; ui.bars.style.display = 'none'; ui.help.style.display = 'none';
+      document.body.classList.remove('l2-brawl'); _brawlLabels(false); hideTouchControls();
+      if (!B) B = {};
+      B.k0 = t;
+      // Your leg, in the room: a boot that rises into view and comes down on him
+      var leg = new THREE.Group(), legM = std(0x2b3340), bootM = std(0x15181d);
+      var shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.15), legM); shin.position.y = 0.42; leg.add(shin);
+      var boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.14, 0.32), bootM); boot.position.set(0, 0.04, -0.06); leg.add(boot);
+      var sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.34), std(0x0b0c0e)); sole.position.set(0, -0.04, -0.06); leg.add(sole);
+      leg.position.copy(ROOM).add(tv.set(0.1, 1.1, -1.2)); scene.add(leg); set.push(leg); fists.leg = leg;
+      fists.L.g.visible = fists.R.g.visible = false;
+      _buzz(80);
+    }
+    function tickKick(dt) {
+      var g = guard, a = t - B.k0;
+      // raise (0–0.45 s), hold, then slam down (0.6–0.72 s)
+      var up = Math.min(1, a / 0.45), down = a < 0.6 ? 0 : Math.min(1, (a - 0.6) / 0.12);
+      var y = 0.55 + up * 0.55 - down * (1.1 - _downAt.y + 0.02);
+      fists.leg.position.copy(ROOM).add(tv.set(0.08, y, _downAt.z + 0.45 - up * 0.35));
+      fists.leg.rotation.x = -0.25 * up * (1 - down);
+      if (down >= 1 && !B.flew) {
+        B.flew = 1; _sfxHit(); _sfxExplosion(false); _buzz(220); B.shake = 0.5; hurtFlash(0.25);
+        g.userData.visor.material.emissiveIntensity = 0;   // lights out
+        g.userData.torso.rotation.x = 0.12;                // folds under the boot
+      }
+      if (B.flew && a > 1.3) fists.leg.position.y += Math.min(0.6, (a - 1.3) * 1.5);   // step off
+      B.shake = Math.max(0, (B.shake || 0) - dt);
+      // Standing over him, looking down
+      var p = new THREE.Vector3(0, 1.66, -0.35 - Math.min(0.25, a * 0.5));
+      p.x += (Math.random() - 0.5) * B.shake * 0.12; p.y += (Math.random() - 0.5) * B.shake * 0.12;
+      camAt(p, new THREE.Vector3(0.05, _downAt.y, _downAt.z + 0.1), 0);
+      if (a > 1.6 && !B.said2) { B.said2 = 1; sub('YOU', 'Thanks for the keycard.', 2); }
+      if (a > 3.2) enter('hangar');
+    }
+
+    // ══ 6. Run for the fighter ══
+    function enterHangar() {
+      fade(1, '#000', 700);
+      later(800, function() { sub('', '', 0); ui.sub.innerHTML = '<b>THE SYNDICATE OUTPOST</b>Two decks down, your fighter is right where they left it. The alarms start as the canopy closes.'; ui.sub.style.opacity = '1'; subUntil = t + 3.6; });
+    }
+    function tickHangar(dt) {
+      if (subUntil && t > subUntil) sub(null);
+      if (t > 4.6) enter('escape');
+    }
+
+    // ══ 7. Escape: a dogfight inside the outpost ══
+    function buildOutpost() {
+      var root = new THREE.Group(); onScene(root);
+      var L = OP.z0 - OP.z1, cz = (OP.z0 + OP.z1) / 2;
+      var wallM = std(0x2b3036, 0, 0, 0.85); wallM.side = THREE.DoubleSide;
+      // Walls, ceiling and the back wall; the far end (behind the exit door) is open to space
+      [[OP.hw, 0, cz, 0, -Math.PI / 2, L, OP.hh * 2], [-OP.hw, 0, cz, 0, Math.PI / 2, L, OP.hh * 2], [0, OP.hh, cz, Math.PI / 2, 0, OP.hw * 2, L],
+       [0, 0, OP.z0, 0, Math.PI, OP.hw * 2, OP.hh * 2]].forEach(function(w) {
+        var m = new THREE.Mesh(new THREE.PlaneGeometry(w[5], w[6]), wallM); m.position.set(w[0], w[1], w[2]); m.rotation.set(w[3], w[4], 0); root.add(m);
+      });
+      var strip = std(0x220606, 0xff4a1a, 1.4), amber = std(0x221404, 0xffb347, 1.2), floorM = std(0x24282d, 0, 0, 0.9);
+      var fl = new THREE.Mesh(new THREE.PlaneGeometry(OP.hw * 2 - 1, L - 1), floorM); fl.rotation.x = -Math.PI / 2; fl.position.set(0, -OP.hh + 0.3, cz); root.add(fl);
+      for (var z = OP.z0 - 30; z > OP.z1 + 10; z -= 60) {
+        // ribs around the hall + light strips
+        [[0, OP.hh - 1, OP.hw * 2, 2, 4], [0, -OP.hh + 1, OP.hw * 2, 2, 4], [OP.hw - 1, 0, 2, OP.hh * 2, 4], [-OP.hw + 1, 0, 2, OP.hh * 2, 4]].forEach(function(r) {
+          var m = new THREE.Mesh(new THREE.BoxGeometry(r[2], r[3], r[4]), std(0x1a1d22)); m.position.set(r[0], r[1], z); root.add(m);
+        });
+        [-1, 1].forEach(function(s) { var l = new THREE.Mesh(new THREE.BoxGeometry(0.6, 3, 18), (z / 60 | 0) % 2 ? strip : amber); l.position.set(s * (OP.hw - 2.2), OP.hh - 12, z - 30); root.add(l); });
+        var c = new THREE.Mesh(new THREE.BoxGeometry(30, 0.6, 2.4), amber); c.position.set(0, OP.hh - 1.5, z - 30); root.add(c);
+      }
+      // Pillars to fly around, parked fighters and cargo
+      op = { pillars: [], doors: [], root: root, hurtCd: 0 };
+      [[-38, 520], [36, 470], [0, 400], [-30, 330], [40, 260], [-44, 40], [30, -60], [-10, -170], [44, -260], [-36, -360], [20, -470], [-20, -560]].forEach(function(p) {
+        var col = new THREE.Mesh(new THREE.CylinderGeometry(6, 7, OP.hh * 2, 10), std(0x30353c)); col.position.set(p[0], 0, p[1]); root.add(col);
+        var ring = new THREE.Mesh(new THREE.TorusGeometry(6.6, 0.4, 6, 18), strip); ring.rotation.x = Math.PI / 2; ring.position.set(p[0], 6, p[1]); root.add(ring);
+        op.pillars.push({ x: p[0], z: p[1], r: 7.5 });
+      });
+      for (var i = 0; i < 14; i++) {
+        var ship = buildEnemyShip(i % 2 ? 'striker' : 'interceptor', 0x553322, 1).group;
+        ship.position.set((i % 2 ? 1 : -1) * (OP.hw - 14), -OP.hh + 3.2, OP.z0 - 60 - i * 95); ship.rotation.y = i % 2 ? -Math.PI / 2 : Math.PI / 2; root.add(ship);
+        var crate = new THREE.Mesh(new THREE.BoxGeometry(8, 6, 8), std(i % 3 ? 0x3d342a : 0x2e3a30)); crate.position.set((i % 2 ? -1 : 1) * (OP.hw - 9), -OP.hh + 3.3, OP.z0 - 90 - i * 95); root.add(crate);
+      }
+      // Blast doors: the mid door and the way out
+      [OP.door1, OP.z1 + 8].forEach(function(z, i) {
+        var d = new THREE.Group(); d.position.set(0, 0, z); root.add(d);
+        [-1, 1].forEach(function(s) {
+          var half = new THREE.Mesh(new THREE.BoxGeometry(OP.hw, OP.hh * 2, 3), std(0x3a3f46, 0, 0, 0.6)); half.position.x = s * OP.hw / 2; d.add(half);
+          var stripe = new THREE.Mesh(new THREE.BoxGeometry(OP.hw * 0.8, 3, 3.2), std(0x221404, 0xffb347, 1.0)); stripe.position.set(s * OP.hw / 2, 0, 0); d.add(stripe);
+          half.userData.s = s; stripe.userData.s = s;
+        });
+        op.doors.push({ g: d, z: z, open: 0, opening: false, exit: i === 1 });
+      });
+      var sky = new THREE.PointLight(0xffc890, 0.7, 600, 1.2); sky.position.set(0, OP.hh - 6, 300); scene.add(sky); lights.push(sky);
+      var sky2 = new THREE.PointLight(0xff7050, 0.7, 600, 1.2); sky2.position.set(0, OP.hh - 6, -320); scene.add(sky2); lights.push(sky2);
+    }
+    function guardCfg() {
+      var c = getLevelConfig(196), fit = _shipFit();
+      c.hp = Math.round(c.hp * 0.55 * fit.hp); c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
+      c.col = 0xaa1a10; c.emit = 0x330000; c.fireCol = 0xff4a1a; c.tierName = 'SYNDICATE GUARD';
+      return c;
+    }
+    function spawnGuards(n, z0, z1) {
+      for (var i = 0; i < n; i++) {
+        spawnEnemy();
+        var e = enemies[enemies.length - 1];
+        e.position.set((Math.random() - 0.5) * OP.hw * 1.2, (Math.random() - 0.5) * OP.hh, z0 + (z1 - z0) * (i + 0.5) / n);
+      }
+    }
+    function enterEscape() {
+      document.body.classList.remove('l2-scene');
+      clearSet(); buildOutpost(); indoorBloom(true);
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      pBullets.forEach(function(b) { scene.remove(b.mesh); }); pBullets = [];
+      enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
+      hp = maxHp; heat = 0; overheated = false; missileAmmo = MAX_MISSILES;
+      camera.position.set(0, -OP.hh + 14, OP.z0 - 30);
+      camera.quaternion.set(0, 0, 0, 1); _resetFlight(); flight.throttle = 0.6;
+      levelCfg = guardCfg(); spawnQ = 0;
+      spawnGuards(3, OP.door1 + 330, OP.door1 + 60);
+      later(1600, function() { if (phase === 'escape') _acx.callout('HULL RESTORED — 100%', 'kill'); });
+      flightUi(true); document.body.classList.remove('hud-off');
+      fade(0, '#000', 900); sub(null);
+      showWaveMsg('ESCAPE THE OUTPOST');
+      _acx.radio('SYNDICATE GUARD', 'The Imperial is loose in the hangar! Seal the blast doors!', true);
+      B = { stage: 1 };
+      refreshHUD(); refreshMissileHUD();
+    }
+    function pushOut(p, pr) {
+      var hit = false;
+      var mx = OP.hw - pr, my = OP.hh - pr;
+      if (p.x > mx) { p.x = mx; hit = true; } if (p.x < -mx) { p.x = -mx; hit = true; }
+      if (p.y > my) { p.y = my; hit = true; } if (p.y < -my) { p.y = -my; hit = true; }
+      if (p.z > OP.z0 - pr) { p.z = OP.z0 - pr; hit = true; }
+      op.pillars.forEach(function(c) {
+        var dx = p.x - c.x, dz = p.z - c.z, d = Math.sqrt(dx * dx + dz * dz), r = c.r + pr;
+        if (d < r && d > 0.001) { p.x = c.x + dx / d * r; p.z = c.z + dz / d * r; hit = true; }
+      });
+      op.doors.forEach(function(d) {
+        if (d.open > 0.85) return;
+        if (Math.abs(p.z - d.z) < 2 + pr) { p.z = p.z >= d.z ? d.z + 2 + pr : d.z - 2 - pr; hit = true; }
+      });
+      return hit;
+    }
+    function tickEscape(dt) {
+      if (!op) return;
+      op.hurtCd -= dt;
+      if (pushOut(camera.position, 2.5)) {
+        flight.vel.multiplyScalar(0.35);
+        if (op.hurtCd <= 0) { op.hurtCd = 0.7; _acx.hurt(30); }
+      }
+      op.doors.forEach(function(d) {
+        if (d.opening) d.open = Math.min(1, d.open + dt * 0.45);
+        d.g.children.forEach(function(m) { m.position.x = m.userData.s * (OP.hw / 2 + d.open * OP.hw * 0.95); });
+      });
+      var alive = enemies.length;
+      if (B.stage === 1 && alive === 0) {
+        B.stage = 2; op.doors[0].opening = true;
+        _acx.callout('BLAST DOOR OPENING', 'kill');
+        _acx.radio('OVERWATCH · MIRA SOL', '…rden? Arden! I\'ve got your transponder! Get out of there!', true);
+      }
+      if (B.stage === 2 && camera.position.z < OP.door1 - 20) {
+        B.stage = 3; spawnGuards(4, OP.door1 - 150, OP.z1 + 120);
+        _acx.radio('SYNDICATE GUARD', 'He\'s through door one. All guards, kill him before the exit!', true);
+      }
+      if (B.stage === 3 && alive === 0) {
+        B.stage = 4; op.doors[1].opening = true;
+        _acx.callout('EXIT OPEN — GO!', 'kill');
+      }
+      if (B.stage === 4 && camera.position.z < OP.z1 + 4) {
+        B.stage = 5; fade(1, '#fff', 700);
+        later(800, function() { if (phase === 'escape') enter('aegis'); });
+      }
+    }
+    function clampEnemy(e) {
+      if (phase !== 'escape' || !op) return;
+      pushOut(e.position, 3);
+    }
+
+    // ══ 8. The real Aegis ══
+    function enterAegis() {
+      clearSet(); indoorBloom(false);
+      enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      pBullets.forEach(function(b) { scene.remove(b.mesh); }); pBullets = [];
+      levelCfg = null; spawnQ = 0;
+      ARENA_R = 2700;
+      if (!savedFar) savedFar = camera.far;
+      [camera, _chaseCam].forEach(function(c) { if (c) { c.far = 9000; c.updateProjectionMatrix(); } });
+      hp = maxHp; heat = 0; overheated = false; missileAmmo = MAX_MISSILES;
+      camera.position.set(0, 0, 700); camera.quaternion.set(0, 0, 0, 1); _resetFlight(); flight.throttle = 0.7;
+      flightUi(true); document.body.classList.remove('hud-off', 'l2-scene');
+      fade(0, '#fff', 1600); sub(null);
+      showWaveMsg('THE AEGIS');
+      spawnBoss({ kind: 'big' });
+      later(2600, function() { if (phase === 'aegis') _acx.radio('OVERWATCH · MIRA SOL', "That's— that's the size of a city. Kai's report: its RIGHT thruster was never armoured. Hit the right thruster!", true); });
+      later(9000, function() { if (phase === 'aegis') _acx.callout('WEAK POINT: RIGHT THRUSTER', 'kill'); });
+      refreshHUD(); refreshMissileHUD();
+    }
+
+    function tick(dt, mdx) {
+      t += dt;
+      edgeL = _trigTap[0]; edgeR = _trigTap[1];
+      _trigTap[0] = _trigTap[1] = false;
+      // A click / tap on a gun answers any prompt (punches stay punches in the fight)
+      if (actionWanted && (edgeL || edgeR)) { var fa = actionWanted; actionWanted = null; ui.act.style.display = 'none'; edgeL = edgeR = false; fa(); }
+      if (phase === 'capture') tickCapture(dt);
+      else if (phase === 'interro') tickInterro(dt);
+      else if (phase === 'brawl') { tickBrawl(dt, mdx || 0); if (lamp) lamp.rotation.z = Math.sin(t * 0.9) * 0.1; }
+      else if (phase === 'kick') tickKick(dt);
+      else if (phase === 'hangar') tickHangar(dt);
+      if (subUntil && t > subUntil) sub(null);
+      _tickParticles(dt);
+    }
+    // Normal-flight phases: called from update() every frame
+    function step(dt) {
+      t += dt;
+      if (phase === 'escape') tickEscape(dt);
+      if (subUntil && t > subUntil) sub(null);
+    }
+    return {
+      start: start, retry: retry, cleanup: cleanup, takeover: takeover, tick: tick, step: step,
+      dreadDown: dreadDown, clampEnemy: clampEnemy,
+      camera: function() { return (phase === 'interro' || phase === 'brawl' || phase === 'kick') && cam ? cam : null; },
+      active: function() { return phase !== 'off'; },
+      phase: function() { return phase; },
+      _jump: function(p) { initUi(); cleanup(); ui.root.style.display = 'block'; enter(p); },
+      _brawl: function() { return B && { pHp: B.pHp, gHp: B.gHp, st: B.st, atk: B.atk, dodge: B.dodge, block: B.block, stage: B.stage }; },
+      _act: function() { if (actionWanted) { var f = actionWanted; actionWanted = null; ui.act.style.display = 'none'; f(); return true; } return false; },
+      _skip: function(x) { t = x; }
+    };
+  }());
+
   function triggerVictory() {
     if (gameState !== 'playing') return;
     gameState = 'over';
@@ -8739,6 +9514,7 @@
   }
   function goHome() {
     _toggleHud(false);
+    _l200.cleanup();
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'tutorial') _tut.cleanup();
     if (gameMode === 'explore') _explore.leave();
@@ -8774,6 +9550,7 @@
   }
 
   function leaveCampaign() {
+    _l200.cleanup();
     gameState = 'home';
     _releaseTriggers();
     _revokerActive = false;
@@ -8820,7 +9597,7 @@
       ? 'CAMPAIGN — LVL ' + campaignLevel
       : 'SURVIVAL MODE';
     document.getElementById('retry-btn').textContent = gameMode === 'campaign'
-      ? 'RETRY LEVEL ' + campaignLevel
+      ? (campaignLevel === CAMPAIGN_MAX ? 'RETRY FROM CHECKPOINT' : 'RETRY LEVEL ' + campaignLevel)
       : 'RETRY MISSION';
 
     var top = addScore(score);
@@ -9279,6 +10056,7 @@
     // Always drain accumulated input so it doesn't build up during respawn
     var _mdx = mouseDx, _mdy = mouseDy;
     mouseDx = 0; mouseDy = 0;
+    if (_l200.takeover()) { _l200.tick(dt, _mdx); return; }   // level 200 cutscenes and the fist fight
 
     if (!playerRespawning) {
     if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
@@ -9305,6 +10083,7 @@
       }
     }
 
+    if (_l200.active()) { _l200.step(dt); if (gameState !== 'playing') return; }
     if (bossRef && bossRef.userData.hitBoxes && _bossPushOut(bossRef, camera.position, 3)) {
       flight.vel.multiplyScalar(0.3);                     // scraping the hull
       if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25); }
@@ -9734,6 +10513,7 @@
       } else if (gameMode !== 'explore' && e.position.length() > ARENA_R - 40) {
         e.position.normalize().multiplyScalar(ARENA_R - 40);
       }
+      _l200.clampEnemy(e);                            // inside the Syndicate outpost
 
       var pulse = 0.65 + 0.35 * Math.sin(_now * 0.007 + i * 1.3);
       // Engine glow: tier colour pre-baked into userData to avoid Color alloc per frame
@@ -10004,6 +10784,8 @@
   function _renderCam() {
     var fc = _finisher.camera();
     if (fc) return fc;                                   // the Aegis cutscene
+    var lc = _l200.camera();
+    if (lc) return lc;                                   // level 200: the interrogation room
     return (_isChase() || _isShowcase()) ? _chaseCam : camera;
   }
   var _showT = 0, _scRight = new THREE.Vector3();
@@ -12941,7 +13723,13 @@
     tut: _tut,
     campaign200: function() { startCampaignLevel(200); },
     campaign: function(n) { startCampaignLevel(n); },
-    killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { enemies[i].userData.hp = 0; killEnemy(i); return true; } return false; },
+    killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { var u = enemies[i].userData; u._weakHit = true; u._weakT = performance.now(); u.hp = 0; killEnemy(i); return true; } return false; },
+    l200: function(p) { _l200._jump(p); return _l200.phase(); },
+    killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
+    die: function() { hp = 0; triggerGameOver(); },
+    l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    l200Act: function() { return _l200._act(); },
+    bossHitTest: function(weak) { var b = bossRef; if (!b) return null; var W = b.userData.weakBox; var before = b.userData.hp; var lp = W && weak ? new THREE.Vector3(W.c[0], W.c[1], W.c[2]) : new THREE.Vector3(0, 0, 30); b.localToWorld(lp); var hitB = _bossHit(b, lp, 0.5); b.userData.hp -= 1000; return { hit: hitB, dmg: before - b.userData.hp }; },
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
     fit: function() { return _shipFit(); },

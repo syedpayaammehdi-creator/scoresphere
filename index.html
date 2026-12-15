@@ -1387,6 +1387,41 @@
       #wave-msg { font-size: 26px !important; letter-spacing: 4px !important; }
       #tut-title { font-size: 16px; }
     }
+    /* ── Level 200 sequence (capture, interrogation, fist fight) ── */
+    #l2-ui { position: fixed; inset: 0; z-index: 40; pointer-events: none; display: none; }
+    #l2-fade { position: absolute; inset: 0; background: #000; opacity: 0; }
+    #l2-red { position: absolute; inset: 0; opacity: 0; background: radial-gradient(ellipse at center, rgba(160,0,0,0) 35%, rgba(190,10,10,0.75) 100%); }
+    #l2-sub { position: absolute; left: 50%; bottom: 15vh; transform: translateX(-50%); width: min(760px, 90vw); text-align: center; opacity: 0; transition: opacity 0.3s;
+      font: 600 clamp(18px, 2.6vw, 26px)/1.35 'Barlow', sans-serif; color: #e7eaee; text-shadow: 0 2px 10px #000, 0 0 2px #000; }
+    #l2-sub b { display: block; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: 4px; color: var(--accent); margin-bottom: 4px; }
+    #l2-act { position: absolute; left: 50%; bottom: 30vh; transform: translateX(-50%); display: none; pointer-events: auto; cursor: pointer;
+      padding: 16px 30px; background: rgba(240,168,58,0.16); border: 2px solid var(--accent); color: #fff;
+      font: 700 22px 'Barlow Condensed', sans-serif; letter-spacing: 3px; animation: l2pulse 0.9s ease-in-out infinite; }
+    #l2-act kbd { margin-left: 12px; font: 700 15px 'Barlow Condensed', sans-serif; padding: 2px 8px; border: 1px solid var(--accent); color: var(--accent); }
+    body.touch #l2-act kbd { display: none; }
+    body.touch #l2-act { padding: 22px 40px; font-size: 26px; }
+    @keyframes l2pulse { 50% { box-shadow: 0 0 26px rgba(240,168,58,0.55); } }
+    #l2-tell { position: absolute; top: 34%; left: 50%; transform: translateX(-50%); opacity: 0; transition: opacity 0.12s;
+      font: 700 clamp(20px, 3vw, 30px) 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: #ff5a3a; text-shadow: 0 0 14px rgba(255,60,30,0.7); }
+    #l2-tell.show { opacity: 1; }
+    #l2-tell.from-r { left: 70%; } #l2-tell.from-l { left: 30%; }
+    #l2-bars { position: absolute; top: 18px; left: 50%; transform: translateX(-50%); display: none; gap: 28px; width: min(720px, 86vw); }
+    .l2-bar { flex: 1; } .l2-bar span { font: 700 12px 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: #e7eaee; }
+    .l2-bar i { display: block; height: 10px; margin-top: 4px; background: rgba(255,255,255,0.12); border: 1px solid rgba(255,255,255,0.25); }
+    .l2-bar b { display: block; height: 100%; width: 100%; background: #3fd17a; transition: width 0.15s; }
+    .l2-g { text-align: right; } .l2-g b { background: #ff4a2a; margin-left: auto; }
+    #l2-help { position: absolute; bottom: 14px; left: 50%; transform: translateX(-50%); display: none; white-space: nowrap;
+      font: 600 13px 'Barlow Condensed', sans-serif; letter-spacing: 1.5px; color: rgba(231,234,238,0.75); text-shadow: 0 1px 4px #000; }
+    #l2-help b { color: var(--accent); font-weight: 700; }
+    body.touch #l2-help { bottom: auto; top: 54px; font-size: 12px; }
+    #l2-pop { position: absolute; top: 44%; left: 50%; transform: translate(-50%, -50%) scale(0.8); opacity: 0; transition: all 0.18s;
+      font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: #fff; text-shadow: 0 0 12px rgba(0,0,0,0.9); }
+    #l2-pop.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #l2-pop.good { color: #ffd27a; } #l2-pop.meh { color: #9aa3ad; } #l2-pop.big { font-size: 54px; color: var(--accent); }
+    /* In the fight only the two punch buttons and pause stay on screen */
+    body.l2-brawl #touch-controls > *:not(#touch-lfire-btn):not(#touch-fire-btn):not(#touch-pause-btn):not(#touch-steer-zone):not(#touch-joystick-base):not(#touch-joystick-knob) { display: none !important; }
+    body.l2-brawl #touch-steer-hint { display: none !important; }
+    body.l2-scene #crosshair { display: none !important; }
   </style>
 </head>
 <body>
