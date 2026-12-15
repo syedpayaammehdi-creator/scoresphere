@@ -4523,6 +4523,11 @@
   function exitTrial() {
     applyShip();
     trialBannerEl.style.display = 'none';
+    // Leaving from the pause menu: close it, and stop being in trial mode so
+    // its buttons can't send us back here or resume a flight behind the menu
+    pauseEl.style.display = 'none';
+    goEl.style.display    = 'none';
+    gameMode = 'survival';
 
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
       var m = o.mesh || o; if (m.parent) m.parent.remove(m);
@@ -8678,6 +8683,7 @@
     campaignEl.style.display = 'flex';
   }
   function resumeGame() {
+    if (gameState !== 'paused') { pauseEl.style.display = 'none'; return; }   // stale pause menu: never start a flight behind the menus
     gameState='playing'; pauseEl.style.display='none';
     try { document.body.requestPointerLock(); } catch(e) {}
   }
