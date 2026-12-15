@@ -1796,7 +1796,7 @@
 
   function _getEMat(col) {
     col = col || 0xff6600;
-    if (!_eMatCache[col]) _eMatCache[col] = new THREE.MeshBasicMaterial({ color: col });
+    if (!_eMatCache[col]) { _eMatCache[col] = new THREE.MeshBasicMaterial({ color: col }); _eMatCache[col].userData.cached = true; }
     return _eMatCache[col];
   }
 
@@ -5141,10 +5141,19 @@
     yawBtn.addEventListener('touchstart', function(e) {
       e.preventDefault();
       flight.yawMode = !flight.yawMode;
+      if (flight.yawMode && flight.superRoll) _toggleSuperRoll(true);   // one stick mode at a time
       showYaw();
       try { localStorage.setItem('sa_yawmode', flight.yawMode ? '1' : '0'); } catch (err) {}
       _buzz(15);
     }, { passive: false });
+    // SUPER ROLL toggle (B on desktop): sideways stick rolls fast instead of turning
+    var srBtn = document.getElementById('touch-sroll-btn');
+    srBtn.addEventListener('touchstart', function(e) { e.preventDefault(); _toggleSuperRoll(); _buzz(15); }, { passive: false });
+    _showSuperRoll = function() {
+      srBtn.classList.toggle('on', flight.superRoll); srBtn.textContent = flight.superRoll ? 'S-ROLL ON' : 'S-ROLL OFF';
+      showYaw();
+    };
+    _showSuperRoll();
     // Hold BOOST: same limited fuel as F on desktop
     var boostBtn = document.getElementById('touch-boost-btn');
     boostBtn.addEventListener('touchstart', function(e) { e.preventDefault(); flight.boost = true; boostBtn.classList.add('on'); }, { passive: false });
@@ -6214,6 +6223,96 @@
   }
   function _skinKey(sk) { return JSON.stringify(_cleanSkin(sk)); }
 
+  // ── Gun models: one shape per weapon family, glowing in the weapon's colour ──
+  function _gunFamily(st) {
+    if (st === 'gatling') return 'rotary';
+    if (/^(precision|hyper|pierce)/.test(st)) return 'rifle';
+    if (/^(spread|quad|shot)/.test(st)) return 'scatter';
+    if (/^plasma/.test(st)) return 'plasma';
+    if (/^railgun/.test(st)) return 'rail';
+    if (/^(zap|beam|apex|nova|venom)/.test(st)) return 'emitter';
+    if (/^(missile|revoker)/.test(st)) return 'pod';
+    return 'cannon';
+  }
+  function _gunGlow(col) {
+    return _mat('gg' + col, function() { return new THREE.MeshBasicMaterial({ color: col, toneMapped: false }); });
+  }
+  function _gunModel(wp, x, y, z, g, body, dark, trim) {
+    var w = wp.wep || {}, fam = _gunFamily(w.style || ''), k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
+    var gl = _gunGlow(w.rainbow ? 0xffffff : (w.col || 0xff4433)), steel = _std(0x5d636b, 0.35, 0.85);
+    var P = function(geo, mat, px, py, pz, sx, sy, sz, flip) { return _part(geo, mat, x + px * k, y + py * k, z + pz * k, 0, flip ? Math.PI : 0, 0, sx * k, sy * k, sz * k, g); };   // flip: point a cone backwards
+    P(G.box(), dark, 0, 0.16, 0.0, 0.08, 0.14, 0.55);                     // pylon up to the wing
+    if (fam === 'rotary') {
+      P(G.cylZ(), body, 0, 0, -0.05, 0.34, 0.34, 0.55);                   // motor housing
+      P(G.box(), dark, 0, -0.17, 0.0, 0.18, 0.12, 0.4);                   // feed chute
+      for (var a = 0; a < 6; a++) {
+        var an = a / 6 * Math.PI * 2;
+        P(G.cylZ(), steel, Math.cos(an) * 0.09, Math.sin(an) * 0.09, 0.75, 0.05, 0.05, 1.15);
+      }
+      P(G.cylZ(), dark, 0, 0, 0.5, 0.3, 0.3, 0.07); P(G.cylZ(), dark, 0, 0, 1.2, 0.27, 0.27, 0.06);   // barrel clamps
+      P(G.cylZ(), gl, 0, 0, 1.34, 0.08, 0.08, 0.02);
+    } else if (fam === 'rifle') {
+      P(G.box(), body, 0, 0, 0.05, 0.17, 0.2, 0.75);                      // receiver
+      P(G.taper(), body, 0, 0, -0.45, 0.17, 0.2, 0.3);                    // tapered stock
+      P(G.cylZ(), steel, 0, 0.01, 1.05, 0.065, 0.065, 1.45);              // long barrel
+      P(G.cylZ(), dark, 0, 0.01, 0.55, 0.1, 0.1, 0.35);                   // barrel shroud
+      P(G.box(), dark, 0, 0.01, 1.78, 0.16, 0.08, 0.14);                  // muzzle brake
+      P(G.cylZ(), body, 0, 0.15, 0.15, 0.08, 0.08, 0.42);                 // scope
+      P(G.cylZ(), gl, 0, 0.15, 0.37, 0.065, 0.065, 0.015);                // scope lens
+      P(G.cylZ(), gl, 0, 0.01, 1.86, 0.04, 0.04, 0.02);
+    } else if (fam === 'scatter') {
+      P(G.box(), body, 0, 0, 0.1, 0.36, 0.27, 0.8);                       // blocky body
+      P(G.box(), dark, 0, 0, 0.53, 0.4, 0.31, 0.07);                      // face plate
+      for (var r = 0; r < 2; r++) for (var c = 0; c < 3; c++) {
+        P(G.cylZ(), steel, (c - 1) * 0.11, (r - 0.5) * 0.11, 0.68, 0.075, 0.075, 0.3);
+        P(G.cylZ(), gl, (c - 1) * 0.11, (r - 0.5) * 0.11, 0.84, 0.045, 0.045, 0.02);
+      }
+      P(G.box(), dark, 0, 0.17, -0.05, 0.22, 0.05, 0.45);                 // top rib
+    } else if (fam === 'plasma') {
+      P(G.cylZ(), body, 0, 0, -0.15, 0.28, 0.28, 0.5);                    // capacitor bank
+      P(G.ball(), dark, 0, 0, 0.3, 0.4, 0.4, 0.5);                        // containment chamber
+      [0.17, 0.3, 0.43].forEach(function(cz) { P(G.ring(), gl, 0, 0, cz, 0.42, 0.42, 0.42); });   // glowing coils
+      P(G.cylZ(), steel, 0, 0, 0.75, 0.16, 0.16, 0.42);                   // emitter neck
+      P(G.cone(), dark, 0, 0, 1.02, 0.3, 0.3, 0.2, 1);                      // flared muzzle
+      P(G.cylZ(), gl, 0, 0, 1.0, 0.16, 0.16, 0.03);
+      [-1, 1].forEach(function(s) { P(G.cylZ(), trim, s * 0.17, 0.1, 0.1, 0.05, 0.05, 0.7); });   // coolant lines
+    } else if (fam === 'rail') {
+      P(G.box(), body, 0, 0, -0.1, 0.3, 0.26, 0.6);                       // breech / capacitors
+      [-1, 1].forEach(function(s) {
+        P(G.box(), steel, s * 0.08, 0, 0.85, 0.06, 0.22, 1.75);           // the two rails, side by side
+        P(G.box(), dark, s * 0.17, 0, -0.1, 0.05, 0.2, 0.5);              // side capacitors
+      });
+      P(G.box(), gl, 0, 0, 0.88, 0.07, 0.12, 1.68);                       // charged gap between the rails
+      [0.35, 0.9, 1.45].forEach(function(cz) { P(G.box(), dark, 0, 0, cz, 0.24, 0.27, 0.06); });   // rail braces
+    } else if (fam === 'emitter') {
+      P(G.cylZ(), body, 0, 0, 0, 0.26, 0.26, 0.55);                       // power core
+      P(G.cylZ(), steel, 0, 0, 0.42, 0.12, 0.12, 0.35);
+      P(G.cone(), dark, 0, 0, 0.78, 0.42, 0.42, 0.3, 1);                    // dish
+      P(G.ball(), gl, 0, 0, 0.72, 0.15, 0.15, 0.15);                      // focusing crystal
+      [0, 1, 2].forEach(function(a) {
+        var an = a / 3 * Math.PI * 2 + Math.PI / 2;
+        P(G.box(), steel, Math.cos(an) * 0.16, Math.sin(an) * 0.16, 0.9, 0.03, 0.03, 0.4);   // prongs
+      });
+    } else if (fam === 'pod') {
+      P(G.box(), body, 0, 0, 0.15, 0.4, 0.34, 0.95);                      // launcher pod
+      P(G.cone(), body, 0, 0, -0.45, 0.36, 0.3, 0.25, 1);                   // tail fairing
+      for (var r2 = 0; r2 < 2; r2++) for (var c2 = 0; c2 < 2; c2++) {
+        P(G.cylZ(), dark, (c2 - 0.5) * 0.18, (r2 - 0.5) * 0.16, 0.64, 0.14, 0.14, 0.04);
+        P(G.cone(), gl, (c2 - 0.5) * 0.18, (r2 - 0.5) * 0.16, 0.71, 0.1, 0.1, 0.14);   // warheads poking out
+      }
+    } else {
+      // Autocannon: receiver, ammo drum, two barrels with muzzle brakes, cooling fins
+      P(G.box(), body, 0, 0, 0.1, 0.3, 0.22, 0.8);
+      P(G.cylZ(), dark, 0, -0.17, -0.05, 0.22, 0.22, 0.22);               // ammo drum
+      [-1, 1].forEach(function(s) {
+        P(G.cylZ(), steel, s * 0.07, 0.02, 0.85, 0.07, 0.07, 0.95);
+        P(G.cylZ(), dark, s * 0.07, 0.02, 1.32, 0.1, 0.1, 0.12);
+        P(G.cylZ(), gl, s * 0.07, 0.02, 1.39, 0.045, 0.045, 0.02);
+      });
+      [0.4, 0.55, 0.7].forEach(function(cz) { P(G.box(), dark, 0, 0.02, cz, 0.26, 0.17, 0.035); });   // cooling fins
+    }
+  }
+
   function buildShipFromBuild(b, stripeCol, sk, iff) {
     sk = sk || {};
     var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
@@ -6256,7 +6355,7 @@
     // Wings: layout from the wings part, hardpoints from its mount positions
     var span = 2.2, wingSpot = {};
     function wingPanel(side, y, rz, shape, sx, sz, mat) {
-      var wm = _part(shape === 'delta' ? G.delta() : G.wing(), mat || hull, side * W * 0.6, y, -L * 0.05, 0, side < 0 ? Math.PI : 0, side * rz,
+      var wm = _part(shape === 'delta' ? G.delta() : G.wing(), mat || hull, side * W * 0.6, y, -L * 0.05, 0, side < 0 ? Math.PI : 0, rz,   // the Y-flip mirrors the left panel, so both sides take +rz
             sx, 1, sz, g);
       if (!wingSpot[side]) wingSpot[side] = { mesh: wm, sx: sx, sz: sz };
       // stripe along the leading edge
@@ -6301,22 +6400,16 @@
 
     // Weapons on their real hardpoints (mount x/y scaled onto the wing span)
     var wMat = _std(0x2b2f35, 0.5, 0.6);
-    var muzzle = _glow(0xff4433);
     SLOT_POS.forEach(function(m, i) {
       var wp = PART_BY_ID[b.weapons && b.weapons[i]];
       if (!wp) return;
-      var x = m.x * 1.7, y = m.y * 0.6, z = L * 0.15;
-      if (wp.size === 'L') {
-        _part(G.cylZ(), wMat, x, y, z + 0.6, 0, 0, 0, 0.09, 0.09, 1.6, g);
-        _part(G.cylZ(), muzzle, x, y, z + 1.42, 0, 0, 0, 0.06, 0.06, 0.05, g);
-      } else if (wp.size === 'M') {
-        _part(G.box(), wMat, x, y, z + 0.2, 0, 0, 0, 0.32, 0.24, 1.1, g);
-        [-1, 1].forEach(function(s) { _part(G.cylZ(), wMat, x + s * 0.09, y, z + 0.9, 0, 0, 0, 0.07, 0.07, 0.8, g); });
-      } else {
-        _part(G.cylZ(), wMat, x, y - 0.05, z + 0.3, 0, 0, 0, 0.36, 0.36, 1.6, g);
-        _part(G.cylZ(), dark, x, y - 0.05, z + 1.35, 0, 0, 0, 0.18, 0.18, 0.7, g);
-        _part(G.ring(), _glow(0xff6633), x, y - 0.05, z + 1.72, 0, 0, 0, 0.36, 0.36, 0.36, g);
-      }
+      // Hang the gun under its wing, about 45% of the way out, on a pylon
+      var ws = wingSpot[m.x < 0 ? -1 : 1], k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
+      if (ws) {
+        ws.mesh.updateMatrix();
+        var hp = new THREE.Vector3(0.45, 0.03, 0).applyMatrix4(ws.mesh.matrix);
+        _gunModel(wp, hp.x, hp.y - 0.03 - 0.23 * k, hp.z + 0.15, g, wMat, dark, trim);
+      } else _gunModel(wp, m.x * 1.7, m.y * 0.6, L * 0.15, g, wMat, dark, trim);
     });
 
     // Engines: nacelles with exhaust glow (all share engMat so the game loop
@@ -6795,12 +6888,33 @@
   function _getMat(col) {
     if (!_matCache[col]) _matCache[col] = new THREE.MeshBasicMaterial(
       { color: col, blending: THREE.AdditiveBlending, depthWrite: false });
+    _matCache[col].userData.cached = true;
     return _matCache[col];
+  }
+  // Planet battlefields turn bloom down so daylight terrain doesn't glare, which
+  // left the thin additive tracers invisible against the ground. On a planet,
+  // bolts switch to a solid, full-brightness copy of their material and fatten up.
+  var _PL_FAT = 2.6;
+  function _plTracer(b) {
+    if (b._pl || !_planet) return;
+    b._pl = true;
+    var m = b.mesh;
+    if (!m || !m.isMesh || !m.material) return;
+    var src = m.material;
+    if (!src.userData.cached) return;          // per-shot materials animate themselves: leave them
+    if (!src.userData.pl) {
+      src.userData.pl = new THREE.MeshBasicMaterial({ color: src.color, toneMapped: false, fog: false,
+        transparent: src.transparent, opacity: src.opacity, depthWrite: false });
+      src.userData.pl.userData.cached = true;
+    }
+    m.material = src.userData.pl;
+    if (m.geometry && m.geometry.type === 'CylinderGeometry') { m.scale.x *= _PL_FAT; m.scale.z *= _PL_FAT; }
   }
   function _getPlasmaMat(col) {
     if (!_plasmaMats[col]) _plasmaMats[col] = new THREE.MeshBasicMaterial(
       { color: col, blending: THREE.AdditiveBlending, depthWrite: false,
         transparent: true, opacity: 0.90 });
+    _plasmaMats[col].userData.cached = true;
     return _plasmaMats[col];
   }
   function _getPlasmaGeo(r) {
@@ -8842,6 +8956,7 @@
     if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
     if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'KeyH' && !e.repeat && gameState === 'playing') _toggleHud();
+    if (e.code === 'KeyB' && !e.repeat && gameState === 'playing') _toggleSuperRoll();
     if (e.code === 'Escape') {
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
@@ -8897,8 +9012,21 @@
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
     heaveIn: 0, heaveKey: 0, heaveTouch: 0,  // vertical thrusters: +1 up / -1 down (ship's own up axis)
     yawIn: 0, boost: false, boostFuel: 1,     // Q/E rudder, Shift afterburner
-    yawMode: (function() { try { return localStorage.getItem('sa_yawmode') === '1'; } catch (e) { return false; } }())   // touch YAW toggle
+    yawMode: (function() { try { return localStorage.getItem('sa_yawmode') === '1'; } catch (e) { return false; } }()),   // touch YAW toggle
+    superRoll: (function() { try { return localStorage.getItem('sa_superroll') === '1'; } catch (e) { return false; } }())   // B / SUPER ROLL toggle
   };
+  var SUPER_ROLL = 1.8;   // roll-rate multiplier while SUPER ROLL is on
+  var _showSuperRoll = function() {};
+  function _toggleSuperRoll(quiet) {
+    flight.superRoll = !flight.superRoll;
+    if (flight.superRoll && flight.yawMode) {          // one stick mode at a time
+      flight.yawMode = false;
+      try { localStorage.setItem('sa_yawmode', '0'); } catch (e) {}
+    }
+    try { localStorage.setItem('sa_superroll', flight.superRoll ? '1' : '0'); } catch (e) {}
+    _showSuperRoll();
+    if (!quiet && gameState === 'playing') _acx.callout(flight.superRoll ? 'SUPER ROLL ON' : 'SUPER ROLL OFF', flight.superRoll ? 'kill' : 'miss');
+  }
   var BOOST = { mult: 1.6, drain: 0.25, refill: 0.12, min: 0.1 };   // 4 s of boost, refills in ~8 s
   var _flQ = new THREE.Quaternion(), _flE = new THREE.Euler(0, 0, 0, 'XYZ');
   // Mouse / trackpad sensitivity multiplier (pause menu + controls sheet), saved per device
@@ -8987,10 +9115,16 @@
     var tPitch = -S.y * FLIGHT.maxRate.pitch * agility;
     var tYaw   = (-S.x + flight.yawIn * 0.7) * FLIGHT.maxRate.yaw * agility;
     var tRoll  =  flight.rollIn * FLIGHT.maxRate.roll * agility;
+    // SUPER ROLL: sideways stick / mouse spins the ship around its nose at a
+    // much faster rate instead of turning, and A/D roll faster too
+    if (flight.superRoll) {
+      tYaw  = flight.yawIn * 0.7 * FLIGHT.maxRate.yaw * agility;
+      tRoll = (flight.rollIn - S.x) * FLIGHT.maxRate.roll * SUPER_ROLL * agility;
+    }
     // High-G turn: pull much harder at the cost of bleeding speed
     var hiG = flight.highG && S.lengthSq() > 0.04;
     if (hiG) { tPitch *= 1.7; tYaw *= 1.5; }
-    if (!flight.rollIn) {
+    if (!flight.rollIn && !flight.superRoll) {
       // Bank assist: level the wings (desktop) or bank into the turn (touch),
       // faded out when the nose points near straight up/down
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
@@ -9280,6 +9414,7 @@
     // ── Player bullets ────────────────────────────────────────────────────
     for (var i = pBullets.length-1; i >= 0; i--) {
       var b = pBullets[i];
+      _plTracer(b);
       b.life -= dt;
 
       if (b.homing && b.target && b.target.parent) {
@@ -9476,6 +9611,7 @@
     // ── Enemy bullets ──────────────────────────────────────────────────────
     for (var i = eBullets.length-1; i >= 0; i--) {
       var b = eBullets[i];
+      _plTracer(b);
       var _sf = _stasisF();
       b.life -= dt * _sf;
 
@@ -9627,6 +9763,7 @@
       updateAllies(dt);
       for (var i = allyBullets.length-1; i >= 0; i--) {
         var b = allyBullets[i];
+        _plTracer(b);
         b.life -= dt;
         b.mesh.position.addScaledVector(b.dir, b.spd * dt);
         if (b.life <= 0 || (_planet && _bulletHitsMapCol(b.mesh.position))) { scene.remove(b.mesh); allyBullets.splice(i,1); continue; }
@@ -12359,7 +12496,7 @@
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
       { t: 'YAW', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
-        show: ['touch-yaw-btn'], keys: 'Q/E YAW',
+        show: ['touch-yaw-btn', 'touch-sroll-btn'], keys: 'Q/E YAW · B SUPER ROLL',
         check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
       { t: 'VERTICAL THRUSTERS', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
@@ -12792,6 +12929,8 @@
                caves: m.caves.map(function(c) { return [c.x, c.floor, c.z, c.ang, c.len]; }), objs: _teamMapObjs.length,
                cols: _teamMapColliders.length, enemiesAboveGround: enemies.every(function(e) { return e.position.y >= m.heightAt(e.position.x, e.position.z); }) };
     },
+    bullets: function() { return pBullets.map(function(b) { return { p: b.mesh.position.toArray(), life: b.life, spd: b.spd, vis: b.mesh.visible, inScene: !!b.mesh.parent }; }); },
+    mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     music: function() { return _music.state(); },
     musicSkip: function() { _music.skip(); },

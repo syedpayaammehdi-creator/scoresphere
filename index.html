@@ -699,6 +699,14 @@
       border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.38); color: rgba(255,255,255,0.6); font-size: 12px; letter-spacing: 1px;
     }
     #touch-yaw-btn.on { border-color: #8fe4ff; color: #fff; background: rgba(40,140,200,0.35); }
+    /* SUPER ROLL toggle: right under YAW (Explore's nav panel sits to YAW's right).
+       Lit = sideways stick rolls fast instead of turning */
+    #touch-sroll-btn {
+      left: calc(var(--tc-l) + var(--tc-thr-w) + var(--tc-gap)); bottom: calc(var(--tc-b) + min(62vh, 300px) - var(--tc-sm));
+      width: calc(var(--tc-sm) * 1.25); height: var(--tc-sm); border-radius: 12px; line-height: 1.05;
+      border: 2px solid rgba(255,255,255,0.35); background: rgba(0,0,0,0.38); color: rgba(255,255,255,0.6); font-size: 12px; letter-spacing: 1px;
+    }
+    #touch-sroll-btn.on { border-color: #f0a83a; color: #fff; background: rgba(240,168,58,0.32); }
     body.touch.explore #ex-nav { top: calc(var(--tc-b) + var(--tc-sm) + 70px); }
     #touch-boost-btn.empty { opacity: 0.45; }
     #touch-throttle-fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0%;
@@ -1486,6 +1494,7 @@
         <tr><td>W / S, mouse wheel</td><td>Throttle up / down</td></tr>
         <tr><td>A / D</td><td>Roll</td></tr>
         <tr><td>Q / E</td><td>Yaw (rudder)</td></tr>
+        <tr><td>B</td><td>Super roll on / off (mouse sideways rolls fast instead of turning)</td></tr>
         <tr><td>F / C (hold)</td><td>Vertical thrusters: heave up / down</td></tr>
         <tr><td>Left click</td><td>Fire left gun</td></tr>
         <tr><td>Right click</td><td>Fire right gun</td></tr>
@@ -1975,6 +1984,7 @@
     <button id="touch-tgt-btn">TGT</button>
     <button id="touch-boost-btn">BOOST</button>
     <button id="touch-yaw-btn">YAW</button>
+    <button id="touch-sroll-btn">S-ROLL</button>
     <button id="touch-scan-btn">SCAN</button>
     <button id="touch-nav-btn">NAV</button>
     <button id="touch-warp-btn">WARP</button>
