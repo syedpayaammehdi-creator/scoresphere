@@ -8,6 +8,7 @@
 //
 // Env: NOSHOT=1 no screenshots (fast run-through, ~4x quicker)
 //      SHOTAT=1400,1950 only screenshot these frame numbers (fast + targeted)
+//      SHOTPH=kick      only screenshot (every 3rd frame) while in this phase
 //      DBG=1    print the pilot's state every 15 frames
 //      MAXF=n   frame cap (default 14000)
 //      OUT=dir  where frames go (fNNNNN.jpg, 30 fps of game time; encode with ffmpeg
@@ -97,8 +98,9 @@ const MAXF = +(process.env.MAXF || 14000);
     window.__setQ = (a) => { const st = window.__SA.state(); const e = new THREE.Euler().setFromQuaternion(new THREE.Quaternion().fromArray(a), 'YXZ'); window.__SA.pose(st.pos[0], st.pos[1], st.pos[2], e.y, e.x, Math.max(st.flight.speed, 25), e.z); };
   });
   let f = 0, wall = Date.now(), firing = false, keyHeld = null;
+  let curPh = '';
   const SHOTAT = process.env.SHOTAT ? new Set(process.env.SHOTAT.split(',').map(Number)) : null;
-  const snap = async () => { if (process.env.NOSHOT || (SHOTAT && !SHOTAT.has(f))) { f++; return; } fs.writeFileSync(`${OUT}/f${String(f).padStart(5, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 85 })); f++;
+  const snap = async () => { if (process.env.NOSHOT || (SHOTAT && !SHOTAT.has(f)) || (process.env.SHOTPH && (curPh !== process.env.SHOTPH || f % 3))) { f++; return; } fs.writeFileSync(`${OUT}/f${String(f).padStart(5, '0')}.jpg`, await p.screenshot({ type: 'jpeg', quality: 85 })); f++;
     if (f % 60 === 0) { const per = (Date.now() - wall) / 60; wall = Date.now(); await cdp.send('Animation.setPlaybackRate', { playbackRate: Math.max(0.02, Math.min(1, 33.3 / per)) }); } };
   const step = async (fn) => { await p.clock.runFor(33); const r = fn ? await p.evaluate(fn) : null; await p.evaluate(() => window.__SA.frame(1 / 30)); await snap(); return r; };
   const setFire = async (on) => { if (on === firing) return; firing = on; if (on) await p.mouse.down(); else await p.mouse.up(); };
@@ -110,6 +112,7 @@ const MAXF = +(process.env.MAXF || 14000);
     s = await st();
     if (f % 600 === 0) console.log('…frame', f, s.ph);
     if (s.gs === 'over') { console.log('GAME OVER at', f); break; }
+    curPh = s.ph;
     if (s.ph !== lastPh) { console.log('frame', f, 'phase', s.ph, 'gs', s.gs, ((Date.now() - t0) / 60000).toFixed(1) + 'min'); lastPh = s.ph; }
     if (s.ph === 'dread' || s.ph === 'escape' || s.ph === 'aegis') {
       if (s.fin) break;

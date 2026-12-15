@@ -9365,9 +9365,12 @@
     // ── Sparks and flashes (deflects, takedowns, the stomp) ──
     var _spGeo = new THREE.BoxGeometry(0.02, 0.02, 0.16);
     var _spMats = [0xfff4b0, 0xffd84a, 0xffa31a].map(function(c) { return new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); });
-    function sparkBurst(p, n, spd, upB) {          // p in room space
+    // The stomp's sparks: sienna, kept bright enough to read under additive blending
+    var _spSienna = [0xf0a070, 0xd2723a, 0xa0522d].map(function(c) { return new THREE.MeshBasicMaterial({ color: c, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }); });
+    function sparkBurst(p, n, spd, upB, mats) {    // p in room space
+      mats = mats || _spMats;
       for (var i = 0; i < n; i++) {
-        var m = new THREE.Mesh(_spGeo, _spMats[i % 3]);
+        var m = new THREE.Mesh(_spGeo, mats[i % 3]);
         m.position.copy(ROOM).add(p);
         var v = new THREE.Vector3(Math.random() - 0.5, Math.random() * (upB || 0.8) + 0.15, Math.random() - 0.5).normalize().multiplyScalar(spd * (0.4 + Math.random() * 0.8));
         scene.add(m);
@@ -9837,38 +9840,62 @@
 
     // ══ 5. The stomp ══
     // He's down on his back: you step over him and stomp, twice
-    var _downAt = new THREE.Vector3(0, 0.28, -1.75), _downF = new THREE.Vector3(0, 0, 1);   // his chest on the floor (room space) / the way his feet point
+    var _downAt = new THREE.Vector3(0, 0.28, -1.75), _downF = new THREE.Vector3(0, 0, 1);   // where the boot lands (room space) / the way his feet point
+    var _camD = new THREE.Vector3(0, 0, 1);                       // from his head toward where you stand
     function enterKick() {
       ui.tell.className = ''; ui.bars.style.display = 'none'; ui.help.style.display = 'none';
       document.body.classList.remove('l2-brawl'); _brawlLabels(false); hideTouchControls();
       if (!B) B = {};
       B.k0 = t; B.KT = 0; B.kslow = 0; B.stomps = 0; B.drip = 0;
       if (!B.T) { _downF.set(0, 0, 1); _downAt.set(0, 0.28, -1.75); }      // (jumped straight here in a test)
+      // The boot comes down on his head: wherever it ended up when he fell
+      if (B.T && guard && guard.userData.head) {
+        var hp0 = guard.userData.head.getWorldPosition(new THREE.Vector3()).sub(ROOM);
+        _downAt.set(hp0.x, Math.max(0.2, hp0.y), hp0.z);
+      }
+      // Where to stand: next to his head with a clear view (not through the table, not
+      // in a wall) and open floor on the far side to kick him into
+      _camD.set(_downF.x, 0, _downF.z).normalize();
+      if (table) {
+        var best = -1e9, tp = table.position;
+        for (var k = 0; k < 8; k++) {
+          var ang = Math.atan2(_downF.x, _downF.z) + k * Math.PI / 4, d = new THREE.Vector3(Math.sin(ang), 0, Math.cos(ang));
+          var cx = _downAt.x + d.x * 1.3, cz = _downAt.z + d.z * 1.3, fx = _downAt.x - d.x * 2.2, fz = _downAt.z - d.z * 2.2;
+          var sc = -k * 0.05;                                            // prefer standing at his feet
+          if (Math.abs(cx) > RX - 0.15 || Math.abs(cz) > RZ - 0.15) sc -= 10;      // in a wall
+          // table between you and him, or right where you'd stand
+          for (var q = 0; q <= 4; q++) { var sx = _downAt.x + d.x * 1.3 * q / 4, sz = _downAt.z + d.z * 1.3 * q / 4; if (Math.hypot(sx - tp.x, sz - tp.z) < 1.0) sc -= 4; }
+          sc += Math.min(Math.abs(fx) < RX ? 1 : 0, Math.abs(fz) < RZ ? 1 : 0) * 1.5;   // room to fly
+          if (Math.hypot(fx - tp.x, fz - tp.z) < 1.0) sc -= 1;
+          if (sc > best) { best = sc; _camD.copy(d); }
+        }
+      }
       var leg = new THREE.Group(), legM = std(0x2b3340), bootM = std(0x15181d);
       var shin = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.7, 0.15), legM); shin.position.y = 0.42; leg.add(shin);
       var boot = new THREE.Mesh(new THREE.BoxGeometry(0.17, 0.14, 0.32), bootM); boot.position.set(0, 0.04, -0.06); leg.add(boot);
       var sole = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.04, 0.34), std(0x0b0c0e, 0xff8a1a, 0)); sole.position.set(0, -0.04, -0.06); leg.add(sole);
       leg.userData.sole = sole;
-      leg.rotation.y = Math.atan2(-_downF.x, -_downF.z) + Math.PI;
+      leg.rotation.y = Math.atan2(-_camD.x, -_camD.z) + Math.PI;
       scene.add(leg); set.push(leg); fists.leg = leg;
       fists.L.g.visible = fists.R.g.visible = false;
       _buzz(80);
     }
     function stompImpact(n) {
       var heavy = n === 2, c = _downAt.clone(); c.y = 0.3;
-      sparkBurst(c, heavy ? 150 : 70, heavy ? 4.6 : 3.4, 1.0);
-      flashAt(tv.copy(c).setY(0.6), 0xffc83a, heavy ? 5 : 3);
+      sparkBurst(c, heavy ? 150 : 70, heavy ? 4.6 : 3.4, 1.0, _spSienna);
+      flashAt(tv.copy(c).setY(0.6), 0xd2723a, heavy ? 5 : 3);
       _sfxHit(); _sfxExplosion(heavy); _buzz(heavy ? 300 : 150);
       B.shake = heavy ? 1.0 : 0.55; B.kstop = heavy ? 0.16 : 0.08; if (heavy) B.kslow = 0.6;
       B.drip = 0.7;
       fists.leg.userData.sole.material.emissiveIntensity = 3;
-      ui.fade.style.transition = 'none'; ui.fade.style.background = '#ffd36a'; ui.fade.style.opacity = heavy ? '0.55' : '0.3';
+      ui.fade.style.transition = 'none'; ui.fade.style.background = '#c8743a'; ui.fade.style.opacity = heavy ? '0.55' : '0.3';
       setTimeout(function() { if (ui) { ui.fade.style.transition = 'opacity 380ms'; ui.fade.style.opacity = '0'; } }, 40);
       // a ring of dust and a crack in the floor under him
-      var ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 32), new THREE.MeshBasicMaterial({ color: heavy ? 0xffd27a : 0x9a8f80, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
+      var ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.3, 32), new THREE.MeshBasicMaterial({ color: heavy ? 0xd2905a : 0x9a8f80, transparent: true, opacity: 0.8, depthWrite: false, side: THREE.DoubleSide }));
       ring.rotation.x = -Math.PI / 2; ring.position.copy(ROOM).add(tv.set(_downAt.x, 0.02, _downAt.z)); scene.add(ring); set.push(ring);
       B.rings = (B.rings || []).concat([{ m: ring, t: 0 }]);
       guard.userData.visor.material.emissiveIntensity = heavy ? 0 : 0.25;
+      B.headHit = 0.25;                                     // the head takes it: squash + jolt
       guard.userData.torso.rotation.x = heavy ? 0.18 : 0.08;
     }
     function tickKick(rdt) {
@@ -9882,22 +9909,93 @@
       var lift = a < 0.75 ? up1 * (1 - dn1) : up2 * 1.25 * (1 - dn2);
       var y = _downAt.y + 0.02 + lift * 0.62;
       var fwd = a < 0.75 ? 0.45 - up1 * 0.35 : 0.1;
-      fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _downF.x * fwd + _downF.z * 0.08, y, _downAt.z + _downF.z * fwd - _downF.x * 0.08));
+      fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _camD.x * fwd + _camD.z * 0.08, y, _downAt.z + _camD.z * fwd - _camD.x * 0.08));
       fists.leg.rotation.x = -0.25 * lift;
       if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; stompImpact(1); }
       if (dn2 >= 1 && B.stomps === 1) { B.stomps = 2; stompImpact(2); }
+      if (guard && guard.userData.head) {
+        var hd = guard.userData.head, hk = Math.max(0, B.headHit || 0) / 0.25;
+        if (B.headHit > 0) B.headHit -= dt;
+        hd.scale.set(1 + hk * 0.18, 1 - hk * 0.3, 1 + hk * 0.18);
+        hd.rotation.z = (B.stomps ? (B.stomps === 2 ? 0.35 : 0.15) : 0) * (1 - hk * 0.4);   // knocked to the side
+      }
       var sole = fists.leg.userData.sole;
       sole.material.emissiveIntensity = Math.max(0, sole.material.emissiveIntensity - dt * 4);
-      if (B.drip > 0) { B.drip -= dt; if (Math.random() < 0.7) sparkBurst(tv.set(_downAt.x + (Math.random() - 0.5) * 0.3, 0.3, _downAt.z + (Math.random() - 0.5) * 0.3).clone(), 2, 1.6, 0.8); }
+      if (B.drip > 0) { B.drip -= dt; if (Math.random() < 0.7) sparkBurst(tv.set(_downAt.x + (Math.random() - 0.5) * 0.3, 0.3, _downAt.z + (Math.random() - 0.5) * 0.3).clone(), 2, 1.6, 0.8, _spSienna); }
       (B.rings || []).forEach(function(r) { r.t += dt; var s = 1 + r.t * 9; r.m.scale.set(s, s, s); r.m.material.opacity = Math.max(0, 0.8 - r.t * 1.4); });
-      if (B.stomps === 2 && a > 2.0) fists.leg.position.y += Math.min(0.6, (a - 2.0) * 1.5);   // step off
+      // Then the kick: draw the leg back (1.9–2.25), swing through (2.25–2.35), and he goes flying
+      if (B.stomps === 2 && a > 1.9) {
+        var back = Math.min(1, (a - 1.9) / 0.35), thru = a < 2.25 ? 0 : Math.min(1, (a - 2.25) / 0.1);
+        var swing = back * (1 - thru) * 0.55 - thru * 0.45;                 // + toward you, - through him
+        fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _camD.x * (0.55 + swing), 0.3 + back * 0.12 + thru * 0.18, _downAt.z + _camD.z * (0.55 + swing)));
+        fists.leg.rotation.x = -0.6 * back + 1.1 * thru;
+        if (thru >= 1 && !B.rag) kickAway();
+        if (a > 2.7) fists.leg.position.y -= Math.min(1.2, (a - 2.7) * 2.5);   // foot back down, out of view
+      }
+      if (B.rag) tickRagdoll(dt);
       B.shake = Math.max(0, (B.shake || 0) - rdt * 1.4);
       // Standing over him, looking down
-      var p = new THREE.Vector3(_downAt.x + _downF.x * (1.4 - Math.min(0.25, a * 0.5)), 1.66, _downAt.z + _downF.z * (1.4 - Math.min(0.25, a * 0.5)));
+      var p = new THREE.Vector3(_downAt.x + _camD.x * (1.3 - Math.min(0.25, a * 0.5)), 1.66, _downAt.z + _camD.z * (1.3 - Math.min(0.25, a * 0.5)));
       p.x += (Math.random() - 0.5) * B.shake * 0.15; p.y += (Math.random() - 0.5) * B.shake * 0.15;
-      camAt(p, new THREE.Vector3(_downAt.x + _downF.x * 0.1, _downAt.y, _downAt.z + _downF.z * 0.1), (Math.random() - 0.5) * B.shake * 0.05);
-      if (a > 2.3 && !B.said2) { B.said2 = 1; sub('YOU', 'Thanks for the keycard.', 2); }
-      if (a > 4.0) enter('hangar');
+      // Look at his head; once he's kicked, follow the body across the room
+      if (!B.look) B.look = new THREE.Vector3(_downAt.x + _camD.x * 0.1, _downAt.y, _downAt.z + _camD.z * 0.1);
+      if (B.rag) B.look.lerp(tv.copy(B.rag.pivot.position).setY(Math.max(0.2, B.rag.pivot.position.y)), 1 - Math.exp(-7 * dt));
+      camAt(p, B.look, (Math.random() - 0.5) * B.shake * 0.05);
+      if (a > 3.0 && !B.said2) { B.said2 = 1; sub('YOU', 'Thanks for the keycard.', 2); }
+      if (a > 4.6) enter('hangar');
+    }
+    // The kick: he goes flying, a limp body tumbling across the floor into the wall
+    function kickAway() {
+      var dir = new THREE.Vector3(-_camD.x, 0, -_camD.z).normalize();
+      var side = new THREE.Vector3(dir.z, 0, -dir.x).multiplyScalar((Math.random() - 0.5) * 1.2);
+      // Spin him about his middle, not his feet: hang him off a pivot at the body centre
+      var pivot = new THREE.Group(), feet = guard.position.clone(), head = _downAt.clone().setY(0.2);
+      pivot.position.copy(feet).add(head).multiplyScalar(0.5).setY(0.22);
+      guard.parent.add(pivot); pivot.attach(guard);
+      B.rag = { pivot: pivot, v: dir.multiplyScalar(5.2).add(side).setY(3.4), w: new THREE.Vector3((Math.random() - 0.5) * 8, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 8), t: 0, rest: false };
+      var c = _downAt.clone(); c.y = 0.35;
+      sparkBurst(c, 60, 3.2, 0.9, _spSienna);
+      flashAt(tv.copy(c).setY(0.6), 0xd2723a, 2.5);
+      _sfxHit(); _sfxExplosion(false); _buzz(200);
+      B.shake = Math.max(B.shake || 0, 0.6); B.kstop = 0.09; B.kslow = 0.35;
+    }
+    function tickRagdoll(dt) {
+      var R = B.rag, g = R.pivot; if (!guard || R.rest) return;
+      var U = guard.userData, p = g.position;
+      R.t += dt;
+      R.v.y -= 9.8 * dt;
+      p.addScaledVector(R.v, dt);
+      g.rotation.x += R.w.x * dt; g.rotation.y += R.w.y * dt; g.rotation.z += R.w.z * dt;
+      // Floor: thump, lose energy, skid
+      if (p.y < 0.2) {
+        p.y = 0.2;
+        if (R.v.y < -1.2) { sparkBurst(tv.set(p.x, 0.15, p.z).clone(), 10, 1.8, 0.6, _spSienna); _sfxHit(); B.shake = Math.max(B.shake, 0.25); }
+        R.v.y = Math.abs(R.v.y) > 1.2 ? -R.v.y * 0.32 : 0;
+        R.v.x *= 0.72; R.v.z *= 0.72; R.w.multiplyScalar(0.62);
+      }
+      // Once he's sliding along the floor, ease him flat on his back or front (whichever is nearer)
+      if (p.y <= 0.201 && R.t > 0.7) {
+        R.w.multiplyScalar(Math.exp(-4 * dt));
+        // the pivot started with him lying flat, so flat = a whole number of half turns
+        var k = 1 - Math.exp(-6 * dt);
+        g.rotation.x += (Math.round(g.rotation.x / Math.PI) * Math.PI - g.rotation.x) * k;
+        g.rotation.z += (Math.round(g.rotation.z / Math.PI) * Math.PI - g.rotation.z) * k;
+      }
+      // Walls
+      var WX = RX - 0.3, WZ = RZ - 0.3;          // his centre: keep limbs out of the walls
+      if (Math.abs(p.x) > WX) { p.x = Math.sign(p.x) * WX; R.v.x *= -0.4; R.w.z += (Math.random() - 0.5) * 6; _sfxHit(); B.shake = Math.max(B.shake, 0.3); }
+      if (Math.abs(p.z) > WZ) { p.z = Math.sign(p.z) * WZ; R.v.z *= -0.4; R.w.x += (Math.random() - 0.5) * 6; _sfxHit(); B.shake = Math.max(B.shake, 0.3); }
+      // Limp limbs: arms and head flop with the tumble, settling as it slows
+      var e = Math.min(1, R.v.length() / 5 + R.w.length() / 10), tt = R.t;
+      limb(U.L, tv.set(0.42 + Math.sin(tt * 13) * 0.3 * e, 0.55 + Math.cos(tt * 11) * 0.45 * e, -0.15 + Math.sin(tt * 9) * 0.35 * e).clone());
+      limb(U.R, tv.set(-0.42 + Math.sin(tt * 12 + 1) * 0.3 * e, 0.55 + Math.cos(tt * 10 + 2) * 0.45 * e, -0.15 + Math.cos(tt * 8) * 0.35 * e).clone());
+      U.head.rotation.x = Math.sin(tt * 15) * 0.5 * e; U.head.rotation.z = 0.35 + Math.cos(tt * 12) * 0.4 * e;
+      U.torso.rotation.x = Math.sin(tt * 7) * 0.25 * e;
+      if (p.y <= 0.201 && R.v.lengthSq() < 0.05 && R.t > 0.6) {
+        // Come to rest lying flat, whichever way he landed
+        R.rest = true; R.w.set(0, 0, 0);
+      }
+      if (R.t > 1.6 && !R.rest) { R.w.multiplyScalar(Math.exp(-3 * dt)); R.v.x *= Math.exp(-2 * dt); R.v.z *= Math.exp(-2 * dt); }
     }
 
     // ══ 6. Run for the fighter ══
