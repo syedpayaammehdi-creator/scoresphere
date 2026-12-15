@@ -1333,6 +1333,13 @@
     #exs-hangar { margin-top: 8px; width: 100%; }
     #exs-jmap svg { width: 100%; height: auto; display: block; }
     #exs-intel p, #exs-story > p { font-size: 13px; line-height: 1.5; color: var(--ink-2); margin: 6px 0; }
+    #ex-obj { position: absolute; top: 52px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: 2px; color: #ffd65a; white-space: nowrap;
+              background: rgba(10,12,16,.6); border: 1px solid rgba(255,214,90,.35); padding: 4px 12px; pointer-events: none; }
+    #ex-lead { position: absolute; left: 0; top: 0; pointer-events: none; color: #ffd65a; z-index: 3; }
+    #ex-lead.off { width: 0; height: 0; border-top: 11px solid transparent; border-bottom: 11px solid transparent; border-left: 20px solid #ffd65a;
+                   margin: -11px 0 0 -10px; filter: drop-shadow(0 0 6px rgba(255,214,90,.8)); }
+    #ex-lead.on { width: 22px; height: 22px; margin: -11px 0 0 -11px; border: 2.5px solid #ffd65a; transform-origin: center; box-shadow: 0 0 10px rgba(255,214,90,.7); border-radius: 50%; }
+    #ex-lead.on::after { content: 'GO'; position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: 11px; font-weight: 700; letter-spacing: 2px; }
     .exs-target { color: #ff6a5a; margin-left: 10px; letter-spacing: 1px; }
     .exm.hunter:not(.sel) { color: #ff5a4a; } .exm.dread { color: #ff3a2a; font-weight: 700; }
     #exs-lorecol { grid-column: 1 / -1; border-top: 1px solid var(--line-2); padding-top: 12px; }

@@ -8127,7 +8127,7 @@
       var skill = clamp(difficulty + (Math.random() - 0.5) * 0.35, 0.05, 1);
       var made = ud.ai = {
         skill: skill, aggr: Math.random(), react: 0.58 - skill * 0.28 + Math.random() * 0.1,
-        turn: 1.15 + skill * 1.15, state: 'attack', stateT: 0, fwd: null, bank: 0,
+        turn: 1.5 + skill * 1.4, state: 'attack', stateT: 0, fwd: null, bank: 0, chased: 0, side: 1, breakT: 0,
         inCone: 0, burst: 0, shotT: 0, burstCd: 0.4 + Math.random(), lastHp: ud.hp, alarm: 0,
         evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
         retreated: false, name: CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
@@ -8165,23 +8165,57 @@
         var td = tB.length();
         sighted = td < 240 && tB.dot(o.threat.fwd) / (td || 1) > 0.965;
       }
-      var danger = hit || sighted || o.missile;
-      ai.alarm = danger ? ai.alarm + dt : 0;
-      if (ai.state !== 'evade' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
-          (o.missile || Math.random() < (0.28 + ai.skill * 0.47) * (st.evade || 1))) {
-        setState(ai, 'evade', 0.9 + Math.random() * 0.9);
-        ai.evadeCd = (3.0 + (1 - ai.skill) * 2.4) / (st.evade || 1);
-        ai.jinkT = 0;
+      // Someone sitting on its tail: close behind, nose on it
+      var onSix = false;
+      if (o.threat) {
+        var td2 = tB.length() || 1;
+        onSix = td2 < 340 && tB.dot(o.threat.fwd) / td2 > 0.88 && ai.fwd.dot(tB) / td2 > 0.1;
+      }
+      ai.chased = onSix ? ai.chased + dt : Math.max(0, ai.chased - dt * 2);
+      // Break turn: hard into the attacker, slowing to make them overshoot;
+      // if they hang on, reverse the turn (scissors)
+      if (ai.state !== 'break' && ai.state !== 'evade' && ai.chased >= ai.react * 0.8 && !o.missile) {
+        tD.crossVectors(ai.fwd, UP); if (tD.lengthSq() < 1e-6) tD.set(1, 0, 0);
+        tD.normalize();
+        ai.side = tD.dot(o.threat.fwd) > 0 ? -1 : 1;          // turn across the attacker's nose, not with it
+        setState(ai, 'break', 1.4 + Math.random() * 0.8);
+        ai.breakT = 0;
         chatter(ai, BREAK_LINES);
       }
-      if (!ai.retreated && ud.maxHp && ud.hp / ud.maxHp < 0.25 && ai.aggr < 0.45 && ai.state === 'attack') {
+      var danger = ((hit || sighted) && !onSix) || o.missile;
+      ai.alarm = danger ? ai.alarm + dt : 0;
+      if (ai.state !== 'evade' && ai.state !== 'break' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
+          (o.missile || Math.random() < (0.28 + ai.skill * 0.47) * (st.evade || 1))) {
+        ai.evadeCd = (3.0 + (1 - ai.skill) * 2.4) / (st.evade || 1);
+        if (!o.missile && o.threat) {
+          // Guns on it: break across the shooter's nose (missiles still get random jinks)
+          tD.crossVectors(ai.fwd, UP); if (tD.lengthSq() < 1e-6) tD.set(1, 0, 0);
+          ai.side = tD.normalize().dot(o.threat.fwd) > 0 ? -1 : 1;
+          setState(ai, 'break', 0.9 + Math.random() * 0.6); ai.breakT = 0;
+        } else {
+          setState(ai, 'evade', 0.9 + Math.random() * 0.9);
+          ai.jinkT = 0;
+        }
+        chatter(ai, BREAK_LINES);
+      }
+      if (!ai.retreated && !onSix && ud.maxHp && ud.hp / ud.maxHp < 0.25 && ai.aggr < 0.45 && ai.state === 'attack') {
         ai.retreated = true; setState(ai, 'retreat', 3 + Math.random() * 2.5);
         chatter(ai, HURT_LINES);
       }
 
       // ── Where does the pilot want to point? ──
       var D = tC, spdK = 1;
-      if (ai.state === 'evade') {
+      if (ai.state === 'break') {
+        ai.breakT += dt;
+        tD.crossVectors(ai.fwd, UP); if (tD.lengthSq() < 1e-6) tD.set(1, 0, 0);
+        D.copy(tD.normalize()).multiplyScalar(ai.side).addScaledVector(ai.fwd, 0.15).addScaledVector(toT, 0.25);
+        D.y += (pos.y < o.target.y ? 0.15 : -0.1);
+        spdK = 0.72 + 0.1 * (1 - ai.skill);                 // bleed speed: make them fly past
+        if (ai.stateT <= 0 || (!onSix && ai.breakT > 0.5)) {
+          if (onSix && ai.chased > 1.2) { ai.side = -ai.side; setState(ai, 'break', 1.0 + Math.random() * 0.6); ai.breakT = 0; }   // scissors
+          else setState(ai, 'attack', 0);
+        }
+      } else if (ai.state === 'evade') {
         if ((ai.jinkT -= dt) <= 0) {                        // a hard break, re-picked every ~0.4 s
           ai.jinkT = 0.3 + Math.random() * 0.3;
           ai.jink.crossVectors(ai.fwd, UP);
@@ -8192,10 +8226,12 @@
         spdK = 1.2;
         if (ai.stateT <= 0) setState(ai, 'attack', 0);
       } else if (ai.state === 'retreat') {
+        if (onSix) ai.stateT = 0;                            // running straight from a gun is suicide
         D.copy(toT).negate().addScaledVector(UP, 0.25);
         spdK = 1.15;
         if (ai.stateT <= 0) setState(ai, 'attack', 0);
       } else if (ai.state === 'extend') {
+        if (onSix) ai.stateT = 0;
         D.copy(ai.extDir);
         spdK = 1.2;
         if (ai.stateT <= 0) setState(ai, 'attack', 0);
@@ -8206,14 +8242,15 @@
         if (st.flank && o.threat && dist > 70) D.addScaledVector(o.threat.fwd, -Math.min(90, dist * 0.6));
         D.sub(pos).normalize();
         // Too close and still closing: overshoot, extend, come back around
-        var closing = ai.fwd.dot(toT) > 0.5;
-        // Snipers open the range again before it turns into a dogfight
-        if (st.keep && dist < st.keep * 0.6 && closing) {
+        var closing = ai.fwd.dot(toT) > 0.5, gunsOn = ai.fwd.dot(toT) > 0.93;
+        // Snipers open the range again before it turns into a dogfight (not with someone on them)
+        if (st.keep && dist < st.keep * 0.6 && closing && !onSix && !gunsOn) {
           ai.extDir.copy(toT).negate().addScaledVector(UP, (Math.random() - 0.3) * 0.6);
           tD.crossVectors(toT, UP); if (tD.lengthSq() > 1e-6) ai.extDir.addScaledVector(tD.normalize(), (Math.random() < 0.5 ? -1 : 1) * 0.7);
           ai.extDir.normalize();
           setState(ai, 'extend', 2.2 + Math.random() * 1.2);
-        } else if (dist < (st.close || 24 + (1 - ai.aggr) * 22) && closing) {
+        } else if (closing && dist < (st.close || 24 + (1 - ai.aggr) * 22) * 0.5) {
+          // Only break off to avoid a collision; otherwise keep turning and fighting
           ai.extDir.copy(ai.fwd).addScaledVector(UP, (Math.random() - 0.5) * 0.6);
           ai.extDir.x += (Math.random() - 0.5) * 0.8; ai.extDir.z += (Math.random() - 0.5) * 0.8;
           ai.extDir.normalize();
@@ -8235,7 +8272,7 @@
       }
 
       // ── Turn toward it at a limited rate, banking into the turn ──
-      var rate = ai.turn * (ai.state === 'evade' ? 1.3 : 1);
+      var rate = ai.turn * (ai.state === 'evade' ? 1.3 : ai.state === 'break' ? 1.45 : 1);
       var cosA = clamp(ai.fwd.dot(D), -1, 1), ang = Math.acos(cosA);
       if (ang > 1e-4) {
         axis.crossVectors(ai.fwd, D);
@@ -8257,6 +8294,7 @@
 
       // ── Shoot? Nose on the lead point for the reaction time, then a burst ──
       if (ai.state === 'evade' || ai.state === 'retreat' || dist > o.fireRange) { ai.inCone = 0; ai.burst = 0; return null; }
+      var close = dist < 90;
       var lead = 0.38 + ai.skill * 0.45;
       tB.copy(o.target).addScaledVector(o.targetVel, (dist / (o.bulletSpd || 45)) * lead);
       if (ai.burst <= 0 && ai.burstCd <= 0) {
@@ -8266,9 +8304,9 @@
       }
       tB.add(ai.err);
       tE.subVectors(tB, pos).normalize();
-      var cone = 0.935 + ai.skill * 0.035;                  // ~21° for rookies, ~14° for aces
+      var cone = close ? 0.9 : 0.935 + ai.skill * 0.035;    // ~21° for rookies, ~14° for aces; snap shots up close
       ai.inCone = ai.fwd.dot(tE) > cone ? ai.inCone + dt : 0;
-      if (ai.inCone < ai.react) return null;
+      if (ai.inCone < ai.react * (close ? 0.5 : 1)) return null;
       if (ai.burst <= 0) {
         if (ai.burstCd > 0) return null;
         ai.burst = Math.max(1, Math.round((3 + Math.floor(Math.random() * 3)) * (st.burst || 1) * (gun.burst || 1)));
@@ -12552,6 +12590,41 @@
       st.hunters.forEach(function(h) { if (h.done) return; var d = h.pos.distanceTo(camera.position); if (d < bd) { bd = d; best = h; } });
       return best;
     }
+
+    // The lead: what to do next and which way it is
+    function campObjective() {
+      if (duel) return { key: duel.h.key, pos: duel.e.position, text: 'DEFEAT ' + duel.h.name };
+      if (hp < maxHp * 0.35) return { key: 'st', pos: st.station.pos, text: 'HULL LOW  ·  REPAIR AT ' + st.station.name };
+      var h = nearHunter(1e9);
+      if (h) return { key: h.key, pos: h.pos, text: 'HUNT  ·  ' + huntersLeft() + (huntersLeft() === 1 ? ' HUNTER' : ' HUNTERS') + ' LEFT IN ' + st.sys.name };
+      var ng = st.gates.filter(function(g) { return g.to > st.sys.id; })[0];
+      if (ng) return { key: 'g' + ng.to, pos: ng.pos, text: 'SECTOR CLEAR  ·  JUMP TO ' + cl.sys[ng.to].name };
+      if (st.dread) return { key: 'dread', pos: st.dread.pos, text: 'DESTROY THE DREADNOUGHT' };
+      return null;
+    }
+    function tickLead() {
+      var ob = campObjective();
+      st.obj = ob;
+      if (!ob) { dom.lead.style.display = dom.obj.style.display = 'none'; return; }
+      var d = ob.pos.distanceTo(camera.position), txt = ob.text + '  ·  ' + fmtDist(d);
+      if (dom.obj.textContent !== txt) dom.obj.textContent = txt;
+      dom.obj.style.display = '';
+      var rc = _renderCam(), W = window.innerWidth, H = window.innerHeight;
+      tv2.copy(ob.pos).applyMatrix4(rc.matrixWorldInverse);
+      tv.copy(ob.pos).project(rc);
+      var onScreen = tv2.z < 0 && Math.abs(tv.x) < 0.88 && Math.abs(tv.y) < 0.85;
+      if (onScreen) {
+        dom.lead.className = 'on';
+        dom.lead.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
+      } else {
+        var ax = tv2.x, ay = tv2.y;
+        if (Math.abs(ax) + Math.abs(ay) < 1e-3) ay = -1;
+        var ang = Math.atan2(-ay, ax), R = Math.min(W, H) * 0.22;
+        dom.lead.className = 'off';
+        dom.lead.style.transform = 'translate(' + Math.round(W / 2 + Math.cos(ang) * R) + 'px,' + Math.round(H / 2 + Math.sin(ang) * R) + 'px) rotate(' + ang + 'rad)';
+      }
+      dom.lead.style.display = '';
+    }
     function campPrompt() {
       var K = hasTouchScreen ? 'ACT' : 'Z';
       if (duel) return 'DUEL  ·  LVL ' + duel.lvl + '  ·  ' + (levelCfg ? levelCfg.tierName : '');
@@ -12910,6 +12983,7 @@
       if (!st || gameState !== 'playing') return;
       if (racing()) { if (!countingDown()) forfeit(); return; }
       if (st.warp) { st.warp = null; endWarpFx(); msg('WARP CANCELLED'); return; }
+      if (CAMP && !navTarget() && st.obj) { st.navSel = st.obj.key; navCache = null; }
       var t = navTarget();
       if (!t) { msg(hasTouchScreen ? 'PICK A DESTINATION' : 'PICK A DESTINATION [M]'); return; }
       var d = t.pos.distanceTo(camera.position);
@@ -13200,6 +13274,7 @@
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
       st.hackShow = null;
+      if (CAMP) tickLead(); else if (dom.lead) { dom.lead.style.display = dom.obj.style.display = 'none'; }
       if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : CAMP ? 'SPACE FIND HUNTER  ·  M NEXT  ·  X WARP  ·  Z DOCK / ENGAGE' : 'SPACE SCAN  ·  M NEXT  ·  X WARP  ·  Z DOCK / JUMP';
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
       dom.prompt.style.display = p ? '' : 'none';
@@ -13247,6 +13322,8 @@
       if (dom) return;
       dom = { hud: E('ex-hud'), sys: E('ex-sys'), cargo: E('ex-cargo'), navHead: E('ex-nav-h'), navRows: E('ex-nav-rows'),
               prompt: E('ex-prompt'), marks: E('ex-marks'), station: E('ex-station'), note: E('exs-note'), fade: E('ex-fade') };
+      dom.lead = document.createElement('div'); dom.lead.id = 'ex-lead'; dom.lead.style.display = 'none'; dom.hud.appendChild(dom.lead);
+      dom.obj = document.createElement('div'); dom.obj.id = 'ex-obj'; dom.obj.style.display = 'none'; dom.hud.appendChild(dom.obj);
       dom.navRows.addEventListener('click', function(e) {
         var r = e.target.closest('.exn-row'); if (!r || !st) return;
         st.navSel = r.getAttribute('data-k'); renderNav(true);
@@ -13618,6 +13695,7 @@
         dom.station.classList.remove('camp');
         if (brief) { brief = null; E('lore-leave-btn').textContent = 'LEAVE CAMPAIGN'; E('lore-engage-btn').textContent = 'ENGAGE'; }
         CAMP = false; duel = null;
+        if (dom.lead) dom.lead.style.display = dom.obj.style.display = 'none';
         dom.hud.style.display = 'none'; dom.station.style.display = 'none';
         markPool.forEach(function(m) { m.style.display = 'none'; });
         camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
@@ -13690,7 +13768,7 @@
       journeyInfo: function() { var j = jSave || loadJ(); var i = sectorOf(Math.min(j.beat + 1, CAMPAIGN_MAX - 1)); return { beat: j.beat, sector: J_SECT[i].name, day: J_SECT[i].day }; },
       resetJourney: function() { jSave = { beat: 0, cleared: {} }; persistJ(); },
       // test hooks
-      _jstate: function() { return st && CAMP && { sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
+      _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
       _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
@@ -15234,6 +15312,7 @@
     fly: function(b) { build = b; applyBuild(b, false); _prepPlayerForRun(); return wep.style; },
     lockInfo: function() { return { stdAmmo: _acx.state.ammo, std: !!_acx.state.locked, stdTarget: !!_acx.state.target, lockAcquired: lockAcquired, ammo: missileAmmo,
                                     missiles: pBullets.filter(function(b) { return b.isMissile; }).length, apexOn: !!_apexLineMesh, callout: document.getElementById('ac-callout').textContent }; },
+    toLocal: function(p) { return new THREE.Vector3().fromArray(p).sub(camera.position).applyQuaternion(camera.quaternion.clone().invert()).toArray(); },
     camFwd: function() {
       var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
       var r = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion), u = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
