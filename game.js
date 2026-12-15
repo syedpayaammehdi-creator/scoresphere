@@ -13834,6 +13834,7 @@
     foe: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? { style: e.userData.style && e.userData.style.id, gun: e.userData.gun && e.userData.gun.id, hp: Math.round(e.userData.maxHp), d: Math.round(e.position.distanceTo(camera.position)), state: e.userData.ai && e.userData.ai.state, skill: e.userData.ai && +e.userData.ai.skill.toFixed(2) } : null; },
     eShots: function() { return eBullets.length; },
     fitR: function() { return levelCfg && levelCfg.fitR; },
+    killNear: function() { var bi = -1, bd = 1e9; for (var i = 0; i < enemies.length; i++) { if (enemies[i].userData.isBoss) continue; var d = enemies[i].position.distanceTo(camera.position); if (d < bd) { bd = d; bi = i; } } if (bi >= 0) killEnemy(bi); return bi; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },

@@ -13,6 +13,21 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE="$(mktemp -d)"
 trap 'rm -rf "$STAGE"' EXIT
 cp "$ROOT/index.html" "$ROOT/game.js" "$STAGE/"
+# Strip the test-only debug hooks (window.__SA: grant chips, kill bosses, set hp...)
+# so nobody can switch them on in the published build. They stay in the repo for
+# local testing and the autopilot.
+node - "$STAGE/game.js" <<'EOF'
+const fs = require('fs'), f = process.argv[2];
+const lines = fs.readFileSync(f, 'utf8').split('\n');
+const a = lines.findIndex(l => l.startsWith('  if (window.__SA_DEBUG) window.__SA = {'));
+const b = a < 0 ? -1 : lines.findIndex((l, i) => i > a && l === '  } };');
+if (a < 0 || b < 0) { console.error('build-itch: debug hook block not found -- refusing to build'); process.exit(1); }
+lines.splice(a, b - a + 1, '  // (debug hooks stripped from this build)');
+let out = lines.join('\n').replace(/^\s*if \(window\.__SA_MANUAL\) return;.*$/m, '');
+if (/__SA_DEBUG|window\.__SA\b|__SA_MANUAL/.test(out)) { console.error('build-itch: debug hooks still present -- refusing to build'); process.exit(1); }
+fs.writeFileSync(f, out);
+EOF
+node --check "$STAGE/game.js"
 cp -R "$ROOT/lib" "$ROOT/fonts" "$ROOT/sounds" "$ROOT/js" "$STAGE/"
 # Menu music (mp3s are kept out of git; the game runs fine without them)
 if ls "$ROOT"/music/*.mp3 >/dev/null 2>&1; then
