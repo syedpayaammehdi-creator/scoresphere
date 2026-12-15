@@ -1992,8 +1992,10 @@
   });
   _refreshMuteBtn();
 
-  // ── Menu music: lchavasse tracks (CC BY-NC 3.0, credited on screen) ─────────
-  // Shuffled playlist on the menus; fades out on launch, back in on return.
+  // ── Music: lchavasse tracks (CC BY-NC 3.0, credited on screen) ──────────────
+  // Playlists follow what you're doing: the menus shuffle everything, exploring
+  // plays Distance, level 200 plays Bossfight, and any other dogfight shuffles
+  // the rest. Switching fades out, swaps, fades back in.
   // Browsers only allow audio after a click/tap/key, so it starts on the first one.
   var MUSIC_TRACKS = [
     ['distance', '~:Distance:~'], ['siren', '~:Siren:~'], ['dead-halls', '~:Dead Halls:~'], ['phase-distorter', '~:Phase Distorter:~'],
@@ -2001,13 +2003,35 @@
     ['battle-of-the-bits', '~:Battle of the Bits:~'], ['strobe-redux', '~:Strobe Redux:~'],
   ];
   var _music = (function() {
-    var VOL = 0.38, el = null, order = [], pos = -1, vol = 0, unlocked = false, fails = 0, quietT = 0;
+    var VOL = 0.38, VOL_GAME = 0.28;
+    var LISTS = {
+      menu:    MUSIC_TRACKS.map(function(t, i) { return i; }),
+      explore: [0],                                          // Distance
+      boss:    [4],                                          // Bossfight
+      fight:   MUSIC_TRACKS.map(function(t, i) { return i; }).filter(function(i) { return i !== 0 && i !== 4; })
+    };
+    var el = null, list = null, order = [], pos = -1, vol = 0, unlocked = false, fails = 0, quietT = 0, pending = null, fightT = 0;
     var nowEl = document.getElementById('music-now'), btn = document.getElementById('music-toggle');
+    var INGAME = { playing: 1, paused: 1, docked: 1, briefing: 1, jumping: 1, finisher: 1, levelcomplete: 1, over: 1 };
     function musicOff() { try { return localStorage.getItem('sa_music') === '0'; } catch (e) { return false; } }
-    function wanted() { return unlocked && !musicOff() && !ssIsMuted() && (gameState === 'home' || gameState === 'menu') && fails < MUSIC_TRACKS.length; }
+    function enabled() { return unlocked && !musicOff() && !ssIsMuted() && fails < MUSIC_TRACKS.length; }
+    // Which playlist fits right now (null = silence)
+    function want() {
+      if (!enabled()) return null;
+      if (gameState === 'home' || gameState === 'menu') return 'menu';
+      if (!INGAME[gameState]) return list;                    // other screens: keep what's on
+      if (gameMode === 'campaign' && campaignLevel === CAMPAIGN_MAX) return 'boss';
+      if (gameMode === 'explore') {
+        var hot = _explore.inDuel();
+        if (!hot) for (var i = 0; i < enemies.length; i++) if (!enemies[i].userData.isRemote && enemies[i].position.distanceTo(camera.position) < 700) { hot = true; break; }
+        fightT = hot ? 6 : Math.max(0, fightT - 0.1);          // stay on the fight music a few s after it ends
+        return fightT > 0 ? 'fight' : 'explore';
+      }
+      return 'fight';
+    }
     function shuffle() {
-      var last = order[order.length - 1];
-      order = MUSIC_TRACKS.map(function(t, i) { return i; });
+      var last = order[order.length - 1], L = LISTS[list];
+      order = L.slice();
       for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
       if (order.length > 1 && order[0] === last) { order.push(order.shift()); }      // no repeat across a reshuffle
       pos = -1;
@@ -2019,27 +2043,32 @@
         el.addEventListener('playing', function() { fails = 0; label(); });
         el.addEventListener('error', function() { fails++; if (fails < MUSIC_TRACKS.length) next(); else label(); });   // missing file: skip it
       }
+      if (!list) return;
       if (++pos >= order.length) shuffle(), pos = 0;
       el.src = 'music/' + MUSIC_TRACKS[order[pos]][0] + '.mp3';
-      if (wanted()) el.play().catch(function() {});
+      if (want()) el.play().catch(function() {});
       label();
     }
+    function start(name) { list = name; order = []; shuffle(); next(); }
     function label() {
       if (!nowEl) return;
-      var t = el && pos >= 0 && fails < MUSIC_TRACKS.length ? MUSIC_TRACKS[order[pos]][1] : '';
+      var t = el && pos >= 0 && order.length && fails < MUSIC_TRACKS.length ? MUSIC_TRACKS[order[pos]][1] : '';
       nowEl.textContent = t && !musicOff() && !ssIsMuted() ? '♪ ' + t + ' — lchavasse' : '';
     }
     function refreshBtn() { if (btn) btn.textContent = musicOff() ? 'Music: off' : 'Music: on'; label(); }
     function tick() {
-      var on = wanted(), dt = 0.1;
-      if (on && !el) next();
+      var w = want(), dt = 0.1;
+      if (w && w !== list) pending = w;
+      if (w && !el) { start(w); pending = null; }
       if (!el) return;
-      vol += Math.max(-dt / 1.2, Math.min(dt / 2.0, (on ? VOL : 0) - vol));     // 2 s fade in, 1.2 s fade out
+      var target = !w ? 0 : pending ? 0 : (gameState === 'home' || gameState === 'menu') ? VOL : gameState === 'paused' ? VOL_GAME * 0.5 : VOL_GAME;
+      vol += Math.max(-dt / 1.2, Math.min(dt / 2.0, target - vol));     // 2 s fade in, 1.2 s fade out
       try { el.volume = Math.max(0, Math.min(1, vol)); } catch (e) {}
-      if (on && el.paused && el.src) el.play().catch(function() {});
+      if (pending && (vol <= 0.01 || el.paused)) { var nx = pending; pending = null; start(nx); }
+      if (w && !pending && el.paused && el.src) el.play().catch(function() {});
       // iOS ignores .volume, so also pause once the fade-out time has passed
-      quietT = on ? 0 : quietT + dt;
-      if (!on && !el.paused && (vol <= 0.001 || quietT > 1.3)) el.pause();
+      quietT = w ? 0 : quietT + dt;
+      if (!w && !el.paused && (vol <= 0.001 || quietT > 1.3)) el.pause();
     }
     function unlock() { if (unlocked) return; unlocked = true; tick(); }
     ['pointerdown', 'keydown', 'touchend'].forEach(function(ev) { window.addEventListener(ev, unlock, true); });
@@ -2048,9 +2077,8 @@
       refreshBtn();
     });
     refreshBtn();
-    if (!order.length) shuffle();
     setInterval(tick, 100);
-    return { label: label, state: function() { return { unlocked: unlocked, playing: !!el && !el.paused, src: el && el.src, vol: vol, fails: fails, track: pos >= 0 ? MUSIC_TRACKS[order[pos]][1] : null }; },
+    return { label: label, state: function() { return { unlocked: unlocked, playing: !!el && !el.paused, src: el && el.src, vol: vol, fails: fails, list: list, pending: pending, track: pos >= 0 && order.length ? MUSIC_TRACKS[order[pos]][1] : null }; },
              skip: function() { if (el) next(); } };
   }());
 
@@ -13788,6 +13816,7 @@
       // test hooks
       _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
+      _spawnTest: function() { spawnEnemy(); enemies[enemies.length - 1].position.copy(camera.position).add(new THREE.Vector3(0, 0, -300)); },
       _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
