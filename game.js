@@ -1353,6 +1353,7 @@
   var chips = 0;
   var ownedParts = {};      // part id -> level (1..MAX_PART_LEVEL); owning a weapon allows any number of copies
   var build = null;         // { hull, core, wings, engine, weapons:[left id, right id] }
+  var skin = {};            // paint job (see PAINT_*); {} = factory colours
   var buildMaxHp = 100;     // hull HP of the equipped build before any mode scaling
   var mounts = [];          // compiled weapon mounts: { w, size, x, y, cd }
   var primaryMount = 0;     // the mount that owns the per-frame special logic (beams, lock-on, charges)
@@ -2106,6 +2107,15 @@
       .forEach(function(id) { o[id] = 1; });
     return o;
   }
+  // A build off the network: only parts this game knows (used to draw other pilots)
+  function _safeBuild(b) {
+    var S = STARTER_BUILD, ok = function(id, kind) { return typeof id === 'string' && _own(PART_BY_ID, id) && PART_BY_ID[id].kind === kind; };
+    b = b && typeof b === 'object' ? b : {};
+    var w = (Array.isArray(b.weapons) ? b.weapons : []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
+    while (w.length < 2) w.push('twin');
+    return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
+             engine: ok(b.engine, 'engine') ? b.engine : S.engine, weapons: w };
+  }
   function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, weapons:(b.weapons || []).slice() }; }
 
   // Only keep parts the player owns; fall back to the starter build. Older saves
@@ -2156,6 +2166,7 @@
       });
     }
     build = _sanitizeBuild(d.build);
+    skin = _cleanSkin(d.skin);
     applyShip();
     saveProgress(d.t || 0);          // normalise, but a fresh/empty save must not look newer than the cloud
   }
@@ -2164,7 +2175,7 @@
   function saveProgress(keepT) {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
-        chips: chips, ownedParts: ownedParts, build: build,
+        chips: chips, ownedParts: ownedParts, build: build, skin: skin,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
         t: keepT !== undefined ? keepT : Date.now(),
@@ -2607,7 +2618,7 @@
         _acx.state.eMsls.forEach(function(m) { m.tracking = false; });
         break;
       case 'decoy': {
-        var g = buildShipFromBuild(build, 0x55ddff).group;
+        var g = buildShipFromBuild(build, 0x55ddff, skin).group;
         g.position.copy(camera.position).addScaledVector(fwd, 10);
         var spd = Math.max(26, flight.vel.length());
         var vel = fwd.clone().multiplyScalar(spd);
@@ -4126,7 +4137,9 @@
       node('core', build.core) +
       node('wings', build.wings) +
       node('engine', build.engine) +
-      '<div class="ws-slots">' + slots + '</div>';
+      '<div class="ws-slots">' + slots + '</div>' +
+      '<button class="ws-node ws-paint' + (_wsSel.kind === 'paint' ? ' ws-sel' : '') + '" data-sel="paint">' +
+        '<span class="ws-node-lbl">PAINT</span><span class="ws-node-name">' + _liveryName() + '</span><span class="ws-node-lv">FREE</span></button>';
   }
 
   function _renderStats() {
@@ -4147,6 +4160,8 @@
 
   function _renderList() {
     var kind = _wsSel.kind, list, size = null, html = '';
+    hangarEl.classList.toggle('ws-painting', kind === 'paint');
+    if (kind === 'paint') { _renderPaint(); return; }
     if (kind === 'core') list = CORES;
     else if (kind === 'hull') list = HULLS;
     else if (kind === 'wings') list = WINGS;
@@ -4226,11 +4241,11 @@
         requestAnimationFrame(spin);
       }());
     }
-    var key = JSON.stringify(build);
+    var key = JSON.stringify(build) + _skinKey(skin);
     if (key === _wsPrev.key) return;
     _wsPrev.key = key;
     if (_wsPrev.ship) _wsPrev.pivot.remove(_wsPrev.ship);
-    _wsPrev.ship = buildShipFromBuild(build, 0xc0392b).group;
+    _wsPrev.ship = buildShipFromBuild(build, 0xc0392b, skin).group;
     _wsPrev.pivot.add(_wsPrev.ship);
   }
 
@@ -4257,9 +4272,108 @@
     renderHangar();
   });
 
+  // ── Workshop: paint shop (free; selected from the PAINT node) ──────────────
+  function _liveryName() {
+    var k = _skinKey(skin);
+    for (var i = 0; i < PAINT_PRESETS.length; i++) if (_skinKey(PAINT_PRESETS[i][1]) === k) return PAINT_PRESETS[i][0];
+    return 'CUSTOM';
+  }
+  function _thumb(t) { return t._url || (t._url = t._canvas.toDataURL()); }
+  function _renderPaint() {
+    var sk = skin, h = '';
+    function sec(title, body) { return '<div class="pt-sec"><div class="pt-h">' + title + '</div>' + body + '</div>'; }
+    function swatches(slot, stock) {
+      var cur = sk[slot], out = '';
+      out += '<button class="pt-def' + (!cur ? ' on' : '') + '" data-act="pcol" data-slot="' + slot + '" data-col="">' + (stock || 'STOCK') + '</button>';
+      PAINT_SWATCHES.forEach(function(c) {
+        out += '<button class="pt-c' + (cur === c ? ' on' : '') + '" style="background:' + c + '" data-act="pcol" data-slot="' + slot + '" data-col="' + c + '" aria-label="' + c + '"></button>';
+      });
+      var custom = cur && PAINT_SWATCHES.indexOf(cur) < 0;
+      out += '<label class="pt-pick' + (custom ? ' on' : '') + '" title="Custom colour"' + (custom ? ' style="background:' + cur + '"' : '') + '>' +
+             '<input type="color" data-slot="' + slot + '" value="' + (cur || '#b5bac1') + '">+</label>';
+      return '<div class="pt-sw">' + out + '</div>';
+    }
+    function row(label, body) { return '<div class="pt-row"><span class="pt-lbl">' + label + '</span>' + body + '</div>'; }
+    function tiles(act, lib, cur, thumb) {
+      var out = '<button class="pt-tile' + (!cur ? ' on' : '') + '" data-act="' + act + '" data-id=""><span class="pt-none">∅</span><b>NONE</b></button>';
+      Object.keys(lib).forEach(function(id) {
+        out += '<button class="pt-tile' + (cur === id ? ' on' : '') + '" data-act="' + act + '" data-id="' + id + '"><img alt="" src="' + thumb(id) + '"><b>' + lib[id] + '</b></button>';
+      });
+      return '<div class="pt-tiles">' + out + '</div>';
+    }
+    var hullCol = _hx(sk.hull, 0xb5bac1);
+    h += sec('LIVERIES', '<div class="pt-chips">' + PAINT_PRESETS.map(function(p, i) {
+      return '<button class="pt-chip' + (_liveryName() === p[0] ? ' on' : '') + '" data-act="ppre" data-i="' + i + '">' + p[0] + '</button>';
+    }).join('') + '<button class="pt-chip pt-rand" data-act="prand">⚄ RANDOMIZE</button></div>');
+    h += sec('COLOURS', PAINT_SLOTS.map(function(s) { return row(s[1], swatches(s[0])); }).join(''));
+    h += sec('FINISH', '<div class="pt-chips">' + Object.keys(PAINT_FINISH).map(function(id) {
+      return '<button class="pt-chip' + ((sk.finish || 'satin') === id ? ' on' : '') + '" data-act="pfin" data-id="' + id + '">' + PAINT_FINISH[id].name + '</button>';
+    }).join('') + '</div>');
+    h += sec('PATTERN', tiles('ppat', PAINT_PATTERNS, sk.pattern, function(id) { return _thumb(_patternTex(id, hullCol, sk.patternCol || '#2a2c31')); }) +
+             (sk.pattern ? row('PATTERN COLOUR', swatches('patternCol')) : ''));
+    h += sec('WING EMBLEM', tiles('pemb', PAINT_EMBLEMS, sk.emblem, function(id) { return _thumb(_emblemTex(id, '#e7eaee')); }) +
+             (sk.emblem ? row('EMBLEM COLOUR', swatches('emblemCol', 'WHITE')) : ''));
+    h += sec('NOSE ART', tiles('pnose', PAINT_NOSE, sk.nose, function(id) { return _thumb(_noseTex(id, false)); }));
+    h += sec('HULL NUMBER', '<div class="pt-chips"><button class="pt-chip' + (sk.num == null ? ' on' : '') + '" data-act="pnum" data-n="">NONE</button>' +
+             '<input id="pt-num" type="number" min="0" max="99" inputmode="numeric" placeholder="00–99" value="' + (sk.num == null ? '' : sk.num) + '"></div>' +
+             (sk.num != null ? row('NUMBER COLOUR', swatches('numCol', 'WHITE')) : ''));
+    h += '<div class="pt-note">Paint is free. Other pilots see it in explore, ranked and 5v5; in team battles your stripes show your team colour.</div>';
+    document.getElementById('ws-list-title').textContent = 'PAINT SHOP — ' + _liveryName();
+    // keep the scroll position when the panel redraws after each pick
+    var list = document.getElementById('ws-list'), body = document.getElementById('ws-body'), y1 = list.scrollTop, y2 = body.scrollTop;
+    list.innerHTML = h;
+    list.scrollTop = y1; body.scrollTop = y2;
+  }
+  function _setSkin(ns, keepList) {
+    skin = _cleanSkin(ns);
+    saveProgress();
+    applyShip();                     // menu showcase + chase-cam ship
+    _renderPreview();
+    if (!keepList) { _renderPaint(); _renderSchematic(); }
+  }
+  function _paintAct(btn) {
+    var a = btn.dataset.act, ns = JSON.parse(JSON.stringify(skin)), pick = function(l) { return l[Math.floor(Math.random() * l.length)]; };
+    if (a === 'pcol') { if (btn.dataset.col) ns[btn.dataset.slot] = btn.dataset.col; else delete ns[btn.dataset.slot]; }
+    else if (a === 'pfin') ns.finish = btn.dataset.id;
+    else if (a === 'ppat') { if (btn.dataset.id) ns.pattern = btn.dataset.id; else delete ns.pattern; }
+    else if (a === 'pemb') { if (btn.dataset.id) ns.emblem = btn.dataset.id; else delete ns.emblem; }
+    else if (a === 'pnose') { if (btn.dataset.id) ns.nose = btn.dataset.id; else delete ns.nose; }
+    else if (a === 'pnum') delete ns.num;
+    else if (a === 'ppre') ns = JSON.parse(JSON.stringify(PAINT_PRESETS[+btn.dataset.i][1]));
+    else if (a === 'prand') {
+      ns = { hull: pick(PAINT_SWATCHES), accent: pick(PAINT_SWATCHES), stripe: pick(PAINT_SWATCHES), trim: pick(PAINT_SWATCHES),
+             glow: pick(PAINT_SWATCHES), finish: pick(Object.keys(PAINT_FINISH)) };
+      if (Math.random() < 0.45) { ns.pattern = pick(Object.keys(PAINT_PATTERNS)); ns.patternCol = pick(PAINT_SWATCHES); }
+      if (Math.random() < 0.75) { ns.emblem = pick(Object.keys(PAINT_EMBLEMS)); ns.emblemCol = pick(PAINT_SWATCHES); }
+      if (Math.random() < 0.35) ns.nose = pick(Object.keys(PAINT_NOSE));
+      if (Math.random() < 0.5) { ns.num = Math.floor(Math.random() * 100); ns.numCol = pick(PAINT_SWATCHES); }
+    } else return false;
+    _setSkin(ns);
+    return true;
+  }
+  (function() {
+    var list = document.getElementById('ws-list');
+    // Custom colour: preview while dragging, redraw the panel when it's picked
+    list.addEventListener('input', function(e) {
+      var t = e.target;
+      if (t.type === 'color' && t.dataset.slot) { var ns = JSON.parse(JSON.stringify(skin)); ns[t.dataset.slot] = t.value; _setSkin(ns, true); }
+    });
+    list.addEventListener('change', function(e) {
+      var t = e.target, ns;
+      if (t.type === 'color' && t.dataset.slot) { ns = JSON.parse(JSON.stringify(skin)); ns[t.dataset.slot] = t.value; _setSkin(ns); }
+      else if (t.id === 'pt-num') {
+        ns = JSON.parse(JSON.stringify(skin));
+        var n = parseInt(t.value, 10);
+        if (n >= 0 && n <= 99) ns.num = n; else delete ns.num;
+        _setSkin(ns);
+      }
+    });
+  }());
+
   document.getElementById('ws-list').addEventListener('click', function(e) {
     var btn = e.target.closest('[data-act]');
     if (!btn || btn.disabled) return;
+    if (_wsSel.kind === 'paint') { _paintAct(btn); return; }
     var act = btn.dataset.act, id = btn.dataset.id, p = id && PART_BY_ID[id];
     if (act === 'size') {
       _wsSel.size = btn.dataset.size;
@@ -4481,7 +4595,7 @@
       var msg; try { msg = JSON.parse(ev.data); } catch(e) { return; }
       switch (msg.type) {
         case 'auth_ok':
-          _stellarWS.send(JSON.stringify({ type:'join', game:'stellar' }));
+          _stellarWS.send(JSON.stringify({ type:'join', game:'stellar', build:_buildForServer(), skin:skin }));
           break;
         case 'auth_err':
           _stellarFallbackLocal();
@@ -5787,18 +5901,267 @@
 
   // Builds a ship from a player-style build. Returns { group, eng (shared
   // exhaust material, recoloured by the game loop), shield }.
-  function buildShipFromBuild(b, stripeCol) {
+  // ── Paint shop: skins (colours, finish, pattern, decals) ────────────────────
+  // A skin is all-optional: {} is the factory look. Every field is checked
+  // against this library, so a skin off the network can only pick from it.
+  // Patterns and decals are drawn on canvases at runtime (no image files).
+  var PAINT_SWATCHES = ['#e7eaee', '#b5bac1', '#6c757f', '#2a2c31', '#111316', '#8e1b1b', '#c0392b', '#e5484d', '#f0a83a', '#f2d23c', '#c8b48a',
+                        '#7a5c3a', '#3f5a3a', '#5bbf7a', '#4fd1c5', '#5aa9d6', '#2756a8', '#1b2a4a', '#9d8cd9', '#5a2a82', '#ff7ab8'];
+  var PAINT_SLOTS = [['hull', 'HULL'], ['accent', 'PANELS'], ['stripe', 'STRIPES'], ['trim', 'TRIM'], ['glow', 'ENGINE GLOW']];
+  var PAINT_FINISH = { matte: { name: 'MATTE', r: 0.88, m: 0.12 }, satin: { name: 'SATIN', r: 0.62, m: 0.35 },
+                       gloss: { name: 'GLOSS', r: 0.3, m: 0.28 }, metal: { name: 'METALLIC', r: 0.34, m: 0.72 } };
+  var PAINT_PATTERNS = { camo: 'CAMO', splinter: 'SPLINTER', digital: 'DIGITAL', hazard: 'HAZARD', tiger: 'TIGER', carbon: 'CARBON' };
+  var PAINT_EMBLEMS = { chevron: 'CHEVRON', star: 'STAR', roundel: 'ROUNDEL', bolt: 'BOLT', shield: 'SHIELD', skull: 'SKULL',
+                        wings: 'WINGS', claw: 'CLAW', spade: 'ACE', reticle: 'RETICLE' };
+  var PAINT_NOSE = { shark: 'SHARK MOUTH', eyes: 'WAR EYE', flames: 'FLAMES', tally: 'KILL TALLY', checker: 'CHECKER' };
+  var PAINT_PRESETS = [
+    ['FACTORY', {}],
+    ['INTERCEPTOR', { hull: '#e7eaee', accent: '#2756a8', stripe: '#2756a8', trim: '#5aa9d6', glow: '#5aa9d6', finish: 'gloss', emblem: 'chevron', emblemCol: '#2756a8', num: 7, numCol: '#2756a8' }],
+    ['BLACK OPS', { hull: '#2a2c31', accent: '#111316', stripe: '#c0392b', trim: '#6c757f', glow: '#e5484d', finish: 'matte', emblem: 'skull', emblemCol: '#b5bac1', num: 13, numCol: '#6c757f' }],
+    ['DESERT RAT', { hull: '#c8b48a', accent: '#7a5c3a', stripe: '#7a5c3a', trim: '#3f5a3a', finish: 'matte', pattern: 'camo', patternCol: '#7a5c3a', emblem: 'roundel', emblemCol: '#3f5a3a' }],
+    ['ARCTIC', { hull: '#e7eaee', accent: '#6c757f', stripe: '#5aa9d6', trim: '#b5bac1', glow: '#4fd1c5', pattern: 'digital', patternCol: '#b5bac1', emblem: 'star', emblemCol: '#5aa9d6' }],
+    ['HORNET', { hull: '#f2d23c', accent: '#111316', stripe: '#111316', trim: '#111316', glow: '#f0a83a', finish: 'gloss', pattern: 'hazard', patternCol: '#111316', nose: 'eyes', emblem: 'bolt', emblemCol: '#e7eaee' }],
+    ['CRIMSON ACE', { hull: '#8e1b1b', accent: '#2a2c31', stripe: '#e7eaee', trim: '#f0a83a', glow: '#f0a83a', finish: 'gloss', nose: 'shark', emblem: 'spade', emblemCol: '#e7eaee', num: 1, numCol: '#e7eaee' }],
+    ['NEBULA', { hull: '#5a2a82', accent: '#1b2a4a', stripe: '#4fd1c5', trim: '#9d8cd9', glow: '#4fd1c5', finish: 'metal', pattern: 'splinter', patternCol: '#1b2a4a', emblem: 'wings', emblemCol: '#4fd1c5' }],
+    ['TIGER', { hull: '#f0a83a', accent: '#2a2c31', stripe: '#111316', trim: '#111316', glow: '#f2d23c', pattern: 'tiger', patternCol: '#111316', nose: 'shark', emblem: 'claw', emblemCol: '#111316' }],
+  ];
+  var _HEX = /^#[0-9a-f]{6}$/i, _INK = '#111316';
+  function _own(o, k) { return typeof k === 'string' && Object.prototype.hasOwnProperty.call(o, k); }
+  function _cleanSkin(s) {
+    var o = {};
+    if (!s || typeof s !== 'object') return o;
+    ['hull', 'accent', 'stripe', 'trim', 'glow', 'patternCol', 'emblemCol', 'numCol'].forEach(function(k) {
+      if (_own(s, k) && typeof s[k] === 'string' && _HEX.test(s[k])) o[k] = s[k].toLowerCase();
+    });
+    if (_own(PAINT_FINISH, s.finish)) o.finish = s.finish;
+    if (_own(PAINT_PATTERNS, s.pattern)) o.pattern = s.pattern;
+    if (_own(PAINT_EMBLEMS, s.emblem)) o.emblem = s.emblem;
+    if (_own(PAINT_NOSE, s.nose)) o.nose = s.nose;
+    if (_own(s, 'num') && typeof s.num === 'number' && s.num >= 0 && s.num <= 99) o.num = Math.floor(s.num);
+    return o;
+  }
+  function _hx(s, d) { return s ? parseInt(s.slice(1), 16) : d; }
+  function _css(n) { return '#' + ('00000' + n.toString(16)).slice(-6); }
+  function _rng(seed) { var s = seed % 2147483647 || 1; return function() { s = (s * 16807) % 2147483647; return (s - 1) / 2147483646; }; }
+
+  var _paintTex = {};
+  function _canvasTex(key, w, h, draw) {
+    if (_paintTex[key]) return _paintTex[key];
+    var c = document.createElement('canvas'); c.width = w; c.height = h;
+    draw(c.getContext('2d'), w, h);
+    var t = new THREE.CanvasTexture(c); t.anisotropy = 4; t._canvas = c;
+    return (_paintTex[key] = t);
+  }
+  function _poly(x, pts) { x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) x.lineTo(pts[i][0], pts[i][1]); x.closePath(); }
+  // Draw a shape 9 times around the tile so patterns wrap without seams
+  function _wrap(x, w, h, fn) { for (var i = -1; i <= 1; i++) for (var j = -1; j <= 1; j++) { x.save(); x.translate(i * w, j * h); fn(); x.restore(); } }
+
+  var PATTERN_DRAW = {
+    camo: function(x, w, h, r) {
+      for (var i = 0; i < 22; i++) {
+        var cx = r() * w, cy = r() * h, rr = 16 + r() * 30, pts = [];
+        for (var a = 0; a < 9; a++) { var ang = a / 9 * Math.PI * 2, rad = rr * (0.55 + r() * 0.7); pts.push([cx + Math.cos(ang) * rad * 1.4, cy + Math.sin(ang) * rad]); }
+        _wrap(x, w, h, function() { x.beginPath(); x.moveTo((pts[0][0] + pts[1][0]) / 2, (pts[0][1] + pts[1][1]) / 2);
+          for (var k = 1; k <= pts.length; k++) { var p = pts[k % pts.length], q = pts[(k + 1) % pts.length]; x.quadraticCurveTo(p[0], p[1], (p[0] + q[0]) / 2, (p[1] + q[1]) / 2); }
+          x.fill(); });
+      }
+    },
+    splinter: function(x, w, h, r) {
+      for (var i = 0; i < 16; i++) {
+        var cx = r() * w, cy = r() * h, ang = r() * Math.PI, len = 40 + r() * 60, wid = 10 + r() * 22;
+        var dx = Math.cos(ang), dy = Math.sin(ang), pts = [[cx - dx * len, cy - dy * len], [cx - dy * wid, cy + dx * wid], [cx + dx * len * 0.8, cy + dy * len * 0.8], [cx + dy * wid * 0.6, cy - dx * wid * 0.6]];
+        _wrap(x, w, h, function() { _poly(x, pts); x.fill(); });
+      }
+    },
+    digital: function(x, w, h, r) {
+      var c = 16;
+      for (var i = 0; i < 70; i++) {
+        var gx = Math.floor(r() * w / c) * c, gy = Math.floor(r() * h / c) * c, bw = c * (1 + Math.floor(r() * 3)), bh = c * (1 + Math.floor(r() * 2));
+        _wrap(x, w, h, function() { x.fillRect(gx, gy, bw, bh); });
+      }
+    },
+    hazard: function(x, w, h) {
+      for (var i = -h; i < w + h; i += 64) _poly(x, [[i, 0], [i + 32, 0], [i + 32 - h, h], [i - h, h]]), x.fill();
+    },
+    tiger: function(x, w, h, r) {
+      for (var i = 0; i < 9; i++) {
+        var x0 = i / 9 * w + r() * 10, sw = 6 + r() * 10, bend = (r() - 0.5) * 40;
+        _wrap(x, w, h, function() {
+          x.beginPath(); x.moveTo(x0, -4);
+          x.bezierCurveTo(x0 + bend, h * 0.3, x0 - bend, h * 0.6, x0 + sw * 0.3, h + 4);
+          x.bezierCurveTo(x0 - bend + sw, h * 0.6, x0 + bend + sw, h * 0.3, x0 + sw, -4);
+          x.fill();
+        });
+      }
+    },
+    carbon: function(x, w, h) {
+      x.globalAlpha = 0.55;
+      for (var i = 0; i < w; i += 16) for (var j = 0; j < h; j += 16) {
+        var g = x.createLinearGradient(i, j, ((i + j) / 16) % 2 ? i + 16 : i, ((i + j) / 16) % 2 ? j : j + 16);
+        g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, x.fillStyle); var keep = x.fillStyle;
+        x.fillStyle = g; x.fillRect(i, j, 16, 16); x.fillStyle = keep;
+      }
+      x.globalAlpha = 1;
+    },
+  };
+
+  // Emblems: 256x256, filled in the chosen colour with a dark outline
+  function _sh(x, c, path) { x.lineJoin = 'round'; x.lineWidth = 14; x.strokeStyle = _INK; path(); x.stroke(); x.fillStyle = c; path(); x.fill(); }
+  var EMBLEM_DRAW = {
+    chevron: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[36, 44], [128, 116], [220, 44], [220, 96], [128, 168], [36, 96]]); });
+      _sh(x, c, function() { _poly(x, [[56, 140], [128, 196], [200, 140], [200, 176], [128, 232], [56, 176]]); });
+    },
+    star: function(x, c) {
+      _sh(x, c, function() { var p = []; for (var i = 0; i < 10; i++) { var a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 46 : 112; p.push([128 + Math.cos(a) * r, 136 + Math.sin(a) * r]); } _poly(x, p); });
+    },
+    roundel: function(x, c) {
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 128, 108, 0, Math.PI * 2); });
+      x.fillStyle = _INK; x.beginPath(); x.arc(128, 128, 74, 0, Math.PI * 2); x.fill();
+      x.fillStyle = c; x.beginPath(); x.arc(128, 128, 42, 0, Math.PI * 2); x.fill();
+    },
+    bolt: function(x, c) { _sh(x, c, function() { _poly(x, [[156, 14], [58, 142], [118, 142], [92, 244], [200, 100], [138, 100], [178, 14]]); }); },
+    shield: function(x, c) {
+      x.save(); x.translate(26, 12); x.scale(3.2, 3.2);
+      var p = new Path2D('M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z');
+      x.lineJoin = 'round'; x.lineWidth = 4.4; x.strokeStyle = _INK; x.stroke(p); x.fillStyle = c; x.fill(p);
+      x.lineWidth = 5; x.strokeStyle = _INK; x.stroke(new Path2D('M14 30 32 44 50 30')); x.lineWidth = 3; x.globalAlpha = 0.6; x.stroke(new Path2D('M14 20 32 33 50 20'));
+      x.restore();
+    },
+    skull: function(x, c) {
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 108, 84, Math.PI * 0.8, Math.PI * 2.2); x.lineTo(176, 214); x.lineTo(80, 214); x.closePath(); });
+      x.fillStyle = _INK;
+      [[94, 112], [162, 112]].forEach(function(e) { x.beginPath(); x.ellipse(e[0], e[1], 24, 28, 0, 0, Math.PI * 2); x.fill(); });
+      _poly(x, [[128, 140], [114, 168], [142, 168]]); x.fill();
+      for (var i = 0; i < 4; i++) x.fillRect(96 + i * 19, 186, 6, 28);
+    },
+    wings: function(x, c) {
+      [-1, 1].forEach(function(s) {
+        for (var i = 0; i < 4; i++) _sh(x, c, function() { _poly(x, [[128 + s * 26, 98 + i * 17], [128 + s * (122 - i * 16), 84 + i * 26], [128 + s * (110 - i * 16), 104 + i * 26], [128 + s * 26, 116 + i * 17]]); });
+      });
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 124, 36, 0, Math.PI * 2); });
+      x.fillStyle = _INK; x.beginPath(); x.arc(128, 124, 14, 0, Math.PI * 2); x.fill();
+    },
+    claw: function(x, c) {
+      for (var i = 0; i < 3; i++) _sh(x, c, function() { var o = i * 52; x.beginPath(); x.moveTo(70 + o, 24); x.quadraticCurveTo(100 + o, 120, 60 + o, 236); x.quadraticCurveTo(122 + o, 130, 96 + o, 24); x.closePath(); });
+    },
+    spade: function(x, c) {
+      _sh(x, c, function() {
+        x.beginPath(); x.moveTo(128, 20); x.bezierCurveTo(150, 70, 232, 110, 218, 162); x.bezierCurveTo(206, 204, 152, 196, 138, 170);
+        x.lineTo(164, 236); x.lineTo(92, 236); x.lineTo(118, 170); x.bezierCurveTo(104, 196, 50, 204, 38, 162); x.bezierCurveTo(24, 110, 106, 70, 128, 20); x.closePath();
+      });
+    },
+    reticle: function(x, c) {
+      x.lineWidth = 34; x.strokeStyle = _INK; x.beginPath(); x.arc(128, 128, 82, 0, Math.PI * 2); x.stroke();
+      x.lineWidth = 20; x.strokeStyle = c; x.beginPath(); x.arc(128, 128, 82, 0, Math.PI * 2); x.stroke();
+      [[118, 6, 20, 70], [118, 180, 20, 70], [6, 118, 70, 20], [180, 118, 70, 20]].forEach(function(r) { _sh(x, c, function() { x.beginPath(); x.rect(r[0], r[1], r[2], r[3]); }); });
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 128, 16, 0, Math.PI * 2); });
+    },
+  };
+  // Nose art: 512x256 with the ship's nose on the LEFT edge (mirrored for the other side)
+  function _q(t, a, b, c) { var u = 1 - t; return u * u * a + 2 * u * t * b + t * t * c; }
+  var NOSE_DRAW = {
+    shark: function(x) {
+      var ux = [18, 210, 410], uy = [92, 62, 128], ly = [184, 214, 128];
+      x.beginPath(); x.moveTo(ux[0], uy[0]); x.quadraticCurveTo(ux[1], uy[1], ux[2], uy[2]); x.quadraticCurveTo(ux[1], ly[1], ux[0], ly[0]); x.closePath();
+      x.fillStyle = '#4a0b0b'; x.fill(); x.lineWidth = 8; x.strokeStyle = _INK; x.stroke();
+      x.fillStyle = '#f4f1ea'; x.strokeStyle = _INK; x.lineWidth = 2.5;
+      for (var i = 0; i < 11; i++) {
+        var t0 = i / 12, t1 = (i + 1) / 12, sz = 30 * (1 - t0 * 0.7);
+        var a = [_q(t0, ux[0], ux[1], ux[2]), _q(t0, uy[0], uy[1], uy[2])], b = [_q(t1, ux[0], ux[1], ux[2]), _q(t1, uy[0], uy[1], uy[2])];
+        _poly(x, [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + sz]]); x.fill(); x.stroke();
+        a = [_q(t0, ux[0], ux[1], ux[2]), _q(t0, ly[0], ly[1], ly[2])]; b = [_q(t1, ux[0], ux[1], ux[2]), _q(t1, ly[0], ly[1], ly[2])];
+        _poly(x, [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sz]]); x.fill(); x.stroke();
+      }
+      x.fillStyle = '#f4f1ea'; x.beginPath(); x.arc(440, 66, 22, 0, Math.PI * 2); x.fill(); x.lineWidth = 6; x.stroke();
+      x.fillStyle = _INK; x.beginPath(); x.arc(434, 68, 10, 0, Math.PI * 2); x.fill();
+      x.lineWidth = 9; x.beginPath(); x.moveTo(412, 38); x.lineTo(468, 52); x.stroke();
+    },
+    eyes: function(x) {
+      x.beginPath(); x.moveTo(40, 136); x.quadraticCurveTo(150, 50, 270, 120); x.quadraticCurveTo(150, 200, 40, 136); x.closePath();
+      x.fillStyle = '#f4f1ea'; x.fill(); x.lineWidth = 9; x.strokeStyle = _INK; x.stroke();
+      x.fillStyle = '#c0392b'; x.beginPath(); x.arc(146, 128, 40, 0, Math.PI * 2); x.fill();
+      x.fillStyle = _INK; x.beginPath(); x.arc(146, 128, 20, 0, Math.PI * 2); x.fill();
+      x.fillStyle = _INK; _poly(x, [[24, 96], [290, 70], [296, 96], [30, 118]]); x.fill();
+    },
+    flames: function(x) {
+      [['#c0392b', 1], ['#f0a83a', 0.74], ['#f2d23c', 0.48]].forEach(function(L, k) {
+        var r = _rng(31 + k);
+        for (var i = 0; i < 6; i++) {
+          var y0 = 52 + i * 31, len = (300 + r() * 180) * L[1], wob = 18 + r() * 16;
+          x.beginPath(); x.moveTo(0, y0 - 22 * L[1] - 6);
+          x.bezierCurveTo(len * 0.35, y0 - 30 - wob, len * 0.6, y0 + wob, len, y0 - 8);
+          x.bezierCurveTo(len * 0.6, y0 + 10 + wob, len * 0.3, y0 + 26, 0, y0 + 22 * L[1] + 6);
+          x.closePath(); x.fillStyle = L[0]; x.fill();
+          if (!k) { x.lineWidth = 5; x.strokeStyle = _INK; x.stroke(); x.fill(); }
+        }
+      });
+    },
+    tally: function(x) {
+      for (var row = 0; row < 3; row++) for (var i = 0; i < 6; i++) {
+        var cx = 60 + i * 52, cy = 66 + row * 62;
+        x.fillStyle = _INK; x.beginPath(); x.arc(cx, cy, 15, 0, Math.PI * 2); x.fill(); x.fillRect(cx - 24, cy - 20, 9, 40); x.fillRect(cx + 15, cy - 20, 9, 40);
+        x.fillStyle = '#e7eaee'; x.beginPath(); x.arc(cx, cy, 10, 0, Math.PI * 2); x.fill(); x.fillRect(cx - 21, cy - 17, 4, 34); x.fillRect(cx + 18, cy - 17, 4, 34);
+      }
+    },
+    checker: function(x) {
+      for (var i = 0; i < 8; i++) for (var j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#e7eaee' : _INK; x.fillRect(16 + i * 40, j * 64, 40, 64); }
+      x.fillStyle = _INK; x.fillRect(336, 0, 10, 256);
+    },
+  };
+  function _patternTex(id, base, col) {
+    var t = _canvasTex('p|' + id + '|' + base + '|' + col, 256, 256, function(x, w, h) {
+      x.fillStyle = _css(base); x.fillRect(0, 0, w, h); x.fillStyle = col; x.strokeStyle = col;
+      PATTERN_DRAW[id](x, w, h, _rng(7 + id.length * 131));
+    });
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  }
+  function _emblemTex(id, col) { return _canvasTex('e|' + id + '|' + col, 256, 256, function(x) { EMBLEM_DRAW[id](x, col); }); }
+  function _noseTex(id, flip) {
+    return _canvasTex('n|' + id + (flip ? '|f' : ''), 512, 256, function(x, w) { if (flip) { x.translate(w, 0); x.scale(-1, 1); } NOSE_DRAW[id](x); });
+  }
+  function _numberTex(n, col) {
+    return _canvasTex('#|' + n + '|' + col, 256, 256, function(x) {
+      var s = (n < 10 ? '0' : '') + n;
+      x.font = '700 190px "Barlow Condensed", "Arial Narrow", sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineJoin = 'round'; x.lineWidth = 16; x.strokeStyle = _INK; x.strokeText(s, 128, 136); x.fillStyle = col; x.fillText(s, 128, 136);
+    });
+  }
+  function _decalMat(tex) {
+    if (!tex._mat) {
+      tex._mat = new THREE.MeshStandardMaterial({ map: tex, transparent: true, alphaTest: 0.3, roughness: 0.6, metalness: 0.15, depthWrite: false,
+                                                  polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      tex._mat._shared = true;
+    }
+    return tex._mat;
+  }
+  function _decal(tex, g) { var m = new THREE.Mesh(_geo('plane', function() { return new THREE.PlaneGeometry(1, 1); }), _decalMat(tex)); g.add(m); return m; }
+  function _paintMat(sk, hullCol, r, m) {
+    if (!sk.pattern) return _std(hullCol, r, m);
+    var pc = sk.patternCol || '#2a2c31';
+    return _mat('pat' + sk.pattern + hullCol + pc + r + m, function() {
+      return new THREE.MeshStandardMaterial({ map: _patternTex(sk.pattern, hullCol, pc), roughness: r, metalness: m });
+    });
+  }
+  function _skinKey(sk) { return JSON.stringify(_cleanSkin(sk)); }
+
+  function buildShipFromBuild(b, stripeCol, sk, iff) {
+    sk = sk || {};
     var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
     var eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion;
     var wings = PART_BY_ID[b.wings] || PART_BY_ID.sparrow;
     var g = new THREE.Group();
     var hs = HULL_STYLE[b.hull] || HULL_STYLE.frame;
-    var hull  = _std(core.dark || hs.dark ? 0x2a2c31 : 0xb5bac1, 0.62, 0.35);
-    var dark  = _std(0x4a4f57, 0.7, 0.45);
-    var trim  = _std(core.trim, 0.55, 0.25);
-    var stripe = _std(stripeCol || 0xc0392b, 0.55, 0.25);
+    // Paint: a skin overrides the factory colours; in team modes (iff) the
+    // stripes keep the team colour so friend and foe stay readable
+    var fin = _own(PAINT_FINISH, sk.finish) ? PAINT_FINISH[sk.finish] : PAINT_FINISH.satin;
+    var hull  = _paintMat(sk, _hx(sk.hull, core.dark || hs.dark ? 0x2a2c31 : 0xb5bac1), fin.r, fin.m);
+    var dark  = _std(_hx(sk.accent, 0x4a4f57), 0.7, 0.45);
+    var trim  = _std(_hx(sk.trim, core.trim), 0.55, 0.25);
+    var stripe = _std(iff || !sk.stripe ? (stripeCol || 0xc0392b) : _hx(sk.stripe), 0.55, 0.25);
     var glass = _mat('glass', function() { return new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.6, emissive: 0x0a2233, emissiveIntensity: 0.5 }); });
-    var engMat = _glow(eng.col);
+    var engCol = _hx(sk.glow, eng.col), engMat = _glow(engCol);
     var L = core.len, W = core.w, H = core.h;
 
     // Fuselage: main body, tapered nose, cockpit, spine and panel detail
@@ -5807,8 +6170,10 @@
     _part(G.cone(), dark, 0, 0, L * 0.8, 0, 0, 0, W * 0.45, W * 0.45, L * 0.14, g);
     _part(G.dome(), glass, 0, H * 0.45, L * 0.14, -0.15, 0, 0, W * 0.95, H * 0.9, W * 1.6, g);
     _part(G.box(), dark, 0, H * 0.55, -L * 0.12, 0, 0, 0, W * 0.35, H * 0.2, L * 0.4, g);           // dorsal spine
-    _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);         // squadron stripes
-    _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
+    if (!sk.nose || iff) {                                                                          // nose art replaces them
+      _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);       // squadron stripes
+      _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
+    }
     _part(G.box(), trim, 0, H * 0.51, L * 0.36, 0, 0, 0, W * 0.9, 0.02, L * 0.08, g);
     if (core.plates || hs.plates) [-1, 1].forEach(function(s) { _part(G.box(), dark, s * W * 0.7, 0, 0, 0, 0, 0, 0.12, H * 1.05, L * 0.5, g); });
     if (hs.belly) _part(G.box(), dark, 0, -H * 0.55, L * 0.05, 0, 0, 0, W * 1.2, H * 0.3, L * 0.6, g);          // armour keel
@@ -5821,10 +6186,11 @@
     if (core.coils) for (var c = 0; c < 3; c++) _part(G.ring(), trim, 0, H * 0.62, -L * 0.15 - c * 0.3, Math.PI / 2, 0, 0, W * 0.7, W * 0.7, W * 0.7, g);
 
     // Wings: layout from the wings part, hardpoints from its mount positions
-    var span = 2.2;
+    var span = 2.2, wingSpot = {};
     function wingPanel(side, y, rz, shape, sx, sz, mat) {
-      _part(shape === 'delta' ? G.delta() : G.wing(), mat || hull, side * W * 0.6, y, -L * 0.05, 0, side < 0 ? Math.PI : 0, side * rz,
+      var wm = _part(shape === 'delta' ? G.delta() : G.wing(), mat || hull, side * W * 0.6, y, -L * 0.05, 0, side < 0 ? Math.PI : 0, side * rz,
             sx, 1, sz, g);
+      if (!wingSpot[side]) wingSpot[side] = { mesh: wm, sx: sx, sz: sz };
       // stripe along the leading edge
       _part(G.box(), stripe, side * (W * 0.6 + sx * 0.5), y + 0.05, -L * 0.05 + sz * 0.2, 0, 0, side * rz, sx * 0.5, 0.02, 0.06, g);
     }
@@ -5841,6 +6207,30 @@
         break;
       default:         [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.1, 'wing', span, 1.5); });
     }
+    // Decals on the wing tops (what the chase camera sees): emblem on the left,
+    // hull number on the right; either one alone goes on both wings.
+    // Nose art goes on the fuselage sides.
+    var et = sk.emblem && EMBLEM_DRAW[sk.emblem] ? _emblemTex(sk.emblem, sk.emblemCol || '#e7eaee') : null;
+    var nt = sk.num != null && sk.num >= 0 ? _numberTex(sk.num, sk.numCol || '#e7eaee') : null;
+    [-1, 1].forEach(function(s) {
+      var ws = wingSpot[s], tex = s < 0 ? (et || nt) : (nt || et);
+      if (!ws || !tex) return;
+      ws.mesh.updateMatrix();
+      var d = _decal(tex, g), es = Math.min(ws.sx * 0.4, ws.sz * 0.6);
+      d.position.set(0.5, 0.1, 0.04).applyMatrix4(ws.mesh.matrix);
+      // face up the panel's normal, image top toward the nose
+      d.quaternion.copy(ws.mesh.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, s > 0 ? Math.PI : 0)));
+      d.scale.set(es, es, 1);
+    });
+    var sideX = (core.plates || hs.plates) ? W * 0.7 + 0.072 : W * 0.65 + 0.012;
+    if (sk.nose && NOSE_DRAW[sk.nose]) {
+      [-1, 1].forEach(function(s) {
+        var d = _decal(_noseTex(sk.nose, s < 0), g);
+        d.position.set(s * (Math.max(sideX, W * 0.67 + 0.006) + 0.004), -H * 0.04, L * 0.275 - H * 0.88);
+        d.rotation.set(0, s * Math.PI / 2, 0); d.scale.set(H * 1.7, H * 0.85, 1);
+      });
+    }
+
     // Weapons on their real hardpoints (mount x/y scaled onto the wing span)
     var wMat = _std(0x2b2f35, 0.5, 0.6);
     var muzzle = _glow(0xff4433);
@@ -5874,7 +6264,7 @@
       if (eng.vanes) for (var v = 0; v < 4; v++) _part(G.box(), dark, ex, ey, -L * 0.3 - eng.len * 0.55, 0, 0, v * Math.PI / 4, eng.r * 2.4, 0.04, 0.12, g);
       if (eng.rings) _part(G.ring(), engMat, ex, ey, -L * 0.3 - eng.len * 0.75, 0, 0, 0, eng.r * 1.5, eng.r * 1.5, eng.r * 1.5, g);
     }
-    return { group: g, eng: engMesh, engColor: eng.col };
+    return { group: g, eng: engMesh, engColor: engCol };
   }
 
   // Imperial-style hostiles. type: 'interceptor' (TIE-like) or 'striker' (twin-tail jet)
@@ -7744,7 +8134,7 @@
     function add(o) { root.add(o); return o; }
     function std(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.6, metalness: 0.5 }); }
     function darkShip() {
-      var g = buildShipFromBuild(build, 0xc0392b).group;
+      var g = buildShipFromBuild(build, 0xc0392b, skin).group;
       g.traverse(function(o) {                         // own darker materials (shared ones bloom to white)
         if (o.isMesh && o.material && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); }
       });
@@ -9418,10 +9808,10 @@
   }
 
   function _refreshPlayerShip(b) {
-    var key = JSON.stringify(b);
+    var key = JSON.stringify(b) + _skinKey(skin);
     if (_playerShip && key === _playerShipKey) return;
     if (_playerShip) scene.remove(_playerShip);
-    _playerShip = buildShipFromBuild(b, 0xc0392b).group;
+    _playerShip = buildShipFromBuild(b, 0xc0392b, skin).group;
     // In the bloom-lit arena the light hull blows out; give this copy its own
     // darker, rougher materials (the workshop/ally ships keep the shared ones)
     _playerShip.traverse(function(o) {
@@ -10508,7 +10898,7 @@
       if (!netOk()) return;
       net.on = true; net.you = 0;
       _net.connect();
-      if (_net.isReady()) _net.send({ type: 'ex_join', sys: sysIdx, build: build });
+      if (_net.isReady()) _net.send({ type: 'ex_join', sys: sysIdx, build: build, skin: skin });
     }
     function netLeave() {
       if (net.on && _net.isReady()) _net.send({ type: 'ex_leave' });
@@ -10523,19 +10913,11 @@
       _net.send(nOut);
     }
 
-    // A peer's build comes from the network: only draw parts this game knows
-    function peerBuild(b) {
-      var S = STARTER_BUILD, ok = function(id, kind) { return id && PART_BY_ID[id] && PART_BY_ID[id].kind === kind; };
-      b = b || {};
-      var w = (b.weapons || []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
-      while (w.length < 2) w.push('twin');
-      return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
-               engine: ok(b.engine, 'engine') ? b.engine : S.engine, weapons: w };
-    }
+    var peerBuild = _safeBuild;
     function addPeer(p) {
       if (net.peers[p.nid] || p.nid === net.you || (_displayName && p.name === _displayName)) return;
       var root = new THREE.Group(), model;
-      try { model = buildShipFromBuild(peerBuild(p.build), 0x7cc4ff); } catch (e) { model = buildShipFromBuild(STARTER_BUILD, 0x7cc4ff); }
+      try { model = buildShipFromBuild(peerBuild(p.build), 0x7cc4ff, _cleanSkin(p.skin)); } catch (e) { model = buildShipFromBuild(STARTER_BUILD, 0x7cc4ff); }
       model.group.quaternion.copy(peerFlip);               // model nose is +Z, flight nose is -Z
       root.add(model.group); root.visible = false; scene.add(root);
       net.peers[p.nid] = { nid: p.nid, name: String(p.name || 'Pilot'), root: root, buf: [], seen: 0 };
@@ -10786,7 +11168,7 @@
     _net.on('race_start', function(m) { if (net.on && st) startRace(m); });
     _net.on('race_prog', function(m) { if (net.race && net.race.rid === m.rid) net.race.rivalN = m.n; });
     _net.on('race_end', function(m) { if (net.on) endRace(m); });
-    _net.on('auth_ok', function() { if (net.on && st) { net.you = 0; _net.send({ type: 'ex_join', sys: net.sys, build: build }); if (gameState === 'docked') sendDocked(); } });
+    _net.on('auth_ok', function() { if (net.on && st) { net.you = 0; _net.send({ type: 'ex_join', sys: net.sys, build: build, skin: skin }); if (gameState === 'docked') sendDocked(); } });
     _net.on('_close', function() { if (!net.on) return; clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
 
     // ── Public ─────────────────────────────────────────────────────────────
@@ -10919,7 +11301,8 @@
     function makeShip(r) {
       var mine = r.team === myTeam(), col = mine ? 0x4aa8ff : 0xff4a3a;
       var root = new THREE.Group();
-      var model = buildShipFromBuild(_randomAllyBuild(), col);
+      // Their own ship and paint when the server sent it; stripes stay in team colours
+      var model = buildShipFromBuild(r.build ? _safeBuild(r.build) : _randomAllyBuild(), col, _cleanSkin(r.skin), true);
       model.group.quaternion.copy(flip);                    // model nose is +Z, flight nose is -Z
       root.add(model.group);
       var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
@@ -11595,7 +11978,7 @@
       show('search');
       // The ship you queue with is the ship you fly: locked until the match ends
       state.lock = build ? _copyBuild(build) : null;
-      _net.send({ type: 'ranked_queue_join', build: _buildForServer() });
+      _net.send({ type: 'ranked_queue_join', build: _buildForServer(), skin: skin });
     });
     el('rq-cancel').addEventListener('click', function() { _net.send({ type: 'ranked_queue_leave' }); hide(); });
 

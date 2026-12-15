@@ -6,6 +6,7 @@ const path   = require('path');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
+const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
 const { createExplore, SNAP_HZ: EX_HZ } = require('./server/explore.js');
@@ -177,6 +178,7 @@ function presenceChanged(u) { social.friendsOf(u).forEach(function (f) { if (soc
 // Casual rooms join their humans as 's<socket id>' (the lobby has its own
 // socket); ranked matches join players as 'u:<username>' on their main socket.
 const sync = createSync();
+const rankedLooks = new Map();   // user -> { build, skin } sent with ranked_queue_join
 setInterval(sync.tick, Math.round(1000 / SNAP_HZ));
 // Exploration lobbies + races (server/explore.js), keyed per socket
 const explore = createExplore({ blocked: function (a, b) {
@@ -195,13 +197,13 @@ setInterval(function () {
     m.teams.a.concat(m.teams.b).forEach(function (u) { rankedReports.set(u, { startedAt: m.startsAt, lastKills: 0 }); });
     ['a', 'b'].forEach(function (side) {
       m.teams[side].forEach(function (u) {
-        sync.join('rk:' + m.id, { id: 'u:' + u, name: accounts[u] ? accounts[u].user : u, team: side,
+        sync.join('rk:' + m.id, { id: 'u:' + u, name: accounts[u] ? accounts[u].user : u, team: side, look: rankedLooks.get(u) || null,
           out: function (msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); } });
       });
     });
   });
   r.finished.forEach(function (list) {
-    list.forEach(function (res) { rankedReports.delete(res.id); if (res.matchId) sync.endGroup('rk:' + res.matchId); });
+    list.forEach(function (res) { rankedReports.delete(res.id); rankedLooks.delete(res.id); if (res.matchId) sync.endGroup('rk:' + res.matchId); });
   });
   // Live search window for everyone still queued
   userSockets.forEach(function (set, u) {
@@ -343,7 +345,7 @@ function tryStart(room) {
       p.socket._match = { startedAt: room.startedAt, lastKills: 0 };
       send(p.socket,{type:'start',yourSlot:p.slot,yourTeam:teamOf(p.slot),players:list});
       const sock = p.socket;
-      sync.join(room.id, { id: 's' + sock._sid, name: p.name, team: teamOf(p.slot), out: function (msg) { send(sock, msg); } });
+      sync.join(room.id, { id: 's' + sock._sid, name: p.name, team: teamOf(p.slot), look: sock._look || null, out: function (msg) { send(sock, msg); } });
     }
     if (p.isBot) startBot(room,p);
   }
@@ -480,6 +482,7 @@ function handle(socket, raw) {
   const room = socket._room, player = socket._player;
   switch (msg.type) {
     case 'join':
+      socket._look = cleanLook(msg.build, msg.skin);
       if (!room) joinRoom(socket, socket._display);
       break;
     case 'ally_kills': {
@@ -511,7 +514,7 @@ function handle(socket, raw) {
     case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
     // Exploration lobbies + races
     case 'ex_join':
-      explore.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, sys: msg.sys | 0, build: msg.build,
+      explore.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, sys: msg.sys | 0, build: msg.build, skin: msg.skin,
                      out: function (m) { send(socket, m); } });
       break;
     case 'ex_leave': explore.leave('x' + socket._sid); break;
@@ -591,7 +594,7 @@ function handle(socket, raw) {
     case 'ranked_queue_join': {
       const r = ranked.joinQueue(socket._user, socket._display, powerOf(msg.build));
       if (r.error) send(socket, { type: 'ranked_error', msg: r.error });
-      else send(socket, Object.assign({ type: 'ranked_queue' }, r.status));
+      else { rankedLooks.set(socket._user, cleanLook(msg.build, msg.skin)); send(socket, Object.assign({ type: 'ranked_queue' }, r.status)); }
       break;
     }
     case 'ranked_queue_leave':

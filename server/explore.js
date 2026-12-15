@@ -1,4 +1,5 @@
 'use strict';
+const { cleanBuild, cleanSkin } = require('./skin.js');
 // Exploration lobbies and pilot-vs-pilot races.
 //
 // Everyone explores the same cluster. Each star system is a lobby (split into
@@ -37,12 +38,6 @@ function finite(a, n) {
 }
 function round(x, k) { const m = Math.pow(10, k); return Math.round(x * m) / m; }
 function dist(a, b) { return Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]); }
-function cleanBuild(b) {
-  if (!b || typeof b !== 'object') return null;
-  const id = function (s) { return typeof s === 'string' && /^[a-z0-9_-]{1,20}$/.test(s) ? s : null; };
-  const w = Array.isArray(b.weapons) ? b.weapons.slice(0, 2).map(id) : [];
-  return { hull: id(b.hull), core: id(b.core), wings: id(b.wings), engine: id(b.engine), weapons: w };
-}
 
 function createExplore(deps) {
   const now = (deps && deps.now) || Date.now;
@@ -54,10 +49,10 @@ function createExplore(deps) {
   const prizeAt = new Map();      // user -> last prize time
   let seq = 1, raceSeq = 1;
 
-  function peer(m) { return { nid: m.nid, name: m.name, build: m.build }; }
+  function peer(m) { return { nid: m.nid, name: m.name, build: m.build, skin: m.skin }; }
   function toLobby(L, msg, except) { L.members.forEach(function (m) { if (m !== except) m.out(msg); }); }
 
-  // member: { id, user, name, sys, build, out(msg) }
+  // member: { id, user, name, sys, build, skin, out(msg) }
   function join(member) {
     const sys = member.sys | 0;
     if (sys < 0 || sys >= SYSTEMS) return false;
@@ -74,7 +69,7 @@ function createExplore(deps) {
       if (c.members.size < LOBBY_MAX) L = c;
     }
     const m = { id: member.id, user: user, nid: seq++, name: String(member.name || 'Pilot').slice(0, 16),
-                build: cleanBuild(member.build), out: member.out, lobby: L, st: null, docked: true,
+                build: cleanBuild(member.build), skin: cleanSkin(member.skin), out: member.out, lobby: L, st: null, docked: true,
                 invite: null, chalT: 0, race: null };
     const others = Array.from(L.members.values()).map(peer);
     L.members.set(m.nid, m);

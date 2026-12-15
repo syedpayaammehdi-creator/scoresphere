@@ -37,7 +37,11 @@ function createSync(deps) {
   const where = new Map();        // member id -> { group, nid }
 
   function roster(g) {
-    return Array.from(g.members.values()).map(function (m) { return { nid: m.nid, name: m.name, team: m.team }; });
+    return Array.from(g.members.values()).map(function (m) {
+      const r = { nid: m.nid, name: m.name, team: m.team };
+      if (m.look) { r.build = m.look.build; r.skin = m.look.skin; }
+      return r;
+    });
   }
   function toAll(g, msg, except) {
     g.members.forEach(function (m) { if (m !== except) m.out(msg); });
@@ -50,12 +54,12 @@ function createSync(deps) {
     return m ? { g: g, m: m } : null;
   }
 
-  // member: { id, name, team: 'a'|'b', out(msg) }
+  // member: { id, name, team: 'a'|'b', look?: { build, skin } (already cleaned), out(msg) }
   function join(groupId, member) {
     leave(member.id);
     let g = groups.get(groupId);
     if (!g) { g = { id: groupId, members: new Map(), seq: 1 }; groups.set(groupId, g); }
-    const m = { id: member.id, nid: g.seq++, name: String(member.name || 'Pilot').slice(0, 16), team: member.team === 'b' ? 'b' : 'a',
+    const m = { id: member.id, nid: g.seq++, name: String(member.name || 'Pilot').slice(0, 16), team: member.team === 'b' ? 'b' : 'a', look: member.look || null,
                 out: member.out, st: null, hp: 0, mhp: 0, alive: true, hitsT: 0, hits: 0, lastHitBy: null };
     g.members.set(m.nid, m);
     where.set(m.id, { group: groupId, nid: m.nid });
