@@ -1964,8 +1964,71 @@
     var m = !ssIsMuted(); ssSetMuted(m);
     if (_masterGain) _masterGain.gain.value = m?0:0.7;
     _refreshMuteBtn();
+    if (typeof _music !== 'undefined') _music.label();
   });
   _refreshMuteBtn();
+
+  // ── Menu music: lchavasse tracks (CC BY-NC 3.0, credited on screen) ─────────
+  // Shuffled playlist on the menus; fades out on launch, back in on return.
+  // Browsers only allow audio after a click/tap/key, so it starts on the first one.
+  var MUSIC_TRACKS = [
+    ['distance', '~:Distance:~'], ['siren', '~:Siren:~'], ['dead-halls', '~:Dead Halls:~'], ['phase-distorter', '~:Phase Distorter:~'],
+    ['bossfight', 'Bossfight'], ['disaster-strikes', '~:Disaster Strikes:~'], ['lunar-abyss', '~:Lunar Abyss:~'],
+    ['battle-of-the-bits', '~:Battle of the Bits:~'], ['strobe-redux', '~:Strobe Redux:~'],
+  ];
+  var _music = (function() {
+    var VOL = 0.38, el = null, order = [], pos = -1, vol = 0, unlocked = false, fails = 0, quietT = 0;
+    var nowEl = document.getElementById('music-now'), btn = document.getElementById('music-toggle');
+    function musicOff() { try { return localStorage.getItem('sa_music') === '0'; } catch (e) { return false; } }
+    function wanted() { return unlocked && !musicOff() && !ssIsMuted() && (gameState === 'home' || gameState === 'menu') && fails < MUSIC_TRACKS.length; }
+    function shuffle() {
+      var last = order[order.length - 1];
+      order = MUSIC_TRACKS.map(function(t, i) { return i; });
+      for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+      if (order.length > 1 && order[0] === last) { order.push(order.shift()); }      // no repeat across a reshuffle
+      pos = -1;
+    }
+    function next() {
+      if (!el) {
+        el = new Audio(); el.preload = 'auto'; el.volume = 0;
+        el.addEventListener('ended', next);
+        el.addEventListener('playing', function() { fails = 0; label(); });
+        el.addEventListener('error', function() { fails++; if (fails < MUSIC_TRACKS.length) next(); else label(); });   // missing file: skip it
+      }
+      if (++pos >= order.length) shuffle(), pos = 0;
+      el.src = 'music/' + MUSIC_TRACKS[order[pos]][0] + '.mp3';
+      if (wanted()) el.play().catch(function() {});
+      label();
+    }
+    function label() {
+      if (!nowEl) return;
+      var t = el && pos >= 0 && fails < MUSIC_TRACKS.length ? MUSIC_TRACKS[order[pos]][1] : '';
+      nowEl.textContent = t && !musicOff() && !ssIsMuted() ? '♪ ' + t + ' — lchavasse' : '';
+    }
+    function refreshBtn() { if (btn) btn.textContent = musicOff() ? 'Music: off' : 'Music: on'; label(); }
+    function tick() {
+      var on = wanted(), dt = 0.1;
+      if (on && !el) next();
+      if (!el) return;
+      vol += Math.max(-dt / 1.2, Math.min(dt / 2.0, (on ? VOL : 0) - vol));     // 2 s fade in, 1.2 s fade out
+      try { el.volume = Math.max(0, Math.min(1, vol)); } catch (e) {}
+      if (on && el.paused && el.src) el.play().catch(function() {});
+      // iOS ignores .volume, so also pause once the fade-out time has passed
+      quietT = on ? 0 : quietT + dt;
+      if (!on && !el.paused && (vol <= 0.001 || quietT > 1.3)) el.pause();
+    }
+    function unlock() { if (unlocked) return; unlocked = true; tick(); }
+    ['pointerdown', 'keydown', 'touchend'].forEach(function(ev) { window.addEventListener(ev, unlock, true); });
+    if (btn) btn.addEventListener('click', function() {
+      try { localStorage.setItem('sa_music', musicOff() ? '1' : '0'); } catch (e) {}
+      refreshBtn();
+    });
+    refreshBtn();
+    if (!order.length) shuffle();
+    setInterval(tick, 100);
+    return { label: label, state: function() { return { unlocked: unlocked, playing: !!el && !el.paused, src: el && el.src, vol: vol, fails: fails, track: pos >= 0 ? MUSIC_TRACKS[order[pos]][1] : null }; },
+             skip: function() { if (el) next(); } };
+  }());
 
   // ── Main menu: one selected entry (hover or arrow keys), description below ──
   (function initMainMenu() {
@@ -12724,6 +12787,8 @@
                cols: _teamMapColliders.length, enemiesAboveGround: enemies.every(function(e) { return e.position.y >= m.heightAt(e.position.x, e.position.z); }) };
     },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
+    music: function() { return _music.state(); },
+    musicSkip: function() { _music.skip(); },
     explore: _explore,
     setHp: function(v) { hp = v; },
     frame: function(dt) { _frame(dt); },

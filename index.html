@@ -1072,6 +1072,8 @@
     #signout-btn { font: 600 14px/1 var(--cond); letter-spacing: .08em; color: var(--ink-2); background: none; border: none; padding: 0; }
     #signout-btn:hover { color: var(--danger); background: none; }
     .build-tag { margin-left: auto; font: 500 12px/1 var(--body); color: var(--ink-3); opacity: .7; }
+    #music-now { margin-left: auto; font: 500 12px/1 var(--body); color: var(--ink-3); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; }
+    #music-now + .build-tag { margin-left: 14px; }
 
     #controls-sheet { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 70; display: none;
       width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; background: rgba(12,15,19,0.97); border: 1px solid var(--line-2); border-top: 2px solid var(--accent); padding: 16px 18px; }
@@ -1434,7 +1436,9 @@
       <span class="kbd-hint hint-desk"><kbd>↑</kbd><kbd>↓</kbd> Select <kbd>Enter</kbd> Confirm</span>
       <button id="controls-btn" class="foot-btn">Controls</button>
       <button id="mute-toggle" class="foot-btn">Sound: on</button>
+      <button id="music-toggle" class="foot-btn">Music: on</button>
       <button id="signout-btn" class="foot-btn">Sign out</button>
+      <span id="music-now" aria-live="off"></span>
       <span class="build-tag">build 1.5</span>
     </footer>
 

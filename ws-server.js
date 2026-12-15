@@ -26,7 +26,7 @@ const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'tex
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 // Only the game itself is public -- server code, data, tools and tests are not
 const PUBLIC_FILES = ['/index.html', '/game.js', '/config.js'];
-const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/', '/js/'];
+const PUBLIC_DIRS  = ['/music/', '/lib/', '/fonts/', '/sounds/', '/js/'];
 const MAX_WS_BUFFER = 1024*1024;
 
 // ── Persistent data ───────────────────────────────────────────────────────────
