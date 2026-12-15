@@ -1,0 +1,112 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert');
+const { load } = require('../server/power.js');
+const { createSaveCheck, CHIP_RATE, CHIP_BURST } = require('../server/savecheck.js');
+
+const P = load();
+function rig(start) {
+  let t = start || 1e12;
+  const sc = createSaveCheck({ parts: P, now: function () { return t; } });
+  return { sc: sc, adv: function (ms) { t += ms; }, now: function () { return t; } };
+}
+const START = { chips: 0, campaignBestLevel: 0, ownedParts: { frame: 1, vanguard: 1, sparrow: 1, ion: 1, twin: 1 }, skillRating: 50, t: 1 };
+const cheapPart = Object.keys(P.PART_BY_ID).map(function (k) { return P.PART_BY_ID[k]; })
+  .filter(function (p) { return p.cost > 0 && !p.campaignReward && !START.ownedParts[p.id]; })
+  .sort(function (a, b) { return a.cost - b.cost; })[0];
+
+test('a normal session passes: clear a level, earn its reward, buy a part', function () {
+  const r = rig(), created = r.now() - 3600e3;
+  let ac = null, prev = START;
+  r.adv(60e3);
+  let next = Object.assign({}, prev, { chips: 12500, campaignBestLevel: 1 });
+  let out = r.sc.checkMain(prev, next, ac, created);
+  assert.ok(out.ok, JSON.stringify(out)); ac = out.ac; prev = next;
+  r.adv(5e3);
+  next = Object.assign({}, prev, { chips: prev.chips - cheapPart.cost, ownedParts: Object.assign({}, prev.ownedParts, { [cheapPart.id]: 1 }) });
+  assert.ok(next.chips >= 0, 'test needs a part cheaper than one level reward');
+  out = r.sc.checkMain(prev, next, ac, created);
+  assert.ok(out.ok, 'buying with earned chips is fine: ' + JSON.stringify(out));
+});
+
+test('editing chips to a billion is refused and flagged as tampering', function () {
+  const r = rig(), out = r.sc.checkMain(START, Object.assign({}, START, { chips: 1e9 }), { t: r.now(), chips: CHIP_BURST, lvl: 3 }, r.now() - 1e6);
+  assert.strictEqual(out.ok, false);
+  assert.strictEqual(out.severe, true);
+});
+
+test('free parts are counted as chips: owning everything at max level is refused', function () {
+  const r = rig(), all = {};
+  Object.keys(P.PART_BY_ID).forEach(function (id) { if (!P.PART_BY_ID[id].campaignReward) all[id] = P.MAX_PART_LEVEL; });
+  const out = r.sc.checkMain(START, Object.assign({}, START, { ownedParts: all }), { t: r.now(), chips: CHIP_BURST, lvl: 3 }, r.now());
+  assert.strictEqual(out.ok, false);
+  assert.match(out.reason, /too fast/);
+});
+
+test('chips earned steadily within the real earn rate are never refused', function () {
+  const r = rig(), created = r.now();
+  let ac = null, prev = START;
+  for (let i = 0; i < 200; i++) {
+    r.adv(30e3);                                   // a save every 30 s, earning the max rate
+    const next = Object.assign({}, prev, { chips: prev.chips + CHIP_RATE * 30 });
+    const out = r.sc.checkMain(prev, next, ac, created);
+    assert.ok(out.ok, 'save ' + i + ': ' + JSON.stringify(out));
+    ac = out.ac; prev = next;
+  }
+});
+
+test('offline play still syncs: the allowance refills while away', function () {
+  const r = rig(), created = r.now();
+  let out = r.sc.checkMain(START, Object.assign({}, START, { chips: 1000 }), null, created);
+  assert.ok(out.ok);
+  r.adv(3600e3);                                    // an hour away, then a big sync... capped by the burst
+  const prev = Object.assign({}, START, { chips: 1000 });
+  out = r.sc.checkMain(prev, Object.assign({}, prev, { chips: 1000 + CHIP_BURST - 1 }), out.ac, created);
+  assert.ok(out.ok, JSON.stringify(out));
+});
+
+test('campaign levels cannot jump', function () {
+  const r = rig(), created = r.now();
+  const out = r.sc.checkMain(START, Object.assign({}, START, { campaignBestLevel: 200 }), { t: r.now(), chips: CHIP_BURST, lvl: 3 }, created);
+  assert.strictEqual(out.ok, false);
+  assert.strictEqual(out.severe, true);
+  r.adv(10e3);
+  const ok = r.sc.checkMain(START, Object.assign({}, START, { campaignBestLevel: 1 }), { t: r.now() - 10e3, chips: CHIP_BURST, lvl: 3 }, created);
+  assert.ok(ok.ok);
+});
+
+test('an old account syncing a big first save is allowed by its age', function () {
+  const r = rig(), created = r.now() - 30 * 24 * 3600e3;
+  const big = Object.assign({}, START, { chips: 400000, campaignBestLevel: 120 });
+  assert.ok(r.sc.checkMain(null, big, null, created).ok);
+  const r2 = rig(), fresh = r2.now() - 60e3;      // ...but a brand-new account can't upload a maxed save
+  assert.strictEqual(r2.sc.checkMain(null, big, null, fresh).ok, false);
+});
+
+test('shape: the campaign core needs level 200, unknown parts and bad levels are refused', function () {
+  const sc = rig().sc;
+  assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { armageddon: 1 } })), /campaign reward/);
+  assert.strictEqual(sc.badShape(Object.assign({}, START, { campaignBestLevel: 200, ownedParts: { armageddon: 1 } })), null);
+  assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { godgun: 1 } })), /unknown part/);
+  assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { twin: 9 } })), /level/);
+  assert.match(sc.badShape(Object.assign({}, START, { campaignBestLevel: 1.5 })), /campaign/);
+  assert.match(sc.badShape(Object.assign({}, START, { skillRating: 500 })), /skill/);
+  const r = rig(), out = r.sc.checkMain(START, Object.assign({}, START, { ownedParts: { godgun: 1 } }), null, r.now());
+  assert.strictEqual(out.ok, false);
+  assert.strictEqual(out.severe, false, 'unknown part could be a version mismatch: refuse, do not punish');
+});
+
+test('spending chips never trips anything', function () {
+  const r = rig(), created = r.now() - 3600e3;
+  const rich = Object.assign({}, START, { chips: 50000 });
+  const out = r.sc.checkMain(rich, Object.assign({}, rich, { chips: 100 }), { t: r.now(), chips: 0, lvl: 0 }, created);
+  assert.ok(out.ok, JSON.stringify(out));
+});
+
+test('an old account that already has a cloud save gets no account-age windfall', function () {
+  const r = rig(), created = r.now() - 365 * 24 * 3600e3;
+  const prev = Object.assign({}, START, { chips: 5000, campaignBestLevel: 10 });
+  const out = r.sc.checkMain(prev, Object.assign({}, prev, { chips: 5000 + CHIP_BURST * 4 }), null, created);
+  assert.strictEqual(out.ok, false);
+  assert.ok(r.sc.checkMain(prev, Object.assign({}, prev, { chips: 5000 + 30000, campaignBestLevel: 11 }), null, created).ok);
+});

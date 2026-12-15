@@ -12,7 +12,7 @@ function load(file) {
   try {
     const src = fs.readFileSync(file || path.join(__dirname, '..', 'game.js'), 'utf8');
     const m = src.match(/\/\/ <PARTS>[^\n]*\n([\s\S]*?)\/\/ <\/PARTS>/);
-    if (m) P = new Function(m[1] + '\nreturn { compileBuild, STARTER_BUILD, MAX_PART_LEVEL };')();
+    if (m) P = new Function(m[1] + '\nreturn { compileBuild, STARTER_BUILD, MAX_PART_LEVEL, PART_BY_ID, upgradeCost };')();
   } catch (e) { P = null; }
   return P;
 }

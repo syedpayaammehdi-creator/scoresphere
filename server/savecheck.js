@@ -1,0 +1,114 @@
+'use strict';
+// Anti-cheat for cloud saves. The game uploads its whole progress record
+// (chips, owned parts, campaign level...) and the server used to store it as
+// sent, so editing localStorage or the game code minted anything. Now every
+// upload is checked against the account's last accepted save:
+//
+//  * shape: known part ids, part levels 1..MAX, numbers in range, the
+//    campaign-reward core only after beating level 200;
+//  * chips: everything gained since the last save (chips now - chips before +
+//    the price of every part bought or upgraded in between) must fit an
+//    allowance that refills at the fastest rate a real player can earn
+//    (campaign level rewards top out around 30k a level);
+//  * campaign: levels can only go up as fast as they can be flown.
+//
+// Allowances are token buckets on server time, so offline play still syncs
+// (the bucket refills while you're away) but nobody progresses faster than the
+// best legitimate player. Small overshoots are just refused; blatant ones are
+// reported as tampering.
+
+const CHIP_RATE = 500;          // chips per second of server time (30k/min)
+const CHIP_BURST = 250000;      // one sale of a full 16-slot cargo hold in a 0.0-security system (~180k)
+const LVL_EVERY = 10000;        // ms per campaign level
+const LVL_BURST = 3;
+const MAX_CHIPS = 2e9;
+const MAX_LEVEL = 200;
+
+function createSaveCheck(opts) {
+  const P = opts.parts;            // { PART_BY_ID, STARTER_BUILD, MAX_PART_LEVEL, upgradeCost }
+  const now = opts.now || Date.now;
+  const maxLv = P.MAX_PART_LEVEL || 5;
+
+  function starterParts() {
+    const S = P.STARTER_BUILD, o = {};
+    [S.hull, S.core, S.wings, S.engine].concat(S.weapons).forEach(function (id) { if (id) o[id] = 1; });
+    return o;
+  }
+  function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
+  function isInt(v, lo, hi) { return typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi; }
+
+  // What a part costs to own at `lvl` (buy price + every upgrade up to it)
+  function costTo(part, lvl) {
+    let c = part.campaignReward ? 0 : (part.cost || 0);
+    for (let l = 2; l <= lvl; l++) c += P.upgradeCost(part, l);
+    return c;
+  }
+
+  // Shape check. Returns a reason string or null.
+  function badShape(d) {
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return 'not an object';
+    if (d.chips !== undefined && !(typeof d.chips === 'number' && isFinite(d.chips) && d.chips >= 0 && d.chips <= MAX_CHIPS)) return 'chips out of range';
+    if (d.campaignBestLevel !== undefined && !isInt(d.campaignBestLevel, 0, MAX_LEVEL)) return 'campaign level out of range';
+    if (d.skillRating !== undefined && !(typeof d.skillRating === 'number' && d.skillRating >= 0 && d.skillRating <= 100)) return 'skill rating out of range';
+    if (d.ownedParts !== undefined) {
+      if (!d.ownedParts || typeof d.ownedParts !== 'object' || Array.isArray(d.ownedParts)) return 'owned parts malformed';
+      for (const id of Object.keys(d.ownedParts)) {
+        if (!own(P.PART_BY_ID, id)) return 'unknown part ' + String(id).slice(0, 24);
+        if (!isInt(d.ownedParts[id], 1, maxLv)) return 'part level out of range';
+        if (P.PART_BY_ID[id].campaignReward && (d.campaignBestLevel || 0) < MAX_LEVEL) return 'campaign reward without beating the campaign';
+      }
+    }
+    return null;
+  }
+
+  function partsValue(owned) {
+    let v = 0;
+    const st = starterParts();
+    Object.keys(owned || {}).forEach(function (id) {
+      const p = P.PART_BY_ID[id]; if (!p) return;
+      const lvl = Math.max(1, Math.min(maxLv, Math.floor(owned[id]) || 1));
+      v += own(st, id) ? costTo(p, lvl) - costTo(p, 1) : costTo(p, lvl);
+    });
+    return v;
+  }
+
+  // prev: last accepted main save (or null), next: the upload,
+  // ac: the account's allowance state (mutated only when accepted),
+  // created: account creation time (ms) for a first upload.
+  // Returns { ok:true, ac } or { ok:false, reason, severe }
+  function checkMain(prev, next, ac, created) {
+    const shape = badShape(next);
+    // An unknown part can be an honest version mismatch (client updated before
+    // the server), so only impossible numbers count as tampering
+    if (shape) return { ok: false, reason: shape, severe: !/^unknown part/.test(shape) };
+    const t = now();
+    let a = ac && typeof ac.t === 'number' ? Object.assign({}, ac) : null;
+    if (!a) {
+      // First check for this account. Never synced before: the allowance has been
+      // filling since signup (an old local save may arrive all at once). Already has
+      // a cloud save (from before this check existed): just a normal full bucket.
+      const since = prev ? 0 : Math.max(0, t - (created || t));
+      a = { t: t, chips: CHIP_BURST + since / 1000 * CHIP_RATE, lvl: LVL_BURST + since / LVL_EVERY };
+    } else {
+      const dt = Math.max(0, t - a.t);
+      a.chips = Math.min(CHIP_BURST, a.chips + dt / 1000 * CHIP_RATE);
+      a.lvl = Math.min(LVL_BURST, a.lvl + dt / LVL_EVERY);
+      a.t = t;
+    }
+    const base = prev && !badShape(prev) ? prev : { chips: 0, campaignBestLevel: 0, ownedParts: starterParts() };
+    const gain = ((+next.chips || 0) - (+base.chips || 0)) + Math.max(0, partsValue(next.ownedParts) - partsValue(base.ownedParts));
+    const lvlGain = (next.campaignBestLevel || 0) - (base.campaignBestLevel || 0);
+    if (gain > a.chips) return { ok: false, reason: 'chips gained too fast', severe: gain > a.chips * 10 + 500000, detail: { gain: Math.round(gain), allowed: Math.round(a.chips) } };
+    if (lvlGain > a.lvl) return { ok: false, reason: 'campaign levels gained too fast', severe: lvlGain > a.lvl + 20, detail: { levels: lvlGain, allowed: Math.floor(a.lvl) } };
+    a.chips -= Math.max(0, gain);
+    a.lvl -= Math.max(0, lvlGain);
+    if (!ac || typeof ac.t !== 'number') { a.chips = Math.min(a.chips, CHIP_BURST); a.lvl = Math.min(a.lvl, LVL_BURST); }
+    return { ok: true, ac: a };
+  }
+
+  function fresh() { return { chips: 0, campaignBestLevel: 0, ownedParts: starterParts(), skillRating: 50, trainingProgress: [] }; }
+
+  return { checkMain: checkMain, badShape: badShape, partsValue: partsValue, fresh: fresh };
+}
+
+module.exports = { createSaveCheck, CHIP_RATE, CHIP_BURST, LVL_EVERY, LVL_BURST };

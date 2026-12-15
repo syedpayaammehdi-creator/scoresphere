@@ -10,7 +10,8 @@ const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
 const { createExplore, SNAP_HZ: EX_HZ } = require('./server/explore.js');
-const { powerOf } = require('./server/power.js');
+const { powerOf, load: loadParts } = require('./server/power.js');
+const { createSaveCheck } = require('./server/savecheck.js');
 
 const PORT     = process.env.PORT || 8080;
 const WS_GUID  = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11';
@@ -90,6 +91,7 @@ function noteAttempt(ip, kind) { const k = kind + ':' + ip; (attempts.get(k) || 
 
 // ── Moderation ────────────────────────────────────────────────────────────────
 const mod = createModerator();
+const saveCheck = loadParts() ? createSaveCheck({ parts: loadParts() }) : null;
 let saveModPlayers = function () {}, saveModGrudges = function () {};
 function saveMod() { saveModPlayers(); saveModGrudges(); }
 function logLine(entry) {
@@ -97,6 +99,29 @@ function logLine(entry) {
 }
 
 const userSockets = new Map();   // username key -> Set of sockets
+// Cloud save as the game sees it (server-side bookkeeping like the anti-cheat allowance stays private)
+function publicSave(rec) { return rec ? { main: rec.main, explore: rec.explore } : null; }
+
+// Ranked matchmaking goes by ship power, so the build has to be one the account
+// really owns: every part must be in the (server-checked) cloud save, and part
+// levels come from that save, not from what the client claims.
+function ownedBuild(u, build) {
+  const P = loadParts();
+  const main = saves[u] && saves[u].main;
+  if (!P || !build || typeof build !== 'object') return { build: build };
+  const owned = (main && main.ownedParts && typeof main.ownedParts === 'object') ? main.ownedParts : null;
+  const ids = [build.hull, build.core, build.wings, build.engine].concat(Array.isArray(build.weapons) ? build.weapons.slice(0, 2) : []);
+  const levels = {};
+  for (const id of ids) {
+    if (typeof id !== 'string') continue;
+    const starter = [P.STARTER_BUILD.hull, P.STARTER_BUILD.core, P.STARTER_BUILD.wings, P.STARTER_BUILD.engine].concat(P.STARTER_BUILD.weapons).indexOf(id) !== -1;
+    const lv = owned && Object.prototype.hasOwnProperty.call(owned, id) ? Math.floor(+owned[id]) || 1 : (starter ? 1 : 0);
+    if (!lv) return { error: 'Your ship uses parts that aren\'t on your account yet. Let your progress sync, then try again.' };
+    levels[id] = lv;
+  }
+  return { build: Object.assign({}, build, { levels: levels }) };
+}
+
 function socketsOf(u) { return userSockets.get(u) || new Set(); }
 
 function fmtUntil(t) { return t ? new Date(t).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : ''; }
@@ -544,7 +569,7 @@ function handle(socket, raw) {
     case 'invite_answer':  social.answerInvite(socket._user, String(msg.from || ''), !!msg.yes); break;
 
     case 'save_get':
-      send(socket, { type: 'save_data', data: saves[socket._user] || null });
+      send(socket, { type: 'save_data', data: publicSave(saves[socket._user]) });
       break;
     case 'save_put': {
       const t = Date.now();                          // at most one upload per second per socket
@@ -556,6 +581,20 @@ function handle(socket, raw) {
       const rec = saves[socket._user] || (saves[socket._user] = {});
       const prev = rec[msg.part];
       if (prev && (+prev.t || 0) > (+msg.data.t || 0)) break;     // never overwrite newer progress
+      if (msg.part === 'main' && saveCheck) {
+        const acct = accounts[socket._user];
+        const r = saveCheck.checkMain(prev || null, msg.data, rec._ac, acct && acct.created);
+        if (!r.ok) {
+          logLine({ kind: 'save_rejected', user: socket._user, reason: r.reason, detail: r.detail || null });
+          if (r.severe) enforce(mod.punish(socket._user, 'tampered save data', 2, Object.assign({ reason: r.reason }, r.detail || {})));
+          // Put the player back on the last good save: stamp it newer than the upload so the game adopts it
+          const good = Object.assign({}, prev || saveCheck.fresh(), { t: Math.max(Date.now(), (+msg.data.t || 0) + 1) });
+          rec.main = good; saveSaves();
+          send(socket, { type: 'save_data', data: publicSave(rec) });
+          break;
+        }
+        rec._ac = r.ac;
+      }
       rec[msg.part] = JSON.parse(json);
       saveSaves();
       break;
@@ -592,6 +631,9 @@ function handle(socket, raw) {
       break;
 
     case 'ranked_queue_join': {
+      const ob = ownedBuild(socket._user, msg.build);
+      if (ob.error) { send(socket, { type: 'ranked_error', msg: ob.error }); break; }
+      msg.build = ob.build;
       const r = ranked.joinQueue(socket._user, socket._display, powerOf(msg.build));
       if (r.error) send(socket, { type: 'ranked_error', msg: r.error });
       else { rankedLooks.set(socket._user, cleanLook(msg.build, msg.skin)); send(socket, Object.assign({ type: 'ranked_queue' }, r.status)); }
