@@ -485,8 +485,36 @@
   var SHIP_FIT_REF = 655;
   function _shipFit() {
     var c = compileBuild(build, _partLevel);
-    var r = Math.max(0.75, Math.min(1.7, (c ? c.power : SHIP_FIT_REF) / SHIP_FIT_REF));
-    return { r: r, hp: Math.pow(r, 0.85), dmg: Math.pow(r, 0.55) };
+    // Your ship's power sets the fight: a stronger ship meets a much tougher,
+    // smarter opponent; a weaker one an easier fight
+    var r = Math.max(0.6, Math.min(2.2, (c ? c.power : SHIP_FIT_REF) / SHIP_FIT_REF));
+    return { r: r, hp: Math.pow(r, 1.0), dmg: Math.pow(r, 0.8) };
+  }
+
+  // ── Every campaign fight has its own pilot and gun ─────────────────────────
+  // Fixed per level (the same fight every time you replay it); neither the
+  // style nor the gun repeats on back-to-back levels.
+  var FIGHT_STYLES = [
+    { id: 'brawler', name: 'BRAWLER',    desc: 'closes in and never lets go',          aggr: 0.95, close: 10, fireRange: 0.7, spd: 1.05 },
+    { id: 'sniper',  name: 'SNIPER',     desc: 'keeps its distance and picks you off',  keep: 240, fireRange: 1.6, aim: 0.55, spd: 0.95 },
+    { id: 'raider',  name: 'HIT & RUN',  desc: 'one pass, one burst, then gone',        runAfter: true, spd: 1.25 },
+    { id: 'ace',     name: 'ACE',        desc: 'breaks the moment you line up a shot',  evade: 2.2, react: 0.7 },
+    { id: 'stalker', name: 'STALKER',    desc: 'always circling for your six',          flank: true, spd: 1.1 },
+    { id: 'tank',    name: 'JUGGERNAUT', desc: 'slow, armoured and never stops firing', hp: 1.6, spd: 0.72, burst: 2, aggr: 0.8 },
+  ];
+  var FIGHT_GUNS = [
+    { id: 'twin',    name: 'TWIN CANNONS' },
+    { id: 'gatling', name: 'GATLING',     int: 0.4, dmg: 0.45, spread: 1.7, burst: 3 },
+    { id: 'scatter', name: 'SCATTERGUN',  pellets: 5, cone: 0.09, dmg: 0.32, int: 1.6, range: 0.55, burst: 0.5 },
+    { id: 'rail',    name: 'RAILGUN',     spd: 2.6, dmg: 2.4, int: 2.6, burst: 0.34, scale: 2.4, col: 0xbfe4ff },
+    { id: 'plasma',  name: 'PLASMA',      spd: 0.55, dmg: 1.9, int: 1.7, orb: 0.5, col: 0x7dff5a, burst: 0.6 },
+    { id: 'rockets', name: 'ROCKETS',     spd: 0.7, dmg: 2.0, int: 2.2, homing: 0.012, scale: 2.6, col: 0xff8a3a, burst: 0.5 },
+    { id: 'burst',   name: 'BURST LASER', spd: 1.5, dmg: 0.8, int: 0.55, burst: 1.6, col: 0xff4aa0 },
+  ];
+  function _fightId(lvl) {
+    var k = lvl - 1;
+    return { style: FIGHT_STYLES[(k + 2 * Math.floor(k / 6)) % FIGHT_STYLES.length],
+             gun: FIGHT_GUNS[(k * 3 + Math.floor(k / 7)) % FIGHT_GUNS.length] };
   }
 
   function getLevelConfig(lvl) {
@@ -514,7 +542,10 @@
     // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
     // accurate enemies across the board
     hp = Math.round(hp * 1.4); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    var fid = _fightId(lvl);
+    hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
     return {
+      style: fid.style, gun: fid.gun,
       count: 1, hp: hp, speed: speed, fireInt: fireInt,
       fireDmg: fireDmg, fireSpd: fireSpd, fireSpread: fireSpread,
       reward: reward, col: tier.col, emit: tier.emit,
@@ -4967,7 +4998,7 @@
       _aiOpts.fireRange = 230; _aiOpts.bulletSpd = 75; _aiOpts.fireInt = ud.fireInt;
       _aiOpts.difficulty = 0.55; _aiOpts.hostile = false;
       _aiOpts.ground = _planet ? _aiGround : null;
-      _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = 1;
+      _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = 1; _aiOpts.style = _aiOpts.gun = null;
       var aimAt = _ai.step(a, ud, _aiOpts, dt);
       if (_planet) {
         _planetPush(a, dt);
@@ -5320,6 +5351,14 @@
     document.getElementById('lore-lvl-num').textContent   = lvl === CAMPAIGN_MAX ? 'LEVEL ' + CAMPAIGN_MAX + ' / ' + CAMPAIGN_MAX : 'LEVEL ' + lvl + ' / ' + CAMPAIGN_MAX;
     document.getElementById('lore-chapter').textContent   = lvl === CAMPAIGN_MAX ? 'DAY 7 · SUNSET — THE DREADNOUGHT' : day + ' — ' + tier;
     document.getElementById('lore-chapter').className     = 'lore-chapter ' + tierCls;
+    // The opponent's style and gun for this fight
+    var foe = document.getElementById('lore-foe');
+    if (!foe) { foe = document.createElement('div'); foe.id = 'lore-foe'; var ch = document.getElementById('lore-chapter'); ch.parentNode.insertBefore(foe, ch.nextSibling); }
+    if (lvl < CAMPAIGN_MAX) {
+      var fid = _fightId(lvl);
+      foe.innerHTML = 'OPPONENT: <b>' + fid.style.name + '</b> · ' + fid.style.desc + ' · <b>' + fid.gun.name + '</b>';
+      foe.style.display = '';
+    } else foe.style.display = 'none';
     document.getElementById('lore-title').textContent     = lore.title;
     document.getElementById('lore-text').innerHTML        = lore.body.replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>');
     document.getElementById('lore-quote').textContent     = lore.quote;
@@ -6523,7 +6562,9 @@
     var eFireCol    = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff6600);
     var eFireSpread = _eCfg ? _eCfg.fireSpread : 0.22;
 
+    var _fid = (gameMode === 'campaign' && levelCfg && levelCfg.style) ? levelCfg : null;
     g.userData = {
+      style: _fid ? _fid.style : null, gun: _fid ? _fid.gun : null,
       hp: eHp, maxHp: eHp, state: 'approach',
       strafeDir: randVec(), strafeT: 1.5 + Math.random() * 2,
       fireCd: 1 + Math.random() * 1.5, fireInt: eFireI,
@@ -8000,17 +8041,18 @@
     function clamp(x, a, b) { return x < a ? a : x > b ? b : x; }
 
     // Skill centres on the mode's difficulty (0..1); every pilot varies around it
-    function brain(ud, difficulty) {
+    function brain(ud, difficulty, st) {
       if (ud.ai) return ud.ai;
       var skill = clamp(difficulty + (Math.random() - 0.5) * 0.35, 0.05, 1);
-      ud.ai = {
+      var made = ud.ai = {
         skill: skill, aggr: Math.random(), react: 0.58 - skill * 0.28 + Math.random() * 0.1,
         turn: 1.15 + skill * 1.15, state: 'attack', stateT: 0, fwd: null, bank: 0,
         inCone: 0, burst: 0, shotT: 0, burstCd: 0.4 + Math.random(), lastHp: ud.hp, alarm: 0,
         evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
         retreated: false, name: CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
       };
-      return ud.ai;
+      if (st) { if (st.aggr != null) made.aggr = st.aggr; if (st.react) made.react *= st.react; if (st.id === 'tank') made.turn *= 0.8; if (st.id === 'ace') made.turn *= 1.15; }
+      return made;
     }
     function chatter(ai, lines) {
       var t = performance.now();
@@ -8025,7 +8067,8 @@
     //      difficulty, hostile, ground(x,z)|null, bound (half-size)|0, sphere (radius)|0, speedMult }
     // Returns the aim point (a shared vector) when the pilot fires this frame, else null.
     function step(ship, ud, o, dt) {
-      var ai = brain(ud, o.difficulty);
+      var ai = brain(ud, o.difficulty, o.style);
+      var st = o.style || {}, gun = o.gun || {};
       ai.hostile = o.hostile;
       if (!ai.fwd) ai.fwd = new THREE.Vector3(0, 0, 1).applyQuaternion(ship.quaternion).normalize();
       ai.stateT -= dt; ai.evadeCd -= dt; ai.burstCd -= dt;
@@ -8044,9 +8087,9 @@
       var danger = hit || sighted || o.missile;
       ai.alarm = danger ? ai.alarm + dt : 0;
       if (ai.state !== 'evade' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
-          (o.missile || Math.random() < (0.28 + ai.skill * 0.47))) {
+          (o.missile || Math.random() < (0.28 + ai.skill * 0.47) * (st.evade || 1))) {
         setState(ai, 'evade', 0.9 + Math.random() * 0.9);
-        ai.evadeCd = 3.0 + (1 - ai.skill) * 2.4;
+        ai.evadeCd = (3.0 + (1 - ai.skill) * 2.4) / (st.evade || 1);
         ai.jinkT = 0;
         chatter(ai, BREAK_LINES);
       }
@@ -8077,10 +8120,19 @@
         if (ai.stateT <= 0) setState(ai, 'attack', 0);
       } else {
         // Attack: fly to where the target will be (pursuit with lead)
-        D.copy(o.target).addScaledVector(o.targetVel, Math.min(2, dist / (ud.speed * 1.2 + 1)) * 0.6).sub(pos).normalize();
+        D.copy(o.target).addScaledVector(o.targetVel, Math.min(2, dist / (ud.speed * 1.2 + 1)) * 0.6);
+        // Stalkers swing round behind you before they come in
+        if (st.flank && o.threat && dist > 70) D.addScaledVector(o.threat.fwd, -Math.min(90, dist * 0.6));
+        D.sub(pos).normalize();
         // Too close and still closing: overshoot, extend, come back around
         var closing = ai.fwd.dot(toT) > 0.5;
-        if (dist < 24 + (1 - ai.aggr) * 22 && closing) {
+        // Snipers open the range again before it turns into a dogfight
+        if (st.keep && dist < st.keep * 0.6 && closing) {
+          ai.extDir.copy(toT).negate().addScaledVector(UP, (Math.random() - 0.3) * 0.6);
+          tD.crossVectors(toT, UP); if (tD.lengthSq() > 1e-6) ai.extDir.addScaledVector(tD.normalize(), (Math.random() < 0.5 ? -1 : 1) * 0.7);
+          ai.extDir.normalize();
+          setState(ai, 'extend', 2.2 + Math.random() * 1.2);
+        } else if (dist < (st.close || 24 + (1 - ai.aggr) * 22) && closing) {
           ai.extDir.copy(ai.fwd).addScaledVector(UP, (Math.random() - 0.5) * 0.6);
           ai.extDir.x += (Math.random() - 0.5) * 0.8; ai.extDir.z += (Math.random() - 0.5) * 0.8;
           ai.extDir.normalize();
@@ -8138,12 +8190,19 @@
       if (ai.inCone < ai.react) return null;
       if (ai.burst <= 0) {
         if (ai.burstCd > 0) return null;
-        ai.burst = 3 + Math.floor(Math.random() * 3);
+        ai.burst = Math.max(1, Math.round((3 + Math.floor(Math.random() * 3)) * (st.burst || 1) * (gun.burst || 1)));
         ai.shotT = 0;
       }
       if ((ai.shotT -= dt) > 0) return null;
       ai.shotT = o.fireInt * 0.42;
-      if (--ai.burst <= 0) ai.burstCd = o.fireInt * (1.3 + Math.random() * 0.9);
+      if (--ai.burst <= 0) {
+        ai.burstCd = o.fireInt * (1.3 + Math.random() * 0.9);
+        if (st.runAfter) {                                  // hit and run: burst done, get out
+          ai.extDir.copy(ai.fwd).addScaledVector(UP, (Math.random() - 0.4) * 0.8);
+          ai.extDir.x += (Math.random() - 0.5); ai.extDir.z += (Math.random() - 0.5); ai.extDir.normalize();
+          setState(ai, 'extend', 2.0 + Math.random() * 1.2);
+        }
+      }
       return tB;
     }
     return { step: step, brain: brain };
@@ -8151,7 +8210,11 @@
 
   // How good the AI pilots are in the current mode (0..1)
   function _aiDifficulty() {
-    if (gameMode === 'campaign') return 0.24 + 0.71 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
+    if (gameMode === 'campaign') {
+      var base = 0.24 + 0.71 * (campaignLevel - 1) / (CAMPAIGN_MAX - 1);
+      var fr = levelCfg && levelCfg.fitR ? levelCfg.fitR : 1;    // stronger ship, sharper pilots
+      return Math.max(0.05, Math.min(1, base + (fr - 1) * 0.22));
+    }
     if (gameMode === 'team') return 0.08 + 0.72 * (_skillTier() - 1) / 9;
     if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
     return 0.4;
@@ -8163,7 +8226,7 @@
     return false;
   }
   var _aiOpts = { target: null, targetVel: null, threat: null, missile: false, fireRange: 230, bulletSpd: 45, fireInt: 1.5,
-                  difficulty: 0.5, hostile: true, ground: null, bound: 0, sphere: 0, speedMult: 1 };
+                  difficulty: 0.5, hostile: true, ground: null, bound: 0, sphere: 0, speedMult: 1, style: null, gun: null };
   var _aiThreat = { pos: null, fwd: new THREE.Vector3() }, _aiZero = new THREE.Vector3();
   function _aiGround(x, z) { return _planet ? _planet.map.heightAt(x, z) : -1e9; }
 
@@ -8188,6 +8251,21 @@
     m.scale.y = Math.max(1.4, spd / 22);
     scene.add(m);
     eBullets.push({ mesh: m, dir: dir, life: 4.0, spd: spd, dmg: dmg });
+  }
+
+  // A campaign pilot's own gun (see FIGHT_GUNS)
+  var _eOrbGeo = new THREE.SphereGeometry(1, 12, 8);
+  function _fireEnemyGun(e, ud, aim) {
+    var G = ud.gun, n = G.pellets || 1, col = G.col || ud.fireCol || 0xff6600;
+    var spread = (ud.fireSpread || 0.22) * 0.5 * (G.spread || 1) * (ud.style && ud.style.aim ? ud.style.aim : 1);
+    for (var k = 0; k < n; k++) {
+      fireEnemyBullet(e, (ud.fireDmg || 15) * (G.dmg || 1), (ud.fireSpd || 45) * (G.spd || 1), col, spread + (G.cone || 0), aim);
+      var b = eBullets[eBullets.length - 1];
+      if (G.orb) { b.mesh.geometry = _eOrbGeo; b.mesh.scale.setScalar(G.orb); b.life = 6; }
+      else if (G.scale) { b.mesh.scale.x = b.mesh.scale.z = G.scale; }
+      if (G.homing) { b.homing = G.homing; b.life = 5; }
+    }
+    if (G.id === 'rail' || G.id === 'plasma') _flashAt(col, 2, 30, e.position, 60);
   }
 
   // ── Boss attack patterns ───────────────────────────────────────────────────
@@ -8329,12 +8407,20 @@
     } else {
       levelCfg = getLevelConfig(lvl);
       var _fit = _shipFit();                        // tougher ship, tougher opponent
+      levelCfg.fitR = _fit.r;
       levelCfg.hp = Math.round(levelCfg.hp * _fit.hp);
       levelCfg.fireDmg = Math.round(levelCfg.fireDmg * _fit.dmg);
       spawnQ   = 1;   // always 1 — campaign is 1v1
       spawnCd  = 0.4; // slight delay so the message shows first
       spawnInt = 999;
       showWaveMsg('LVL ' + lvl + '  —  ' + levelCfg.tierName);
+      (function(st, gn) {
+        setTimeout(function() {
+          if (gameState !== 'playing' || gameMode !== 'campaign' || campaignLevel !== lvl) return;
+          _acx.callout(st.name + ' · ' + gn.name, 'kill');
+          _acx.radio('OVERWATCH', 'Bandit profile: ' + st.name.toLowerCase() + ', ' + st.desc + '. Packing ' + gn.name.toLowerCase() + '.', true);
+        }, 1500);
+      }(levelCfg.style, levelCfg.gun));
     }
 
     gameState = 'playing';
@@ -10396,7 +10482,7 @@
 
       if (b.homing) {
         _toTarget.subVectors(camera.position, b.mesh.position).normalize();
-        b.dir.lerp(_toTarget, 0.04); b.dir.normalize();
+        b.dir.lerp(_toTarget, typeof b.homing === 'number' ? b.homing : 0.04); b.dir.normalize();
       }
 
       b.mesh.position.addScaledVector(b.dir, (b.spd || 45) * dt * _sf);
@@ -10488,6 +10574,9 @@
       _aiOpts.missile = _missileOn(e);
       _aiOpts.fireRange = gameMode === 'campaign' ? 350 : 230;
       _aiOpts.bulletSpd = ud.fireSpd || 45; _aiOpts.fireInt = ud.fireInt || 1.5;
+      _aiOpts.style = ud.style; _aiOpts.gun = ud.gun;
+      if (ud.style) _aiOpts.fireRange *= (ud.style.fireRange || 1);
+      if (ud.gun) { _aiOpts.fireRange *= (ud.gun.range || 1); _aiOpts.bulletSpd *= (ud.gun.spd || 1); _aiOpts.fireInt *= (ud.gun.int || 1); }
       _aiOpts.difficulty = _aiDifficulty(); _aiOpts.hostile = true;
       _aiOpts.ground = _planet ? _aiGround : null;
       _aiOpts.bound = gameMode === 'team' ? _teamMapBoundary : 0;
@@ -10535,7 +10624,7 @@
 
       // Missiles only when the pilot is actually pointed at you
       if (ud.ai && ud.ai.inCone > 0) _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
-      if (_aimAt) fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt);
+      if (_aimAt) { if (ud.gun) _fireEnemyGun(e, ud, _aimAt); else fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt); }
     }
 
     // ── Ally AI + bullets (team mode) ─────────────────────────────────────
@@ -13725,6 +13814,9 @@
     campaign: function(n) { startCampaignLevel(n); },
     killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { var u = enemies[i].userData; u._weakHit = true; u._weakT = performance.now(); u.hp = 0; killEnemy(i); return true; } return false; },
     l200: function(p) { _l200._jump(p); return _l200.phase(); },
+    foe: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? { style: e.userData.style && e.userData.style.id, gun: e.userData.gun && e.userData.gun.id, hp: Math.round(e.userData.maxHp), d: Math.round(e.position.distanceTo(camera.position)), state: e.userData.ai && e.userData.ai.state, skill: e.userData.ai && +e.userData.ai.skill.toFixed(2) } : null; },
+    eShots: function() { return eBullets.length; },
+    fitR: function() { return levelCfg && levelCfg.fitR; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
