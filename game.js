@@ -4632,7 +4632,7 @@
     teamMatchTimer  = 120;
     playerRespawning = false; playerRespTimer = 0;
     _respawnQueue = [];
-    playerRespOverlay.style.display = 'none';
+    playerRespOverlay.style.display = 'none'; _killCam.stop();
 
     var allObjs = enemies.concat(pBullets).concat(eBullets).concat(particles)
                          .concat(allies).concat(allyBullets);
@@ -5103,6 +5103,7 @@
     refreshHUD();
     playerRespOverlay.style.display = 'flex';
     playerRespCountEl.textContent = '15';
+    _killCam.start();
     updateTeamMatchHUD();
   }
 
@@ -5112,7 +5113,7 @@
     gameState = 'levelcomplete';
     allyHudEl.style.display   = 'none';
     teamMatchHudEl.style.display = 'none';
-    playerRespOverlay.style.display = 'none';
+    playerRespOverlay.style.display = 'none'; _killCam.stop();
     hideTouchControls(); _releaseTriggers();
     try { document.exitPointerLock(); } catch(e) {}
     if (_ranked.isActive()) {
@@ -6592,6 +6593,7 @@
     var _fid = (_campFight() && levelCfg && levelCfg.style) ? levelCfg : null;
     g.userData = {
       style: _fid ? _fid.style : null, gun: _fid ? _fid.gun : null,
+      role: _role ? _role.role : null, shipType: shipType,
       hp: eHp, maxHp: eHp, state: 'approach',
       strafeDir: randVec(), strafeT: 1.5 + Math.random() * 2,
       fireCd: 1 + Math.random() * 1.5, fireInt: eFireI,
@@ -8411,7 +8413,7 @@
     m.quaternion.setFromUnitVectors(_yUp, dir);
     m.scale.y = Math.max(1.4, spd / 22);
     scene.add(m);
-    eBullets.push({ mesh: m, dir: dir, life: 4.0, spd: spd, dmg: dmg });
+    eBullets.push({ mesh: m, dir: dir, life: 4.0, spd: spd, dmg: dmg, src: enemy });
   }
 
   // A campaign pilot's own gun (see FIGHT_GUNS)
@@ -10241,7 +10243,7 @@
     if (gameState !== 'levelcomplete') _ranked.forfeit();
     allyHudEl.style.display      = 'none';
     teamMatchHudEl.style.display = 'none';
-    playerRespOverlay.style.display = 'none';
+    playerRespOverlay.style.display = 'none'; _killCam.stop();
     playerRespawning = false; _respawnQueue = [];
     _pvp.end();
     _clearTeamMap();
@@ -11129,6 +11131,7 @@
         // One evasion roll per bullet; a dodged bullet keeps flying past
         var _ev = evadeChance + (_abActive('afterburner') ? 0.30 : 0);
         if (_ev > 0 && Math.random() < _ev) { b.dodged = true; continue; }
+        _killCam.hit(b.src, 'gun');
         hp -= _takeDmg(b.dmg || 15);
         if (gameMode === 'training') _trainingOnHit(b.dmg || 15);
         if (_chActive && _chMods.instantDeath) hp = 0;
@@ -11312,7 +11315,9 @@
       if (playerRespawning) {
         playerRespTimer -= dt;
         playerRespCountEl.textContent = Math.max(1, Math.ceil(playerRespTimer));
+        _killCam.tick(dt);
         if (playerRespTimer <= 0) {
+          _killCam.stop();
           playerRespawning = false;
           playerRespOverlay.style.display = 'none';
           hp = maxHp; refreshHUD();
@@ -11506,7 +11511,127 @@
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
   // Main menu: the pilot's own ship turns slowly on the right of the screen
   function _isShowcase() { return gameState === 'home' && !!_chaseCam && !!_playerShip && homeEl.style.display !== 'none'; }
+  // ── 5v5 kill cam: who shot you down, in what, and one thing to do better ──
+  // Every hit on the player notes its shooter; at death the 15 s respawn watches
+  // the killer from behind, flying their own fight, while your ship stays hidden.
+  var _killCam = (function() {
+    var last = null, on = false, k = null, cam = null, info = null, frozen = false;
+    var _f = new THREE.Vector3(), _u = new THREE.Vector3(), _w = new THREE.Vector3(), _l = new THREE.Vector3(), _q = new THREE.Quaternion();
+    var _pF = new THREE.Vector3(), _toK = new THREE.Vector3();
+    var panel = null;
+    function el() {
+      if (panel) return panel;
+      panel = document.createElement('div'); panel.id = 'killcam';
+      panel.innerHTML = '<div id="kc-tag">KILL CAM</div><div id="kc-by">KILLED BY</div><div id="kc-name"></div>' +
+        '<div id="kc-build"></div><div id="kc-tip"><span>HOW TO BEAT THIS</span><p></p></div>';
+      playerRespOverlay.appendChild(panel);
+      return panel;
+    }
+    function partName(id) { var p = PART_BY_ID[id]; return p ? p.name : String(id || '?').toUpperCase(); }
+    function powerOf(b) { var c = b && compileBuild(b); return c ? c.power : 0; }
+    function alive(o) {
+      if (!o || !o.parent || !o.userData) return false;
+      if (o.userData.isRemote) return o.visible && o.userData.hp > 0;
+      return enemies.indexOf(o) >= 0 && o.userData.hp > 0;
+    }
+    function describe(o, cause, dist) {
+      var ud = o ? o.userData : null, d = { name: 'UNKNOWN', build: '', power: 0, mine: build ? powerOf(Object.assign({}, build)) : 0 };
+      if (ud && ud.isRemote) {
+        d.name = String(ud.name || 'PILOT').toUpperCase();
+        var b = ud.build ? _safeBuild(ud.build) : null;
+        if (b) {
+          d.power = powerOf(b);
+          d.build = [partName(b.hull || 'frame'), partName(b.core), partName(b.wings), partName(b.engine)].join(' · ') +
+                    '<br>' + (b.weapons || []).map(partName).join(' + ') + (d.power ? '  ·  POWER ' + d.power : '');
+        }
+      } else if (ud) {
+        d.name = 'AI · ' + String(ud.ai ? ud.ai.name : 'BANDIT').toUpperCase();
+        var cls = String(ud.shipType || 'fighter').toUpperCase();
+        d.build = cls + (ud.role && ud.role !== cls ? ' · ' + ud.role : '') +
+                  '<br>HULL ' + Math.round(ud.maxHp || 0) + ' · GUNS ' + Math.round(ud.fireDmg || 0) + ' DMG · SPEED ' + Math.round(ud.speed || 0);
+      }
+      return d;
+    }
+    // One tip, picked from how the fight actually ended
+    function tipFor(c) {
+      if (c.cause === 'crash') return 'You hit the ground. Keep an eye on altitude in low fights — climb out of a turn instead of diving through it.';
+      if (c.cause === 'missile') return 'A missile got you. Don\'t turn early: hold course until it is close, then pull hard across its path so it overshoots — or boost straight away until its motor burns out.';
+      if (c.behind) return 'They sat on your six. When you hear the tail warning, break hard across their nose — don\'t fly straight. Make them overshoot, then turn in behind them.';
+      if (c.overheated) return 'Your guns were overheated when you died. Fire in short bursts and let the heat bar drop — a locked-out gun can\'t win a duel.';
+      if (c.abReady) return 'Your ' + c.abReady + ' was ready and never used. Pop your ability (G) when a fight turns against you, not after.';
+      if (c.power && c.mine && c.power > c.mine * 1.15) return 'Their build out-powered yours (' + c.power + ' vs ' + c.mine + '). Upgrade parts in the Hangar, or pick fights alongside your wingmen.';
+      if (c.dist > 260) return 'Picked off from ' + Math.round(c.dist) + ' m. Don\'t fly straight lines at range — jink, use cover, and close the distance fast.';
+      if (c.role === 'SNIPER') return 'Snipers hit hard but turn slowly. Close in fast and stay inside their turn.';
+      if (c.role === 'TANK') return 'Tanks soak damage. Hit and extend — don\'t trade shots head-on with them.';
+      var gen = ['Lead your target: aim where they will be, not where they are.',
+                   'Stay near your wingmen — a 1v2 is a fight you lose.',
+                   'Keep your speed up. Slow ships are easy to track.',
+                   'Disengage when your hull is low — retreat, then come back in.'];
+      return gen[Math.floor(Math.random() * gen.length)];
+    }
+    return {
+      hit: function(src, kind) { last = { src: src || null, kind: kind, t: performance.now() }; },
+      on: function() { return on && !!cam && !!k; },
+      camera: function() { return (on && cam && k && gameState !== 'menu') ? cam : null; },
+      start: function() {
+        if (gameMode !== 'team') return;
+        var recent = last && performance.now() - last.t < 4000 ? last : null;
+        last = null;
+        k = recent && recent.src && recent.src.userData ? recent.src : null;
+        _pF.set(0, 0, -1).applyQuaternion(camera.quaternion);
+        var dist = k ? k.position.distanceTo(camera.position) : 0;
+        var behind = false;
+        if (k) { _toK.subVectors(k.position, camera.position).normalize(); behind = _pF.dot(_toK) < -0.45; }
+        info = describe(k, recent ? recent.kind : 'crash', dist);
+        var c = { cause: recent ? recent.kind : 'crash', behind: behind, overheated: overheated || heat > 85,
+                  abReady: ability && _abCd <= 0 ? ability.name : null, power: info.power, mine: info.mine,
+                  dist: dist, role: k && k.userData.role };
+        var p = el();
+        p.querySelector('#kc-by').textContent = recent ? (recent.kind === 'missile' ? 'MISSILE FROM' : 'KILLED BY') : 'SHIP DESTROYED';
+        p.querySelector('#kc-name').textContent = k ? info.name : '';
+        p.querySelector('#kc-build').innerHTML = k ? info.build : '';
+        p.querySelector('#kc-tag').style.display = k ? '' : 'none';
+        p.querySelector('#kc-tip p').textContent = tipFor(c);
+        p.style.display = '';
+        playerRespOverlay.classList.add('kc');
+        on = true; frozen = false;
+        if (k) {
+          if (!cam) cam = new THREE.PerspectiveCamera(camera.fov, camera.aspect, camera.near, camera.far);
+          this.tick(0, true);
+          document.body.classList.add('killcam');
+        }
+        info.cause = c.cause; info.behind = behind; info.tip = p.querySelector('#kc-tip p').textContent;
+      },
+      tick: function(dt, snap) {
+        if (!on || !k || !cam) return;
+        if (cam.aspect !== camera.aspect) { cam.aspect = camera.aspect; cam.updateProjectionMatrix(); }
+        if (!alive(k)) {                                   // they died or left: hold the last shot
+          if (!frozen) { frozen = true; panel.querySelector('#kc-tag').textContent = 'KILLER DOWN'; }
+          return;
+        }
+        k.getWorldQuaternion(_q);
+        _f.set(0, 0, k.userData.isRemote ? -1 : 1).applyQuaternion(_q);  // AI models fly nose +Z, pilots -Z
+        _u.set(0, 1, 0);
+        _w.copy(k.position).addScaledVector(_f, -22).addScaledVector(_u, 7);
+        if (snap) cam.position.copy(_w);
+        else cam.position.lerp(_w, 1 - Math.exp(-4 * dt));
+        _l.copy(k.position).addScaledVector(_f, 26).addScaledVector(_u, -7);   // look low: the killer rides above the card
+        cam.up.set(0, 1, 0);
+        cam.lookAt(_l);
+      },
+      stop: function() {
+        on = false; k = null; frozen = false;
+        if (panel) { panel.style.display = 'none'; panel.querySelector('#kc-tag').textContent = 'KILL CAM'; }
+        playerRespOverlay.classList.remove('kc');
+        document.body.classList.remove('killcam');
+      },
+      state: function() { return { on: on, cam: !!(on && cam && k), killer: info && info.name, build: info && info.build, cause: info && info.cause, tip: info && info.tip, frozen: frozen }; }
+    };
+  })();
+
   function _renderCam() {
+    var kc = _killCam.camera();
+    if (kc) return kc;                                   // 5v5: watching whoever shot you down
     var fc = _finisher.camera();
     if (fc) return fc;                                   // the Aegis cutscene
     var lc = _l200.camera();
@@ -11541,7 +11666,7 @@
   function _updateViewCams(dt) {
     var chase = _isChase();
     var flying = gameState === 'playing' || gameState === 'paused';
-    if (_cockpit) _cockpit.grp.visible = flying && !chase;
+    if (_cockpit) _cockpit.grp.visible = flying && !chase && !_killCam.on();
     if (!_playerShip) return;
     if (_isShowcase()) {
       _showT += dt;
@@ -11738,7 +11863,7 @@
       mesh.position.copy(e.position).addScaledVector(dir, 4);
       mesh.quaternion.setFromUnitVectors(_yUp, dir);
       scene.add(mesh);
-      st.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0,
+      st.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, src: e,
                       dmg: Math.round((ud.fireDmg || 15) * 2.2) });
       if (st.eMsls.length === 1) radio('OVERWATCH', pick(['Missile, missile! Break!', 'Missile launch — break hard!', 'They fired on you, evade!']), true);
     }
@@ -11863,6 +11988,7 @@
         if (em.tracking && ed < 400) threat = true;
         if (!playerRespawning && ed < 3.2) {
           scene.remove(em.mesh); st.eMsls.splice(i2, 1);
+          _killCam.hit(em.src, 'missile');
           if (hurtPlayer(em.dmg)) return;
           continue;
         }
@@ -13980,7 +14106,7 @@
       root.add(model.group);
       var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
       root.add(shield);
-      root.userData = { isRemote: true, nid: r.nid, name: r.name, team: r.team, hp: 1, maxHp: 1, reportedHp: 1,
+      root.userData = { isRemote: true, nid: r.nid, name: r.name, team: r.team, hp: 1, maxHp: 1, reportedHp: 1, build: r.build || null,
                         shield: shield, eng: model.eng, fireCol: col, col: col, speed: 0 };
       root.visible = false;
       scene.add(root);
@@ -14126,6 +14252,7 @@
         else if (m.type === 'pvp_snap') onSnap(m);
         else if (m.type === 'pvp_hurt') {
           if (playerRespawning || gameState !== 'playing') return;
+          _killCam.hit(ships[m.from] && ships[m.from].root, 'gun');
           hp -= _takeDmg(m.dmg);
           _sfxHit(); showDamage(); refreshHUD();
           if (hp <= 0) { hp = 0; startPlayerRespawn(); }
@@ -15453,6 +15580,8 @@
       var mesh = createMissileMesh(0xff5a3a); mesh.position.copy(p); scene.add(mesh);
       _acx.state.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, dmg: 30 });
     },
+    killCam: function() { return _killCam.state(); },
+    dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },

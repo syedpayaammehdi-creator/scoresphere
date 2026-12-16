@@ -970,6 +970,23 @@
       display:none; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
     #player-resp-label { font:11px/1 'Barlow Condensed', sans-serif; letter-spacing:5px; color:#ff7777; }
     #player-resp-count { font:52px/1 'Barlow Condensed', sans-serif; color:#ff3300; text-shadow:0 0 24px #ff3300; }
+    /* 5v5 kill cam: the countdown and killer card drop to the bottom so the killer stays in view */
+    #player-resp-overlay.kc { top:auto; bottom:22px; transform:translateX(-50%); gap:6px; }
+    #player-resp-overlay.kc #player-resp-count { font-size:26px; }
+    #killcam { display:flex; flex-direction:column; align-items:center; gap:5px; min-width:320px; max-width:480px;
+      padding:8px 16px 10px; background:rgba(8,10,14,0.82); border:1px solid #ff330055; border-top:2px solid #ff3300; }
+    #kc-tag { font:10px/1 'Barlow Condensed', sans-serif; letter-spacing:5px; color:#ff5533; padding:4px 10px 3px;
+      border:1px solid #ff553366; margin-bottom:4px; }
+    #kc-by { font:11px/1 'Barlow Condensed', sans-serif; letter-spacing:4px; color:#ff7777; }
+    #kc-name { font:22px/1 'Barlow Condensed', sans-serif; letter-spacing:2px; color:#fff; }
+    #kc-name:empty, #kc-build:empty { display:none; }
+    #kc-build { font:12px/1.45 'Barlow Condensed', sans-serif; letter-spacing:1.5px; color:#b9c2cc; text-align:center; }
+    #kc-tip { margin-top:3px; padding-top:6px; border-top:1px solid #ffffff1a; text-align:center; }
+    #kc-tip span { font:10px/1 'Barlow Condensed', sans-serif; letter-spacing:4px; color:#ffd166; }
+    #kc-tip p { margin:4px 0 0; font:13px/1.3 'Barlow', sans-serif; color:#e8ecf0; }
+    body.killcam #crosshair, body.killcam #jet-hud, body.killcam #pvp-labels, body.killcam .ehp-wrap, body.killcam #ac-radio,
+    body.killcam #ability-hud, body.killcam #hud-hp, body.killcam #hud-heat, body.killcam #missile-hud, body.killcam #venom-hud, body.killcam #speed-hint { visibility:hidden !important; }
+    #player-resp-overlay.kc #player-resp-label { order:2; } #player-resp-overlay.kc #player-resp-count { order:3; line-height:0.9; }
 
     /* ════════════════════════════════════════════════════════════════════
        Aegis Ops interface layer. Flat panels, one accent colour, condensed
