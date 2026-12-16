@@ -23,11 +23,11 @@ const TRUST_PROXY = process.env.TRUST_PROXY === '1' ||
   (process.env.RENDER === 'true' && process.env.TRUST_PROXY !== '0');
 const MIME     = {'.html':'text/html','.js':'application/javascript','.css':'text/css',
                   '.json':'application/json','.ttf':'font/ttf','.woff2':'font/woff2',
-                  '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg',
+                  '.ogg':'audio/ogg','.wav':'audio/wav','.mp3':'audio/mpeg','.m4a':'audio/mp4',
                   '.png':'image/png','.jpg':'image/jpeg','.svg':'image/svg+xml'};
 // Only the game itself is public -- server code, data, tools and tests are not
 const PUBLIC_FILES = ['/index.html', '/game.js', '/config.js'];
-const PUBLIC_DIRS  = ['/lib/', '/fonts/', '/sounds/', '/js/'];
+const PUBLIC_DIRS  = ['/music/', '/lib/', '/fonts/', '/sounds/', '/js/'];
 const MAX_WS_BUFFER = 1024*1024;
 
 // ── Persistent data ───────────────────────────────────────────────────────────
