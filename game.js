@@ -542,8 +542,8 @@
     }
     // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
     // accurate enemies across the board
-    // Dec 2026: hunters were made thicker (x2.1), then pulled back to x1.5
-    hp = Math.round(hp * 1.5); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    // Dec 2026: hunters were made thicker (x2.1), pulled back to x1.5, then settled at x1.8
+    hp = Math.round(hp * 1.8); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
     var fid = _fightId(lvl);
     hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
     return {
@@ -8302,7 +8302,7 @@
     // Skill centres on the mode's difficulty (0..1); every pilot varies around it
     function brain(ud, difficulty, st) {
       if (ud.ai) return ud.ai;
-      var skill = clamp(difficulty + (Math.random() - 0.5) * 0.35, 0.05, 1);
+      var skill = clamp(difficulty + (ud.skillBoost || 0) + (Math.random() - 0.5) * 0.35, 0.05, 1);
       var made = ud.ai = {
         skill: skill, aggr: Math.random(), react: 0.58 - skill * 0.28 + Math.random() * 0.1,
         turn: 1.5 + skill * 1.4, state: 'attack', stateT: 0, fwd: null, bank: 0, chased: 0, side: 1, breakT: 0,
@@ -12130,6 +12130,7 @@
 
     // Missiles carried: a missile hardpoint holds SWARM_AMMO (12 salvos of 3)
     var SWARM_AMMO = 36;
+    var MSL_WARN_R = 1500;           // a tracking missile inside this sets off the warning
     function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
 
     function reset(keepStory) {
@@ -12323,6 +12324,7 @@
 
       // Enemy missiles
       var threat = false;
+      var nearD = Infinity;
       for (var i2 = st.eMsls.length - 1; i2 >= 0; i2--) {
         var em = st.eMsls[i2];
         em.life -= dt; em.t = (em.t || 0) + dt;
@@ -12364,7 +12366,10 @@
           scene.remove(em.mesh); st.eMsls.splice(i2, 1); continue;
         }
         var ed = em.mesh.position.distanceTo(camera.position);
-        if (em.tracking && ed < 400) threat = true;
+        // range + closing speed for the missile warning display
+        if (em.d != null && dt > 0) { var cs = (em.d - ed) / dt; em.close = em.close == null ? cs : em.close * 0.8 + cs * 0.2; }
+        em.d = ed;
+        if (em.tracking && ed < MSL_WARN_R) { threat = true; if (ed < nearD) nearD = ed; }
         if (!playerRespawning && ed < 3.2) {
           scene.remove(em.mesh); st.eMsls.splice(i2, 1);
           _killCam.hit(em.src, 'missile');
@@ -12373,9 +12378,9 @@
         }
         if (em.life <= 0) { scene.remove(em.mesh); st.eMsls.splice(i2, 1); }
       }
-      st.alert = threat;
+      st.alert = threat; st.nearD = nearD;
       if (threat && (st.alertBeep -= dt) <= 0) {
-        st.alertBeep = 0.22;
+        st.alertBeep = 0.07 + Math.min(1, nearD / MSL_WARN_R) * 0.55;   // beeps quicken as it closes
         try {
           var ac = _getAC(), o = ac.createOscillator(), g = ac.createGain();
           o.type = 'square'; o.frequency.value = 1250; g.gain.value = 0.05;
@@ -13720,6 +13725,11 @@
       spawnEnemy();
       var e = duel.e = enemies[enemies.length - 1];
       e.position.copy(b.h.pos);
+      // heat: deeper sectors field sharper, faster pilots (skill is read when the AI brain is built)
+      var hz = heat();
+      e.userData.skillBoost = 0.035 * hz;
+      if (e.userData.speed) e.userData.speed *= 1 + 0.03 * hz;
+      duel.heat = hz;
       if (b.h.mesh) b.h.mesh.visible = false;
       st.navSel = b.h.key;
       showWaveMsg('LVL ' + lvl + '  —  ' + levelCfg.tierName);
@@ -13746,7 +13756,7 @@
       var d = duel; duel = null;
       if (!d) return;
       if (won && d.voice) { var T = HUNTER_TALK[st.sys.id] || HUNTER_TALK[0]; _acx.radio('INTERCEPT · ' + d.voice, T.dead[Math.floor(Math.random() * T.dead.length)], true, 'enemy'); }
-      calmUntil = performance.now() + 8000;
+      calmUntil = performance.now() + calmMs();
       if (!won) {
         var k = enemies.indexOf(d.e);
         if (k >= 0) { disposeGroup(d.e); scene.remove(d.e); enemies.splice(k, 1); }
@@ -13795,8 +13805,9 @@
       if (st.jlm) (st.jlm.mesh.userData.flick || []).forEach(function(f, i) { f.visible = Math.sin(now * 0.004 + i * 1.7) > -0.7; });
       if (duel) {
         hunterTalk(dt);
+        pursue(dt);
         if (enemies.indexOf(duel.e) < 0) endDuel(true);
-        else if (camera.position.distanceTo(duel.h.pos) > 2000 && duel.e.position.distanceTo(camera.position) > 900) {
+        else if (camera.position.distanceTo(duel.h.pos) > leashBeacon() && duel.e.position.distanceTo(camera.position) > leashFoe()) {
           msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
         }
       } else if (!st.warp && gameState === 'playing') {
@@ -13817,6 +13828,21 @@
     // Reach up to ~2.3 km at the Wall. The story comes in a bit before that.
     function sightRange() { return 1100 + 170 * (st && st.sys ? st.sys.id : 0); }
     function txRange() { return sightRange() + 1400; }
+    // Heat, like a pursuit at a high wanted level: each sector deeper, hunters
+    // see you sooner, close faster, fly sharper, chase further and give you less rest
+    function heat() { return st && st.sys ? st.sys.id : 0; }
+    function calmMs() { return Math.max(3000, 8000 - 700 * heat()); }
+    function leashBeacon() { return 2000 + 400 * heat(); }
+    function leashFoe() { return 900 + 250 * heat(); }
+    function pursuitSpd() { return 10 + 8 * heat(); }
+    // a hunter that's lost touch runs you down: extra closing speed while it's far off
+    var _pv = new THREE.Vector3();
+    function pursue(dt) {
+      var e = duel && duel.e; if (!e || !(dt > 0)) return;
+      _pv.subVectors(camera.position, e.position);
+      var d = _pv.length(); if (d < 350) return;
+      e.position.addScaledVector(_pv, Math.min(d - 350, pursuitSpd() * dt) / d);
+    }
     var SAFE_R = 650, toldLvl = 0, finalT = 0, calmUntil = 0;
     // A lore entry as radio traffic: the title, then the log in readable bites
     function loreChunks(text) {
@@ -13863,8 +13889,13 @@
       duel.voice = hunterName(lvl);
       duel.e.userData.voiceName = duel.voice;
       duel.said = {}; duel.lastHp = hp; duel.hitT = 0;
-      msg('CONTACT — ' + h.name + ' INBOUND', 'kill'); _sfxLockOn();
-      var calls = ['Contact! Hunter has you, it\'s coming in hot.', 'Bandit inbound — it spotted you.', 'You\'re painted. Hunter launching on you now.'];
+      var hz = duel.heat || 0;
+      msg('CONTACT — ' + h.name + ' INBOUND' + (hz ? '  ·  HEAT ' + (hz + 1) : ''), 'kill'); _sfxLockOn();
+      var calls = hz >= 4
+        ? ['Heat\'s maxed out here. It saw you from klicks away and it\'s already burning in.', 'They\'re running you down. Don\'t try to outfly it, turn and fight.', 'Every hunter out here knows your transponder. This one\'s on you now.']
+        : hz >= 2
+        ? ['Hunter\'s got your scent. It\'s closing fast.', 'Contact at range. It\'s on you before you can turn.', 'They know you\'re coming now. Bandit inbound, hot.']
+        : ['Contact! Hunter has you, it\'s coming in hot.', 'Bandit inbound — it spotted you.', 'You\'re painted. Hunter launching on you now.'];
       _acx.radio('OVERWATCH', calls[Math.floor(Math.random() * calls.length)], true);
       // the hunter cuts in over the story with its own opener; the chapter's quote
       // comes in too: as an intercept if an enemy said it, on the story channel if a friend did
@@ -14896,6 +14927,7 @@
       // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
       voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
+      _heat: function() { return { heat: heat(), calm: calmMs(), leashB: leashBeacon(), leashF: leashFoe(), pursuit: pursuitSpd(), duel: duel && duel.e && { boost: duel.e.userData.skillBoost, skill: duel.e.userData.ai && duel.e.userData.ai.skill, speed: duel.e.userData.speed, hp: duel.e.userData.maxHp } }; },
       inDuel: function() { return !!(CAMP && duel); },
       briefing: function() { return !!(CAMP && brief); },
       engage: function() { return engage(); },
@@ -15222,6 +15254,7 @@
   // actually going -- it slides off the nose when you drift), pitch ladder and
   // bank scale referenced to the arena horizon, heading/speed/altitude tapes,
   // G meter, stick cursor, target box with range and a lead pipper.
+  var MSL_WARN_UI = 1500;
   var _jetHud = (function() {
     var cv = document.getElementById('jet-hud'), ctx = cv.getContext('2d');
     var W = 0, H = 0, dpr = 1;
@@ -15458,26 +15491,65 @@
         ctx.fillRect(mx + pi * 16 * s, my + 8 * s + 20 * s * (1 - fill), 10 * s, 20 * s * fill);
       }
       if (flight.highG && flight.stick.lengthSq() > 0.04) text('HIGH-G', cx - 250 * s, cy + 168 * s, 'right', 11, AMBER);
-      // Missile warning: flashing banner + arrows toward each tracking missile
+      // Missile warning: where every tracking missile is and how close.
+      // On screen: a red bracket on the missile. Off screen: an arrow round the
+      // crosshair pointing at it, growing as it closes. Each carries range,
+      // time to impact and a clock bearing; the banner shows the nearest one.
       if (S.alert) {
-        var blink = (performance.now() / 160 | 0) % 2;
-        if (blink) {
-          ctx.strokeStyle = RED; ctx.lineWidth = Math.max(2, 2.5 * s);
-          ctx.strokeRect(cx - 80 * s, cy - 150 * s, 160 * s, 28 * s);
-          text('MISSILE', cx, cy - 130 * s, 'center', 16, RED);
+        var near = null, now2 = performance.now(), rc2 = _renderCam();
+        S.eMsls.forEach(function(em) {
+          if (!em.tracking || em.d == null || em.d > MSL_WARN_UI) return;
+          if (!near || em.d < near.d) near = em;
+          v.subVectors(em.mesh.position, camera.position);
+          var len = v.length() || 1, close = 1 - Math.min(1, em.d / MSL_WARN_UI);       // 0 far .. 1 on you
+          var tti = em.close > 2 ? em.d / em.close : null;
+          var az = Math.atan2(v.dot(right), v.dot(fwd)), hr = ((Math.round(az / (Math.PI / 6)) % 12) + 12) % 12 || 12;
+          var el = v.dot(up) / len;
+          em.clock = hr + " O'CLOCK" + (el > 0.3 ? ' HIGH' : el < -0.3 ? ' LOW' : '');
+          var label = Math.round(em.d) + ' m' + (tti != null && tti < 30 ? '  ·  ' + tti.toFixed(1) + ' s' : '');
+          _projV.copy(em.mesh.position).project(rc2);
+          var onScreen = _projV.z < 1 && Math.abs(_projV.x) < 0.94 && Math.abs(_projV.y) < 0.9;
+          ctx.strokeStyle = RED; ctx.fillStyle = RED;
+          if (onScreen) {
+            var mx = (_projV.x + 1) / 2 * W, my = (1 - _projV.y) / 2 * H, b = (14 + close * 22) * s, k = b * 0.45;
+            ctx.lineWidth = Math.max(2, (2 + close * 2) * s);
+            ctx.beginPath();                                   // corner brackets
+            [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(c) {
+              ctx.moveTo(mx + c[0] * b, my + c[1] * (b - k)); ctx.lineTo(mx + c[0] * b, my + c[1] * b); ctx.lineTo(mx + c[0] * (b - k), my + c[1] * b);
+            });
+            ctx.stroke();
+            text('MSL ' + label, mx, my + b + 14 * s, 'center', 11, RED);
+          } else {
+            var ang = Math.atan2(-v.dot(up), v.dot(right));
+            if (v.dot(fwd) < 0 && Math.abs(v.dot(up)) < 0.2 * len) ang = Math.PI / 2;   // dead astern: point down, "behind you"
+            var rr = (150 - close * 40) * s, ax2 = cx + Math.cos(ang) * rr, ay2 = cy + Math.sin(ang) * rr, sz = 1 + close * 1.4;
+            ctx.beginPath();
+            ctx.moveTo(ax2 + Math.cos(ang) * 16 * sz * s, ay2 + Math.sin(ang) * 16 * sz * s);
+            ctx.lineTo(ax2 + Math.cos(ang + 2.4) * 10 * sz * s, ay2 + Math.sin(ang + 2.4) * 10 * sz * s);
+            ctx.lineTo(ax2 + Math.cos(ang - 2.4) * 10 * sz * s, ay2 + Math.sin(ang - 2.4) * 10 * sz * s);
+            ctx.fill();
+            var lx = cx + Math.cos(ang) * (rr + 34 * s), ly = cy + Math.sin(ang) * (rr + 30 * s);
+            text(label, lx, ly, 'center', 11, RED);
+            text(em.clock, lx, ly + 13 * s, 'center', 10, RED);
+          }
+        });
+        if (near) {
+          var cl = 1 - Math.min(1, near.d / MSL_WARN_UI);
+          var period = 90 + (1 - cl) * 260;                    // the banner flashes faster as it closes
+          if ((now2 / period | 0) % 2) {
+            ctx.strokeStyle = RED; ctx.lineWidth = Math.max(2, 2.5 * s);
+            ctx.strokeRect(cx - 120 * s, cy - 156 * s, 240 * s, 40 * s);
+            text('MISSILE', cx, cy - 138 * s, 'center', 16, RED);
+          }
+          var tt = near.close > 2 ? near.d / near.close : null;
+          text(Math.round(near.d) + ' m' + (tt != null && tt < 30 ? '  ·  IMPACT ' + tt.toFixed(1) + ' s' : '') + '  ·  ' + near.clock, cx, cy - 122 * s, 'center', 11, RED);
+          // last 250 m: the screen edges flash red
+          if (near.d < 250 && (now2 / 120 | 0) % 2) {
+            ctx.lineWidth = 10 * s; ctx.strokeStyle = 'rgba(255,60,70,' + (0.35 + 0.4 * (1 - near.d / 250)).toFixed(2) + ')';
+            ctx.strokeRect(5 * s, 5 * s, W - 10 * s, H - 10 * s);
+          }
           ctx.lineWidth = Math.max(1, 1.6 * s);
         }
-        S.eMsls.forEach(function(em) {
-          if (!em.tracking) return;
-          v.subVectors(em.mesh.position, camera.position);
-          var ang = Math.atan2(-v.dot(up), v.dot(right));
-          var rr = 120 * s, ax2 = cx + Math.cos(ang) * rr, ay2 = cy + Math.sin(ang) * rr;
-          ctx.fillStyle = RED; ctx.beginPath();
-          ctx.moveTo(ax2 + Math.cos(ang) * 14 * s, ay2 + Math.sin(ang) * 14 * s);
-          ctx.lineTo(ax2 + Math.cos(ang + 2.4) * 9 * s, ay2 + Math.sin(ang + 2.4) * 9 * s);
-          ctx.lineTo(ax2 + Math.cos(ang - 2.4) * 9 * s, ay2 + Math.sin(ang - 2.4) * 9 * s);
-          ctx.fill();
-        });
       }
 
       // ── Target designator + lead pipper ─────────────────────────────────
@@ -16469,7 +16541,7 @@
     padCands: function() { return _pad.cands(); },
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
-    eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
+    eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
