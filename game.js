@@ -542,8 +542,8 @@
     }
     // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
     // accurate enemies across the board
-    // Dec 2026 (later): campaign bots made thicker again, +50% hull on top
-    hp = Math.round(hp * 2.1); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    // Dec 2026: hunters were made thicker (x2.1), then pulled back to x1.5
+    hp = Math.round(hp * 1.5); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
     var fid = _fightId(lvl);
     hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
     return {
@@ -1993,6 +1993,47 @@
     if (typeof _music !== 'undefined') _music.label();
   });
   _refreshMuteBtn();
+
+  // ── Enemy voices: hunters (and any intercepted enemy chatter) speak their
+  // radio lines out loud through the browser's speech synthesiser. Each pilot
+  // keeps one voice (picked from their name); the Aegis's machine fleets sound
+  // like machines. Follows the sound mute.
+  var _voice = (function() {
+    var ok = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
+    var voices = [], robots = [], log = [];
+    // macOS ships joke voices (singing, bubbling, whispering): keep them away from human pilots
+    var NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Hysterical|Deranged|Pipe Organ/i;
+    function load() {
+      if (!ok) return;
+      var all = speechSynthesis.getVoices(), en = all.filter(function(v) { return /^en/i.test(v.lang); });
+      voices = en.filter(function(v) { return !NOVELTY.test(v.name); });
+      if (!voices.length) voices = en.length ? en : all;
+      robots = en.filter(function(v) { return /Zarvox|Trinoids/i.test(v.name); });
+    }
+    if (ok) { load(); try { speechSynthesis.addEventListener('voiceschanged', load); } catch (e) {} }
+    function hash(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
+    function key(who) { return String(who || '').split(/[—·]/).pop().trim(); }
+    function say(text, who, style) {
+      var k = key(who);
+      log.push({ who: k, text: text, style: style || 'human' }); if (log.length > 40) log.shift();
+      if (!ok || ssIsMuted() || gameState !== 'playing') return;
+      // automated test browsers (Playwright, the autopilot) never talk out loud
+      if (navigator.webdriver && !window.__SA_VOICE_TEST) return;
+      if (speechSynthesis.pending) speechSynthesis.cancel();          // never fall behind the fight
+      var u = new SpeechSynthesisUtterance(String(text).replace(/[“”"]/g, ''));
+      var h = hash(k);
+      if (style === 'machine' && robots.length) u.voice = robots[h % robots.length];
+      else if (voices.length) u.voice = voices[h % voices.length];
+      if (style === 'machine')     { u.pitch = robots.length ? 1 : 0.05 + (h % 8) / 100; u.rate = 0.88; }
+      else if (style === 'chorus') { u.pitch = 0.35; u.rate = 0.8; }
+      else                         { u.pitch = 0.7 + (h % 55) / 100; u.rate = 0.95 + ((h >> 8) % 25) / 100; }
+      u.volume = 0.95;
+      try { speechSynthesis.speak(u); } catch (e) {}
+    }
+    function stop() { if (ok) try { speechSynthesis.cancel(); } catch (e) {} }
+    window.addEventListener('pagehide', stop);
+    return { say: say, stop: stop, key: key, log: function() { return log.slice(); }, available: function() { return ok; } };
+  })();
 
   // ── Music: lchavasse tracks (CC BY-NC 3.0, credited on screen) ──────────────
   // Playlists follow what you're doing: the menus shuffle everything, exploring
@@ -8267,7 +8308,7 @@
         turn: 1.5 + skill * 1.4, state: 'attack', stateT: 0, fwd: null, bank: 0, chased: 0, side: 1, breakT: 0,
         inCone: 0, burst: 0, shotT: 0, burstCd: 0.4 + Math.random(), lastHp: ud.hp, alarm: 0,
         evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
-        retreated: false, name: CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
+        retreated: false, name: ud.voiceName || CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
       };
       if (st) { if (st.aggr != null) made.aggr = st.aggr; if (st.react) made.react *= st.react; if (st.id === 'tank') made.turn *= 0.8; if (st.id === 'ace') made.turn *= 1.15; }
       return made;
@@ -8276,7 +8317,7 @@
       var t = performance.now();
       if (!ai.hostile || t - chatterT < 9000 || Math.random() > 0.35) return;
       chatterT = t;
-      _acx.radio('INTERCEPT · ' + ai.name.toUpperCase(), lines[Math.floor(Math.random() * lines.length)]);
+      _acx.radio('INTERCEPT · ' + ai.name.toUpperCase(), lines[Math.floor(Math.random() * lines.length)], false, 'enemy');
     }
     function setState(ai, s, t) { ai.state = s; ai.stateT = t; }
 
@@ -12059,9 +12100,12 @@
       callEl.textContent = txt; callEl.className = 'show ' + (cls || ''); callT = txt === 'MISSED' ? 0.9 : 1.1;
     }
     var radioCur = null, radioHist = [];
-    function radio(who, line, prio) {
-      if (!prio && radioQ.filter(function(m) { return !m.tx; }).length > 2) return;
-      if (prio) radioQ.unshift({ who: who, line: line }); else radioQ.push({ who: who, line: line });
+    function radio(who, line, prio, cls) {
+      if (!prio && radioQ.filter(function(m) { return m.live; }).length > 2) return;
+      var m = { who: who, line: line, tx: cls || null, live: true };     // live: a combat call, not story (kept out of the story cap)
+      // an enemy speaking mid-fight cuts straight in; the story line it interrupted plays again after
+      if (prio && cls === 'enemy' && radioCur && !radioCur.live) { radioQ.unshift(radioCur); radioCur = null; radioQ.unshift(m); nextRadio(); return; }
+      if (prio) radioQ.unshift(m); else radioQ.push(m);
       if (radioT <= 0) nextRadio();
     }
     // Story transmissions: a run of lines that always plays out in order
@@ -12080,6 +12124,7 @@
       radioEl.innerHTML = '<b></b><span></span>';
       radioEl.firstChild.textContent = m.who; radioEl.lastChild.textContent = m.line;
       radioEl.className = 'show' + (m.tx ? ' tx-' + m.tx : ''); radioT = 2.6 + m.line.length * (m.tx ? 0.045 : 0.03);
+      if (/^INTERCEPT/.test(m.who)) _voice.say(m.line, m.who, /AEGIS|SYSTEM|RELAY|DEFENCE/.test(m.who) ? 'machine' : gameMode === 'explore' && _explore.camp() ? _explore.voiceStyle() : 'human');
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
@@ -12088,7 +12133,8 @@
     function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
 
     function reset(keepStory) {
-      var story = keepStory ? (radioCur && radioCur.tx ? [radioCur] : []).concat(radioQ.filter(function(m) { return m.tx; })) : [];
+      if (!keepStory) _voice.stop();
+      var story = keepStory ? (radioCur && radioCur.tx && !radioCur.live ? [radioCur] : []).concat(radioQ.filter(function(m) { return m.tx && !m.live; })) : [];
       st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
       st.msls = []; st.eMsls = []; st.ammo = capacity(); st.pylon = [0, 0];
       st.target = null; st.lockT = 0; st.locked = false; st.alert = false; st.lowHpSaid = false;
@@ -13195,6 +13241,49 @@
     // parking lots and gutted hulls. Each hides one log (a terminal, a black
     // box, a kiosk, a cargo crate); recovering it plays the log over the radio,
     // pays out, restocks missiles and patches the hull. Found once per save.
+    // What hunters say mid-fight, by faction (one sector each): when they land
+    // hits, at half hull, near death, and their last words
+    var HUNTER_TALK = [
+      { open: ['Fresh Imperial meat, out here all alone!', 'Nice ship. I\'ll take it off your corpse.'],
+        hit: ['Ha! Felt that, did you?', 'Imperial tin can, coming apart!', 'Hold still, I\'m paid by the hole!'],
+        half: ['Lucky shots, that\'s all!', 'Okay, okay, you can fly. So can I.'],
+        low: ['This wasn\'t worth the fee!', 'Mayday, mayday, anybody!'],
+        dead: ['Tell the Syndicate they underpaid—', 'Not like this—'] },
+      { open: ['Ghost on the scope. Let\'s see if ghosts bleed.', 'Another Imperial who thinks the colonies want saving.'],
+        hit: ['Burn, like the fields burned!', 'The Empire left you to us!', 'Down you go, ghost!'],
+        half: ['You\'ll pay for that paint job!', 'Nobody hits a Marauder twice!'],
+        low: ['Pull out, pull out!', 'Hull\'s gone, I\'m losing her!'],
+        dead: ['The colonies were ours—', 'Should have stayed on the ground—'] },
+      { open: ['Target acquired. Arden paint confirmed.', 'Contract live. Nothing personal, pilot.'],
+        hit: ['Contact confirmed. Damage confirmed.', 'You fly like your brother. He died too.', 'Clean hit. Again.'],
+        half: ['Adjusting. You are better than the file says.', 'Interesting. Very interesting.'],
+        low: ['Abort contract. Abort—', 'The broker didn\'t warn us about you.'],
+        dead: ['The bounty— was never— enough—', 'Good kill, Arden.'] },
+      { open: ['You\'re in my sky now.', 'I\'ve been waiting two years for that paint.'],
+        hit: ['Another one for the trophy row!', 'This is my sky. Halvard is mine!', 'I made these wrecks, kid. I\'ll make one more.'],
+        half: ['Nobody\'s done that to me in years!', 'Now this is a duel!'],
+        low: ['Not to an Imperial! Never to an Imperial!', 'Get out of my sky—'],
+        dead: ['Park me— in spot thirteen—', 'Halvard— keeps us all—'] },
+      { open: ['Hostile acquired. Engaging.', 'Pilot detected. Correcting.'],
+        hit: ['Target degraded.', 'Pilot seat detected. Removing.', 'Efficiency: rising.'],
+        half: ['Damage noted. Recalculating.', 'Anomaly. Pilot outperforms projection.'],
+        low: ['Integrity critical. Transmitting final data.', 'Unit failing. Unit— failing.'],
+        dead: ['Shutting— down—', 'Aegis— forgive— the unit—'] },
+      { open: ['We see you, little ghost.', 'Join us. Or fall.'],
+        hit: ['We see you. We all see you.', 'One mind. One strike.', 'You are alone. We are many.'],
+        half: ['We feel that. All of us feel that.', 'Why do you fight alone?'],
+        low: ['The link is breaking— I can hear myself—', 'We are— I am— afraid.'],
+        dead: ['Thank— you—', 'I remember my name—'] },
+      { open: ['Imperial on the approach! Deny it!', 'No further. Nothing passes Ember.'],
+        hit: ['Deny the approach! Deny it!', 'Not one metre closer to the Dreadnought!', 'For the Aegis!'],
+        half: ['No retreat orders on file! None!', 'You will not reach Ember!'],
+        low: ['The ledger ends here—', 'Omega, take over, take over!'],
+        dead: ['For— the Aegis—', 'Deny— the—'] },
+      { open: ['Omega Guard, weapons free.', 'The Wall stands. You don\'t.'],
+        hit: ['The Wall holds!', 'Guard, hold the line!', 'This is as far as you go, Imperial.'],
+        half: ['You\'re good. The Guard is better.', 'Every slot on that apron is a friend of mine!'],
+        low: ['The Wall— is breaking—', 'Guard, I can\'t hold her!'],
+        dead: ['Tell it— the Guard did its job—', 'End it— for us—'] } ];
     var POI_KIND = {
       outpost: { verb: 'ACCESS TERMINAL',   hint: 'THE TERMINAL IS INSIDE — FLY IN THROUGH THE DOOR' },
       rubble:  { verb: 'RECOVER BLACK BOX', hint: 'A BLACK BOX IS BLINKING IN THE MIDDLE OF THE RUBBLE' },
@@ -13643,9 +13732,20 @@
       refreshHUD();
       return 'duel';
     }
+    function hunterTalk(dt) {
+      var d = duel; if (!d || !d.voice || !d.e) return;
+      var T = HUNTER_TALK[st.sys.id] || HUNTER_TALK[0], ud = d.e.userData, f = ud.maxHp ? ud.hp / ud.maxHp : 1;
+      function say(set) { _acx.radio('INTERCEPT · ' + d.voice, T[set][Math.floor(Math.random() * T[set].length)], true, 'enemy'); }
+      d.hitT -= dt;
+      if (hp < d.lastHp - 0.5 && d.hitT <= 0 && Math.random() < 0.6) { say('hit'); d.hitT = 9; }
+      d.lastHp = hp;
+      if (f <= 0.5 && !d.said.half) { d.said.half = 1; say('half'); }
+      if (f <= 0.2 && !d.said.low) { d.said.low = 1; say('low'); }
+    }
     function endDuel(won) {
       var d = duel; duel = null;
       if (!d) return;
+      if (won && d.voice) { var T = HUNTER_TALK[st.sys.id] || HUNTER_TALK[0]; _acx.radio('INTERCEPT · ' + d.voice, T.dead[Math.floor(Math.random() * T.dead.length)], true, 'enemy'); }
       calmUntil = performance.now() + 8000;
       if (!won) {
         var k = enemies.indexOf(d.e);
@@ -13694,6 +13794,7 @@
       });
       if (st.jlm) (st.jlm.mesh.userData.flick || []).forEach(function(f, i) { f.visible = Math.sin(now * 0.004 + i * 1.7) > -0.7; });
       if (duel) {
+        hunterTalk(dt);
         if (enemies.indexOf(duel.e) < 0) endDuel(true);
         else if (camera.position.distanceTo(duel.h.pos) > 2000 && duel.e.position.distanceTo(camera.position) > 900) {
           msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
@@ -13701,18 +13802,22 @@
       } else if (!st.warp && gameState === 'playing') {
         // Hunters engage on sight: the chapter's story comes over the radio as
         // you close in, and once you're in visual range the hunter launches
-        var lvl = nextLvl(), h = nearHunter(TX_RANGE);
+        var lvl = nextLvl(), h = nearHunter(txRange());
         if (h && toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
         // the outpost's guns keep a safe zone round the checkpoint, and you get
         // a breather after each fight before the next hunter comes for you
         var safe = st.station && st.station.pos.distanceTo(camera.position) < SAFE_R;
-        h = nearHunter(SIGHT_RANGE);
+        h = nearHunter(sightRange());
         if (h && now > h.cool && now > calmUntil && !safe) ambush(h);
         if (finalT && now - finalT > 150000) finalT = 0;      // transmission was cut off (radio reset): allow it again
-        if (st.dread && jSave.beat >= CAMPAIGN_MAX - 1 && !finalT && st.dread.pos.distanceTo(camera.position) < TX_RANGE) finalAssault();
+        if (st.dread && jSave.beat >= CAMPAIGN_MAX - 1 && !finalT && st.dread.pos.distanceTo(camera.position) < txRange()) finalAssault();
       }
     }
-    var TX_RANGE = 2500, SIGHT_RANGE = 1100, SAFE_R = 650, toldLvl = 0, finalT = 0, calmUntil = 0;
+    // Hunters spot you from further away the deeper you go: 1.1 km in Kepler
+    // Reach up to ~2.3 km at the Wall. The story comes in a bit before that.
+    function sightRange() { return 1100 + 170 * (st && st.sys ? st.sys.id : 0); }
+    function txRange() { return sightRange() + 1400; }
+    var SAFE_R = 650, toldLvl = 0, finalT = 0, calmUntil = 0;
     // A lore entry as radio traffic: the title, then the log in readable bites
     function loreChunks(text) {
       var sent = text.replace(/\s*\n+\s*/g, ' ').match(/[^.!?]+[.!?]+["\u201d']?\s*|[^.!?]+$/g) || [text], out = [], cur = '';
@@ -13729,9 +13834,25 @@
       loreChunks(lo.body).forEach(function(c) { out.push({ who: 'MISSION LOG', line: c, cls: 'log' }); });
       return out;
     }
+    // Whose words is a chapter's quote? An enemy pilot's (then that pilot is the
+    // hunter you fight), the enemy command's, or a friend's (Mira, Teague, Kai...)
+    function speakerOf(lvl) { return String(LEVEL_LORE[Math.min(lvl - 1, LEVEL_LORE.length - 1)].speaker || ''); }
+    function isFriend(spk) { return /Mira|Overwatch|Teague|Kai|Freed|Danne/i.test(spk); }
+    function isFoePilot(spk) { return !isFriend(spk) && !/Aegis|Malachar|Syndicate|Relay|system/i.test(spk) && /Corsair|Marauder|Raider|Scout|Wingman|Hunter|Ace|Blade|Reaper|Omega|Guard|Phantom|Pilot/i.test(spk); }
+    var HUNTER_RANK = ['CORSAIR', 'MARAUDER', 'ELITE HUNTER', 'APEX HUNTER', 'SHADOW BLADE', 'PHANTOM', 'VOID REAPER', 'OMEGA GUARD'];
+    var HUNTER_SURNAME = ['VESS', 'KORRIN', 'HALE', 'DROSS', 'MARKO', 'ISKA', 'TARN', 'VELLA', 'BRASK', 'OYIN', 'REYE', 'SOLK', 'CADE', 'NIRA', 'FENN', 'GALLO', 'ROOK', 'TESH', 'ULLA', 'WREN'];
+    function hunterName(lvl) {
+      var spk = speakerOf(lvl);
+      if (isFoePilot(spk)) return spk.split(/[—·]/).pop().trim().toUpperCase();
+      var sec = sectorOf(lvl);
+      if (sec === 4) return 'SHADOW BLADE SB-' + (400 + (lvl * 37) % 600);           // the machine fleet has numbers, not names
+      return HUNTER_RANK[sec] + ' ' + HUNTER_SURNAME[(lvl * 7 + sec) % HUNTER_SURNAME.length];
+    }
     function interceptLine(lvl) {
-      var lo = LEVEL_LORE[Math.min(lvl - 1, LEVEL_LORE.length - 1)];
-      return { who: 'INTERCEPT · ' + String(lo.speaker || 'UNKNOWN').toUpperCase(), line: String(lo.quote || '').replace(/^["\u201c]|["\u201d]$/g, ''), cls: 'enemy' };
+      var lo = LEVEL_LORE[Math.min(lvl - 1, LEVEL_LORE.length - 1)], spk = String(lo.speaker || 'UNKNOWN');
+      var line = String(lo.quote || '').replace(/^["\u201c]|["\u201d]$/g, '');
+      if (isFriend(spk)) return { who: spk.toUpperCase(), line: line, cls: 'log', friend: true };
+      return { who: 'INTERCEPT · ' + spk.toUpperCase(), line: line, cls: 'enemy' };
     }
     // The hunter has seen you: no card, no pause, it comes straight in
     function ambush(h) {
@@ -13739,10 +13860,19 @@
       if (toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
       brief = { h: h };
       if (engage() !== 'duel') return;
+      duel.voice = hunterName(lvl);
+      duel.e.userData.voiceName = duel.voice;
+      duel.said = {}; duel.lastHp = hp; duel.hitT = 0;
       msg('CONTACT — ' + h.name + ' INBOUND', 'kill'); _sfxLockOn();
       var calls = ['Contact! Hunter has you, it\'s coming in hot.', 'Bandit inbound — it spotted you.', 'You\'re painted. Hunter launching on you now.'];
       _acx.radio('OVERWATCH', calls[Math.floor(Math.random() * calls.length)], true);
-      _acx.transmit([interceptLine(lvl)]);
+      // the hunter cuts in over the story with its own opener; the chapter's quote
+      // comes in too: as an intercept if an enemy said it, on the story channel if a friend did
+      var il = interceptLine(lvl), T = HUNTER_TALK[st.sys.id] || HUNTER_TALK[0];
+      if (il.friend) _acx.transmit([il]);
+      else if (isFoePilot(speakerOf(lvl))) { _acx.radio(il.who, il.line, true, 'enemy'); return; }
+      else _acx.transmit([il]);
+      _acx.radio('INTERCEPT · ' + duel.voice, T.open[Math.floor(Math.random() * T.open.length)], true, 'enemy');
     }
     // The Dreadnought: its story over the radio, then the assault begins
     function finalAssault() {
@@ -14763,6 +14893,9 @@
         dock('Ship destroyed. ' + (lost ? lost + ' cargo item' + (lost > 1 ? 's' : '') + ' lost. ' : '') + 'Your chips are safe; a replacement hull is ready.');
       },
       camp: function() { return CAMP; },
+      // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
+      voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
+      _sight: function() { return sightRange(); },
       inDuel: function() { return !!(CAMP && duel); },
       briefing: function() { return !!(CAMP && brief); },
       engage: function() { return engage(); },
@@ -16330,6 +16463,8 @@
     foeHpI: function(i) { var e = enemies[i || 0]; return e ? e.userData.hp : null; },
     solidAt: function(x, y, z) { return _solidAt(new THREE.Vector3(x, y, z)); },
     radio: function() { return _acx.radioState(); },
+    voiceLog: function() { return _voice.log(); },
+    foeSetHp: function(i, frac) { var e = enemies[i || 0]; if (!e) return false; e.userData.hp = e.userData.maxHp * frac; return true; },
     radioSkip: function() { _acx.radioSkip(); },
     padCands: function() { return _pad.cands(); },
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
