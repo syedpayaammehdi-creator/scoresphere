@@ -4957,6 +4957,98 @@
     }
   }
 
+  // ── Ship-on-ship collisions + solid world for everything ──────────────────
+  // Every ship is a sphere sized to its model. Ships never pass through each
+  // other: overlaps are pushed apart, and a hard hit (closing speed) damages
+  // both sides. Ramming a bot to death is your kill. Online pilots are moved
+  // by their own client, so a collision only shoves and hurts you.
+  var _colA = new THREE.Vector3(), _colN = new THREE.Vector3(), _colBox = new THREE.Box3(), _colSz = new THREE.Vector3();
+  var _ramCd = 0, PLAYER_R = 2.4;
+  function _shipR(o) {
+    var ud = o.userData;
+    if (ud._colR) return ud._colR;
+    _colBox.setFromObject(o); _colBox.getSize(_colSz);
+    var r = Math.max(_colSz.x, _colSz.y, _colSz.z) * 0.42;
+    ud._colR = isFinite(r) && r > 0 ? Math.max(1.6, Math.min(9, r)) : 2.4;
+    return ud._colR;
+  }
+  function _solidShip(o) {
+    var ud = o.userData;
+    return o.visible !== false && !ud.isBoss && !ud.dying && ud.hp > 0 && !!o.parent;
+  }
+  // World geometry that stops bullets and missiles in this mode
+  function _solidAt(p) {
+    if (gameMode !== 'explore' && (gameMode === 'team' || _planet)) { if (_bulletHitsMapCol(p)) return true; }
+    if (gameMode === 'explore' && _explore.solidAt(p)) return true;
+    return false;
+  }
+  function _ramHurtShip(o, dmg) {
+    var ud = o.userData;
+    if (ud.isRemote || ud.dummy) return;
+    ud.hp -= dmg; flashShield(o);
+    if (ud.hp > 0) return;
+    if (enemies.indexOf(o) >= 0) { if (_pendingKills.indexOf(o) < 0) _pendingKills.push(o); }
+    else { var ai = allies.indexOf(o); if (ai >= 0) killAlly(ai); }
+  }
+  function _collideShips(dt) {
+    _ramCd -= dt;
+    var ships = [];
+    for (var i = 0; i < enemies.length; i++) if (_solidShip(enemies[i])) ships.push(enemies[i]);
+    for (i = 0; i < allies.length; i++) if (_solidShip(allies[i])) ships.push(allies[i]);
+    // bots keep out of the rocks in exploration, like you do
+    if (gameMode === 'explore') ships.forEach(function(o) { if (!o.userData.isRemote) _explore.solidPush(o.position, _shipR(o)); });
+    // you against every ship
+    if (!playerRespawning && gameState === 'playing') {
+      for (i = 0; i < ships.length; i++) {
+        var o = ships[i], rr = PLAYER_R + _shipR(o);
+        _colN.subVectors(camera.position, o.position);
+        var d2 = _colN.lengthSq();
+        if (d2 >= rr * rr) continue;
+        var d = Math.sqrt(d2);
+        if (d < 1e-3) { _colN.set(0, 1, 0); d = 0; } else _colN.divideScalar(d);
+        var ov = rr - d, ud = o.userData, remote = !!ud.isRemote;
+        // positions: a bot takes half the shove, an online pilot none of it
+        camera.position.addScaledVector(_colN, remote ? ov : ov * 0.5);
+        if (!remote) o.position.addScaledVector(_colN, -ov * 0.5);
+        // closing speed along the contact normal
+        var ov2 = ud.vel || _aiZero;
+        var closing = -(flight.vel.dot(_colN) - ov2.dot(_colN));
+        if (closing > 0) flight.vel.addScaledVector(_colN, closing * 1.2);   // bounce off
+        if (closing > 6 && _ramCd <= 0) {
+          _ramCd = 0.5;
+          var dmg = 4 + closing * 1.1;
+          _colA.copy(camera.position).addScaledVector(_colN, -PLAYER_R);
+          explode(_colA, 0xffb060, Math.min(40, 10 + closing));
+          _acx.callout('COLLISION', 'miss');
+          _ramHurtShip(o, dmg * 1.6);                                     // the rammed ship takes the worse of it
+          _acx.hurt(dmg);
+          if (hp <= 0 || gameState !== 'playing') return;
+        }
+      }
+    }
+    // ships against each other: they slide apart, never through
+    for (i = 0; i < ships.length; i++) for (var j = i + 1; j < ships.length; j++) {
+      var a = ships[i], b = ships[j], ra = a.userData.isRemote, rb = b.userData.isRemote;
+      if (ra && rb) continue;
+      var r2 = _shipR(a) + _shipR(b);
+      _colN.subVectors(a.position, b.position);
+      var dd = _colN.lengthSq();
+      if (dd >= r2 * r2) continue;
+      var dl = Math.sqrt(dd);
+      if (dl < 1e-3) { _colN.set(1, 0, 0); dl = 0; } else _colN.divideScalar(dl);
+      var push = r2 - dl;
+      if (ra) b.position.addScaledVector(_colN, -push);
+      else if (rb) a.position.addScaledVector(_colN, push);
+      else { a.position.addScaledVector(_colN, push * 0.5); b.position.addScaledVector(_colN, -push * 0.5); }
+      var va = a.userData.vel || _aiZero, vb = b.userData.vel || _aiZero;
+      var cl = -(va.dot(_colN) - vb.dot(_colN));
+      if (cl > 14) {                                                     // a real mid-air crash
+        explode(_colA.copy(a.position).addScaledVector(_colN, -_shipR(a)), 0xffb060, 14);
+        _ramHurtShip(a, 3 + cl * 0.6); _ramHurtShip(b, 3 + cl * 0.6);
+      }
+    }
+  }
+
   function _bulletHitsMapCol(pos) {
     if (_planet && pos.y < _planet.map.heightAt(pos.x, pos.z)) return true;
     for (var i = 0; i < _teamMapColliders.length; i++) {
@@ -11103,8 +11195,8 @@
         }
       }
       if (bHit) continue;
-      // Stop bullets that hit map obstacles
-      if (gameMode === 'team' && _bulletHitsMapCol(b.mesh.position)) {
+      // Stop bullets that hit map obstacles, asteroids, stations
+      if (_solidAt(b.mesh.position)) {
         explode(b.mesh.position, b.col, 6);
         scene.remove(b.mesh); pBullets.splice(i,1); continue;
       }
@@ -11158,7 +11250,8 @@
           }
         }
       }
-      if (!eBHit && gameMode === 'team' && _bulletHitsMapCol(b.mesh.position)) {
+      if (!eBHit && _solidAt(b.mesh.position)) {
+        explode(b.mesh.position, 0xff7a3a, 4);
         scene.remove(b.mesh); eBullets.splice(i,1); continue;
       }
     }
@@ -11266,6 +11359,8 @@
       if (ud.ai && ud.ai.inCone > 0) _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
       if (_aimAt) { if (ud.gun) _fireEnemyGun(e, ud, _aimAt); else fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt); }
     }
+
+    _collideShips(dt);
 
     // ── Ally AI + bullets (team mode) ─────────────────────────────────────
     if (gameMode === 'team') {
@@ -12150,7 +12245,7 @@
         m.mesh.position.addScaledVector(m.dir, m.spd * dt);
         m.mesh.quaternion.setFromUnitVectors(_yUp, m.dir);
         smoke(m, dt);
-        if (_planet && _bulletHitsMapCol(m.mesh.position)) {
+        if (_solidAt(m.mesh.position)) {
           explode(m.mesh.position, 0xffa040, 30);
           if (m.wasGuided) callout('MISSED', 'miss');
           scene.remove(m.mesh); st.msls.splice(i, 1); continue;
@@ -12217,7 +12312,7 @@
         em.mesh.position.addScaledVector(em.dir, em.spd * dt * _emF);
         em.mesh.quaternion.setFromUnitVectors(_yUp, em.dir);
         smoke(em, dt);
-        if (_planet && _bulletHitsMapCol(em.mesh.position)) {
+        if (_solidAt(em.mesh.position)) {
           explode(em.mesh.position, 0xff7a3a, 30);
           if (em.tracking) radio('OVERWATCH', pick(['Missile hit the deck. Nice terrain masking!', 'It went into the ground!']));
           scene.remove(em.mesh); st.eMsls.splice(i2, 1); continue;
@@ -14348,6 +14443,25 @@
       _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
       _calm: function() { calmUntil = 0; },
+      _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
+      // Asteroids, stations, gates and den rocks: solid to every ship, shot and missile
+      solidAt: function(p) {
+        for (var i = 0; i < rocks.length; i++) {
+          var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z;
+          if (dx * dx + dy * dy + dz * dz < k.r * k.r) return true;
+        }
+        return false;
+      },
+      solidPush: function(p, r) {
+        var hit = false;
+        for (var i = 0; i < rocks.length; i++) {
+          var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z, rr = k.r + r, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rr * rr) continue;
+          var d = Math.sqrt(d2) || 1;
+          p.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr); hit = true;
+        }
+        return hit;
+      },
       _spawnTest: function() { spawnEnemy(); enemies[enemies.length - 1].position.copy(camera.position).add(new THREE.Vector3(0, 0, -300)); },
       _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
@@ -15876,6 +15990,12 @@
     },
     killCam: function() { return _killCam.state(); },
     pad: function() { return _pad.state(); },
+    enemyFire: function(i) { var e = enemies[i || 0]; if (!e) return false; fireEnemyBullet(e, 40, 60, 0xff3300, 0, camera.position.clone()); return eBullets.length; },
+    enemyXYZ: function(i) { var e = enemies[i || 0]; return e ? e.position.toArray() : null; },
+    shipR: function(i) { var e = enemies[i || 0]; return e ? _shipR(e) : null; },
+    placeEnemy: function(i, x, y, z) { var e = enemies[i || 0]; if (!e) return false; e.position.set(x, y, z); return true; },
+    foeHpI: function(i) { var e = enemies[i || 0]; return e ? e.userData.hp : null; },
+    solidAt: function(x, y, z) { return _solidAt(new THREE.Vector3(x, y, z)); },
     radio: function() { return _acx.radioState(); },
     radioSkip: function() { _acx.radioSkip(); },
     padCands: function() { return _pad.cands(); },
