@@ -1,0 +1,8 @@
+{
+  "_help": "Where each song plays. Keys are song names (any case). Roles: menu, explore, fight, boss. Songs not listed get the \"*\" roles. Songs listed under \"skip\" are left out of the game.",
+  "Against The Odds": ["menu", "fight"],
+  "Nothing To Lose": ["explore"],
+  "Kill Streak": ["boss", "fight"],
+  "*": ["menu", "fight"],
+  "skip": []
+}

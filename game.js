@@ -2036,21 +2036,38 @@
   })();
 
   // ── Music: the game's own GarageBand soundtrack ──────────────────────────────
-  // Playlists follow what you're doing: the menus play Against The Odds,
-  // exploring plays Nothing To Lose, level 200 plays Kill Streak, and any other
-  // dogfight alternates the two fight tracks. Switching fades out, swaps, fades back in.
+  // Playlists follow what you're doing: menus, exploring, dogfights, level 200.
+  // The track list comes from music/tracks.json, which tools/sync-music.js writes
+  // from the GarageBand projects (new songs show up without touching this code).
+  // Each track is [file, title, roles]; the built-in list is the fallback.
+  // Switching fades out, swaps, fades back in.
   // Browsers only allow audio after a click/tap/key, so it starts on the first one.
   var MUSIC_TRACKS = [
-    ['against-the-odds', 'Against The Odds'], ['nothing-to-lose', 'Nothing To Lose'], ['kill-streak', 'Kill Streak'],
+    ['against-the-odds.m4a', 'Against The Odds', ['menu', 'fight']], ['nothing-to-lose.m4a', 'Nothing To Lose', ['explore']],
+    ['kill-streak.m4a', 'Kill Streak', ['boss', 'fight']],
   ];
   var _music = (function() {
     var VOL = 0.38, VOL_GAME = 0.28;
-    var LISTS = {
-      menu:    [0],                                          // Against The Odds
-      explore: [1],                                          // Nothing To Lose
-      boss:    [2],                                          // Kill Streak
-      fight:   [0, 2]
-    };
+    var LISTS = {};
+    // each playlist is the tracks tagged with its role; an empty one plays everything
+    function buildLists() {
+      ['menu', 'explore', 'boss', 'fight'].forEach(function(r) {
+        var L = [];
+        MUSIC_TRACKS.forEach(function(t, i) { if ((t[2] || []).indexOf(r) >= 0) L.push(i); });
+        LISTS[r] = L.length ? L : MUSIC_TRACKS.map(function(t, i) { return i; });
+      });
+    }
+    buildLists();
+    try {
+      fetch('music/tracks.json', { cache: 'no-cache' }).then(function(r) { return r.ok ? r.json() : null; }).then(function(j) {
+        var T = j && j.tracks;
+        if (!T || !T.length) return;
+        MUSIC_TRACKS = T.filter(function(t) { return t && t.file; }).map(function(t) { return [String(t.file), String(t.title || t.file), t.roles || []]; });
+        if (!MUSIC_TRACKS.length) return;
+        buildLists(); fails = 0;
+        if (list) start(list);                      // already playing: restart from the new list
+      }).catch(function() {});
+    } catch (e) {}
     var el = null, list = null, order = [], pos = -1, vol = 0, unlocked = false, fails = 0, quietT = 0, pending = null, fightT = 0;
     var nowEl = document.getElementById('music-now'), btn = document.getElementById('music-toggle');
     var INGAME = { playing: 1, paused: 1, docked: 1, briefing: 1, jumping: 1, finisher: 1, levelcomplete: 1, over: 1 };
@@ -2086,7 +2103,7 @@
       }
       if (!list) return;
       if (++pos >= order.length) shuffle(), pos = 0;
-      el.src = 'music/' + MUSIC_TRACKS[order[pos]][0] + '.m4a';
+      el.src = 'music/' + encodeURI(MUSIC_TRACKS[order[pos]][0]);
       if (want()) el.play().catch(function() {});
       label();
     }

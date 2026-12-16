@@ -4,5 +4,6 @@ node_modules/
 stellar-assault/.git-old-backup/
 .data/
 dist/
-# soundtrack is local-only; tools/build-itch.sh packs it into the itch zip
-music/*.m4a
+# soundtrack is local-only: tools/sync-music.js fills music/ from GarageBand and
+# tools/build-itch.sh packs it into the itch zip
+music/
