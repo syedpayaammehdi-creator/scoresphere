@@ -542,7 +542,8 @@
     }
     // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
     // accurate enemies across the board
-    hp = Math.round(hp * 1.4); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    // Dec 2026 (later): campaign bots made thicker again, +50% hull on top
+    hp = Math.round(hp * 2.1); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
     var fid = _fightId(lvl);
     hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
     return {
@@ -8218,7 +8219,7 @@
       ai.chased = onSix ? ai.chased + dt : Math.max(0, ai.chased - dt * 2);
       // Break turn: hard into the attacker, slowing to make them overshoot;
       // if they hang on, reverse the turn (scissors)
-      if (ai.state !== 'break' && ai.state !== 'evade' && ai.chased >= ai.react * 0.8 && !o.missile) {
+      if (o.threat && ai.state !== 'break' && ai.state !== 'evade' && ai.chased >= ai.react * 0.8 && !o.missile) {
         tD.crossVectors(ai.fwd, UP); if (tD.lengthSq() < 1e-6) tD.set(1, 0, 0);
         tD.normalize();
         ai.side = tD.dot(o.threat.fwd) > 0 ? -1 : 1;          // turn across the attacker's nose, not with it
@@ -11313,7 +11314,7 @@
       if (teamMatchTimer <= 0) { teamMatchTimer = 0; teamMatchEnd(); return; }
 
       if (playerRespawning) {
-        playerRespTimer -= dt;
+        playerRespTimer -= _realDt;                    // a real 15 s, whatever the frame rate
         playerRespCountEl.textContent = Math.max(1, Math.ceil(playerRespTimer));
         _killCam.tick(dt);
         if (playerRespTimer <= 0) {
@@ -11427,11 +11428,11 @@
     planets.forEach(function(p) { p.rotation.y += 0.00022; });
   }
 
-  function showKillFlash() { _acx.callout('DESTROYED', 'kill'); }
+  function showKillFlash() { _acx.callout('DESTROYED', 'kill'); _pad.rumble(0.3, 90); }
   function showDamage()    {
     dmgVig.style.opacity = '1'; vigTimer = 0.32;
     shakeAmount = Math.max(shakeAmount, 1.0);
-    _buzz(35);
+    _buzz(35); _pad.rumble(0.55, 140);
   }
 
   // Particles (debris, sparks, rings). Also run by the Aegis cutscene, while
@@ -11461,13 +11462,237 @@
     }
   }
 
+  // ── Controller (gamepad) support ──────────────────────────────────────────
+  // Standard-mapping pads (Xbox / PlayStation / most others). In flight the left
+  // stick steers exactly like the touch stick, the right stick rolls and works
+  // the throttle, and every button presses the same key the keyboard would, so
+  // each mode's own controls (scan, dock, warp, level-200 prompts, pause) just
+  // work. Out of flight the d-pad / left stick moves a focus ring around the
+  // menus, A presses, B goes back.
+  var _pad = (function() {
+    var INV_KEY = 'sa_pad_inv';
+    var inv = (function() { try { return localStorage.getItem(INV_KEY) === '1'; } catch (e) { return false; } }());
+    var prev = [], held = {}, trig = [false, false], ownStick = false, ownRoll = false, ownThr = false, boostTog = false;
+    var active = false, cur = null, navT = 0, navDir = '', lastIdx = -1, toastEl = null;
+    var DZ = 0.14;
+    function key(code, down) {
+      var k = { Space: ' ', Escape: 'Escape', Enter: 'Enter', Tab: 'Tab', ArrowUp: 'ArrowUp', ArrowDown: 'ArrowDown' }[code] || code.replace(/^Key/, '').toLowerCase();
+      document.dispatchEvent(new KeyboardEvent(down ? 'keydown' : 'keyup', { code: code, key: k, bubbles: true, cancelable: true }));
+    }
+    function tap(code) { key(code, true); key(code, false); }
+    function hold(id, code, on) {
+      if (on && !held[id]) { held[id] = code; key(code, true); }
+      else if (!on && held[id]) { key(held[id], false); delete held[id]; }
+    }
+    function releaseAll() {
+      Object.keys(held).forEach(function(id) { key(held[id], false); });
+      held = {};
+      for (var i = 0; i < 2; i++) if (trig[i]) { trig[i] = false; _releaseTrigger(i); }
+      if (ownStick) { ownStick = false; flight.touchStick = null; flight.stick.set(0, 0); }
+      if (ownRoll) { ownRoll = false; flight.rollIn = 0; }
+      if (ownThr) { ownThr = false; flight.throttleIn = 0; }
+      if (boostTog) { boostTog = false; flight.boost = false; }
+    }
+    function axis(v) { var a = Math.abs(v); if (a < DZ) return 0; return Math.sign(v) * (a - DZ) / (1 - DZ); }
+    function setActive(on) {
+      if (active === on) return;
+      active = on;
+      document.body.classList.toggle('pad-on', on);
+      if (!on && cur) { cur.classList.remove('pad-focus'); cur = null; }
+    }
+    function visible(sel) { var e = document.getElementById(sel); return !!(e && e.offsetParent !== null && getComputedStyle(e).visibility !== 'hidden'); }
+    function toast(msg) {
+      if (!toastEl) { toastEl = document.createElement('div'); toastEl.id = 'pad-toast'; document.body.appendChild(toastEl); }
+      toastEl.textContent = msg; toastEl.classList.add('show');
+      clearTimeout(toastEl._t); toastEl._t = setTimeout(function() { toastEl.classList.remove('show'); }, 2600);
+    }
+
+    // ── Menus: spatial focus ──
+    var FOCUSABLE = 'button, a[href], input:not([type=hidden]), select, textarea, [role=button], [tabindex]:not([tabindex="-1"]), .btn';
+    function candidates() {
+      var out = [], W = window.innerWidth, H = window.innerHeight;
+      var all = document.body.getElementsByTagName('*');
+      for (var i = 0; i < all.length; i++) {
+        var el = all[i];
+        if (el.disabled || el.id === 'pad-toast') continue;
+        var r = el.getBoundingClientRect();
+        if (r.width < 6 || r.height < 6 || r.right < 0 || r.bottom < 0 || r.left > W || r.top > H) continue;
+        var ok = el.matches(FOCUSABLE);
+        if (!ok) {
+          var cs = getComputedStyle(el);
+          ok = cs.cursor === 'pointer' && !(el.parentElement && getComputedStyle(el.parentElement).cursor === 'pointer');
+        }
+        if (!ok) continue;
+        var cx = Math.min(W - 1, Math.max(0, r.left + r.width / 2)), cy = Math.min(H - 1, Math.max(0, r.top + r.height / 2));
+        var hit = document.elementFromPoint(cx, cy);
+        if (!hit || !(hit === el || el.contains(hit) || (hit.tagName === 'LABEL' && hit.contains(el)))) continue;
+        out.push(el);
+      }
+      // a clickable wrapper around another control (a label round a slider): keep the inner one
+      return out.filter(function(el) { return !out.some(function(o) { return o !== el && el.contains(o); }); });
+    }
+    function focusEl(el) {
+      if (cur) cur.classList.remove('pad-focus');
+      cur = el;
+      if (!el) return;
+      el.classList.add('pad-focus');
+      try { el.focus({ preventScroll: true }); } catch (e) {}
+      try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {}
+    }
+    function pickStart(c) {
+      var a = document.activeElement;
+      if (a && c.indexOf(a) >= 0) return a;
+      var sel = c.filter(function(el) { return /(^|\s)(selected|sel|active|on)(\s|$)/.test(el.className || ''); })[0];
+      if (sel) return sel;
+      return c.slice().sort(function(a, b) { var ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect(); return (ra.top - rb.top) || (ra.left - rb.left); })[0];
+    }
+    function nav(dx, dy) {
+      if (cur && cur.tagName === 'INPUT' && cur.type === 'range' && dx && document.contains(cur)) {
+        if (dx > 0) cur.stepUp(); else cur.stepDown();
+        cur.dispatchEvent(new Event('input', { bubbles: true })); cur.dispatchEvent(new Event('change', { bubbles: true }));
+        return;
+      }
+      var c = candidates();
+      if (!c.length) return;
+      if (!cur || c.indexOf(cur) < 0) { focusEl(pickStart(c)); return; }
+      var r0 = cur.getBoundingClientRect(), x0 = r0.left + r0.width / 2, y0 = r0.top + r0.height / 2;
+      var best = null, bs = Infinity;
+      c.forEach(function(el) {
+        if (el === cur) return;
+        var r = el.getBoundingClientRect(), vx = r.left + r.width / 2 - x0, vy = r.top + r.height / 2 - y0;
+        var along = vx * dx + vy * dy;
+        if (along <= 2) return;
+        var perp = Math.abs(vx * dy - vy * dx);
+        // overlapping rows / columns line up: ignore small sideways offsets
+        var lined = dx ? (r.bottom > r0.top && r.top < r0.bottom) : (r.right > r0.left && r.left < r0.right);
+        var sc = along + (lined ? perp * 0.3 : perp * 2.2 + 40);
+        if (sc < bs) { bs = sc; best = el; }
+      });
+      if (best) focusEl(best);
+    }
+    function press() {
+      var c = candidates();
+      if (!cur || c.indexOf(cur) < 0) { focusEl(pickStart(c)); if (!cur) tap('Enter'); return; }
+      if (cur.tagName === 'INPUT' && /checkbox|radio/.test(cur.type)) { cur.click(); return; }
+      if (/INPUT|TEXTAREA|SELECT/.test(cur.tagName)) { cur.focus(); return; }
+      cur.click();
+    }
+    function back() {
+      var c = candidates();
+      var b = c.filter(function(el) {
+        return /(^|-)(back|close|cancel)(-|$)/.test(el.id || '') ||
+               /^(←\s*)?(back|close|cancel|resume)\b/i.test((el.textContent || '').trim());
+      });
+      if (b.length) { b[b.length - 1].click(); focusEl(null); return; }
+      tap('Escape');
+    }
+
+    function poll(dt) {
+      var pads = navigator.getGamepads ? navigator.getGamepads() : [];
+      var gp = null;
+      for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; if (i === lastIdx) break; }
+      if (!gp) { if (prev.length) { releaseAll(); prev = []; } return; }
+      lastIdx = gp.index;
+      var B = gp.buttons, A = gp.axes;
+      function pr(i) { return !!(B[i] && (B[i].pressed || B[i].value > 0.4)); }
+      var now = [];
+      for (var b = 0; b < 17; b++) now[b] = pr(b);
+      function down(i) { return now[i] && !prev[i]; }
+      var lx = axis(A[0] || 0), ly = axis(A[1] || 0), rx = axis(A[2] || 0), ry = axis(A[3] || 0);
+      if (now.some(Boolean) || Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.3) setActive(true);
+
+      var flying = gameState === 'playing';
+      if (flying) {
+        if (cur) focusEl(null);
+        var ex = gameMode === 'explore';
+        // left stick: steer (rate stick, like the touch joystick), curved for fine aim
+        var m = Math.sqrt(lx * lx + ly * ly);
+        if (m > 0) {
+          var k = Math.pow(Math.min(1, m), 1.5) / m;
+          if (!flight.touchStick) flight.touchStick = new THREE.Vector2();
+          flight.touchStick.set(lx * k, (inv ? -ly : ly) * k);
+          ownStick = true;
+        } else if (ownStick) { ownStick = false; flight.touchStick = null; flight.stick.set(0, 0); }
+        // right stick: roll (x) and throttle (y, push up = faster)
+        if (rx) { flight.rollIn = -rx; ownRoll = true; } else if (ownRoll) { flight.rollIn = 0; ownRoll = false; }
+        if (ry) { flight.throttleIn = -ry; ownThr = true; } else if (ownThr) { flight.throttleIn = 0; ownThr = false; }
+        // triggers: left / right gun
+        for (var t = 0; t < 2; t++) {
+          var on = now[6 + t];
+          if (on && !trig[t]) { trig[t] = true; _pullTrigger(t); }
+          else if (!on && trig[t]) { trig[t] = false; _releaseTrigger(t); }
+        }
+        var invite = ex && visible('exi-yes');
+        if (down(0)) tap('Space');                                   // A: scan / action prompt
+        if (down(1)) tap(invite ? 'KeyN' : 'KeyG');                 // B: ability
+        if (down(2)) tap(ex ? 'KeyZ' : 'Tab');                      // X: target / dock, gate, challenge
+        if (down(3)) tap(invite ? 'KeyY' : 'KeyV');                 // Y: camera
+        hold('lb', 'KeyT', now[4]);                                  // LB: high-G
+        if (down(5)) tap('KeyR');                                    // RB: missile
+        if (down(8)) tap(ex ? 'KeyM' : 'KeyH');                     // View: next destination / HUD
+        if (down(9)) tap('Escape');                                  // Menu: pause
+        if (down(10)) { boostTog = !boostTog; flight.boost = boostTog; }   // L3: afterburner on / off
+        if (boostTog && flight.boostFuel <= 0.01) { boostTog = false; flight.boost = false; }
+        if (down(11)) tap(ex ? 'KeyX' : 'KeyB');                    // R3: warp / super roll
+        hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad: heave up / down
+        hold('lf', 'KeyQ', now[14]); hold('rt', 'KeyE', now[15]);    // d-pad: rudder
+      } else {
+        if (Object.keys(held).length || trig[0] || trig[1] || ownStick || ownRoll || ownThr || boostTog) releaseAll();
+        // menus: d-pad or left stick moves the focus (repeats while held)
+        var dx = now[15] ? 1 : now[14] ? -1 : lx > 0.5 ? 1 : lx < -0.5 ? -1 : 0;
+        var dy = now[13] ? 1 : now[12] ? -1 : ly > 0.5 ? 1 : ly < -0.5 ? -1 : 0;
+        if (dx && dy) { if (Math.abs(lx) > Math.abs(ly)) dy = 0; else dx = 0; }
+        var dir = dx + ',' + dy;
+        if (dx || dy) {
+          if (dir !== navDir) { navDir = dir; navT = 0.38; nav(dx, dy); }
+          else if ((navT -= dt) <= 0) { navT = 0.12; nav(dx, dy); }
+        } else navDir = '';
+        if (down(0)) press();
+        if (down(1)) back();
+        if (down(9)) { if (gameState === 'paused') tap('Escape'); else press(); }
+        // finisher prompt and other non-flight prompts take A as their action key
+        if (down(0) && gameState === 'finisher') tap('Space');
+      }
+      prev = now;
+    }
+    window.addEventListener('gamepadconnected', function(e) { toast('CONTROLLER CONNECTED · ' + String(e.gamepad.id || '').replace(/\(.*\)/, '').trim().slice(0, 32)); });
+    window.addEventListener('gamepaddisconnected', function() { releaseAll(); toast('CONTROLLER DISCONNECTED'); });
+    document.addEventListener('mousemove', function(e) { if (active && (Math.abs(e.movementX) + Math.abs(e.movementY) > 3)) setActive(false); });
+    document.addEventListener('keydown', function(e) { if (e.isTrusted) setActive(false); });
+    return {
+      poll: poll,
+      inverted: function() { return inv; },
+      setInvert: function(v) { inv = !!v; try { localStorage.setItem(INV_KEY, inv ? '1' : '0'); } catch (e) {} },
+      rumble: function(strength, ms) {
+        if (!active) return;
+        var pads = navigator.getGamepads ? navigator.getGamepads() : [], gp = pads[lastIdx];
+        var va = gp && gp.vibrationActuator;
+        if (va && va.playEffect) try { va.playEffect('dual-rumble', { duration: ms, strongMagnitude: strength, weakMagnitude: Math.min(1, strength * 0.7) }); } catch (e) {}
+      },
+      cands: function() { return candidates().map(function(e) { return e.id || e.tagName + '.' + e.className; }); },
+      state: function() { return { active: active, focus: cur ? (cur.id || cur.textContent.trim().slice(0, 24)) : null, inv: inv, stick: flight.touchStick ? flight.touchStick.toArray() : null, roll: flight.rollIn, thrIn: flight.throttleIn, boost: flight.boost, trig: trig.slice() }; }
+    };
+  })();
+
+  Array.prototype.forEach.call(document.querySelectorAll('.pad-inv'), function(cb) {
+    cb.checked = _pad.inverted();
+    cb.addEventListener('change', function() {
+      _pad.setInvert(cb.checked);
+      Array.prototype.forEach.call(document.querySelectorAll('.pad-inv'), function(o) { o.checked = cb.checked; });
+    });
+  });
+  var _realDt = 0;
   function animate() {
     requestAnimationFrame(animate);
-    var dt = Math.min(clock.getDelta(), 0.05);
+    var raw = clock.getDelta(), dt = Math.min(raw, 0.05);
+    // Physics steps cap at 0.05 s, so below 20 fps game time runs slow. Wall-clock
+    // timers (the 15 s respawn) use the real gap instead; a long stall (tab away) is ignored.
+    _realDt = raw > 0.5 ? dt : raw;
     if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
     _frame(dt);
   }
   function _frame(dt) {
+    _pad.poll(dt);
     _tickFlashes(dt);
     _finisher.tick(dt);
     update(dt);
@@ -11738,17 +11963,28 @@
     function callout(txt, cls) {
       callEl.textContent = txt; callEl.className = 'show ' + (cls || ''); callT = txt === 'MISSED' ? 0.9 : 1.1;
     }
+    var radioCur = null, radioHist = [];
     function radio(who, line, prio) {
-      if (radioQ.length > 2 && !prio) return;
+      if (!prio && radioQ.filter(function(m) { return !m.tx; }).length > 2) return;
       if (prio) radioQ.unshift({ who: who, line: line }); else radioQ.push({ who: who, line: line });
       if (radioT <= 0) nextRadio();
     }
+    // Story transmissions: a run of lines that always plays out in order
+    // (combat calls can still cut in ahead of them). done() fires after the last.
+    function transmit(lines, done) {
+      lines.forEach(function(l, i) {
+        radioQ.push({ who: l.who, line: l.line, tx: l.cls || 'log', done: i === lines.length - 1 ? done : null });
+      });
+      if (radioT <= 0) nextRadio();
+    }
     function nextRadio() {
-      var m = radioQ.shift();
+      if (radioCur && radioCur.done) { var d = radioCur.done; radioCur.done = null; try { d(); } catch (e) {} }
+      var m = radioCur = radioQ.shift();
       if (!m) { radioEl.className = ''; return; }
+      radioHist.push(m.who + ': ' + m.line); if (radioHist.length > 60) radioHist.shift();
       radioEl.innerHTML = '<b></b><span></span>';
       radioEl.firstChild.textContent = m.who; radioEl.lastChild.textContent = m.line;
-      radioEl.className = 'show'; radioT = 2.6 + m.line.length * 0.03;
+      radioEl.className = 'show' + (m.tx ? ' tx-' + m.tx : ''); radioT = 2.6 + m.line.length * (m.tx ? 0.045 : 0.03);
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
@@ -11756,11 +11992,12 @@
     var SWARM_AMMO = 36;
     function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
 
-    function reset() {
+    function reset(keepStory) {
+      var story = keepStory ? (radioCur && radioCur.tx ? [radioCur] : []).concat(radioQ.filter(function(m) { return m.tx; })) : [];
       st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
       st.msls = []; st.eMsls = []; st.ammo = capacity(); st.pylon = [0, 0];
       st.target = null; st.lockT = 0; st.locked = false; st.alert = false; st.lowHpSaid = false;
-      radioQ = []; radioT = 0; radioEl.className = ''; callEl.className = ''; callT = 0;
+      radioQ = story; radioT = 0; radioCur = null; radioEl.className = ''; callEl.className = ''; callT = 0;
     }
 
     function inFront(e) {
@@ -11872,13 +12109,14 @@
       var playing = gameState === 'playing';
       if (gameState !== st.lastState) {
         if (playing && st.lastState !== 'paused') {
-          reset();
+          reset(gameMode === 'explore');                 // the journey's story carries on across docking and jumps
           if (gameMode !== 'explore') radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
-        } else if (!playing && gameState !== 'paused') reset();
+        } else if (!playing && gameState !== 'paused') reset(gameMode === 'explore');
         st.lastState = gameState;
       }
       if (callT > 0 && (callT -= dt) <= 0) callEl.className = '';
       if (radioT > 0 && (radioT -= dt) <= 0) nextRadio();
+      else if (radioT <= 0 && radioQ.length && gameState === 'playing') nextRadio();
       if (!playing) return;
       if (st.wasResp && !playerRespawning) { st.ammo = capacity(); st.pylon = [0, 0]; }
       st.wasResp = playerRespawning;
@@ -12010,7 +12248,9 @@
       else if (Math.random() < 0.45) radio(pick(['WINGMAN', 'OVERWATCH']), pick(['Splash one!', 'Good kill, good kill!', 'Target destroyed.', "That's one less bandit.", 'Nice shooting!']));
     }
 
-    return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, onKill: onKill,
+    return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
+             radioState: function() { return { cur: radioCur ? radioCur.who + ': ' + radioCur.line : null, tx: radioCur ? radioCur.tx || null : null, q: radioQ.map(function(m) { return m.who + ': ' + m.line; }), hist: radioHist.slice() }; },
+             radioSkip: function() { for (var n = 0; n < 200 && (radioCur || radioQ.length); n++) nextRadio(); radioT = 0; },
              enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
   }());
 
@@ -12928,11 +13168,11 @@
         if (g.pos.distanceTo(camera.position) < 90) { if (gateLocked(g)) { msg('GATE LOCKED — ' + huntersLeft() + ' HUNTERS LEFT', 'kill'); return; } jump(g); return; }
       }
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750) {
-        if (jSave.beat >= CAMPAIGN_MAX - 1) { openBrief({ final: true }); return; }
+        if (jSave.beat >= CAMPAIGN_MAX - 1) { finalAssault(); return; }
         msg('BREAK THE WALL FIRST', 'kill'); return;
       }
       var h = nearHunter(320);
-      if (h) { openBrief({ h: h }); return; }
+      if (h) { ambush(h); return; }
       msg('NOTHING IN RANGE');
     }
     function campScan() {
@@ -12994,6 +13234,7 @@
     function endDuel(won) {
       var d = duel; duel = null;
       if (!d) return;
+      calmUntil = performance.now() + 8000;
       if (!won) {
         var k = enemies.indexOf(d.e);
         if (k >= 0) { disposeGroup(d.e); scene.remove(d.e); enemies.splice(k, 1); }
@@ -13040,11 +13281,63 @@
         else if (camera.position.distanceTo(duel.h.pos) > 2000 && duel.e.position.distanceTo(camera.position) > 900) {
           msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
         }
-      } else if (!st.warp) {
-        // Fly right up to a beacon and the hunter comes to you
-        var h = nearHunter(110);
-        if (h && now > h.cool) openBrief({ h: h });
+      } else if (!st.warp && gameState === 'playing') {
+        // Hunters engage on sight: the chapter's story comes over the radio as
+        // you close in, and once you're in visual range the hunter launches
+        var lvl = nextLvl(), h = nearHunter(TX_RANGE);
+        if (h && toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
+        // the outpost's guns keep a safe zone round the checkpoint, and you get
+        // a breather after each fight before the next hunter comes for you
+        var safe = st.station && st.station.pos.distanceTo(camera.position) < SAFE_R;
+        h = nearHunter(SIGHT_RANGE);
+        if (h && now > h.cool && now > calmUntil && !safe) ambush(h);
+        if (finalT && now - finalT > 150000) finalT = 0;      // transmission was cut off (radio reset): allow it again
+        if (st.dread && jSave.beat >= CAMPAIGN_MAX - 1 && !finalT && st.dread.pos.distanceTo(camera.position) < TX_RANGE) finalAssault();
       }
+    }
+    var TX_RANGE = 2500, SIGHT_RANGE = 1100, SAFE_R = 650, toldLvl = 0, finalT = 0, calmUntil = 0;
+    // A lore entry as radio traffic: the title, then the log in readable bites
+    function loreChunks(text) {
+      var sent = text.replace(/\s*\n+\s*/g, ' ').match(/[^.!?]+[.!?]+["\u201d']?\s*|[^.!?]+$/g) || [text], out = [], cur = '';
+      sent.forEach(function(x) {
+        x = x.trim(); if (!x) return;
+        if (cur && (cur + ' ' + x).length > 150) { out.push(cur); cur = x; } else cur = cur ? cur + ' ' + x : x;
+      });
+      if (cur) out.push(cur);
+      return out;
+    }
+    function loreLines(lvl) {
+      var lo = LEVEL_LORE[Math.min(lvl - 1, LEVEL_LORE.length - 1)];
+      var out = [{ who: 'INCOMING TRANSMISSION', line: lo.title, cls: 'title' }];
+      loreChunks(lo.body).forEach(function(c) { out.push({ who: 'MISSION LOG', line: c, cls: 'log' }); });
+      return out;
+    }
+    function interceptLine(lvl) {
+      var lo = LEVEL_LORE[Math.min(lvl - 1, LEVEL_LORE.length - 1)];
+      return { who: 'INTERCEPT · ' + String(lo.speaker || 'UNKNOWN').toUpperCase(), line: String(lo.quote || '').replace(/^["\u201c]|["\u201d]$/g, ''), cls: 'enemy' };
+    }
+    // The hunter has seen you: no card, no pause, it comes straight in
+    function ambush(h) {
+      var lvl = nextLvl();
+      if (toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
+      brief = { h: h };
+      if (engage() !== 'duel') return;
+      msg('CONTACT — ' + h.name + ' INBOUND', 'kill'); _sfxLockOn();
+      var calls = ['Contact! Hunter has you, it\'s coming in hot.', 'Bandit inbound — it spotted you.', 'You\'re painted. Hunter launching on you now.'];
+      _acx.radio('OVERWATCH', calls[Math.floor(Math.random() * calls.length)], true);
+      _acx.transmit([interceptLine(lvl)]);
+    }
+    // The Dreadnought: its story over the radio, then the assault begins
+    function finalAssault() {
+      if (finalT) return;
+      finalT = performance.now();
+      var lines = loreLines(CAMPAIGN_MAX);
+      lines.push(interceptLine(CAMPAIGN_MAX));
+      _acx.transmit(lines, function() {
+        if (!CAMP || gameMode !== 'explore' || gameState !== 'playing') { finalT = 0; return; }
+        _explore.leave(); startCampaignLevel(CAMPAIGN_MAX);
+      });
+      msg('THE DREADNOUGHT', 'kill');
     }
 
     function journeyMap() {
@@ -13173,7 +13466,7 @@
     }
     function pirateCfg(sec) {
       var t = 1 - sec;
-      return { col: 0x8a2a1a, emit: 0x2a0800, fireCol: 0xff6a2a, hp: Math.round(80 + t * 360), speed: 11 + t * 13,
+      return { col: 0x8a2a1a, emit: 0x2a0800, fireCol: 0xff6a2a, hp: Math.round((80 + t * 360) * 1.5), speed: 11 + t * 13,
                fireInt: 2.3 - t * 1.4, fireDmg: Math.round(7 + t * 32), fireSpd: 40 + t * 28, fireSpread: 0.3 - t * 0.16, tierName: 'PIRATES' };
     }
     function spawnPirates(n, at, siteId, spread) {
@@ -13349,7 +13642,7 @@
       _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
       hp = maxHp;
-      if (CAMP) { _acx.reset(); missileAmmo = MAX_MISSILES; refreshMissileHUD(); saveProgress(); }
+      if (CAMP) { _acx.reset(true); missileAmmo = MAX_MISSILES; refreshMissileHUD(); saveProgress(); }
       refreshHUD();
       dom.note.textContent = note || '';
       dom.note.style.display = note ? '' : 'none';
@@ -14054,6 +14347,7 @@
       // test hooks
       _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
+      _calm: function() { calmUntil = 0; },
       _spawnTest: function() { spawnEnemy(); enemies[enemies.length - 1].position.copy(camera.position).add(new THREE.Vector3(0, 0, -300)); },
       _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
@@ -15539,7 +15833,7 @@
     musicSkip: function() { _music.skip(); },
     explore: _explore,
     setHp: function(v) { hp = v; },
-    frame: function(dt) { _frame(dt); },
+    frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,
     campaign200: function() { startCampaignLevel(200); },
@@ -15581,6 +15875,11 @@
       _acx.state.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, dmg: 30 });
     },
     killCam: function() { return _killCam.state(); },
+    pad: function() { return _pad.state(); },
+    radio: function() { return _acx.radioState(); },
+    radioSkip: function() { _acx.radioSkip(); },
+    padCands: function() { return _pad.cands(); },
+    shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },

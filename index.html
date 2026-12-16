@@ -551,6 +551,14 @@
     body.ab-magnetar #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 58%, rgba(100,220,255,0.25)); }
     .hint-touch { display:none; }
     body.touch .hint-touch { display:inline; } body.touch .hint-desk { display:none; }
+    .hint-pad { display:none; }
+    body.pad-on .hint-pad { display:inline; } body.pad-on .hint-desk, body.pad-on .hint-touch { display:none; }
+    .pad-focus { outline:2px solid #ffd166 !important; outline-offset:3px; box-shadow:0 0 16px rgba(255,209,102,0.45) !important; }
+    #pad-toast { position:fixed; top:18px; left:50%; transform:translate(-50%,-12px); z-index:200; pointer-events:none; opacity:0;
+      font:13px/1 'Barlow Condensed', sans-serif; letter-spacing:3px; color:#ffd166; padding:9px 16px;
+      background:rgba(8,10,14,0.85); border:1px solid #ffd16655; transition:opacity .25s, transform .25s; }
+    #pad-toast.show { opacity:1; transform:translate(-50%,0); }
+    .pad-inv-row input { width:18px; height:18px; accent-color: var(--accent, #f0a83a); }
     /* HUD readouts move clear of the touch controls (offsets set in game.js, in --ui units) */
     body.touch #hud-score, body.touch #hud-chips { right: var(--tc-hud-r, 80px); }
     body.touch #hud-hp, body.touch #hud-enemy-hp, body.touch #ability-hud, body.touch #ally-hud { left: var(--tc-hud-l, 28px); }
@@ -743,6 +751,12 @@
       font:600 13px/1.35 'Barlow Condensed', sans-serif; color:#d8ffe8; transition:opacity .2s; zoom: var(--ui, 1); }
     #ac-radio.show { opacity:1; }
     #ac-radio b { color:#5dff9c; margin-right:8px; letter-spacing:1px; }
+    #ac-radio.tx-log { border-left-color:#ffc04a; background:rgba(26,18,4,.66); color:#fff1d6; }
+    #ac-radio.tx-log b { color:#ffc04a; }
+    #ac-radio.tx-title { border-left-color:#ffc04a; background:rgba(26,18,4,.66); color:#ffc04a; letter-spacing:3px; }
+    #ac-radio.tx-title b { color:#ffc04a; opacity:.7; }
+    #ac-radio.tx-enemy { border-left-color:#ff4a3a; background:rgba(30,4,4,.66); color:#ffd9d4; font-style:italic; }
+    #ac-radio.tx-enemy b { color:#ff6a5a; font-style:normal; }
     body.touch #ac-radio { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 40vw; font-size: 12px; }
 
     /* ── HUD pulse animations ── */
@@ -1611,6 +1625,25 @@
         <tr><td>H</td><td>Hide / show the HUD (mobile: the HUD button beside pause)</td></tr>
         <tr><td>Y / N</td><td>Exploration: accept / decline a race challenge</td></tr>
       </table>
+      <div class="cs-head" style="margin-top:14px">Controller</div>
+      <table class="cs-table">
+        <tr><td>Left stick</td><td>Steer (banks into turns)</td></tr>
+        <tr><td>Right stick</td><td>Left / right: roll · up / down: throttle</td></tr>
+        <tr><td>LT / RT</td><td>Fire left / right gun</td></tr>
+        <tr><td>RB</td><td>Missile</td></tr>
+        <tr><td>LB (hold)</td><td>High-G turn</td></tr>
+        <tr><td>L3 (click)</td><td>Afterburner on / off</td></tr>
+        <tr><td>A</td><td>Action / exploration: scan</td></tr>
+        <tr><td>B</td><td>Ability · in menus: back</td></tr>
+        <tr><td>X</td><td>Next target · exploration: dock / gate / challenge</td></tr>
+        <tr><td>Y</td><td>Cockpit / chase camera</td></tr>
+        <tr><td>D-pad</td><td>Up / down: vertical thrusters · left / right: rudder</td></tr>
+        <tr><td>R3</td><td>Super roll · exploration: warp</td></tr>
+        <tr><td>View / Menu</td><td>Hide HUD (exploration: next destination) / pause</td></tr>
+        <tr><td>Menus</td><td>D-pad or left stick to move, A to select, B to go back</td></tr>
+      </table>
+      <label class="sens-row pad-inv-row" for="padinv-menu"><span>INVERT CONTROLLER Y (PUSH UP = NOSE UP)</span>
+      <input type="checkbox" class="pad-inv" id="padinv-menu"></label>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
       <label class="sens-row hint-touch-block" for="tcsize-menu"><span>CONTROL SIZE</span>
@@ -1707,6 +1740,8 @@
     <button class="btn"         id="resume-btn">RESUME</button>
     <label class="sens-row hint-desk-block" for="sens-pause"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-pause" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
+    <label class="sens-row pad-inv-row" for="padinv-pause"><span>INVERT CONTROLLER Y</span>
+      <input type="checkbox" class="pad-inv" id="padinv-pause"></label>
     <label class="sens-row hint-touch-block" for="tcsize-pause"><span>CONTROL SIZE</span>
       <input type="range" class="tcsize-slider sens-slider" id="tcsize-pause" min="0.6" max="1.3" step="0.05" value="1"><b class="sens-val">100%</b></label>
     <button class="btn btn-yellow" id="leave-campaign-btn" style="display:none">LEAVE CAMPAIGN</button>
@@ -1965,7 +2000,7 @@
     <div id="ac-callout"></div>
     <div id="ac-radio"></div>
     <div id="dmg-vig"></div>
-    <div id="speed-hint"><span class="hint-desk">L/R CLICK GUNS · R MISSILE · F/C UP/DOWN · T HIGH-G · G ABILITY</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span></div>
+    <div id="speed-hint"><span class="hint-desk">L/R CLICK GUNS · R MISSILE · F/C UP/DOWN · T HIGH-G · G ABILITY</span><span class="hint-touch">LEFT EDGE: THROTTLE + BOOST · DRAG TO FLY</span><span class="hint-pad">LT/RT GUNS · RB MISSILE · LB HIGH-G · L3 BOOST · B ABILITY · R-STICK ROLL/THROTTLE</span></div>
     <div id="ab-tint"></div>
     <div id="ability-hud"><span id="ability-icon"></span><span id="ability-name"></span><span id="ability-state"></span></div>
     <div id="ally-hud">
