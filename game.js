@@ -463,7 +463,7 @@
 
   var TIER_DATA = [
     { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600 },
-    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00 },
+    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, hp:0.55 },   // were far too spongy
     { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc },
     { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff },
     { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff },
@@ -544,6 +544,7 @@
     // accurate enemies across the board
     // Dec 2026: hunters were made thicker (x2.1), pulled back to x1.5, then settled at x1.8
     hp = Math.round(hp * 1.8); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    hp = Math.round(hp * (tier.hp || 1));
     var fid = _fightId(lvl);
     hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
     return {
@@ -5018,8 +5019,7 @@
   // other: overlaps are pushed apart, and a hard hit (closing speed) damages
   // both sides. Ramming a bot to death is your kill. Online pilots are moved
   // by their own client, so a collision only shoves and hurts you.
-  var _colA = new THREE.Vector3(), _colN = new THREE.Vector3(), _colBox = new THREE.Box3(), _colSz = new THREE.Vector3();
-  var _ramCd = 0, PLAYER_R = 2.4;
+  var _colBox = new THREE.Box3(), _colSz = new THREE.Vector3();
   function _shipR(o) {
     var ud = o.userData;
     if (ud._colR) return ud._colR;
@@ -5038,71 +5038,12 @@
     if (gameMode === 'explore' && _explore.solidAt(p)) return true;
     return false;
   }
-  function _ramHurtShip(o, dmg) {
-    var ud = o.userData;
-    if (ud.isRemote || ud.dummy) return;
-    ud.hp -= dmg; flashShield(o);
-    if (ud.hp > 0) return;
-    if (enemies.indexOf(o) >= 0) { if (_pendingKills.indexOf(o) < 0) _pendingKills.push(o); }
-    else { var ai = allies.indexOf(o); if (ai >= 0) killAlly(ai); }
-  }
+  // Ships don't collide with you or with each other (removed Dec 2026). In
+  // exploration the bots still keep out of the rocks, like you do.
   function _collideShips(dt) {
-    _ramCd -= dt;
-    var ships = [];
-    for (var i = 0; i < enemies.length; i++) if (_solidShip(enemies[i])) ships.push(enemies[i]);
-    for (i = 0; i < allies.length; i++) if (_solidShip(allies[i])) ships.push(allies[i]);
-    // bots keep out of the rocks in exploration, like you do
-    if (gameMode === 'explore') ships.forEach(function(o) { if (!o.userData.isRemote) _explore.solidPush(o.position, _shipR(o)); });
-    // you against every ship
-    if (!playerRespawning && gameState === 'playing') {
-      for (i = 0; i < ships.length; i++) {
-        var o = ships[i], rr = PLAYER_R + _shipR(o);
-        _colN.subVectors(camera.position, o.position);
-        var d2 = _colN.lengthSq();
-        if (d2 >= rr * rr) continue;
-        var d = Math.sqrt(d2);
-        if (d < 1e-3) { _colN.set(0, 1, 0); d = 0; } else _colN.divideScalar(d);
-        var ov = rr - d, ud = o.userData, remote = !!ud.isRemote;
-        // positions: a bot takes half the shove, an online pilot none of it
-        camera.position.addScaledVector(_colN, remote ? ov : ov * 0.5);
-        if (!remote) o.position.addScaledVector(_colN, -ov * 0.5);
-        // closing speed along the contact normal
-        var ov2 = ud.vel || _aiZero;
-        var closing = -(flight.vel.dot(_colN) - ov2.dot(_colN));
-        if (closing > 0) flight.vel.addScaledVector(_colN, closing * 1.2);   // bounce off
-        if (closing > 6 && _ramCd <= 0) {
-          _ramCd = 0.5;
-          var dmg = 4 + closing * 1.1;
-          _colA.copy(camera.position).addScaledVector(_colN, -PLAYER_R);
-          explode(_colA, 0xffb060, Math.min(40, 10 + closing));
-          _acx.callout('COLLISION', 'miss');
-          _ramHurtShip(o, dmg * 1.6);                                     // the rammed ship takes the worse of it
-          _acx.hurt(dmg);
-          if (hp <= 0 || gameState !== 'playing') return;
-        }
-      }
-    }
-    // ships against each other: they slide apart, never through
-    for (i = 0; i < ships.length; i++) for (var j = i + 1; j < ships.length; j++) {
-      var a = ships[i], b = ships[j], ra = a.userData.isRemote, rb = b.userData.isRemote;
-      if (ra && rb) continue;
-      var r2 = _shipR(a) + _shipR(b);
-      _colN.subVectors(a.position, b.position);
-      var dd = _colN.lengthSq();
-      if (dd >= r2 * r2) continue;
-      var dl = Math.sqrt(dd);
-      if (dl < 1e-3) { _colN.set(1, 0, 0); dl = 0; } else _colN.divideScalar(dl);
-      var push = r2 - dl;
-      if (ra) b.position.addScaledVector(_colN, -push);
-      else if (rb) a.position.addScaledVector(_colN, push);
-      else { a.position.addScaledVector(_colN, push * 0.5); b.position.addScaledVector(_colN, -push * 0.5); }
-      var va = a.userData.vel || _aiZero, vb = b.userData.vel || _aiZero;
-      var cl = -(va.dot(_colN) - vb.dot(_colN));
-      if (cl > 14) {                                                     // a real mid-air crash
-        explode(_colA.copy(a.position).addScaledVector(_colN, -_shipR(a)), 0xffb060, 14);
-        _ramHurtShip(a, 3 + cl * 0.6); _ramHurtShip(b, 3 + cl * 0.6);
-      }
-    }
+    if (gameMode !== 'explore') return;
+    for (var i = 0; i < enemies.length; i++) if (_solidShip(enemies[i]) && !enemies[i].userData.isRemote) _explore.solidPush(enemies[i].position, _shipR(enemies[i]));
+    for (i = 0; i < allies.length; i++) if (_solidShip(allies[i]) && !allies[i].userData.isRemote) _explore.solidPush(allies[i].position, _shipR(allies[i]));
   }
 
   function _bulletHitsMapCol(pos) {
