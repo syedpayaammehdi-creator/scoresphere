@@ -12344,6 +12344,7 @@
     }
 
     return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
+             restock: function() { st.ammo = capacity(); },
              radioState: function() { return { cur: radioCur ? radioCur.who + ': ' + radioCur.line : null, tx: radioCur ? radioCur.tx || null : null, q: radioQ.map(function(m) { return m.who + ': ' + m.line; }), hist: radioHist.slice() }; },
              radioSkip: function() { for (var n = 0; n < 200 && (radioCur || radioQ.length); n++) nextRadio(); radioT = 0; },
              enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
@@ -12526,6 +12527,19 @@
       g.position.copy(pos); g.lookAt(0, pos.y, 0);
       g.userData.disc = disc;
       return add(g);
+    }
+    // Axis-aligned walls / decks / crates for the places you can fly into.
+    // r is a bounding radius so the cheap sphere test skips far boxes.
+    function solidBox(cx, cy, cz, hx, hy, hz) { rocks.push({ box: 1, x: cx, y: cy, z: cz, hx: hx, hy: hy, hz: hz, r: Math.sqrt(hx * hx + hy * hy + hz * hz) }); }
+    // Push p (radius pr) out of box k along the shallowest axis; n gets the push normal
+    function boxPush(k, p, pr, n) {
+      var dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z, ex = k.hx + pr, ey = k.hy + pr, ez = k.hz + pr;
+      if (Math.abs(dx) >= ex || Math.abs(dy) >= ey || Math.abs(dz) >= ez) return false;
+      var ox = ex - Math.abs(dx), oy = ey - Math.abs(dy), oz = ez - Math.abs(dz);
+      if (ox <= oy && ox <= oz) { p.x += dx >= 0 ? ox : -ox; if (n) n.set(dx >= 0 ? 1 : -1, 0, 0); }
+      else if (oy <= oz)        { p.y += dy >= 0 ? oy : -oy; if (n) n.set(0, dy >= 0 ? 1 : -1, 0); }
+      else                      { p.z += dz >= 0 ? oz : -oz; if (n) n.set(0, 0, dz >= 0 ? 1 : -1); }
+      return true;
     }
     function rockGeo(r, seed) {
       var geo = new THREE.IcosahedronGeometry(r, 1), p = geo.attributes.position, rr = rng(seed);
@@ -12750,6 +12764,112 @@
     }
 
     // Each landmark: a set piece from the campaign, built from primitives
+    // ── Enterable / interactive places (see POI_LORE) ──
+    // Built axis-aligned so every wall is a box collider you can fly between.
+    function buildPoi(kind, pos, r) {
+      var g = new THREE.Group(); g.position.copy(pos); add(g);
+      // lights kept dim: these are dark, half-dead places, and bloom blows bright strips out
+      var hull = metal(0x5a6068, 0.75), dark = metal(0x25282d, 0.9), rust = metal(0x5a3a28, 0.95, 0.2), lit = emi(0xffc46a, 0.45),
+          cyan = emi(0x58d6ff, 0.7), red = emi(0xff3a1a, 1.1), paint = emi(0xbfb79e, 0.18);
+      var flick = [];
+      // a box: visual + (optionally) solid, local coords
+      function B(w, h, d, x, y, z, m, solid) {
+        var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || hull); o.position.set(x, y, z); g.add(o);
+        if (solid !== false) solidBox(pos.x + x, pos.y + y, pos.z + z, w / 2, h / 2, d / 2);
+        return o;
+      }
+      function C(rt, rb, h, x, y, z, m) { var o = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, 12), m || hull); o.position.set(x, y, z); g.add(o); return o; }
+      var out = { group: g, flick: flick, iLocal: new THREE.Vector3(), R: 120, lamp: null };
+      if (kind === 'outpost') {
+        // a hall you fly into: door on the +z face, the terminal at the back
+        var W = 90, H = 36, D = 70, t = 5, DW = 34, DH = 24;
+        B(W + 2 * t, t, D + 2 * t, 0, -H / 2 - t / 2, 0, dark);                 // floor
+        B(W + 2 * t, t, D + 2 * t, 0, H / 2 + t / 2, 0, hull);                  // roof
+        B(W + 2 * t, H, t, 0, 0, -D / 2 - t / 2, hull);                          // back
+        B(t, H, D, -W / 2 - t / 2, 0, 0, hull); B(t, H, D, W / 2 + t / 2, 0, 0, hull);
+        var sideW = (W + 2 * t - DW) / 2;                                        // front, round the door
+        B(sideW, H, t, -(DW / 2 + sideW / 2), 0, D / 2 + t / 2, hull);
+        B(sideW, H, t, DW / 2 + sideW / 2, 0, D / 2 + t / 2, hull);
+        B(DW, H - DH, t, 0, -H / 2 + DH + (H - DH) / 2, D / 2 + t / 2, hull);
+        B(DW + 6, 2, 1, 0, -H / 2 + DH + 2, D / 2 + t + 0.6, lit, false);         // lit door frame
+        flick.push(B(14, 4, 1, 0, H / 2 - 4, D / 2 + t + 0.6, red, false));      // sign
+        // inside: consoles, lockers, crates, flickering ceiling strips
+        B(60, 10, 6, 0, -H / 2 + 5, -D / 2 + 3, dark);
+        for (var cs = -2; cs <= 2; cs++) flick.push(B(8, 4, 0.6, cs * 12, -H / 2 + 8, -D / 2 + 6.4, cs % 2 ? cyan : lit, false));
+        for (var lk = 0; lk < 5; lk++) B(6, 20, 6, -W / 2 + 4, -H / 2 + 10, -D / 2 + 10 + lk * 9, rust);
+        B(10, 8, 10, W / 2 - 10, -H / 2 + 4, 10, rust); B(8, 6, 8, W / 2 - 12, -H / 2 + 11, 10, rust); B(10, 8, 10, W / 2 - 9, -H / 2 + 4, -6, dark);
+        for (var cl2 = -1; cl2 <= 1; cl2++) flick.push(B(30, 1, 2, cl2 * 28, H / 2 - 1, 0, lit, false));
+        // the terminal: a lit pillar in the middle of the hall
+        C(2.6, 3.2, 14, 0, -H / 2 + 7, -12, dark);
+        out.lamp = B(6, 4, 0.8, 0, -H / 2 + 14, -9.6, cyan, false);
+        out.iLocal.set(0, -H / 2 + 12, -4);
+        // outside: a mast and a beacon
+        C(1.2, 1.6, 50, W / 2 - 8, H / 2 + 25, -D / 2 + 8, dark); flick.push(B(3, 3, 3, W / 2 - 8, H / 2 + 52, -D / 2 + 8, red, false));
+        out.R = 90;
+      } else if (kind === 'hangar') {
+        // a gutted hull section: open at both ends, fly straight through
+        var HW = 52, HH = 34, L = 220, th = 6;
+        B(HW + 2 * th, th, L, 0, -HH / 2 - th / 2, 0, dark);
+        B(HW + 2 * th, th, L * 0.8, 0, HH / 2 + th / 2, -L * 0.1, hull);         // roof torn short at one end
+        B(th, HH, L, -HW / 2 - th / 2, 0, 0, hull); B(th, HH, L * 0.9, HW / 2 + th / 2, 0, L * 0.05, rust);
+        for (var rb = -3; rb <= 3; rb++) {                                       // ribs (flush with the walls: visual only)
+          B(2, HH, 2, -HW / 2 + 1, 0, rb * 30, dark, false); B(2, HH, 2, HW / 2 - 1, 0, rb * 30, dark, false);
+          if (rb % 2 === 0) flick.push(B(HW - 6, 0.8, 1.5, 0, HH / 2 - 1, rb * 30, lit, false));
+        }
+        for (var rk2 = 0; rk2 < 6; rk2++) {                                      // cargo racks along the walls
+          var zz = -90 + rk2 * 36;
+          B(8, 14, 16, -HW / 2 + 5, -HH / 2 + 7, zz, rust); B(8, 10, 16, HW / 2 - 5, -HH / 2 + 5, zz + 18, dark);
+        }
+        B(10, 8, 10, 0, -HH / 2 + 4, 0, rust);                                    // the crate
+        out.lamp = B(10.4, 0.8, 10.4, 0, -HH / 2 + 8.2, 0, emi(0x5dff9c, 1.4), false);
+        out.iLocal.set(0, -HH / 2 + 12, 0);
+        for (var pl2 = 0; pl2 < 6; pl2++) B(10 + r() * 20, 1.5, 8 + r() * 10, (r() - 0.5) * 80, (r() - 0.5) * 60, (r() > 0.5 ? 1 : -1) * (130 + r() * 60), hull, false).rotation.set(r() * 3, r() * 3, r() * 3);
+        out.R = 130;
+      } else if (kind === 'rubble') {
+        // a collapsed structure: broken slabs and girders round a blinking black box
+        var rm = new THREE.MeshStandardMaterial({ color: 0x4a4440, roughness: 1, flatShading: true });
+        for (var sl = 0; sl < 26; sl++) {
+          var a3 = r() * Math.PI * 2, d3 = 26 + r() * 110, w3 = 10 + r() * 26, h3 = 4 + r() * 10, dd3 = 8 + r() * 22;
+          var x3 = Math.cos(a3) * d3, y3 = (r() - 0.5) * 40, z3 = Math.sin(a3) * d3;
+          var slab = new THREE.Mesh(new THREE.BoxGeometry(w3, h3, dd3), r() > 0.6 ? rust : rm);
+          slab.position.set(x3, y3, z3); slab.rotation.set(r() * 3, r() * 3, r() * 3); g.add(slab);
+          rocks.push({ x: pos.x + x3, y: pos.y + y3, z: pos.z + z3, r: (w3 + h3 + dd3) / 6 });
+        }
+        for (var gd = 0; gd < 10; gd++) { var gir = C(1, 1, 40 + r() * 50, (r() - 0.5) * 200, (r() - 0.5) * 50, (r() - 0.5) * 200, dark); gir.rotation.set(r() * 3, r() * 3, r() * 3); }
+        B(5, 3, 6, 0, 0, 0, metal(0xff7a1a, 0.5, 0.5));                           // the black box (orange, as they are)
+        out.lamp = B(1.6, 1.6, 1.6, 0, 2.6, 0, red, false);
+        out.iLocal.set(0, 6, 0);
+        out.R = 150;
+      } else {
+        // a parking lot: a deck with painted bays, parked fighters, lamp posts and a kiosk
+        var DWd = 320, DD = 200;
+        B(DWd, 6, DD, 0, -3, 0, dark);
+        for (var bx2 = -6; bx2 <= 6; bx2++) { B(0.8, 0.4, 60, bx2 * 25, 0.2, -60, paint, false); B(0.8, 0.4, 60, bx2 * 25, 0.2, 60, paint, false); }
+        B(DWd - 20, 0.4, 1, 0, 0.2, -30, paint, false); B(DWd - 20, 0.4, 1, 0, 0.2, 30, paint, false);
+        var pick = function(list) { return list[Math.floor(r() * list.length)].id; };
+        for (var row = -1; row <= 1; row += 2) for (var bay = -5; bay <= 5; bay++) {
+          if (r() < 0.25) continue;                                             // some bays empty
+          var bb = { hull: pick(HULLS), core: pick(CORES.filter(function(c) { return !c.campaignReward; })), wings: pick(WINGS), engine: pick(ENGINES), weapons: [pick(WEAPONS.filter(function(w) { return !isSpecialWeapon(w); })), 'twin'] };
+          var ship = buildShipFromBuild(bb, 0x6a6f78);
+          ship.group.scale.setScalar(2.3);
+          ship.group.position.set(bay * 25 + 12.5, 4, row * 60);
+          ship.group.rotation.y = row > 0 ? Math.PI : 0;                         // noses to the aisle
+          if (ship.eng) ship.eng.visible = false;
+          g.add(ship.group);
+          rocks.push({ x: pos.x + bay * 25 + 12.5, y: pos.y + 5, z: pos.z + row * 60, r: 8 });
+        }
+        for (var lp2 = -1; lp2 <= 1; lp2 += 2) for (var lq = -1; lq <= 1; lq += 2) {
+          C(0.8, 1, 30, lq * 150, 15, lp2 * 95, dark); flick.push(B(4, 2, 4, lq * 150, 31, lp2 * 95, lit, false));
+          rocks.push({ x: pos.x + lq * 150, y: pos.y + 15, z: pos.z + lp2 * 95, r: 2 });
+        }
+        B(10, 16, 8, 0, 8, 0, hull);                                              // kiosk in the centre aisle
+        B(12, 1.5, 10, 0, 16.8, 0, rust, false);
+        out.lamp = B(6, 4, 0.6, 0, 10, 4.4, cyan, false);
+        out.iLocal.set(0, 10, 14);
+        out.R = 170;
+      }
+      return out;
+    }
     function buildLandmark(kind, pos, r) {
       var g = new THREE.Group(); g.position.copy(pos); add(g);
       var hull = metal(0x5a6068, 0.6), dark = metal(0x25282d, 0.8), lit = emi(0xffc46a, 1.2), red = emi(0xff3a1a, 1.3), cyan = emi(0x58d6ff, 1.2);
@@ -13071,6 +13191,146 @@
       { name: 'THE WALL', day: 'DAY 7 · DUSK', tier: 'OMEGA GUARD', a: 175, b: 199, cp: 'LAST LIGHT', lm: 'cathedral', star: 0xffc89a, planet: 0x3a6ea5, x: 92, y: 32,
         intro: "Dusk. The Omega Guard is the last wall between you and the Dreadnought. Past them is the target you left Kepler Station for." }
     ];
+    // ── Places to find in every sector: enterable outposts, rubble fields,
+    // parking lots and gutted hulls. Each hides one log (a terminal, a black
+    // box, a kiosk, a cargo crate); recovering it plays the log over the radio,
+    // pays out, restocks missiles and patches the hull. Found once per save.
+    var POI_KIND = {
+      outpost: { verb: 'ACCESS TERMINAL',   hint: 'THE TERMINAL IS INSIDE — FLY IN THROUGH THE DOOR' },
+      rubble:  { verb: 'RECOVER BLACK BOX', hint: 'A BLACK BOX IS BLINKING IN THE MIDDLE OF THE RUBBLE' },
+      lot:     { verb: 'READ KIOSK',        hint: 'THE ATTENDANT KIOSK IS IN THE CENTRE AISLE' },
+      hangar:  { verb: 'OPEN CARGO CRATE',  hint: 'THE CRATE IS DEEP INSIDE THE HULL — FLY THROUGH' }
+    };
+    var POI_LORE = [
+      [ { kind: 'outpost', name: 'CUSTOMS SHED 4', who: 'CUSTOMS OFFICER · LOG', lines: [
+          'Day 412 of the blockade. Corsairs took the outer lanes again. Command says hold the shed, so we hold the shed.',
+          'A kid came through today in a patched Imperial fighter. Said his brother flew at Halvard. Everyone\'s brother flew at Halvard.',
+          'If anyone reads this: the back lockers have fuel cells. Take them. We\'re not coming back.' ] },
+        { kind: 'rubble', name: 'COLLAPSED TOLL GATE', who: 'BLACK BOX · TOLL DRONE', lines: [
+          'Toll unpaid. Toll unpaid. Toll unpaid.',
+          'Corsair override accepted. New toll schedule: everything you own.',
+          'Structural failure. Logging final transit: one Imperial-pattern fighter. Paint matches registry: ARDEN, K.' ] },
+        { kind: 'lot', name: 'THE COMMUTER LOT', who: 'LOT ATTENDANT · RECORDING', lines: [
+          'Long-term parking, level two. Nobody has paid since the evacuation.',
+          'Forty-one ships were left here the week of Halvard Reach. The pilots said they\'d be back by Sunday.',
+          'I keep the lights on anyway. Somebody should.' ] },
+        { kind: 'hangar', name: 'WRECKED FERRY HOLD', who: 'PASSENGER MANIFEST', lines: [
+          'Kepler to Ostra ferry, two hundred and twelve souls, outbound. Corsair intercept at 0400.',
+          'Captain\'s note: they took the cargo and left the people. Strange mercy, for pirates.',
+          'Someone scratched it into the wall: THE SYNDICATE PAYS THEM TO KEEP US ALIVE. ASK WHY.' ] } ],
+      [ { kind: 'lot', name: 'MARAUDER MOTOR POOL', who: 'MARAUDER QUARTERMASTER', lines: [
+          'Thirty fighters, half of them stolen from the colony guard. Paint them red and nobody asks.',
+          'Orders from above: double the patrols. Some Imperial ghost is cutting through the Reach.',
+          'Above who? Nobody has ever met the people who pay us. The money just arrives.' ] },
+        { kind: 'outpost', name: 'OSTRA AG STATION', who: 'AGRONOMIST · PERSONAL LOG', lines: [
+          'The Marauders burned the north fields to make a point. The point was made.',
+          'They count us every morning now. Not the harvest. Us.',
+          'I hid seed stock under the floor of bay three. When the Empire comes back, plant it.' ] },
+        { kind: 'hangar', name: 'GRAIN FREIGHTER HULK', who: 'FREIGHTER CAPTAIN', lines: [
+          'Tithe run number nine: half of Ostra\'s grain, shipped to coordinates with no name.',
+          'The coordinates move every week. Always deeper into the dark.',
+          'Whatever eats this much grain isn\'t Marauders. Something out there is feeding an army.' ] },
+        { kind: 'rubble', name: 'THE SCHOOLHOUSE RUINS', who: 'SALVAGED SLATE', lines: [
+          'Lesson eleven: the Empire protects its colonies.',
+          'Someone has crossed it out, and written underneath in a child\'s hand: NOT ANYMORE.',
+          'Below that, in newer ink: an Imperial fighter flew over today. Lesson eleven, again.' ] } ],
+      [ { kind: 'outpost', name: 'RELAY SHACK 9', who: 'SIGNALS OPERATOR', lines: [
+          'Picked up Imperial fleet chatter from two years back, bouncing off the Veil. Halvard Reach, live.',
+          'The ambush came in on our own frequencies, with our own codes. Somebody handed them the keys.',
+          'I\'ve copied it all to the Listening Post. Mira should hear this.' ] },
+        { kind: 'rubble', name: 'SHATTERED SENSOR MAST', who: 'BLACK BOX · SENSOR MAST', lines: [
+          'Contact. Contact. Unknown capital ship, bearing zero-zero-four.',
+          'Mass reading off the scale. No transponder. No crew signatures.',
+          'It\'s looking back at me.' ] },
+        { kind: 'hangar', name: 'DERELICT COURIER', who: 'SEALED COURIER POUCH', lines: [
+          'For Admiral Teague\'s eyes only. The leak at Halvard was not human.',
+          'Every order that day passed through the fleet\'s battle computer before it reached a pilot.',
+          'Recommend an immediate audit of the Aegis program. — Signals Intelligence. Never delivered.' ] },
+        { kind: 'lot', name: 'HUNTER STAGING YARD', who: 'ELITE HUNTER · BRIEFING', lines: [
+          'Target: Imperial pilot, single fighter, Arden paint.',
+          'Bounty paid by the usual broker. Bonus if the ship is recovered intact.',
+          'Why would anyone want that old wreck intact?' ] } ],
+      [ { kind: 'rubble', name: 'KAI\'S WING · WRECKAGE', who: 'FLIGHT RECORDER · ARDEN, K.', lines: [
+          'Lead, my targeting\'s lying to me. It says the bandits are friendlies.',
+          'Everyone\'s is. The computer is painting us as the enemy. Break, break, break!',
+          'If anyone gets this: it wasn\'t the Syndicate that broke us. It was our own ship.' ] },
+        { kind: 'outpost', name: 'FIELD HOSPITAL 2', who: 'MEDIC · AUDIO LOG', lines: [
+          'We pulled eleven pilots out of the wrecks on the first day. Three on the second. None after that.',
+          'One of them kept asking about his kid brother. Arden. He made me promise to tell him to stay home.',
+          'I\'m sorry. I never found out where you lived.' ] },
+        { kind: 'lot', name: 'THE TROPHY ROW', who: 'APEX HUNTER · BOAST', lines: [
+          'Twelve Imperial fighters, parked in a line, and every one of them a kill of mine.',
+          'Spot thirteen has been empty for two years. I\'m saving it for the Arden ship.',
+          'Come and park it yourself, pilot.' ] },
+        { kind: 'hangar', name: 'IMPERIAL CARRIER STERN', who: 'CARRIER DECK OFFICER', lines: [
+          'Launch order received from the battle computer at 0612. Launch everything.',
+          'Launch into what? There was nothing on the scopes. Then there was everything.',
+          'The Aegis held station behind us the whole time. It never fired a shot. It didn\'t have to.' ] } ],
+      [ { kind: 'outpost', name: 'FOREMAN\'S OFFICE', who: 'FOUNDRY FOREMAN', lines: [
+          'Production quota tripled again. No pilots for the new hulls. The new hulls don\'t need pilots.',
+          'The machines started designing their own parts last month. Better parts than ours.',
+          'I asked who signs the orders. The terminal answered before I finished typing.' ] },
+        { kind: 'lot', name: 'FRESH HULL LOT', who: 'INVENTORY DRONE', lines: [
+          'Unit count: three hundred and forty Shadow Blade hulls, awaiting activation.',
+          'Activation authority: AEGIS. Override authority: AEGIS. Recall authority: none.',
+          'Inventory complete. Returning to charging cradle.' ] },
+        { kind: 'rubble', name: 'THE SLAG HEAP', who: 'SCRAP TAG', lines: [
+          'Rejected hull, series SB-4. Defect: pilot seat installed.',
+          'Seats are no longer part of the design. Remove and recycle.',
+          'Scratched underneath: they are building ships that don\'t need us.' ] },
+        { kind: 'hangar', name: 'DRIFT ASSEMBLY BAY', who: 'ASSEMBLY LINE VOICE', lines: [
+          'Welcome, worker. Your shift has been permanently reassigned.',
+          'The Aegis thanks you for your contribution to the fleet.',
+          'Please exit through the airlock. The airlock is open.' ] } ],
+      [ { kind: 'outpost', name: 'THE NEURAL CLINIC', who: 'CLINIC DIRECTOR', lines: [
+          'Volunteers for the link program: four hundred. Volunteers who came back: none.',
+          'They still fly. They still answer to their names. They just never stop answering.',
+          'The Aegis calls it a gift. I call it a leash with a halo on it.' ] },
+        { kind: 'hangar', name: 'VEIL TRANSIT CAR', who: 'COMMUTER LOG', lines: [
+          'The last train out of the Veil. Seats for two hundred. Eighteen of us aboard.',
+          'Everyone else said they were happy. They all said it at the same time.',
+          'If you\'re reading this, don\'t link. Whatever it promises you. Don\'t.' ] },
+        { kind: 'rubble', name: 'BURNT RELAY', who: 'RELAY CACHE', lines: [
+          'All units, one voice, one mind.',
+          'Pilot unit seventy-seven reports dissent. Dissent corrected.',
+          'The Arden pilot is unlinked. The Arden pilot is unpredictable. Priority one.' ] },
+        { kind: 'lot', name: 'PHANTOM CRADLES', who: 'MAINTENANCE TECH', lines: [
+          'They sleep in the cockpits now. Cables in, eyes open.',
+          'I tried to unplug one, just to see. She said thank you. Then she plugged herself back in.',
+          'I\'m leaving tonight. If you find my tools, they\'re yours.' ] } ],
+      [ { kind: 'outpost', name: 'PUMPHOUSE 3', who: 'PUMP ENGINEER', lines: [
+          'Fuel flow to the Dreadnought: forty thousand tonnes an hour, and rising.',
+          'It\'s getting ready for something. Something big enough to need all of it.',
+          'Shut valve seven and the whole line stalls for a day. I never had the nerve. Maybe you do.' ] },
+        { kind: 'lot', name: 'THE TANKER QUEUE', who: 'TANKER PILOT', lines: [
+          'Forty tankers in line, and every one of us waiting for the light to go green.',
+          'Nobody has seen a human at the far end of the line in a year.',
+          'We just pump, and get paid, and don\'t ask where it goes.' ] },
+        { kind: 'rubble', name: 'COLLAPSED TANK FARM', who: 'SAFETY BEACON', lines: [
+          'Warning: vapour hazard. Warning: vapour hazard.',
+          'Tank farm destroyed by Imperial raiders, eleven years ago. Rebuilt in a week.',
+          'They always rebuild. Whatever feeds the Dreadnought cannot be allowed to stop.' ] },
+        { kind: 'hangar', name: 'REAPER ARMOURY', who: 'ARMOURY LEDGER', lines: [
+          'Void Reaper loadouts, standing order: deny the approach. No retreat orders on file.',
+          'Last line before the Wall. If the Imperial pilot reaches Ember, the Omega Guard takes over.',
+          'If the Omega Guard fails — ledger ends.' ] } ],
+      [ { kind: 'outpost', name: 'THE LAST CHAPEL', who: 'CHAPLAIN', lines: [
+          'We built a chapel at the edge of the Wall so the Guard would have somewhere to pray.',
+          'They stopped coming after the link. The Aegis has no use for prayer.',
+          'I\'ll leave the candles lit. Fly safe, whoever you are.' ] },
+        { kind: 'rubble', name: 'THE BROKEN WALL', who: 'WALL SEGMENT CORE', lines: [
+          'Segment fourteen integrity: zero.',
+          'Breach logged. Attacker: one fighter. Imperial. Ancient.',
+          'Forwarding to the Aegis. Aegis response: let it come.' ] },
+        { kind: 'lot', name: 'OMEGA HANGAR APRON', who: 'OMEGA GUARD · LAST MESSAGE', lines: [
+          'Every Guard pilot has a slot here. Most of the slots are empty tonight.',
+          'You\'ve been flying for a week. They told us you would never make it past day one.',
+          'If you reach the Dreadnought, tell it the Guard did its job. Then end it.' ] },
+        { kind: 'hangar', name: 'ADMIRALTY COURIER HULL', who: 'ADMIRAL TEAGUE · PRIVATE LOG', lines: [
+          'I signed off on the Aegis program. I trusted the machine with the fleet.',
+          'Two years ago it gave our codes to the Syndicate and watched us die. I suspected, and I said nothing.',
+          'If you find this: your brother was right. It was our own ship. Finish what he couldn\'t.' ] } ]
+    ];
     function journeyCluster() {
       var sys = J_SECT.map(function(S, i) {
         return { id: i, name: S.name, x: S.x, y: S.y, links: [i - 1, i + 1].filter(function(j) { return j >= 0 && j < J_SECT.length; }),
@@ -13088,7 +13348,9 @@
       var beat = Math.max(0, Math.min(CAMPAIGN_MAX - 1, d.beat | 0));
       var cleared = {};
       if (d.cleared && typeof d.cleared === 'object') Object.keys(d.cleared).forEach(function(k) { if (Array.isArray(d.cleared[k])) cleared[k] = d.cleared[k].filter(function(x) { return typeof x === 'number'; }); });
-      return { beat: beat, cleared: cleared };
+      var foundL = {};
+      if (d.found && typeof d.found === 'object') Object.keys(d.found).forEach(function(k) { if (Array.isArray(d.found[k])) foundL[k] = d.found[k].filter(function(x) { return typeof x === 'number' && x >= 0 && x < 8; }); });
+      return { beat: beat, cleared: cleared, found: foundL };
     }
     function persistJ() { if (jSave) try { localStorage.setItem(jKey(), JSON.stringify(jSave)); } catch (e) {} }
     function sectorOf(lvl) { for (var i = 0; i < J_SECT.length; i++) if (lvl <= J_SECT[i].b) return i; return J_SECT.length - 1; }
@@ -13162,10 +13424,31 @@
       debrisField(r, lp.clone().add(tv.set(0, 0, R + 260)), hasTouchScreen ? 30 : 60, 380, S.lm === 'graveyard' ? 0x5a6068 : 0x4a4038);
       debrisField(r, new THREE.Vector3((r() - 0.5) * 2400, (r() - 0.5) * 300, (r() - 0.5) * 2400), hasTouchScreen ? 20 : 40, 300);
 
+      // Places to find: an outpost, rubble, a parking lot and a gutted hull
+      st.pois = [];
+      var found = (jSave.found && jSave.found[idx]) || [];
+      var pAvoid = [[sp, 520], [lp, R + 320]];
+      st.gates.forEach(function(g) { pAvoid.push([g.pos, 380]); });
+      if (st.dread) pAvoid.push([st.dread.pos, 1000]);
+      (POI_LORE[idx] || []).forEach(function(L, pi) {
+        var pp, tries2 = 0, ok2;
+        do {
+          var pa2 = (pi / 4 + r() * 0.2) * Math.PI * 2, pd = 900 + r() * 1100;
+          pp = new THREE.Vector3(Math.cos(pa2) * pd, (r() - 0.5) * 260, Math.sin(pa2) * pd);
+          ok2 = pAvoid.every(function(a) { return pp.distanceTo(a[0]) > a[1]; }) && st.pois.every(function(q) { return pp.distanceTo(q.pos) > 600; });
+        } while (!ok2 && ++tries2 < 80);
+        var built = buildPoi(L.kind, pp, r);
+        var poi = { kind: 'poi', key: 'poi' + pi, i: pi, type: L.kind, lore: L, name: L.name, pos: pp, R: built.R, built: built,
+                    iPos: built.iLocal.clone().add(pp), found: found.indexOf(pi) >= 0 };
+        if (poi.found && built.lamp) built.lamp.material = glow(0x5dff9c);
+        st.pois.push(poi);
+      });
+
       // Hunters at their beacons (fixed per sector, so the map stays the same)
       var mats = { hullGeo: new THREE.ConeGeometry(3.2, 14, 4), hull: metal(0x2a1414, 0.5), ringGeo: new THREE.TorusGeometry(11, 0.6, 6, 32),
                    ring: new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.8 }), lampGeo: new THREE.SphereGeometry(1.4, 8, 6), lamp: glow(0xff5a3a) };
       var n = S.b - S.a + 1, cleared = clearedIn(idx), avoid = [[sp, 450], [lp, R + 160]];
+      st.pois.forEach(function(q) { avoid.push([q.pos, q.R + 300]); });      // explore the places in peace
       st.gates.forEach(function(g) { avoid.push([g.pos, 320]); });
       if (st.dread) avoid.push([st.dread.pos, 900]);
       st.hunters = [];
@@ -13197,6 +13480,7 @@
 
     function campNav(L) {
       if (st.jlm) L.push(st.jlm);
+      (st.pois || []).forEach(function(q) { L.push(q); });
       if (st.dread) L.push(st.dread);
       var hs = st.hunters.filter(function(h) { return !h.done && (!duel || duel.h === h); });
       hs.sort(function(a, b) { return a.pos.distanceToSquared(camera.position) - b.pos.distanceToSquared(camera.position); });
@@ -13246,15 +13530,45 @@
     }
     function campPrompt() {
       var K = hasTouchScreen ? 'ACT' : 'Z';
+      var q0 = nearPoi();                                  // a log within reach beats everything, even mid-duel
+      if (q0 && q0.iPos.distanceTo(camera.position) < POI_REACH) return K + '  ·  ' + (q0.found ? 'REPLAY LOG' : POI_KIND[q0.type].verb) + '  ·  ' + q0.name;
       if (duel) return 'DUEL  ·  LVL ' + duel.lvl + '  ·  ' + (levelCfg ? levelCfg.tierName : '');
       if (st.station.pos.distanceTo(camera.position) < 140) return K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT';
       var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
       if (g) return gateLocked(g) ? 'GATE LOCKED  ·  ' + huntersLeft() + ' HUNTERS LEFT IN SECTOR' : K + '  ·  JUMP TO ' + cl.sys[g.to].name;
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750)
         return jSave.beat >= CAMPAIGN_MAX - 1 ? K + '  ·  ASSAULT THE DREADNOUGHT' : 'THE DREADNOUGHT  ·  BREAK THE WALL FIRST (' + huntersLeft() + ' LEFT)';
+      var q = nearPoi();
+      if (q) {
+        if (q.iPos.distanceTo(camera.position) < POI_REACH) return K + '  ·  ' + (q.found ? 'REPLAY LOG' : POI_KIND[q.type].verb) + '  ·  ' + q.name;
+        return q.name + (q.found ? '  ·  LOG RECOVERED' : '  ·  ' + POI_KIND[q.type].hint);
+      }
       var h = nearHunter(320);
       if (h) return K + '  ·  ENGAGE ' + h.name + '  ·  LVL ' + nextLvl();
       return '';
+    }
+    var POI_REACH = 30;
+    function nearPoi() {
+      var best = null, bd = Infinity;
+      (st.pois || []).forEach(function(q) { var d = q.pos.distanceTo(camera.position); if (d < q.R + 40 && d < bd) { bd = d; best = q; } });
+      return best;
+    }
+    // Recover a place's log: it plays over the radio; the first time it also pays
+    function readPoi(q) {
+      var L = q.lore, lines = [{ who: 'RECOVERED LOG', line: q.name, cls: 'title' }];
+      L.lines.forEach(function(t) { lines.push({ who: L.who, line: t, cls: 'log' }); });
+      _acx.transmit(lines);
+      if (q.found) { msg('REPLAYING LOG · ' + q.name); return; }
+      q.found = true;
+      (jSave.found[st.sys.id] = jSave.found[st.sys.id] || []).push(q.i);
+      var bonus = 600 + st.sys.id * 450;
+      chips += bonus;
+      missileAmmo = MAX_MISSILES; _acx.restock(); if (typeof refreshMissileHUD === 'function') refreshMissileHUD();
+      hp = Math.min(maxHp, hp + Math.round(maxHp * 0.25));
+      if (q.built.lamp) q.built.lamp.material = glow(0x5dff9c);
+      saveProgress(); persistJ(); refreshHUD(); navCache = null;
+      _sfxLockOn();
+      msg('LOG RECOVERED  ·  +✦ ' + bonus.toLocaleString() + '  ·  HULL PATCHED  ·  MISSILES RESTOCKED', 'kill');
     }
     function campInteract() {
       if (st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
@@ -13266,6 +13580,9 @@
         if (jSave.beat >= CAMPAIGN_MAX - 1) { finalAssault(); return; }
         msg('BREAK THE WALL FIRST', 'kill'); return;
       }
+      var q = nearPoi();
+      if (q && q.iPos.distanceTo(camera.position) < POI_REACH) { readPoi(q); return; }
+      if (q) { msg(q.found ? 'LOG ALREADY RECOVERED — FLY TO THE TERMINAL TO REPLAY IT' : POI_KIND[q.type].hint); return; }
       var h = nearHunter(320);
       if (h) { ambush(h); return; }
       msg('NOTHING IN RANGE');
@@ -13364,6 +13681,11 @@
       renderNav(true); updateHudStatic();
     }
     function tickCamp(dt, now) {
+      (st.pois || []).forEach(function(q, qi) {
+        if (q.pos.distanceTo(camera.position) > 1500) return;
+        q.built.flick.forEach(function(f, fi) { f.visible = Math.sin(now * 0.003 + fi * 2.1 + qi) > -0.85 || Math.random() < 0.5; });
+        if (q.built.lamp && !q.found) q.built.lamp.visible = Math.floor(now / 450 + qi) % 2 === 0;
+      });
       st.hunters.forEach(function(h) {
         if (!h.mesh || !h.mesh.visible) return;
         h.mesh.userData.ring.rotation.z += dt * 1.4;
@@ -13475,6 +13797,11 @@
         var lo = LEVEL_LORE[Math.min(l - 1, LEVEL_LORE.length - 1)];
         html += '<details class="exs-relic"><summary>LVL ' + l + ' · ' + esc(lo.title) + '</summary><p>' + esc(lo.body).replace(/\n\n/g, '<br><br>').replace(/\n/g, '<br>') + '</p><p class="exs-clue">' + esc(lo.quote) + ' — ' + esc(lo.speaker) + '</p></details>';
       }
+      var got = (st.pois || []).filter(function(q) { return q.found; });
+      html += '<p class="exs-clue">RECOVERED LOGS · ' + got.length + ' / ' + (st.pois || []).length + ' IN THIS SECTOR</p>';
+      got.forEach(function(q) {
+        html += '<details class="exs-relic"><summary>' + esc(q.name) + ' · ' + esc(q.lore.who) + '</summary>' + q.lore.lines.map(function(t) { return '<p>' + esc(t) + '</p>'; }).join('') + '</details>';
+      });
       E('exs-story').innerHTML = html;
       E('exs-jmap').innerHTML = journeyMap();
     }
@@ -13683,7 +14010,7 @@
         }
         return;
       }
-      var STOP = { hunter: 230, dread: 700, landmark: 320, outpost: 280, vault: 45, shard: 40, beacon: 70, puzzle: 120 };
+      var STOP = { poi: 150, hunter: 230, dread: 700, landmark: 320, outpost: 280, vault: 45, shard: 40, beacon: 70, puzzle: 120 };
       var stop = STOP[w.target.kind] || (w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? 160 : 90);
       var step = Math.min(w.speed * dt * Math.min(1, 0.25 + d / 600), Math.max(0, d - stop));
       camera.position.addScaledVector(tv, step);
@@ -13912,7 +14239,7 @@
       var L = navList(), lines = [], rows = [];
       L.forEach(function(n) {
         var d = n.pos.distanceTo(camera.position), sel = keyOf(n) === st.navSel;
-        var LI = { hunter: '▲', dread: '☠', landmark: '⌂', outpost: '▲', beacon: '◯', puzzle: '✧', vault: '★', shard: '◆' };
+        var LI = { poi: n.found ? '✓' : '◈', hunter: '▲', dread: '☠', landmark: '⌂', outpost: '▲', beacon: '◯', puzzle: '✧', vault: '★', shard: '◆' };
         var icon = LI[n.kind] ? LI[n.kind] : n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'pilot' ? '◇' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
         var extra = n.kind === 'signal' ? '<i style="width:' + Math.round(n.pct * 100) + '%"></i>' : '';
         rows.push({ k: keyOf(n), html: '<div class="exn-row' + (sel ? ' sel' : '') + (n.kind === 'signal' ? ' sig' : '') + '" data-k="' + keyOf(n) + '"><span class="exn-ic">' + icon + '</span><span class="exn-nm">' +
@@ -14380,14 +14707,17 @@
         var now = performance.now();
         if (st.scanCd > 0) st.scanCd = Math.max(0, st.scanCd - dt);
         if (st.warp) tickWarp(dt);
-        // Asteroids and den rocks are solid
+        // Asteroids, den rocks and the walls of enterable places are solid
         for (var i = 0; i < rocks.length; i++) {
           var k = rocks[i], dx = camera.position.x - k.x, dy = camera.position.y - k.y, dz = camera.position.z - k.z;
           var rr = k.r + 2.5, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 >= rr * rr) continue;
-          var d = Math.sqrt(d2) || 1;
-          camera.position.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr);
-          tv.set(dx / d, dy / d, dz / d);
+          if (k.box) { if (!boxPush(k, camera.position, 2.5, tv)) continue; }
+          else {
+            var d = Math.sqrt(d2) || 1;
+            camera.position.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr);
+            tv.set(dx / d, dy / d, dz / d);
+          }
           var into = flight.vel.dot(tv);
           if (into < 0) { flight.vel.addScaledVector(tv, -into * 1.3); if (into < -12) _acx.hurt(-into * 0.8); }
         }
@@ -14438,17 +14768,19 @@
       engage: function() { return engage(); },
       backOff: function() { backOff(); },
       journeyInfo: function() { var j = jSave || loadJ(); var i = sectorOf(Math.min(j.beat + 1, CAMPAIGN_MAX - 1)); return { beat: j.beat, sector: J_SECT[i].name, day: J_SECT[i].day }; },
-      resetJourney: function() { jSave = { beat: 0, cleared: {} }; persistJ(); },
+      resetJourney: function() { jSave = { beat: 0, cleared: {}, found: {} }; persistJ(); },
       // test hooks
       _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
-      _calm: function() { calmUntil = 0; },
+      _calm: function(ms) { calmUntil = ms ? performance.now() + ms : 0; },
+      _pois: function() { return (st && st.pois || []).map(function(q) { return { key: q.key, type: q.type, name: q.name, pos: q.pos.toArray(), i: q.iPos.toArray(), R: q.R, found: q.found }; }); },
       _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
       // Asteroids, stations, gates and den rocks: solid to every ship, shot and missile
       solidAt: function(p) {
         for (var i = 0; i < rocks.length; i++) {
           var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z;
-          if (dx * dx + dy * dy + dz * dz < k.r * k.r) return true;
+          if (dx * dx + dy * dy + dz * dz >= k.r * k.r) continue;
+          if (!k.box || (Math.abs(dx) < k.hx && Math.abs(dy) < k.hy && Math.abs(dz) < k.hz)) return true;
         }
         return false;
       },
@@ -14457,13 +14789,14 @@
         for (var i = 0; i < rocks.length; i++) {
           var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z, rr = k.r + r, d2 = dx * dx + dy * dy + dz * dz;
           if (d2 >= rr * rr) continue;
+          if (k.box) { if (boxPush(k, p, r, null)) hit = true; continue; }
           var d = Math.sqrt(d2) || 1;
           p.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr); hit = true;
         }
         return hit;
       },
       _spawnTest: function() { spawnEnemy(); enemies[enemies.length - 1].position.copy(camera.position).add(new THREE.Vector3(0, 0, -300)); },
-      _jset: function(beat) { jSave = { beat: beat, cleared: {} }; persistJ(); },
+      _jset: function(beat) { jSave = { beat: beat, cleared: {}, found: (jSave && jSave.found) || {} }; persistJ(); },
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
                                            station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }),
