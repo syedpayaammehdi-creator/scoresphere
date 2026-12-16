@@ -4,5 +4,3 @@ node_modules/
 stellar-assault/.git-old-backup/
 .data/
 dist/
-# menu music is local-only (67 MB); tools/build-itch.sh packs it into the itch zip
-music/*.mp3
