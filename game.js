@@ -2132,6 +2132,7 @@
     function announce() {
       var t = cur(); if (!t || shownFor === t[0] + pos + order.length) return;
       shownFor = t[0] + pos + order.length;
+      if (gameMode === 'tutorial' && INGAME[gameState]) return;    // flight school's card sits at the top: don't cover it
       if (!box || !box.classList.contains('show') || boxT !== Infinity) showBox(7000);
       else fillBox(t);
     }
@@ -16083,14 +16084,14 @@
       { t: 'THROTTLE DOWN', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
         tc: 'Now slide it back down below 30%. Slower means tighter turns.',
         check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'ROLL', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll.',
-        tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll.',
-        keys: 'A/D ROLL',
+      { t: 'ROLL', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll. ' + K('B') + ' toggles SUPER ROLL: sideways mouse then spins the ship around its nose, fast.',
+        tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll. S-ROLL (by the throttle) makes sideways steering spin the ship around its nose, fast.',
+        show: ['touch-sroll-btn'], keys: 'A/D ROLL · B SUPER ROLL',
         check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
       { t: 'YAW', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
-        show: ['touch-yaw-btn', 'touch-sroll-btn'], keys: 'Q/E YAW · B SUPER ROLL',
+        show: ['touch-yaw-btn'], keys: 'Q/E YAW',
         check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
       { t: 'VERTICAL THRUSTERS', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
@@ -16327,7 +16328,8 @@
     function isDone() { try { return localStorage.getItem(key('done')) === '1'; } catch (e) { return true; } }
 
     return { offer: offer, tick: tick, cleanup: cleanup, isDone: isDone, require: require, due: due, active: function() { return step >= 0; },
-             _step: function() { return step; }, _rings: function() { return rings; }, _dummies: function() { return dummies; } };
+             _step: function() { return step; }, _rings: function() { return rings; }, _dummies: function() { return dummies; },
+             _goto: function(n) { if (step >= 0) { step = n; finishT = 0; showStep(); } }, _title: function() { return STEPS[step] && STEPS[step].t; } };
   }());
 
   // ── Login screen logic ──────────────────────────────────────────────────────
