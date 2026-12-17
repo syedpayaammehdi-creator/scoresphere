@@ -7890,6 +7890,7 @@
     _muzzleFlash(wep.col, 16, 38, 160);
   }
 
+  var ORB_PASS_VS_ECLIPSE = 1.15;
   function _firePlasmaOrb() {
     if (wep.useCharges) {
       if (venomCharges <= 0) return;
@@ -7899,12 +7900,16 @@
     }
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(wep.dmg * _chMods.playerDmgMult)) : wep.dmg;
+    // the pass: each ship the orb reaches takes one railgun-class hit, a bit
+    // more than an Eclipse shot, since it's only near the orb for a split second
+    var ecl = WEAPONS.filter(function(x) { return x.id === 'railgun'; })[0];
+    var passDmg = Math.round((ecl ? ecl.wep.dmg : 280) * ORB_PASS_VS_ECLIPSE * (actualDmg / (wep.dmg || 1)));
     var m = new THREE.Mesh(_getPlasmaGeo(4.5), _getPlasmaMat(wep.col));
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
     scene.add(m);
     pBullets.push({
       mesh: m, dir: _fwd.clone(), life: 4.5, spd: wep.spd,
-      dmg: actualDmg, pierce: true, pierced: 0,
+      dmg: actualDmg, pierce: true, pierced: 0, passDmg: passDmg, passed: [],
       area: wep.area, col: wep.col,
       isPlasma: true, isPlasmOrb: true,
       crit: 0, stun: 0, critMult: 2,
@@ -11103,6 +11108,11 @@
         b.mesh.scale.setScalar(1 + 0.12 * Math.sin(_demoT * 4 + i)); // subtle pulse
         for (var jo = enemies.length-1; jo >= 0; jo--) {
           if (b.mesh.position.distanceTo(enemies[jo].position) < 20) {
+            if (b.passed.indexOf(enemies[jo]) < 0) {                  // first contact: the big hit
+              b.passed.push(enemies[jo]);
+              enemies[jo].userData.hp -= (b.passDmg || 0) * _dmgScale();
+              explode(enemies[jo].position, b.col, 26);
+            }
             enemies[jo].userData.hp -= b.dmg * dt * _dmgScale();
             flashShield(enemies[jo]);
             if (enemies[jo].userData.hp <= 0) killEnemy(jo);
@@ -16552,7 +16562,8 @@
       _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       _firePlasmaOrb(); wep = keep;
       var b = pBullets[pBullets.length - 1];
-      return b && b.isPlasmOrb ? { spd: b.spd, dmg: b.dmg, life: b.life } : null;
+      var ecl = WEAPONS.filter(function(x) { return x.id === 'railgun'; })[0];
+      return b && b.isPlasmOrb ? { spd: b.spd, dmg: b.dmg, life: b.life, pass: b.passDmg, eclipse: ecl.wep.dmg } : null;
     },
     // a standard player missile launched 30 m from enemy i, locked on to it
     pMissile: function(i) {
