@@ -463,7 +463,7 @@
 
   var TIER_DATA = [
     { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600 },
-    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, hp:0.55 },   // were far too spongy
+    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, hp:0.55, backup:2 },   // were far too spongy; radio for 2 wingmen when critical
     { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc },
     { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff },
     { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff },
@@ -12289,8 +12289,10 @@
           // A hit takes a share of the target's hull: 35% (three to kill) for a
           // standard missile, 40% x part level for each Swarm missile; bosses far less
           var frac = m.swarm ? 0.40 * m.swarm : 0.35, bossFrac = m.swarm ? 0.010 * m.swarm : 0.015;
-          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * bossFrac : Math.max(40, (ud.maxHp || 100) * frac);
-          ud.hp -= dmg * _dmgScale();
+          // (the hull share already scales with the target, so the level damage bonus
+          // doesn't apply on top: it made one missile a kill from level ~10 up)
+          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * bossFrac * _dmgScale() : Math.max(40, (ud.maxHp || 100) * frac) * (_abActive('overdrive') ? 1.35 : 1);
+          ud.hp -= dmg;
           flashShield(hit);
           explode(m.mesh.position, 0xffa040, 40);
           scene.remove(m.mesh); st.msls.splice(i, 1);
@@ -13735,14 +13737,47 @@
       if (f <= 0.5 && !d.said.half) { d.said.half = 1; say('half'); }
       if (f <= 0.2 && !d.said.low) { d.said.low = 1; say('low'); }
     }
+    // everyone still fighting you in this duel: the hunter and any backup it called
+    function duelFoes() {
+      if (!duel) return [];
+      return [duel.e].concat(duel.backup || []).filter(function(e) { return e && enemies.indexOf(e) >= 0; });
+    }
+    var BACKUP_CALL = ['Need backup! Any Marauder on this channel, converge on me!', 'Wings, wings! I\'ve got an Imperial on me, get over here!',
+                       'Mayday to Marauder net, I\'m going down, bring guns!'];
+    // A tier with `backup` radios for wingmen once its hull goes critical (<= 25%):
+    // they warp in from the far side and join the fight
+    function callBackup() {
+      var d = duel; if (!d || d.called || !d.e || enemies.indexOf(d.e) < 0) return;
+      var tier = getTier(d.lvl), ud = d.e.userData;
+      if (!tier.backup || !ud.maxHp || ud.hp > ud.maxHp * 0.25) return;
+      d.called = true; d.backup = [];
+      _acx.radio('INTERCEPT · ' + (d.voice || tier.name), BACKUP_CALL[Math.floor(Math.random() * BACKUP_CALL.length)], true, 'enemy');
+      var away = new THREE.Vector3().subVectors(d.e.position, camera.position);
+      if (away.lengthSq() < 1) away.set(0, 0, -1);
+      away.normalize();
+      for (var k = 0; k < tier.backup; k++) {
+        spawnEnemy();
+        var b = enemies[enemies.length - 1];
+        var side = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar((k ? 1 : -1) * 260);
+        b.position.copy(d.e.position).addScaledVector(away, 650).add(side);
+        b.position.y += (k ? 60 : -60);
+        b.userData.hp = b.userData.maxHp = Math.round(b.userData.maxHp * 0.6);   // wingmen, not another ace
+        b.userData.voiceName = tier.name.charAt(0) + tier.name.slice(1).toLowerCase() + ' wing ' + (k + 1);
+        d.backup.push(b);
+      }
+      msg(tier.name + ' BACKUP INBOUND  ·  ' + tier.backup + ' MORE', 'kill'); _sfxLockOn();
+      setTimeout(function() { if (duel === d) _acx.radio('OVERWATCH', tier.backup + ' more ' + tier.name.toLowerCase() + 's warping in on your position. Finish the leader or break off.', true); }, 1400);
+    }
     function endDuel(won) {
       var d = duel; duel = null;
       if (!d) return;
       if (won && d.voice) { var T = HUNTER_TALK[st.sys.id] || HUNTER_TALK[0]; _acx.radio('INTERCEPT · ' + d.voice, T.dead[Math.floor(Math.random() * T.dead.length)], true, 'enemy'); }
       calmUntil = performance.now() + calmMs();
       if (!won) {
-        var k = enemies.indexOf(d.e);
-        if (k >= 0) { disposeGroup(d.e); scene.remove(d.e); enemies.splice(k, 1); }
+        [d.e].concat(d.backup || []).forEach(function(e) {
+          var k = enemies.indexOf(e);
+          if (k >= 0) { disposeGroup(e); scene.remove(e); enemies.splice(k, 1); }
+        });
         if (d.h.mesh) d.h.mesh.visible = true;
         levelCfg = null;
         return;
@@ -13788,9 +13823,11 @@
       if (st.jlm) (st.jlm.mesh.userData.flick || []).forEach(function(f, i) { f.visible = Math.sin(now * 0.004 + i * 1.7) > -0.7; });
       if (duel) {
         hunterTalk(dt);
-        pursue(dt);
-        if (enemies.indexOf(duel.e) < 0) endDuel(true);
-        else if (camera.position.distanceTo(duel.h.pos) > leashBeacon() && duel.e.position.distanceTo(camera.position) > leashFoe()) {
+        callBackup();
+        var foes = duelFoes(), mainUp = enemies.indexOf(duel.e) >= 0;
+        if (mainUp) pursue(dt);
+        if (!foes.length) endDuel(true);
+        else if (camera.position.distanceTo(duel.h.pos) > leashBeacon() && foes.every(function(f) { return f.position.distanceTo(camera.position) > leashFoe(); })) {
           msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
         }
       } else if (!st.warp && gameState === 'playing') {
@@ -14910,6 +14947,7 @@
       // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
       voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
+      _backup: function() { return duel ? { called: !!duel.called, foes: duelFoes().length, hp: duelFoes().map(function(e) { return Math.round(e.userData.hp) + '/' + e.userData.maxHp; }) } : null; },
       _heat: function() { return { heat: heat(), calm: calmMs(), leashB: leashBeacon(), leashF: leashFoe(), pursuit: pursuitSpd(), duel: duel && duel.e && { boost: duel.e.userData.skillBoost, skill: duel.e.userData.ai && duel.e.userData.ai.skill, speed: duel.e.userData.speed, hp: duel.e.userData.maxHp } }; },
       inDuel: function() { return !!(CAMP && duel); },
       briefing: function() { return !!(CAMP && brief); },
@@ -16502,6 +16540,14 @@
       return n; },
     allyNear: function() { allies.forEach(function(a, i) { a.position.copy(camera.position).add(new THREE.Vector3(i * 8 - 12, 5, 20)); }); },
     // test-only: launch an enemy missile from camera + (dx,dy,dz); stick(x,y,hiG,boost) holds the stick
+    // a standard player missile launched 30 m from enemy i, locked on to it
+    pMissile: function(i) {
+      var e = enemies[i || 0]; if (!e) return false;
+      var p = e.position.clone().add(new THREE.Vector3(0, 0, 30)), dir = e.position.clone().sub(p).normalize();
+      var mesh = createMissileMesh(0xdde6ee); mesh.position.copy(p); scene.add(mesh);
+      _acx.state.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0, life: STDM.life, target: e, wasGuided: true, smoke: 0 });
+      return true;
+    },
     eMissile: function(dx, dy, dz) {
       var p = camera.position.clone().add(new THREE.Vector3(dx, dy, dz)), dir = camera.position.clone().sub(p).normalize();
       var mesh = createMissileMesh(0xff5a3a); mesh.position.copy(p); scene.add(mesh);
