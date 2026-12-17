@@ -1110,6 +1110,33 @@
     #signout-btn { font: 600 14px/1 var(--cond); letter-spacing: .08em; color: var(--ink-2); background: none; border: none; padding: 0; }
     #signout-btn:hover { color: var(--danger); background: none; }
     .build-tag { margin-left: auto; font: 500 12px/1 var(--body); color: var(--ink-3); opacity: .7; }
+    #music-now { margin-left: auto; font: 500 12px/1 var(--body); color: var(--ink-3); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 34vw; text-transform: none; }
+    #music-now:empty { display: none; }
+    #music-now:hover { color: var(--accent); }
+    #music-now + .build-tag { margin-left: 14px; }
+    #music-credit { font: 600 12px/1 var(--cond); letter-spacing: .1em; text-transform: uppercase; color: var(--ink-2); text-decoration: none;
+      border-bottom: 1px solid transparent; padding: 2px 0; }
+    #music-credit:hover, #music-credit:focus-visible { color: var(--accent); border-bottom-color: var(--accent); outline: none; }
+    #music-credit span { color: var(--accent); }
+    /* now-playing pop-out: song + full licence credit */
+    #np-box { position: fixed; top: 150px; right: 18px; z-index: 100001; width: 300px; max-width: calc(100vw - 36px);
+      background: rgba(10,13,17,0.94); border: 1px solid rgba(231,234,238,0.16); border-left: 3px solid #f0a83a; border-radius: 2px;
+      padding: 12px 14px 11px; font: 400 12px/1.45 'Barlow', 'Segoe UI', sans-serif; color: #c9ced6;
+      opacity: 0; transform: translateX(16px); pointer-events: none; transition: opacity .35s ease, transform .35s ease; }
+    #np-box.show { opacity: 1; transform: none; pointer-events: auto; }
+    #np-box .np-head { font: 600 10px/1 'Barlow Condensed', 'Barlow', sans-serif; letter-spacing: .16em; color: #f0a83a; text-transform: uppercase; }
+    #np-box .np-title { font: 600 18px/1.2 'Barlow', sans-serif; color: #e7eaee; margin: 6px 0 1px; }
+    #np-box .np-artist { color: #e7eaee; }
+    #np-box .np-legal { margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(231,234,238,0.12); font-size: 11px; color: #9aa1ab; }
+    #np-box a { color: #f0a83a; text-decoration: none; }
+    #np-box a:hover, #np-box a:focus-visible { text-decoration: underline; }
+    #np-box .np-links { display: flex; gap: 14px; margin-top: 8px; font-weight: 600; }
+    #np-box .np-x { position: absolute; top: 6px; right: 8px; background: none; border: 0; color: #9aa1ab; font-size: 16px; line-height: 1; cursor: pointer; padding: 2px 4px; }
+    #np-box .np-x:hover { color: #e7eaee; }
+    #np-box details { margin-top: 8px; font-size: 11px; }
+    #np-box summary { cursor: pointer; color: #9aa1ab; }
+    #np-box ul { margin: 6px 0 0; padding-left: 16px; }
+    body.touch #np-box { top: auto; bottom: 18px; }
 
     #controls-sheet { position: fixed; left: 50%; top: 50%; transform: translate(-50%,-50%); z-index: 70; display: none;
       width: min(440px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto; background: rgba(12,15,19,0.97); border: 1px solid var(--line-2); border-top: 2px solid var(--accent); padding: 16px 18px; }
@@ -1544,11 +1571,23 @@
     </div>
   </div>
 
+  <div id="np-box" role="status" aria-live="polite">
+    <button class="np-x" aria-label="Close">×</button>
+    <div class="np-head">♪ Now playing</div>
+    <div class="np-title"></div>
+    <div class="np-artist">by <a href="https://www.youtube.com/c/PunchDeck" target="_blank" rel="noopener noreferrer">Punch Deck</a></div>
+    <div class="np-legal"><a class="np-src" href="https://punchdeck.bandcamp.com" target="_blank" rel="noopener noreferrer"></a> by Punch Deck is licensed under
+      <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">Creative Commons Attribution 4.0 (CC BY 4.0)</a>.</div>
+    <div class="np-links"><a href="https://www.youtube.com/c/PunchDeck" target="_blank" rel="noopener noreferrer">YouTube ↗</a><a href="https://punchdeck.bandcamp.com" target="_blank" rel="noopener noreferrer">Bandcamp ↗</a></div>
+    <details><summary>Full soundtrack credits</summary><ul class="np-all"></ul>
+      <div style="margin-top:6px">All tracks by Punch Deck, licensed under <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>.</div></details>
+  </div>
   <!-- ═══ HOME SCREEN ═══ -->
   <div id="home-screen" class="screen" style="display:none">
     <header class="home-top">
       <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span><span class="wm-c">3169</span></div></div>
       <div class="home-right">
+      <a id="music-credit" href="https://www.youtube.com/c/PunchDeck" target="_blank" rel="noopener noreferrer">♪ Music by Punch Deck <span aria-hidden="true">↗</span></a>
       <div id="pilot-card">
         <div class="pc-row"><span class="pc-label">Pilot</span><span id="home-user-name">—</span></div>
         <div id="home-rank"></div>
@@ -1579,7 +1618,9 @@
       <span class="kbd-hint hint-desk"><kbd>↑</kbd><kbd>↓</kbd> Select <kbd>Enter</kbd> Confirm</span>
       <button id="controls-btn" class="foot-btn">Controls</button>
       <button id="mute-toggle" class="foot-btn">Sound: on</button>
+      <button id="music-toggle" class="foot-btn">Music: on</button>
       <button id="signout-btn" class="foot-btn">Sign out</button>
+      <button id="music-now" class="foot-btn" title="Now playing: credits" aria-live="off"></button>
       <span class="build-tag">build 1.5</span>
     </footer>
 

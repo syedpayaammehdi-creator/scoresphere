@@ -4,3 +4,5 @@ node_modules/
 stellar-assault/.git-old-backup/
 .data/
 dist/
+# soundtrack audio is local-only (~27 MB); tools/build-itch.sh packs it into the itch zip
+music/
