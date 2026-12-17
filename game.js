@@ -314,12 +314,31 @@
   HULLS.forEach(function(p)   { p.kind = 'hull';   PART_BY_ID[p.id] = p; });
 
   var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', weapons:['twin','twin'] };
-  var MAX_PART_LEVEL = 5, LEVEL_STEP = 0.06;
-
-  function partMult(lvl) { return 1 + LEVEL_STEP * ((lvl || 1) - 1); }
+  // Part progression: four ranks, each with five chip upgrades (pips). Reach 5 pips,
+  // then rank up with Artifacts (earned from exploration puzzles); the pips start
+  // over at the next rank. A part's level is one number, its step 1..MAX_PART_LEVEL:
+  // rank = floor((step-1)/6)+1, pips = (step-1)%6. Rank 4 with 5 pips is the max.
+  var MAX_RANK = 4, PIPS = 5, RANK_STEPS = PIPS + 1, MAX_PART_LEVEL = MAX_RANK * RANK_STEPS;
+  var RANK_BONUS = 0.10, PIP_BONUS = 0.02;          // per rank above 1, per pip
+  var PARTS_V = 2;                                    // save format: 2 = steps (1 was levels 1..5)
+  function partRank(lvl) { return Math.floor(((lvl || 1) - 1) / RANK_STEPS) + 1; }
+  function partPips(lvl) { return ((lvl || 1) - 1) % RANK_STEPS; }
+  function isRankUp(toLvl) { return toLvl > 1 && (toLvl - 1) % RANK_STEPS === 0; }
+  function partMult(lvl) { return 1 + RANK_BONUS * (partRank(lvl) - 1) + PIP_BONUS * partPips(lvl); }
+  // An old level 1..5 save, mapped to the step with the same power (5 -> rank 3, 2 pips)
+  var OLD_LEVEL_STEP = [1, 1, 4, 8, 11, 15];
+  function migrateLevel(old) { return OLD_LEVEL_STEP[Math.max(1, Math.min(5, Math.floor(old) || 1))]; }
+  // Artifacts to reach a rank (scaled by rarity)
+  var RANK_ART = [0, 0, 12, 30, 60], RARITY_ART = { common: 1, rare: 1.5, epic: 2, legendary: 3, exotic: 3 };
+  function rankUpCost(part, toRank) { return Math.round((RANK_ART[toRank] || 0) * (RARITY_ART[part.rarity] || 1)); }
+  // Artifacts spent on a part to bring it to `lvl`
+  function rankValue(part, lvl) { var v = 0; for (var r = 2; r <= partRank(lvl); r++) v += rankUpCost(part, r); return v; }
   var CHARGE_RECHARGE = 2.6;   // seconds per charge for Venom Burst and Singularity
+  // Chips for the upgrade that takes a part to step `toLevel` (rank-ups cost Artifacts, not chips)
   function upgradeCost(part, toLevel) {
-    return Math.round((1500 + part.cost * 0.12) * (toLevel - 1) / 100) * 100;
+    if (isRankUp(toLevel)) return 0;
+    var pip = partPips(toLevel), rank = partRank(toLevel);
+    return Math.round((800 + part.cost * 0.05) * pip * (1 + 0.6 * (rank - 1)) / 100) * 100;
   }
 
   // Singularity: shares of the target's hull, like missiles. A direct hit (pass +
@@ -435,6 +454,7 @@
   var RARITY_POWER = { common:0.94, rare:1.0, epic:1.12, legendary:1.25, exotic:1.35 };
   var SIZE_SCORE = { L:130, M:180, H:210 };
   var RARITY_HULL  = { common:0.95, rare:1.0, epic:1.07, legendary:1.14, exotic:1.2 };
+  var RARITY_COST  = { common:1, rare:2, epic:3.5, legendary:6, exotic:6 };
   // Per-gun long-run damage with two guns sharing the heat bar (as on every ship)
   function weaponSoloSustain(w) {
     var h = weaponHeatPerSec(w);
@@ -458,6 +478,8 @@
       if (w.dot) w.dot = Math.round(w.dot * f * 10) / 10;
     });
     HULLS.concat(WINGS, ENGINES).forEach(function(p) { p.hp = Math.round(p.hp * (RARITY_HULL[p.rarity] || 1)); });
+    // Buying gets steeper with rarity: a full legendary set is weeks of play, not days
+    CORES.concat(WINGS, ENGINES, HULLS, WEAPONS).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
   }());
   // </PARTS>
 
@@ -1556,6 +1578,7 @@
   }
 
   function _partLevel(id) { return ownedParts[id] || 1; }
+  function _lvLabel(id) { var l = _partLevel(id); return 'R' + partRank(l) + ' · ' + partPips(l) + '/' + PIPS; }
 
   // Average upgrade level of the equipped parts, 1..MAX_PART_LEVEL
   // The build as the server scores it for matchmaking (parts + their levels)
@@ -2402,6 +2425,7 @@
     if (d.ownedParts && typeof d.ownedParts === 'object') {
       Object.keys(d.ownedParts).forEach(function(id) {
         var lv = Math.floor(d.ownedParts[id]);
+        if (d.partsV !== PARTS_V) lv = migrateLevel(lv);           // old levels 1..5 -> rank steps at the same power
         if (PART_BY_ID[id] && lv >= 1) ownedParts[id] = Math.min(MAX_PART_LEVEL, lv);
       });
     }
@@ -2415,7 +2439,7 @@
   function saveProgress(keepT) {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
-        chips: chips, artifacts: artifacts, ownedParts: ownedParts, build: build, skin: skin,
+        chips: chips, artifacts: artifacts, ownedParts: ownedParts, partsV: PARTS_V, build: build, skin: skin,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
         t: keepT !== undefined ? keepT : Date.now(),
@@ -4407,7 +4431,7 @@
       var p = PART_BY_ID[id], sel = _wsSel.kind === kind ? ' ws-sel' : '';
       return '<button class="ws-node rar-' + p.rarity + sel + '" data-sel="' + kind + '">' +
         '<span class="ws-node-lbl">' + KIND_LABEL[kind] + '</span><span class="ws-node-name">' + _esc(p.name) + '</span>' +
-        '<span class="ws-node-lv">LV ' + _partLevel(id) + '</span></button>';
+        '<span class="ws-node-lv">' + _lvLabel(id) + '</span></button>';
     }
     var TRIG = hasTouchScreen ? ['L FIRE', 'R FIRE'] : ['L-CLICK', 'R-CLICK'];
     var slots = [0, 1].map(function(i) {
@@ -4417,7 +4441,7 @@
       return '<button class="ws-slot size-' + p.size + sel + primary + '" data-sel="weapon" data-slot="' + i + '">' +
         '<span class="ws-size">' + SLOT_NAMES[i] + '</span>' +
         '<span class="ws-node-name">' + _esc(p.name) + '</span>' +
-        '<span class="ws-node-lv">LV ' + _partLevel(id) + ' · ' + TRIG[i] + '</span></button>';
+        '<span class="ws-node-lv">' + _lvLabel(id) + ' · ' + TRIG[i] + '</span></button>';
     }).join('');
     document.getElementById('ws-schematic').innerHTML =
       node('hull', build.hull || 'frame') +
@@ -4485,13 +4509,20 @@
       else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>BEAT THE CAMPAIGN</button>';
       else btns += '<button class="ws-btn ws-btn-buy" data-act="buy" data-id="' + p.id + '"' + (chips >= p.cost ? '' : ' disabled') + '>BUY ' + _fmt(p.cost) + '</button>';
       if (owned && lvl < MAX_PART_LEVEL) {
-        var uc = upgradeCost(p, lvl + 1);
-        btns += '<button class="ws-btn ws-btn-up" data-act="upgrade" data-id="' + p.id + '"' + (chips >= uc ? '' : ' disabled') + '>UPGRADE ' + _fmt(uc) + '</button>';
+        if (isRankUp(lvl + 1)) {
+          var ac = rankUpCost(p, partRank(lvl) + 1);
+          btns += '<button class="ws-btn ws-btn-rank" data-act="upgrade" data-id="' + p.id + '"' + (artifacts >= ac ? '' : ' disabled') +
+                  ' title="Artifacts come from completing puzzles in exploration">RANK ' + (partRank(lvl) + 1) + ' · ' + ART_SYM + ' ' + ac + '</button>';
+        } else {
+          var uc = upgradeCost(p, lvl + 1);
+          btns += '<button class="ws-btn ws-btn-up" data-act="upgrade" data-id="' + p.id + '"' + (chips >= uc ? '' : ' disabled') + '>UPGRADE ' + _fmt(uc) + '</button>';
+        }
       }
       if (!equipped && !p.campaignReward) btns += '<button class="ws-btn ws-btn-trial" data-act="try" data-id="' + p.id + '">TRY</button>';
 
-      var pips = '';
-      for (var i = 1; i <= MAX_PART_LEVEL; i++) pips += '<i class="' + (owned && i <= lvl ? 'on' : '') + '"></i>';
+      var pips = '<b class="ws-rank r' + (owned ? partRank(lvl) : 1) + '">RANK ' + (owned ? partRank(lvl) : 1) + '</b>', pp = owned ? partPips(lvl) : 0;
+      for (var i = 1; i <= PIPS; i++) pips += '<i class="' + (i <= pp ? 'on' : '') + '"></i>';
+      if (owned && lvl >= MAX_PART_LEVEL) pips += '<b class="ws-rank-max">MAX</b>';
 
       html += '<div class="ws-card rar-' + p.rarity + (equipped ? ' ws-card-on' : '') + '">' +
         '<div class="ws-card-top"><span class="ws-card-name">' + _esc(p.name) + '</span><span class="ws-rar">' + p.rarity.toUpperCase() + '</span></div>' +
@@ -4680,10 +4711,18 @@
       if (bb) _equip(bb); else { saveProgress(); renderHangar(); }
       updateHomeInfo();
     } else if (act === 'upgrade' && p && ownedParts[id] && ownedParts[id] < MAX_PART_LEVEL) {
-      var cost = upgradeCost(p, ownedParts[id] + 1);
-      if (chips < cost) return;
-      chips -= cost;
-      ownedParts[id]++;
+      var to = ownedParts[id] + 1;
+      if (isRankUp(to)) {                                   // rank up: Artifacts
+        var ac = rankUpCost(p, partRank(to));
+        if (artifacts < ac) return;
+        artifacts -= ac;
+        _acx.callout(p.name + ' · RANK ' + partRank(to), 'kill');
+      } else {                                              // upgrade: chips
+        var cost = upgradeCost(p, to);
+        if (chips < cost) return;
+        chips -= cost;
+      }
+      ownedParts[id] = to;
       applyShip(); saveProgress(); renderHangar(); updateHomeInfo();
     } else if (act === 'try' && p) {
       startTrial(id);
@@ -17254,7 +17293,9 @@
     skillTier: function() { return _teamTier(); },
     build: function() { return build && _copyBuild(build); },
     setBuildRaw: function(b) { build = b; applyShip(); },
-    grant: function(n, lvl) { chips += n; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); return { chips: chips, campaign: campaignBestLevel }; },
+    grant: function(n, lvl, art) { chips += n; if (art) artifacts += art; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); _artUi(); return { chips: chips, campaign: campaignBestLevel, artifacts: artifacts }; },
+    parts: function() { return { owned: Object.assign({}, ownedParts), chips: chips, artifacts: artifacts }; },
+    openHangar: function() { openHangar(); },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)
     fly: function(b) { build = b; applyBuild(b, false); _prepPlayerForRun(); return wep.style; },

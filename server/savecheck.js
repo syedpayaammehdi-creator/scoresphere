@@ -65,6 +65,19 @@ function createSaveCheck(opts) {
     return null;
   }
 
+  // Part levels in the current format (old saves had levels 1..5; now steps 1..MAX)
+  function stepsOf(d) {
+    const o = (d && d.ownedParts) || {}, out = {};
+    const old = !d || d.partsV !== P.PARTS_V;
+    Object.keys(o).forEach(function (id) { out[id] = old && P.migrateLevel ? P.migrateLevel(o[id]) : o[id]; });
+    return out;
+  }
+  // Artifacts spent on rank-ups across all parts
+  function artValue(owned) {
+    let v = 0;
+    Object.keys(owned || {}).forEach(function (id) { const p = P.PART_BY_ID[id]; if (p && P.rankValue) v += P.rankValue(p, Math.floor(owned[id]) || 1); });
+    return v;
+  }
   function partsValue(owned) {
     let v = 0;
     const st = starterParts();
@@ -102,9 +115,11 @@ function createSaveCheck(opts) {
       a.t = t;
     }
     const base = prev && !badShape(prev) ? prev : { chips: 0, campaignBestLevel: 0, ownedParts: starterParts() };
-    const gain = ((+next.chips || 0) - (+base.chips || 0)) + Math.max(0, partsValue(next.ownedParts) - partsValue(base.ownedParts));
+    const nP = stepsOf(next), bP = stepsOf(base);
+    const gain = ((+next.chips || 0) - (+base.chips || 0)) + Math.max(0, partsValue(nP) - partsValue(bP));
     const lvlGain = (next.campaignBestLevel || 0) - (base.campaignBestLevel || 0);
-    const artGain = (next.artifacts || 0) - (base.artifacts || 0);
+    // Artifacts held plus Artifacts spent on ranks: a rank-up without paying counts as a gain
+    const artGain = ((next.artifacts || 0) + artValue(nP)) - ((base.artifacts || 0) + artValue(bP));
     if (gain > a.chips) return { ok: false, reason: 'chips gained too fast', severe: gain > a.chips * 10 + 500000, detail: { gain: Math.round(gain), allowed: Math.round(a.chips) } };
     if (lvlGain > a.lvl) return { ok: false, reason: 'campaign levels gained too fast', severe: lvlGain > a.lvl + 20, detail: { levels: lvlGain, allowed: Math.floor(a.lvl) } };
     if (artGain > a.art) return { ok: false, reason: 'artifacts gained too fast', severe: artGain > a.art * 10 + 200, detail: { gain: artGain, allowed: Math.floor(a.art) } };

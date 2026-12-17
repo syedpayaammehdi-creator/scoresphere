@@ -88,7 +88,7 @@ test('shape: the campaign core needs level 200, unknown parts and bad levels are
   assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { armageddon: 1 } })), /campaign reward/);
   assert.strictEqual(sc.badShape(Object.assign({}, START, { campaignBestLevel: 200, ownedParts: { armageddon: 1 } })), null);
   assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { godgun: 1 } })), /unknown part/);
-  assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { twin: 9 } })), /level/);
+  assert.match(sc.badShape(Object.assign({}, START, { ownedParts: { twin: 99 } })), /level/);
   assert.match(sc.badShape(Object.assign({}, START, { campaignBestLevel: 1.5 })), /campaign/);
   assert.match(sc.badShape(Object.assign({}, START, { skillRating: 500 })), /skill/);
   const r = rig(), out = r.sc.checkMain(START, Object.assign({}, START, { ownedParts: { godgun: 1 } }), null, r.now());
@@ -123,4 +123,31 @@ test('artifacts: earned at a normal pace pass; a big jump or a bad value is refu
   assert.strictEqual(big.ok, false); assert.strictEqual(big.severe, true);
   assert.strictEqual(r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: -1 }), ac, created).reason, 'artifacts out of range');
   assert.strictEqual(r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: 2.5 }), ac, created).ok, false);
+});
+
+test('ranks: old level saves migrate at equal power; a rank-up must be paid in artifacts', function () {
+  assert.strictEqual(P.MAX_PART_LEVEL, 24);
+  assert.strictEqual(P.migrateLevel(5), 15);
+  const r = rig(), created = r.now() - 3600e3;
+  // An old-format cloud save (levels 1..5) and the same save migrated by a new client: no gain
+  const old = Object.assign({}, START, { ownedParts: Object.assign({}, START.ownedParts, { twin: 5 }), t: 1 });
+  const mig = Object.assign({}, old, { ownedParts: Object.assign({}, START.ownedParts, { twin: 15 }), partsV: P.PARTS_V, t: 2 });
+  let out = r.sc.checkMain(old, mig, null, created);
+  assert.ok(out.ok, JSON.stringify(out));
+  let ac = out.ac;
+  // frame at rank 1 with 5 pips (step 6): rank 2 costs artifacts, not chips
+  const frame = P.PART_BY_ID.frame, cost2 = P.rankValue(frame, 7);
+  assert.strictEqual(P.upgradeCost(frame, 7), 0);
+  assert.ok(cost2 > 0 && cost2 <= 40, 'rank 2 cost ' + cost2);
+  const base = Object.assign({}, mig, { ownedParts: Object.assign({}, mig.ownedParts, { frame: 6 }), artifacts: 0 });
+  // ranking up for free, far over the allowance: refused
+  const free = r.sc.checkMain(base, Object.assign({}, base, { ownedParts: Object.assign({}, base.ownedParts, { frame: 24, twin: 24 }) }), ac, created);
+  assert.strictEqual(free.ok, false); assert.match(free.reason, /artifacts/);
+  // earned the artifacts, then spent them on the rank: fine
+  r.adv(60e3);
+  const earned = Object.assign({}, base, { artifacts: cost2 });
+  out = r.sc.checkMain(base, earned, ac, created); assert.ok(out.ok, JSON.stringify(out)); ac = out.ac;
+  r.adv(5e3);
+  out = r.sc.checkMain(earned, Object.assign({}, earned, { artifacts: 0, ownedParts: Object.assign({}, earned.ownedParts, { frame: 7 }) }), ac, created);
+  assert.ok(out.ok, JSON.stringify(out));
 });
