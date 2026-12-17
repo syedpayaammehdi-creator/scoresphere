@@ -1326,6 +1326,27 @@
     #ex-sys { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font-size: 15px; letter-spacing: 2px; white-space: nowrap;
       background: var(--panel); border: 1px solid var(--line); padding: 6px 14px; zoom: var(--ui, 1); }
     #ex-sys b { font-weight: 700; margin-right: 8px; }
+    #ex-pvp { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); font-size: 13px; letter-spacing: 1.5px; white-space: nowrap; cursor: pointer;
+      pointer-events: auto; padding: 4px 12px; border: 1px solid var(--line); background: var(--panel); zoom: var(--ui, 1); user-select: none; }
+    #ex-pvp.peace { color: #7dffb8; border-color: rgba(93,255,156,.45); }
+    #ex-pvp.war { color: #ff6a5a; border-color: rgba(255,90,74,.7); background: rgba(60,8,4,.75); }
+    #ex-pvp .exp-leg { font-weight: 700; margin-right: 10px; }
+    body.touch #ex-pvp { top: 46px; padding: 6px 12px; }
+    #ex-legion { position: fixed; inset: 0; z-index: 100002; background: rgba(0,4,10,.82); display: flex; align-items: center; justify-content: center;
+      font-family: 'Barlow Condensed', sans-serif; color: var(--ink); }
+    .exl-box { width: min(760px, 94vw); background: var(--panel); border: 1px solid var(--line); padding: 22px 24px; text-align: center; }
+    .exl-t { font-family: 'Orbitron', sans-serif; font-size: 22px; letter-spacing: 6px; font-weight: 700; }
+    .exl-s { margin: 10px auto 16px; max-width: 560px; font-size: 15px; opacity: .85; }
+    .exl-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    .exl-card { background: rgba(255,255,255,.03); border: 1px solid var(--line); border-top: 3px solid var(--lc); color: var(--ink); padding: 14px 10px; cursor: pointer;
+      font-family: inherit; display: flex; flex-direction: column; gap: 8px; text-align: center; }
+    .exl-card b { color: var(--lc); font-size: 17px; letter-spacing: 2px; } .exl-card i { font-size: 13px; opacity: .75; }
+    .exl-card.sel { background: rgba(255,255,255,.09); outline: 2px solid var(--lc); }
+    .exl-confirm { margin-top: 16px; min-height: 40px; display: flex; gap: 14px; align-items: center; justify-content: center; font-size: 16px; }
+    @media (max-width: 640px) { .exl-cards { grid-template-columns: 1fr; } }
+    .exs-ore span i { display: inline-block; width: 8px; height: 8px; margin-right: 6px; transform: rotate(45deg); }
+    .exs-ore em { font-style: normal; font-size: .85em; margin-left: 4px; } .exs-ore em.up { color: #5dff9c; } .exs-ore em.dn { color: #ff6a5a; }
+    .exs-mkt-n { font-size: 12px; opacity: .6; margin-top: 6px; }
     #ex-nav { position: absolute; right: 24px; top: 120px; width: 300px; background: var(--panel); border: 1px solid var(--line);
       border-left: 3px solid var(--accent); pointer-events: auto; zoom: var(--ui, 1); }
     #ex-nav-h { padding: 8px 12px; font-size: 12px; letter-spacing: 2px; color: var(--ink-2); border-bottom: 1px solid var(--line);
@@ -2106,6 +2127,7 @@
   <div id="ex-hud">
     <div id="ex-marks"></div>
     <div id="ex-sys"></div>
+    <div id="ex-pvp" style="display:none"></div>
     <div id="ex-nav"><div id="ex-nav-h"></div><div id="ex-nav-rows"></div><div id="ex-cargo"></div></div>
     <div id="ex-prompt" style="display:none"></div>
     <div id="ex-race"></div>
@@ -2121,7 +2143,7 @@
       <div id="exs-chips"></div>
       <div id="exs-note" style="display:none"></div>
       <div class="exs-grid">
-        <div class="exs-col"><h4 id="exs-cargo-h">CARGO</h4><div id="exs-cargo"></div><button class="btn" id="exs-sell">SELL ALL</button></div>
+        <div class="exs-col"><h4 id="exs-cargo-h">CARGO</h4><div id="exs-cargo"></div><button class="btn" id="exs-sell">SELL ALL</button><h4 class="exs-h2">ORE MARKET</h4><div id="exs-mkt"></div></div>
         <div class="exs-col"><h4>FITTING SERVICES</h4><div id="exs-ups"></div></div>
         <div class="exs-col" id="exs-mapcol"><h4>CLUSTER MAP</h4><div id="exs-map"></div><div id="exs-stats"></div></div>
         <div class="exs-col" id="exs-campcol">

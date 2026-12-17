@@ -9,7 +9,7 @@ const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
 const { createStore } = require('./server/store.js');
-const { createExplore, SNAP_HZ: EX_HZ } = require('./server/explore.js');
+const { createExplore, SNAP_HZ: EX_HZ, LEGIONS: EX_LEGIONS } = require('./server/explore.js');
 const { powerOf, load: loadParts } = require('./server/power.js');
 const { createSaveCheck } = require('./server/savecheck.js');
 
@@ -418,7 +418,7 @@ function authOk(socket, acc, token) {
   userSockets.get(key).add(socket);
   const st = mod.status(key);
   send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0,
-                  rank: ranked.standing(key) });
+                  rank: ranked.standing(key), legion: acc.legion == null ? null : acc.legion });
   if (userSockets.get(key).size === 1) presenceChanged(key);
 }
 function authErr(socket, msg, extra) { send(socket, Object.assign({ type: 'auth_err', msg: msg }, extra || {})); }
@@ -481,10 +481,11 @@ const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:
                       pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1,
                       friends_list:1, friend_add:1, friend_accept:1, friend_decline:1, friend_cancel:1, friend_remove:1,
                       friend_block:1, friend_unblock:1, dm_send:1, dm_history:1, friend_invite:1, invite_answer:1,
-                      ex_join:1, ex_leave:1, ex_state:1, race_challenge:1, race_answer:1, race_ring:1, race_quit:1 };
+                      ex_join:1, ex_leave:1, ex_state:1, race_challenge:1, race_answer:1, race_ring:1, race_quit:1,
+                      legion_pick:1, ex_pvp:1, ex_hit:1, ex_died:1, pz_solve:1 };
 // Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
 // general flood counter and has its own per-socket caps in the handlers below
-const HIGH_RATE = { pvp_state:1, pvp_hit:1, ex_state:1 };
+const HIGH_RATE = { pvp_state:1, pvp_hit:1, ex_state:1, ex_hit:1 };
 
 function handle(socket, raw) {
   let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
@@ -540,6 +541,7 @@ function handle(socket, raw) {
     // Exploration lobbies + races
     case 'ex_join':
       explore.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, sys: msg.sys | 0, build: msg.build, skin: msg.skin,
+                     legion: socket._user && accounts[socket._user] ? accounts[socket._user].legion : null,
                      out: function (m) { send(socket, m); } });
       break;
     case 'ex_leave': explore.leave('x' + socket._sid); break;
@@ -554,6 +556,28 @@ function handle(socket, raw) {
     case 'race_answer':    explore.answer('x' + socket._sid, msg.from, !!msg.yes); break;
     case 'race_ring':      explore.ring('x' + socket._sid, msg.rid, msg.n); break;
     case 'race_quit':      explore.quit('x' + socket._sid, 'quit'); break;
+    // A legion is chosen once and kept for good
+    case 'legion_pick': {
+      const acc = socket._user && accounts[socket._user];
+      if (!acc) break;
+      const L = msg.legion | 0;
+      if (acc.legion == null && L >= 0 && L < EX_LEGIONS) {
+        acc.legion = L; saveAccounts();
+        socketsOf(socket._user).forEach(function (s) { explore.setLegion('x' + s._sid, L); });
+      }
+      socketsOf(socket._user).forEach(function (s) { send(s, { type: 'legion', legion: acc.legion == null ? null : acc.legion }); });
+      break;
+    }
+    case 'ex_pvp':    explore.setPvp('x' + socket._sid, !!msg.on); break;
+    case 'ex_hit': {
+      const t = Date.now();                          // at most 30 hit reports/s per socket
+      if (t - (socket._xhT || 0) >= 1000) { socket._xhT = t; socket._xhN = 0; }
+      if (++socket._xhN > 30) break;
+      explore.hit('x' + socket._sid, msg);
+      break;
+    }
+    case 'ex_died':   explore.died('x' + socket._sid); break;
+    case 'pz_solve':  explore.solve('x' + socket._sid, msg.id); break;
 
     case 'friends_list':   send(socket, social.list(socket._user)); break;
     case 'friend_add':     social.request(socket._user, msg.name); break;

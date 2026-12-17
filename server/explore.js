@@ -13,6 +13,21 @@ const { cleanBuild, cleanSkin } = require('./skin.js');
 // last ring wins a small prize paid by the game (at most once per PRIZE_GAP).
 // Nobody can lose anything.
 //
+// Legions: every pilot belongs to one of LEGIONS teams for good (the account
+// record holds it; the server passes it in). Legion-mates can't hurt each other
+// and share puzzle rewards.
+//
+// PvP: exploration is peaceful. A pilot who declares PvP can shoot, and be shot
+// by, other declared pilots from other legions. Standing down takes effect
+// PVP_OFF_MS after the request, and never within PVP_COMBAT_MS of a fight.
+// Hits are reported by the shooter and checked here (both declared, same
+// lobby, in range, damage capped per second); the victim reports its death.
+//
+// Puzzles: each lobby keeps PZ_ACTIVE puzzles out in the system. The first
+// pilot to solve one claims it (they must be at it); it vanishes for everyone,
+// the solver and legion-mates within PZ_SHARE_R are paid, and another spawns
+// somewhere else a little later.
+//
 // I/O is injected (now, rand, member.out) so this is unit-testable.
 
 const SNAP_HZ = 8;
@@ -30,6 +45,21 @@ const RING_SLACK = 45;            // reported position may lag the crossing by t
 const RACE_MAX_SPEED = 160;       // m/s: afterburner on the fastest build is ~90
 const PRIZE = 300;
 const PRIZE_GAP_MS = 3 * 60000;
+const LEGIONS = 3;
+const PVP_OFF_MS = 10000;         // standing down takes this long...
+const PVP_COMBAT_MS = 15000;      // ...and can't finish within this long of a hit
+const HIT_RANGE = 1500;           // m: farther than any gun reaches
+const HIT_MAX = 400;              // most damage one hit report can carry
+const DPS_MAX = 900;              // most damage one shooter can deal per second
+const KILL_PRIZE = 400;
+const KILL_GAP_MS = 5 * 60000;    // the same victim pays a killer once per 5 min
+const PZ_ACTIVE = 3;
+const PZ_TYPES = ['seq', 'align', 'tune'];
+const PZ_SOLVE_R = 520;           // m: the solver must be at the puzzle (the client nudges it clear of rocks)
+const PZ_SHARE_R = 900;           // m: legion-mates this close share the reward
+const PZ_MIN_MS = 4000;           // a puzzle can't be solved in its first seconds
+const PZ_RESPAWN_MS = [15000, 35000];
+const PZ_PRIZE = 500;
 
 function finite(a, n) {
   if (!Array.isArray(a) || a.length !== n) return false;
@@ -49,7 +79,9 @@ function createExplore(deps) {
   const prizeAt = new Map();      // user -> last prize time
   let seq = 1, raceSeq = 1;
 
-  function peer(m) { return { nid: m.nid, name: m.name, build: m.build, skin: m.skin }; }
+  function peer(m) { return { nid: m.nid, name: m.name, build: m.build, skin: m.skin, legion: m.legion, pvp: pvpOn(m) }; }
+  function legionOf(x) { x = x == null ? null : x | 0; return x !== null && x >= 0 && x < LEGIONS ? x : null; }
+  function pvpOn(m) { return !!(m.pvp && m.pvp.on); }
   function toLobby(L, msg, except) { L.members.forEach(function (m) { if (m !== except) m.out(msg); }); }
 
   // member: { id, user, name, sys, build, skin, out(msg) }
@@ -65,16 +97,18 @@ function createExplore(deps) {
     for (let i = 0; !L; i++) {
       const key = sys + ':' + i;
       let c = lobbies.get(key);
-      if (!c) { c = { key: key, sys: sys, members: new Map() }; lobbies.set(key, c); }
+      if (!c) { c = { key: key, sys: sys, members: new Map(), pz: new Map(), pzNext: now() }; lobbies.set(key, c); }
       if (c.members.size < LOBBY_MAX) L = c;
     }
     const m = { id: member.id, user: user, nid: seq++, name: String(member.name || 'Pilot').slice(0, 16),
                 build: cleanBuild(member.build), skin: cleanSkin(member.skin), out: member.out, lobby: L, st: null, docked: true,
-                invite: null, chalT: 0, race: null };
+                invite: null, chalT: 0, race: null, legion: legionOf(member.legion), pvp: null,
+                dps: { t: 0, n: 0 }, kills: new Map() };
     const others = Array.from(L.members.values()).map(peer);
     L.members.set(m.nid, m);
     members.set(m.id, m);
-    m.out({ type: 'ex_hello', you: m.nid, sys: sys, peers: others, hz: SNAP_HZ });
+    fillPuzzles(L);
+    m.out({ type: 'ex_hello', you: m.nid, sys: sys, peers: others, hz: SNAP_HZ, legion: m.legion, pz: Array.from(L.pz.values()).map(pzPublic) });
     toLobby(L, { type: 'ex_peer', peer: peer(m) }, m);
     return m.nid;
   }
@@ -232,8 +266,112 @@ function createExplore(deps) {
     return true;
   }
 
+  // A pilot picked their legion while in a system: everyone there sees it at once
+  function setLegion(id, legion) {
+    const m = members.get(id);
+    if (!m) return false;
+    m.legion = legionOf(legion);
+    toLobby(m.lobby, { type: 'ex_legion', nid: m.nid, legion: m.legion });
+    return true;
+  }
+
+  // ── PvP ──
+  function setPvp(id, on) {
+    const m = members.get(id);
+    if (!m) return false;
+    const t = now();
+    if (on) {
+      if (!pvpOn(m)) { m.pvp = { on: true, at: t, lastHit: 0, offAt: 0 }; toLobby(m.lobby, { type: 'ex_pvp', nid: m.nid, on: true }); }
+      else m.pvp.offAt = 0;                              // changed their mind: stay declared
+      m.out({ type: 'ex_pvp', nid: m.nid, on: true, you: true });
+      return true;
+    }
+    if (!pvpOn(m)) return false;
+    m.pvp.offAt = t + PVP_OFF_MS;
+    m.out({ type: 'ex_pvp', nid: m.nid, on: true, you: true, offIn: offDelay(m, t) });
+    return true;
+  }
+  function offDelay(m, t) { return Math.max(0, Math.max(m.pvp.offAt, m.pvp.lastHit + PVP_COMBAT_MS) - t); }
+  function standDown(m) { m.pvp = null; toLobby(m.lobby, { type: 'ex_pvp', nid: m.nid, on: false }); m.out({ type: 'ex_pvp', nid: m.nid, on: false, you: true }); }
+
+  // shooter reports a hit on pilot `to`
+  function hit(id, msg) {
+    const m = members.get(id);
+    if (!m || !msg) return false;
+    const o = m.lobby.members.get(msg.to | 0);
+    const dmg = Number(msg.dmg);
+    if (!o || o === m || !isFinite(dmg) || dmg <= 0) return false;
+    if (!pvpOn(m) || !pvpOn(o)) return false;
+    if (m.legion !== null && m.legion === o.legion) return false;
+    if (!m.st || !o.st || m.docked || o.docked || m.race || o.race) return false;
+    if (dist(m.st.p, o.st.p) > HIT_RANGE) return false;
+    const t = now();
+    if (t - m.dps.t >= 1000) { m.dps.t = t; m.dps.n = 0; }
+    const d = Math.min(HIT_MAX, dmg, DPS_MAX - m.dps.n);
+    if (d <= 0) return false;
+    m.dps.n += d;
+    m.pvp.lastHit = o.pvp.lastHit = t;
+    o.lastBy = { nid: m.nid, at: t };
+    o.out({ type: 'ex_hurt', from: m.nid, dmg: round(d, 1) });
+    return true;
+  }
+  // a pilot's ship was destroyed; `by` is who they say did it (checked against the last hit)
+  function died(id) {
+    const m = members.get(id);
+    if (!m) return false;
+    const t = now(), lb = m.lastBy;
+    const k = lb && t - lb.at < 10000 ? m.lobby.members.get(lb.nid) : null;
+    let prize = 0;
+    if (k) {
+      const last = k.kills.get(m.user) || 0;
+      if (t - last >= KILL_GAP_MS) { prize = KILL_PRIZE; k.kills.set(m.user, t); }
+      k.out({ type: 'ex_kill_prize', victim: m.name, prize: prize });
+    }
+    toLobby(m.lobby, { type: 'ex_killfeed', victim: m.name, by: k ? k.name : '' });
+    m.lastBy = null;
+    if (pvpOn(m)) standDown(m);
+    return true;
+  }
+
+  // ── Puzzles ──
+  function pzPublic(z) { return { id: z.id, type: z.type, seed: z.seed, p: z.p }; }
+  function pzPos() {
+    const a = rand() * Math.PI * 2, r = 700 + rand() * 1500;
+    return [round(Math.cos(a) * r, 1), round((rand() - 0.5) * 500, 1), round(Math.sin(a) * r, 1)];
+  }
+  let pzSeq = 1;
+  function spawnPuzzle(L) {
+    const z = { id: pzSeq++, type: PZ_TYPES[Math.floor(rand() * PZ_TYPES.length)], seed: Math.floor(rand() * 2147483647), p: pzPos(), at: now() };
+    L.pz.set(z.id, z);
+    return z;
+  }
+  function fillPuzzles(L) { while (L.pz.size < PZ_ACTIVE) spawnPuzzle(L); }
+  function solve(id, pzId) {
+    const m = members.get(id);
+    if (!m) return false;
+    const L = m.lobby, z = L.pz.get(pzId | 0), t = now();
+    if (!z) { m.out({ type: 'pz_gone', id: pzId | 0, by: 0, name: '' }); return false; }
+    if (!m.st || m.docked || dist(m.st.p, z.p) > PZ_SOLVE_R || t - z.at < PZ_MIN_MS) return false;
+    L.pz.delete(z.id);
+    toLobby(L, { type: 'pz_gone', id: z.id, by: m.nid, name: m.name });
+    L.members.forEach(function (o) {
+      const near = o.st && !o.docked && dist(o.st.p, z.p) <= PZ_SHARE_R;
+      if (o === m || (near && m.legion !== null && o.legion === m.legion)) o.out({ type: 'pz_reward', id: z.id, chips: PZ_PRIZE, solver: m.name, you: o === m });
+    });
+    L.pzNext = Math.max(L.pzNext, t + PZ_RESPAWN_MS[0] + rand() * (PZ_RESPAWN_MS[1] - PZ_RESPAWN_MS[0]));
+    return true;
+  }
+
   function tick() {
     const t = now();
+    members.forEach(function (m) { if (pvpOn(m) && m.pvp.offAt && offDelay(m, t) <= 0) standDown(m); });
+    lobbies.forEach(function (L) {
+      if (L.pz.size < PZ_ACTIVE && t >= L.pzNext) {
+        const z = spawnPuzzle(L);
+        L.pzNext = t + PZ_RESPAWN_MS[0] / 3;
+        toLobby(L, { type: 'pz_spawn', pz: pzPublic(z) });
+      }
+    });
     races.forEach(function (r) { if (t - r.startAt > RACE_MAX_MS) finish(r, null, 'timeout'); });
     members.forEach(function (m) { if (m.invite && t - m.invite.at > INVITE_MS) m.invite = null; });
     lobbies.forEach(function (L) {
@@ -244,9 +382,11 @@ function createExplore(deps) {
     });
   }
 
-  return { join, leave, state, challenge, answer, ring, quit, tick,
+  return { join, leave, state, challenge, answer, ring, quit, tick, setPvp, setLegion, hit, died, solve,
+           puzzles: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? Array.from(L.pz.values()).map(pzPublic) : []; },
            has: function (id) { return members.has(id); },
            lobbySize: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? L.members.size : 0; } };
 }
 
-module.exports = { createExplore, SNAP_HZ, LOBBY_MAX, RINGS, RING_R, PRIZE, PRIZE_GAP_MS, COUNTDOWN_MS, CHALLENGE_RANGE };
+module.exports = { createExplore, SNAP_HZ, LOBBY_MAX, RINGS, RING_R, PRIZE, PRIZE_GAP_MS, COUNTDOWN_MS, CHALLENGE_RANGE,
+  LEGIONS, PVP_OFF_MS, PVP_COMBAT_MS, KILL_PRIZE, PZ_ACTIVE, PZ_PRIZE, PZ_SOLVE_R, PZ_SHARE_R, PZ_MIN_MS };

@@ -62,8 +62,8 @@
       desc:'Warps local time. Enemies and their shots crawl while you keep full speed.' },
     { id:'vortex',   name:'VORTEX',   cost:27000, rarity:'legendary', output:0.90, ability:'vortex',
       desc:'Throws a tiny collapsing star that drags enemies in and grinds them down.' },
-    { id:'herald',   name:'HERALD',   cost:30000, rarity:'legendary', output:0.85, ability:'skyfall',
-      desc:'Uplink to an orbital gun. Marks a target, then the sky falls on it.' },
+    { id:'herald',   name:'HERALD',   cost:30000, rarity:'legendary', output:0.85, ability:'designate',
+      desc:'Fleet targeting uplink. Paints one enemy so every shot you fire tears into it.' },
     { id:'loop',     name:'LOOP',     cost:17000, rarity:'epic',      output:1.00, ability:'rewind',
       desc:'Keeps a three-second save state of your ship. Made a mistake? Undo it.' },
     { id:'trickster', name:'TRICKSTER', cost:16000, rarity:'epic',    output:1.10, ability:'transpose',
@@ -301,6 +301,7 @@
     sacrifice:   { id:'sacrifice',   name:'SACRIFICE',   icon:'✹', cd:30, dur:0, desc:'Burn 30% of your own hull to detonate a huge blast: heavy damage and a stun to everything within 80m.' },
     mines:       { id:'mines',       name:'MINEFIELD',    icon:'⁂', cd:22, dur:4, desc:'For 4s you drop proximity mines behind you. They sit for 20s and blow when an enemy gets close.' },
     magnetar:    { id:'magnetar',    name:'MAGNETAR',     icon:'⊛', cd:24, dur:5, desc:'For 5s, enemy shots and missiles that come within 45m are caught and flung back at your enemies.' },
+    designate:   { id:'designate',   name:'DESIGNATE',    icon:'◉', cd:20, dur:0, desc:'Paint your target (or whatever is in front of you) for 7s: it takes 45% more damage from all your weapons. If it dies painted, the mark jumps to the nearest enemy within 250m.' },
     skyfall:     { id:'skyfall',     name:'SKYFALL',      icon:'⇓', cd:28, dur:0, desc:'Mark your target (or whatever is in front of you); 1.5s later an orbital strike hits it and everything within 25m.' },
   };
 
@@ -2515,7 +2516,10 @@
   var _abFx = [];                 // short-lived visuals: { mesh, mat, age, maxAge, grow, op }
   var _pendingKills = [];         // enemies an effect killed; removed once it's safe to splice
   var _cloakGhost = new THREE.Vector3();    // where enemies think you are while cloaked
-  var _decoy = null, _vortex = null, _skyfall = null;
+  var _decoy = null, _vortex = null, _skyfall = null, _designate = null;
+  var DESIGNATE_MUL = 1.45, DESIGNATE_JUMP = 250;
+  // Damage multiplier on an enemy painted by DESIGNATE
+  function _markMul(e) { return _designate && _designate.target === e ? DESIGNATE_MUL : 1; }
   var _mirrorStore = 0, _siphonHit = false, _siphonT = 0, _abWas = '';
   var _abV = new THREE.Vector3(), _abV2 = new THREE.Vector3();
 
@@ -2620,6 +2624,7 @@
     if (_decoy) { scene.remove(_decoy.g); _decoy = null; }
     if (_vortex) { scene.remove(_vortex.g); _vortex = null; }
     if (_skyfall) { if (_skyfall.mark) scene.remove(_skyfall.mark); _skyfall = null; }
+    if (_designate) { scene.remove(_designate.mark); _designate = null; }
     _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
     _clearWeird();
     document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-magnetar');
@@ -2873,6 +2878,25 @@
         _vortex = { g: vg, disk: disk, pos: vg.position, t: ABILITIES.vortex.dur };
         break;
       }
+      case 'designate': {
+        var dt0 = _acx.state.target && enemies.indexOf(_acx.state.target) >= 0 ? _acx.state.target : null;
+        if (!dt0) {
+          var bd0 = 0.9;
+          enemies.forEach(function(e) {
+            var d = _abV2.subVectors(e.position, camera.position), L = d.length();
+            if (L > 700) return;
+            var dot = d.dot(fwd) / (L || 1);
+            if (dot > bd0) { bd0 = dot; dt0 = e; }
+          });
+        }
+        if (!dt0) { _acx.callout('NO TARGET', 'miss'); _abCd = 1.5; break; }
+        if (_designate) scene.remove(_designate.mark);
+        var dm = new THREE.Mesh(new THREE.TorusGeometry(9, 0.7, 6, 36), new THREE.MeshBasicMaterial({ color: 0xff3344, transparent: true, opacity: 0.9, depthWrite: false, blending: THREE.AdditiveBlending }));
+        scene.add(dm);
+        _designate = { target: dt0, t: 7, mark: dm };
+        _acx.callout('TARGET DESIGNATED', 'kill');
+        break;
+      }
       case 'skyfall': {
         var tgt = _acx.state.target && enemies.indexOf(_acx.state.target) >= 0 ? _acx.state.target : null;
         if (!tgt) {
@@ -2938,6 +2962,24 @@
         if (e.userData.hp <= 0) _pendingKills.push(e);
       }
       if (_vortex.t <= 0) { _pulseFx(_vortex.pos, 30, 0xb066ff, 0.5); scene.remove(_vortex.g); _vortex = null; }
+    }
+    // Designate: the paint follows its target, and jumps on when it dies
+    if (_designate) {
+      var D = _designate;
+      D.t -= dt;
+      if (enemies.indexOf(D.target) < 0 || D.target.userData.hp <= 0 || D.target.userData.dying) {
+        var from = D.target.position, nx = null, nd = DESIGNATE_JUMP;
+        enemies.forEach(function(e) { if (e !== D.target && e.userData.hp > 0 && !e.userData.dying) { var d = e.position.distanceTo(from); if (d < nd) { nd = d; nx = e; } } });
+        if (nx && D.t > 0) { D.target = nx; _acx.callout('MARK JUMPS', 'hit'); }
+        else D.t = 0;
+      }
+      if (D.t <= 0) { scene.remove(D.mark); D.mark.geometry.dispose(); D.mark.material.dispose(); _designate = null; }
+      else {
+        D.mark.position.copy(D.target.position);
+        D.mark.quaternion.copy(camera.quaternion);
+        D.mark.scale.setScalar(1 + 0.15 * Math.sin(D.t * 8));
+        D.mark.material.opacity = D.t < 1.5 ? 0.4 + 0.5 * Math.abs(Math.sin(D.t * 12)) : 0.9;
+      }
     }
     // Skyfall: follow the marked target, then strike
     if (_skyfall) {
@@ -8193,7 +8235,7 @@
     // Apply DPS — crit doubles it (nothing while the target is behind terrain)
     if (!apexBlocked) {
       var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
-      lockTarget.userData.hp -= dps * dt;
+      lockTarget.userData.hp -= dps * dt * _markMul(lockTarget);
       flashShield(lockTarget);
       if (lockTarget.userData.hp <= 0) {
         var idx = enemies.indexOf(lockTarget);
@@ -11120,10 +11162,10 @@
           if (b.mesh.position.distanceTo(enemies[jo].position) < 20) {
             if (b.passed.indexOf(enemies[jo]) < 0) {                  // first contact: the big hit
               b.passed.push(enemies[jo]);
-              enemies[jo].userData.hp -= (b.passDmg || 0) * _dmgScale();
+              enemies[jo].userData.hp -= (b.passDmg || 0) * _dmgScale() * _markMul(enemies[jo]);
               explode(enemies[jo].position, b.col, 26);
             }
-            enemies[jo].userData.hp -= b.dmg * dt * _dmgScale();
+            enemies[jo].userData.hp -= b.dmg * dt * _dmgScale() * _markMul(enemies[jo]);
             flashShield(enemies[jo]);
             if (enemies[jo].userData.hp <= 0) killEnemy(jo);
           }
@@ -11139,7 +11181,7 @@
           _sfxExplosion(false);
           for (var ks = enemies.length-1; ks >= 0; ks--) {
             if (spPos.distanceTo(enemies[ks].position) < 20) {
-              enemies[ks].userData.hp -= b.dmg * 5 * _dmgScale();
+              enemies[ks].userData.hp -= b.dmg * 5 * _dmgScale() * _markMul(enemies[ks]);
               if (enemies[ks].userData.hp <= 0) killEnemy(ks);
             }
           }
@@ -11186,7 +11228,7 @@
           hitEnemy.userData.stunned    = true;
           hitEnemy.userData.stunTimer  = 3.0;
         }
-        hitEnemy.userData.hp -= dmg;
+        hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
         flashShield(hitEnemy);
@@ -11214,7 +11256,7 @@
           explode(splashPos, b.col, 18);
           for (var k = enemies.length-1; k >= 0; k--) {
             if (enemies[k] !== hitEnemy && splashPos.distanceTo(enemies[k].position) < b.area) {
-              enemies[k].userData.hp -= Math.floor(dmg * 0.5);
+              enemies[k].userData.hp -= Math.floor(dmg * 0.5 * _markMul(enemies[k]));
               if (enemies[k].userData.hp <= 0) { killEnemy(k); if (k <= j) j--; }
             }
           }
@@ -11239,6 +11281,8 @@
         }
       }
       if (bHit) continue;
+      // Ore-bearing rocks in exploration take the hit (mining), then stop the bolt like any rock
+      if (gameMode === 'explore' && _explore.mine(b)) { scene.remove(b.mesh); pBullets.splice(i,1); continue; }
       // Stop bullets that hit map obstacles, asteroids, stations
       if (_solidAt(b.mesh.position)) {
         explode(b.mesh.position, b.col, 6);
@@ -11418,7 +11462,7 @@
         var abHit = false;
         for (var j = enemies.length-1; j >= 0; j--) {
           if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
-          enemies[j].userData.hp -= b.dmg;
+          enemies[j].userData.hp -= b.dmg * _markMul(enemies[j]);
           if (enemies[j].userData._hpPrev !== undefined) enemies[j].userData._hpPrev -= b.dmg;   // wingmen's hits don't feed Siphon
           flashShield(enemies[j]);
           explode(b.mesh.position, b.col || 0x00ccff, 10);
@@ -12312,7 +12356,7 @@
           // (the hull share already scales with the target, so the level damage bonus
           // doesn't apply on top: it made one missile a kill from level ~10 up)
           var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * bossFrac * _dmgScale() : Math.max(40, (ud.maxHp || 100) * frac) * (_abActive('overdrive') ? 1.35 : 1);
-          ud.hp -= dmg;
+          ud.hp -= dmg * _markMul(hit);
           flashShield(hit);
           explode(m.mesh.position, 0xffa040, 40);
           scene.remove(m.mesh); st.msls.splice(i, 1);
@@ -12524,7 +12568,7 @@
       _cloud.push('explore');
     }
     function cap() { return UP.cargo.cap[save.up.cargo]; }
-    function cargoValue() { return save.cargo.reduce(function(s, c) { return s + c.v; }, 0); }
+    function cargoValue() { return save.cargo.reduce(function(s, c) { return s + itemValue(c); }, 0); }
 
     // ── Meshes ──────────────────────────────────────────────────────────────
     function add(o) { scene.add(o); sysObjs.push(o); return o; }
@@ -12609,6 +12653,7 @@
       return geo;
     }
     function buildBelt(r, center) {
+      belt = { c: center.clone(), list: [], ore: null };
       var n = hasTouchScreen ? 140 : 260, geo = rockGeo(1, 99), mat = new THREE.MeshStandardMaterial({ color: 0x2c2824, roughness: 1, metalness: 0.05, flatShading: true });
       var im = new THREE.InstancedMesh(geo, mat, n), sc = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
       for (var i = 0; i < n; i++) {
@@ -12617,6 +12662,7 @@
         q.setFromEuler(e.set(r() * 6, r() * 6, r() * 6)); sc.set(s, s * (0.7 + r() * 0.5), s);
         tm.compose(tv, q, sc); im.setMatrixAt(i, tm);
         rocks.push({ x: tv.x, y: tv.y, z: tv.z, r: s * 0.95 });
+        belt.list.push({ x: tv.x, y: tv.y, z: tv.z, r: s * 0.95 });
       }
       add(im);
     }
@@ -13128,7 +13174,7 @@
       if (m.kaiLight) m.kaiLight.visible = Math.floor(now / 700) % 2 === 0;
       // outposts wake up when you come close
       lo.outposts.forEach(function(o) {
-        if (!o.woke && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
+        if (!o.woke && pvpLive() && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
           o.woke = true; spawnPirates(2 + Math.round((1 - st.sys.sec) * 3), o.pos, 'op', 160);
           _acx.radio('OVERWATCH', 'Syndicate outpost has you on scope. They\'re launching.', true);
         }
@@ -14018,6 +14064,7 @@
         o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); });
       });
       sysObjs = []; rocks = [];
+      belt = null; chunks = []; tasks = {}; hitAcc = {};
       backdrop = backdrop.filter(function(b) { return !b.sys; });
     }
     function sysRand(s) { return rng(s.seed); }
@@ -14056,6 +14103,7 @@
       });
       var ba = r() * Math.PI * 2;
       buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
+      seedOre(s);
       st.lore = null;
       if (s.L) buildLore(s, r);
 
@@ -14088,6 +14136,7 @@
 
       persist();
       netJoin(idx);
+      localFill();
       updateHudStatic();
       _acx.radio('NAV', 'Entering ' + s.name + '. Security ' + s.sec.toFixed(1) + ' — ' + secClass(s.sec).toLowerCase() + '.' +
                   (s.station ? '' : ' No station here. Watch yourself.'), s.sec < 0.35);
@@ -14098,6 +14147,7 @@
                fireInt: 2.3 - t * 1.4, fireDmg: Math.round(7 + t * 32), fireSpd: 40 + t * 28, fireSpread: 0.3 - t * 0.16, tierName: 'PIRATES' };
     }
     function spawnPirates(n, at, siteId, spread) {
+      if (!CAMP && !pvpLive()) return;                      // peaceful: pirates leave you alone
       for (var i = 0; i < n; i++) {
         spawnEnemy();
         var e = enemies[enemies.length - 1];
@@ -14130,6 +14180,7 @@
       st.gates.forEach(function(g) { L.push(g); });
       if (CAMP) { campNav(L); return L; }
       loreNav(L);
+      Object.keys(tasks).forEach(function(k) { if (!tasks[k].solved) L.push(tasks[k]); });
       st.sigs.forEach(function(s) {
         if (s.done) return;
         if (s.resolved) L.push({ kind: 'site', sig: s, name: siteName(s), pos: s.pos });
@@ -14294,14 +14345,7 @@
       E('exs-title').textContent = st.station ? st.station.name.toUpperCase() : s.name;
       E('exs-sub').innerHTML = s.name + ' · <span style="color:' + secCol(s.sec) + '">SEC ' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
       E('exs-chips').textContent = '✦ ' + chips.toLocaleString();
-      var v = cargoValue();
-      E('exs-cargo').innerHTML = save.cargo.length
-        ? save.cargo.map(function(c) { return '<div class="exs-row"><span>' + _esc(c.n) + '</span><b>✦ ' + c.v.toLocaleString() + '</b></div>'; }).join('')
-        : '<div class="exs-empty">Hold empty. Scan for signals and bring back salvage.</div>';
-      E('exs-cargo-h').textContent = 'CARGO ' + save.cargo.length + '/' + cap();
-      var sell = E('exs-sell');
-      sell.textContent = v ? 'SELL ALL  ·  ✦ ' + v.toLocaleString() : 'NOTHING TO SELL';
-      sell.disabled = !v;
+      renderCargo(); renderMarket(); marketLoop(true); legionPicker();
       E('exs-ups').innerHTML = Object.keys(UP).map(function(k) {
         var u = UP[k], l = save.up[k], next = l < 2 ? u.cost[l + 1] : 0;
         return '<div class="exs-up"><div><b>' + u.name + '</b> <i>' + ['I', 'II', 'III'][l] + '</i><small>' + u.desc(l) + '</small></div>' +
@@ -14332,6 +14376,16 @@
       }
       E('exs-stats').textContent = 'Sites cleared ' + save.sites + ' · earned ✦ ' + save.earned.toLocaleString();
     }
+    function renderCargo() {
+      var v = cargoValue();
+      E('exs-cargo').innerHTML = save.cargo.length
+        ? save.cargo.map(function(c) { return '<div class="exs-row"><span>' + _esc(c.n) + '</span><b>✦ ' + itemValue(c).toLocaleString() + '</b></div>'; }).join('')
+        : '<div class="exs-empty">Hold empty. Scan for signals, mine the belt, and bring the haul back here.</div>';
+      E('exs-cargo-h').textContent = 'CARGO ' + save.cargo.length + '/' + cap();
+      var sell = E('exs-sell');
+      sell.textContent = v ? 'SELL ALL  ·  ✦ ' + v.toLocaleString() : 'NOTHING TO SELL';
+      sell.disabled = !v;
+    }
     function mapSvg() {
       var h = '<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid meet">';
       cl.edges.forEach(function(e) {
@@ -14361,6 +14415,7 @@
         if (!st.fullT || t - st.fullT > 2500) { st.fullT = t; msg('CARGO HOLD FULL', 'kill'); _acx.radio('NAV', 'Hold is full. Dock and sell before you take more.'); }
         return false;
       }
+      if (pvpLive()) value = Math.round(value * PVP_LOOT);
       save.cargo.push({ n: name, v: value }); persist();
       msg('+ ' + name.toUpperCase(), 'hit');
       return true;
@@ -14395,7 +14450,8 @@
             if (s.hack >= 1 && loot('Encrypted data core', Math.round((450 + Math.random() * 450) * mult()))) finish(s);
           } else s.hack = Math.max(0, s.hack - dt * 0.08);
         } else {
-          if (!s.triggered && d < 520) {
+          if (!s.triggered && d < 520 && !pvpLive()) st.denPeace = s;
+          if (!s.triggered && d < 520 && pvpLive()) {
             s.triggered = true;
             spawnPirates(3 + Math.round((1 - st.sys.sec) * 4), s.pos, s.id, 160);
             _acx.radio('OVERWATCH', 'Pirate den is waking up. Clear them out and the cache is yours.', true);
@@ -14445,7 +14501,7 @@
       var L = navList(), lines = [], rows = [];
       L.forEach(function(n) {
         var d = n.pos.distanceTo(camera.position), sel = keyOf(n) === st.navSel;
-        var LI = { poi: n.found ? '✓' : '◈', hunter: '▲', dread: '☠', landmark: '⌂', outpost: '▲', beacon: '◯', puzzle: '✧', vault: '★', shard: '◆' };
+        var LI = { poi: n.found ? '✓' : '◈', hunter: '▲', dread: '☠', landmark: '⌂', outpost: '▲', beacon: '◯', puzzle: '✧', vault: '★', shard: '◆', task: '✚' };
         var icon = LI[n.kind] ? LI[n.kind] : n.kind === 'station' ? '■' : n.kind === 'gate' ? '◎' : n.kind === 'pilot' ? '◇' : n.kind === 'signal' ? '?' : n.sig.type === 'pirate' ? '▲' : n.sig.type === 'relay' ? '✶' : '◆';
         var extra = n.kind === 'signal' ? '<i style="width:' + Math.round(n.pct * 100) + '%"></i>' : '';
         rows.push({ k: keyOf(n), html: '<div class="exn-row' + (sel ? ' sel' : '') + (n.kind === 'signal' ? ' sig' : '') + '" data-k="' + keyOf(n) + '"><span class="exn-ic">' + icon + '</span><span class="exn-nm">' +
@@ -14475,10 +14531,12 @@
         if (g) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  JUMP TO ' + cl.sys[g.to].name;
         else if (racing()) p = countingDown() ? 'ENGINES HOT…' : 'FLY THROUGH THE RINGS  ·  ' + (hasTouchScreen ? 'WARP' : 'X') + ' FORFEIT';
         else if (cp) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  CHALLENGE ' + cp.name.toUpperCase() + ' TO A RACE';
+        else if (st.denPeace) p = 'PIRATE DEN  ·  ' + (hasTouchScreen ? 'TAP ☮ PEACEFUL' : 'PRESS P') + ' TO DECLARE PvP AND RAID IT';
+        else if (taskPrompt()) p = taskPrompt();
         else if (lorePrompt()) p = lorePrompt();
         else { var t = navTarget(); if (t) p = (hasTouchScreen ? 'WARP' : 'X') + '  ·  WARP TO ' + t.name + '  ' + fmtDist(t.pos.distanceTo(camera.position)); }
       }
-      st.hackShow = null;
+      st.hackShow = null; st.denPeace = null;
       if (CAMP) tickLead(); else if (dom.lead) { dom.lead.style.display = dom.obj.style.display = 'none'; }
       if (!p) p = hasTouchScreen ? 'SCAN  ·  NAV TO PICK  ·  WARP TO GO' : CAMP ? 'SPACE FIND HUNTER  ·  M NEXT  ·  X WARP  ·  Z DOCK / ENGAGE' : 'SPACE SCAN  ·  M NEXT  ·  X WARP  ·  Z DOCK / JUMP';
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
@@ -14548,6 +14606,7 @@
         b.addEventListener('click', fn);
       }
       tap('exi-yes', function() { answerInvite(true); }); tap('exi-no', function() { answerInvite(false); });
+      tap('ex-pvp', togglePvp);
       tap('touch-scan-btn', scan); tap('touch-nav-btn', cycleNav); tap('touch-warp-btn', warp); tap('touch-act-btn', interact);
       document.addEventListener('keydown', function(e) {
         if (gameMode !== 'explore' || gameState !== 'playing' || e.repeat) return;
@@ -14555,10 +14614,390 @@
         else if (e.code === 'KeyM') cycleNav();
         else if (e.code === 'KeyX') warp();
         else if (e.code === 'KeyZ') interact();
+        else if (e.code === 'KeyP') togglePvp();
         else if (e.code === 'KeyY' && net.invite) answerInvite(true);
         else if (e.code === 'KeyN' && net.invite) answerInvite(false);
       });
     }
+
+    // ══ Legions, declared PvP, shared tasks, mining + ore market ════════════
+    // Exploration is peaceful: no pirates attack and no pilot can hurt you until
+    // you declare PvP (P / the badge). Declared pilots fight other declared pilots
+    // from other legions, and pirates come out for them; loot pays 50% more.
+    // Your legion is picked once, for good, the first time you explore signed in.
+    var LEGIONS = [
+      { name: 'IRON VANGUARD', col: '#ff8a3a', motto: 'Hold the line. Break the rest.' },
+      { name: 'SOLAR COVENANT', col: '#ffd65a', motto: 'Every star a forge, every pilot a flame.' },
+      { name: 'VOID WARDENS', col: '#58d6ff', motto: 'We watch the dark so the dark does not watch you.' }
+    ];
+    var myLegion;                                  // undefined until the server says; null = not chosen yet
+    var pvp = { on: false, offAt: 0, local: false };
+    var PVP_OFF_MS = 10000, PVP_HIT_R = 8, PVP_LOOT = 1.5;
+    function legionOf(i) { return i === null || i === undefined ? null : LEGIONS[i] || null; }
+    function pvpLive() { return !CAMP && pvp.on; }
+    function sameLegion(a, b) { return a !== null && a !== undefined && a === b; }
+
+    function legionPicker() {
+      if (CAMP || !netOk() || myLegion !== null || E('ex-legion')) return;
+      var box = document.createElement('div'); box.id = 'ex-legion';
+      box.innerHTML = '<div class="exl-box"><div class="exl-t">CHOOSE YOUR LEGION</div>' +
+        '<div class="exl-s">Legion-mates can\'t hurt each other and share task rewards when they\'re close by. <b>This choice is permanent.</b> You can never leave or switch.</div>' +
+        '<div class="exl-cards">' + LEGIONS.map(function(L, i) {
+          return '<button class="exl-card" data-i="' + i + '" style="--lc:' + L.col + '"><b>' + L.name + '</b><i>' + L.motto + '</i></button>';
+        }).join('') + '</div><div class="exl-confirm"></div></div>';
+      document.body.appendChild(box);
+      var conf = box.querySelector('.exl-confirm');
+      box.addEventListener('click', function(e) {
+        var c = e.target.closest('.exl-card');
+        if (c) {
+          var i = +c.getAttribute('data-i');
+          Array.prototype.forEach.call(box.querySelectorAll('.exl-card'), function(x) { x.classList.toggle('sel', x === c); });
+          conf.innerHTML = '<span>Join <b style="color:' + LEGIONS[i].col + '">' + LEGIONS[i].name + '</b> for life?</span><button class="btn btn-yellow exl-yes" data-i="' + i + '">JOIN FOREVER</button>';
+          return;
+        }
+        var y = e.target.closest('.exl-yes');
+        if (y) { _net.send({ type: 'legion_pick', legion: +y.getAttribute('data-i') }); y.disabled = true; y.textContent = 'SWEARING IN…'; }
+      });
+    }
+    function setLegion(v) {
+      myLegion = v === undefined ? null : v;
+      var box = E('ex-legion');
+      if (myLegion !== null && box) {
+        box.remove();
+        var L = legionOf(myLegion);
+        _acx.radio(L.name, 'Welcome to the ' + L.name.toLowerCase() + ', pilot. ' + L.motto, false);
+      }
+      if (st && !CAMP) { updateHudStatic(); pvpBadge(true); if (gameState === 'docked') legionPicker(); }
+    }
+
+    // ── PvP ──
+    function togglePvp() {
+      if (!st || CAMP || racing()) return;
+      var want = !(pvp.on && !pvp.offAt);
+      if (net.on && _net.isReady()) _net.send({ type: 'ex_pvp', on: want });
+      else { pvp.local = true; if (want) setPvp(true, 0); else setPvp(true, PVP_OFF_MS); }
+    }
+    function setPvp(on, offIn) {
+      var was = pvp.on;
+      pvp.on = on; pvp.offAt = on && offIn ? performance.now() + offIn : 0;
+      if (on && !was) {
+        msg('PvP DECLARED', 'kill'); _buzz(40);
+        _acx.radio('OVERWATCH', 'Weapons hot. Rival legions and pirates can engage you now. Loot pays half again.', true);
+      } else if (on && offIn) msg('STANDING DOWN IN ' + Math.ceil(offIn / 1000) + 's');
+      else if (!on && was) {
+        msg('PEACEFUL', 'hit');
+        _acx.radio('OVERWATCH', 'You\'re flagged peaceful. Nobody can touch you out here.');
+        // Pirates break off and jump out
+        if (!CAMP) {
+          enemies.forEach(function(e) { explode(e.position, 0x8fe4ff, 10); disposeGroup(e); scene.remove(e); }); enemies = [];
+          eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+        }
+      }
+      pvpBadge(true);
+    }
+    var badgeKey = '';
+    function pvpBadge(force) {
+      var el = E('ex-pvp'); if (!el) return;
+      if (CAMP || !st) { el.style.display = 'none'; return; }
+      var L = legionOf(myLegion), left = pvp.offAt ? Math.max(0, Math.ceil((pvp.offAt - performance.now()) / 1000)) : 0;
+      if (pvp.local && pvp.offAt && left <= 0) { setPvp(false, 0); return; }
+      var k = (L ? L.name : '') + pvp.on + left + hasTouchScreen;
+      if (!force && k === badgeKey) return;
+      badgeKey = k;
+      el.className = pvp.on ? 'war' : 'peace';
+      el.innerHTML = (L ? '<span class="exp-leg" style="color:' + L.col + '">' + L.name + '</span>' : '') +
+        (pvp.on ? (pvp.offAt ? '⚔ STANDING DOWN ' + left + 's' : '⚔ PvP DECLARED' + (hasTouchScreen ? '  ·  TAP TO STAND DOWN' : '  ·  [P] STAND DOWN'))
+                : '☮ PEACEFUL' + (hasTouchScreen ? '  ·  TAP TO DECLARE PvP' : '  ·  [P] DECLARE PvP'));
+      el.style.display = '';
+    }
+    function canFight(s) { return pvp.on && s.pvp && !sameLegion(myLegion, s.legion); }
+    var hitAcc = {}, hitT = 0;
+    function pvpBullets(dt) {
+      if (!pvp.on || !net.on || racing()) return;
+      var foes = livePeers().filter(canFight);
+      if (foes.length) {
+        for (var b = pBullets.length - 1; b >= 0; b--) {
+          var pb = pBullets[b], bm = pb.mesh; if (!bm) continue;
+          // Swept test: a fast bolt can cross a ship between two frames
+          var pp = pb._pvpPrev || (pb._pvpPrev = bm.position.clone()), hitF = -1;
+          for (var f = 0; f < foes.length; f++) {
+            if (segDist(pp, bm.position, foes[f].root.position) < PVP_HIT_R) { hitF = f; break; }
+          }
+          pp.copy(bm.position);
+          if (hitF < 0) continue;
+          hitAcc[foes[hitF].nid] = (hitAcc[foes[hitF].nid] || 0) + (pb.dmg || 10);
+          explode(bm.position, 0xff6a3a, 5);
+          if (!pb.pierce) { scene.remove(bm); pBullets.splice(b, 1); }
+        }
+      }
+      if ((hitT -= dt) > 0) return;
+      hitT = 0.1;
+      Object.keys(hitAcc).forEach(function(nid) {
+        if (_net.isReady()) _net.send({ type: 'ex_hit', to: +nid, dmg: Math.round(hitAcc[nid] * 10) / 10 });
+        delete hitAcc[nid];
+      });
+    }
+    var segV = new THREE.Vector3(), segW = new THREE.Vector3();
+    function segDist(a, b, p) {
+      segV.subVectors(b, a); segW.subVectors(p, a);
+      var L2 = segV.lengthSq(), t = L2 > 0 ? Math.max(0, Math.min(1, segW.dot(segV) / L2)) : 0;
+      return segW.sub(segV.multiplyScalar(t)).length();
+    }
+    function onHurt(m) {
+      if (!st || CAMP || gameState !== 'playing') return;
+      hp -= _takeDmg(m.dmg);
+      _sfxHit(); showDamage(); refreshHUD();
+      if (hp <= 0) { hp = 0; triggerGameOver(); }
+    }
+
+    // ── Shared tasks: the server keeps a few out in every system. The first pilot
+    // to finish one takes it for everyone; legion-mates close by share the pay. ──
+    var TASK_COLS = [[0xff4a4a, 'RED'], [0x3fb8ff, 'BLUE'], [0x5dff9c, 'GREEN'], [0xffd65a, 'GOLD']];
+    var TASK_NAME = { seq: 'BEACON RUN', align: 'RING LOCK', tune: 'RESONANCE' };
+    var TASK_PAY = 500, LOCAL_ACTIVE = 3, localSeq = 1;
+    var tasks = {};
+    function clearAt(p, rad) {
+      for (var i = 0; i < rocks.length; i++) { var k = rocks[i]; if (Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < k.r + rad) return false; }
+      return true;
+    }
+    function addTask(z) {
+      if (!st || CAMP || tasks[z.id]) return;
+      var r = rng(z.seed >>> 0), base = new THREE.Vector3().fromArray(z.p), c = base.clone();
+      for (var tries = 0; tries < 24 && !clearAt(c, 140); tries++)
+        c.copy(base).add(tv.set((r() - 0.5) * 360, (r() - 0.5) * 120, (r() - 0.5) * 360));
+      var T = { id: z.id, type: z.type, pos: c, key: 'tk' + z.id, kind: 'task', name: 'TASK · ' + TASK_NAME[z.type], objs: [], solved: false, sent: 0 };
+      function put(o) { add(o); T.objs.push(o); return o; }
+      // A marker pylon so the task reads from afar
+      var pyl = put(new THREE.Mesh(new THREE.OctahedronGeometry(5, 0), new THREE.MeshBasicMaterial({ color: 0xb48cff, wireframe: true })));
+      pyl.position.copy(c).add(tv.set(0, 70, 0)); T.pylon = pyl;
+      if (z.type === 'seq') {
+        var order = [0, 1, 2, 3];
+        for (var i = 3; i > 0; i--) { var j = Math.floor(r() * (i + 1)), x = order[i]; order[i] = order[j]; order[j] = x; }
+        T.order = order; T.step = 0; T.beacons = [];
+        TASK_COLS.forEach(function(col, i) {
+          var a = i / 4 * Math.PI * 2 + r(), bp = c.clone().add(tv.set(Math.cos(a) * 110, (i % 2 ? 30 : -30), Math.sin(a) * 110));
+          var g = put(new THREE.Group()); g.position.copy(bp);
+          var ring = new THREE.Mesh(new THREE.TorusGeometry(15, 1.2, 8, 40), new THREE.MeshBasicMaterial({ color: col[0], transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false }));
+          g.add(ring); g.add(new THREE.Mesh(new THREE.SphereGeometry(2.6, 10, 8), new THREE.MeshBasicMaterial({ color: col[0] })));
+          g.lookAt(c);
+          T.beacons.push({ i: i, pos: bp, ring: ring, lit: false, was: false });
+        });
+        T.clue = 'FLY THROUGH ' + order.map(function(i) { return TASK_COLS[i][1]; }).join(' → ');
+      } else if (z.type === 'align') {
+        var G = put(new THREE.Group()); G.position.copy(c);
+        T.rings = [22, 32, 42].map(function(rad, i) {
+          var h = new THREE.Group(); G.add(h);
+          h.add(new THREE.Mesh(new THREE.TorusGeometry(rad, 1.4, 8, 44), metal(0x6a717a, 0.4, 0.8)));
+          var node = new THREE.Mesh(new THREE.SphereGeometry(3.6, 10, 8), new THREE.MeshBasicMaterial({ color: 0xff8a3a })); node.position.y = rad; h.add(node);
+          var q = 1 + Math.floor(r() * 3);
+          return { holder: h, node: node, q: q, ang: q * Math.PI / 2, lastT: 0 };
+        });
+        var mk = new THREE.Mesh(new THREE.ConeGeometry(3.5, 9, 4), new THREE.MeshBasicMaterial({ color: 0x5dff9c })); mk.position.y = 54; mk.rotation.z = Math.PI; G.add(mk);
+        G.lookAt(tv.copy(c).add(tv2.set(1, 0, 0)));
+      } else {
+        T.src = c.clone().add(tv.set((r() - 0.5) * 260, (r() - 0.5) * 80, (r() - 0.5) * 260));
+        T.res = 0; T.hold = 0; T.ping = 0;
+      }
+      tasks[z.id] = T;
+      navCache = null;
+    }
+    function dropTask(id) {
+      var T = tasks[id]; if (!T) return;
+      T.objs.forEach(function(o) { scene.remove(o); o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); });
+      sysObjs = sysObjs.filter(function(o) { return T.objs.indexOf(o) < 0; });
+      delete tasks[id];
+      if (st && st.navSel === T.key) st.navSel = null;
+      navCache = null;
+    }
+    function clearTasks() { Object.keys(tasks).forEach(function(k) { dropTask(+k); }); }
+    // Offline (guests, or no server): the same tasks, spawned and paid locally
+    function localTask() {
+      var a = Math.random() * Math.PI * 2, d = 700 + Math.random() * 1500;
+      addTask({ id: -(localSeq++), type: ['seq', 'align', 'tune'][Math.floor(Math.random() * 3)], seed: (Math.random() * 2147483647) | 0,
+                p: [Math.cos(a) * d, (Math.random() - 0.5) * 500, Math.sin(a) * d] });
+    }
+    function localFill() { if (net.on || CAMP || !st) return; while (Object.keys(tasks).length < LOCAL_ACTIVE) localTask(); }
+    function taskSolved(T) {
+      if (T.solved) return;
+      T.solved = true;
+      msg('TASK COMPLETE — UPLOADING', 'hit'); _sfxLockOn(); _buzz(40);
+      if (T.id > 0 && net.on && _net.isReady()) { _net.send({ type: 'pz_solve', id: T.id }); T.sent = performance.now(); return; }
+      payTask(TASK_PAY, true, '');
+      explode(T.pos, 0xb48cff, 26);
+      dropTask(T.id);
+      var t = 15000 + Math.random() * 20000;
+      setTimeout(function() { if (st && !net.on) { localTask(); renderNav(true); } }, t);
+    }
+    function payTask(base, mine, solver) {
+      var v = Math.round(base * mult() * (pvpLive() ? PVP_LOOT : 1));
+      chips += v; save.earned += v; saveProgress(); persist();
+      if (mine) msg('TASK DONE  ·  +' + v + ' ✦', 'kill');
+      else { msg('LEGION SHARE  ·  +' + v + ' ✦', 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips.'); }
+    }
+    function tickTasks(dt, now) {
+      var cp = camera.position;
+      Object.keys(tasks).forEach(function(k) {
+        var T = tasks[k];
+        T.pylon.rotation.y += dt * 1.4;
+        if (T.solved) { if (T.sent && now - T.sent > 4000) { T.solved = false; T.sent = 0; } return; }   // no answer: let them try again
+        if (T.type === 'seq') {
+          T.beacons.forEach(function(b) {
+            var inside = b.pos.distanceTo(cp) < 16;
+            b.ring.rotation.z += dt * (b.lit ? 2 : 0.4);
+            if (inside && !b.was) {
+              if (b.i === T.order[T.step]) {
+                b.lit = true; b.ring.material.opacity = 0.95; T.step++; msg('BEACON ' + T.step + '/4', 'hit'); _sfxLockOn();
+                if (T.step >= 4) taskSolved(T);
+              } else if (!b.lit) {
+                T.step = 0; T.beacons.forEach(function(x) { x.lit = false; x.ring.material.opacity = 0.35; });
+                msg('WRONG ORDER — RESET', 'kill'); _buzz(80);
+              }
+            }
+            b.was = inside;
+          });
+        } else if (T.type === 'align') {
+          for (var bi = pBullets.length - 1; bi >= 0; bi--) {
+            var bm = pBullets[bi].mesh; if (!bm || bm.position.distanceTo(T.pos) > 60) continue;
+            for (var ri = 0; ri < 3; ri++) {
+              var R = T.rings[ri];
+              if (bm.position.distanceTo(R.node.getWorldPosition(tv)) < 7) {
+                if (now - R.lastT > 350) {
+                  R.lastT = now; R.q = (R.q + 1) % 4;
+                  if (ri !== 1) T.rings[1].q = (T.rings[1].q + 1) % 4;
+                  _play('hit', 0.5); _buzz(15);
+                  if (T.rings.every(function(x) { return x.q === 0; })) taskSolved(T);
+                }
+                scene.remove(bm); pBullets.splice(bi, 1); break;
+              }
+            }
+          }
+          T.rings.forEach(function(x) {
+            x.ang += (x.q * Math.PI / 2 - x.ang) * Math.min(1, dt * 8);
+            x.holder.rotation.z = x.ang;
+            x.node.material.color.setHex(x.q === 0 ? 0x5dff9c : 0xff8a3a);
+          });
+        } else {
+          var dd = T.src.distanceTo(cp);
+          T.res = Math.max(0, 1 - dd / 500);
+          if (T.res > 0) { T.ping -= dt; if (T.ping <= 0) { T.ping = 0.15 + (1 - T.res) * 1.4; _play('hit', 0.05 + T.res * 0.25); } }
+          if (dd < 35 && flight.vel.length() < 14) { T.hold += dt; if (T.hold > 1.6) taskSolved(T); }
+          else T.hold = Math.max(0, T.hold - dt);
+        }
+      });
+    }
+    function taskPrompt() {
+      var cp = camera.position, best = null, bd = 450;
+      Object.keys(tasks).forEach(function(k) { var T = tasks[k], d = T.pos.distanceTo(cp); if (d < bd && !T.solved) { best = T; bd = d; } });
+      if (!best) return '';
+      if (best.type === 'seq') return 'BEACON RUN ' + best.step + '/4  ·  ' + best.clue;
+      if (best.type === 'align') return 'RING LOCK ' + best.rings.filter(function(x) { return x.q === 0; }).length + '/3 UP  ·  SHOOT THE NODES — INNER & OUTER ALSO TURN THE MIDDLE';
+      return 'RESONANCE ' + Math.round(best.res * 100) + '%' + (best.hold > 0 ? '  ·  HOLD STILL…' : '  ·  FOLLOW THE PINGS, THEN STOP ON THE SOURCE');
+    }
+
+    // ── Mining: some belt rocks carry ore. Shoot them to crack off chunks; your
+    // tractor pulls loose chunks in. Station prices drift, so haul to the best market. ──
+    var ORES = [
+      { k: 'ferrite', n: 'Ferrite ore', base: 90, col: 0xa8b4c0 },
+      { k: 'cobalt', n: 'Cobalt ore', base: 210, col: 0x3f8cff, sec: 0.75 },
+      { k: 'iridium', n: 'Iridium ore', base: 430, col: 0xff7ad9, sec: 0.45 },
+      { k: 'voidstone', n: 'Voidstone', base: 800, col: 0x9b5cff, sec: 0.2 }
+    ];
+    var ORE_BY = {}; ORES.forEach(function(o) { ORE_BY[o.k] = o; });
+    var TRACTOR_R = 150, belt = null, chunks = [];
+    function oreFor(sec, r) {
+      var ok = ORES.filter(function(o) { return o.sec === undefined || sec < o.sec; });
+      var w = ok.map(function(o, i) { return i === 0 ? 3 : 2 - i * 0.3; }), sum = w.reduce(function(a, b) { return a + b; }, 0), x = r() * sum;
+      for (var i = 0; i < ok.length; i++) { x -= w[i]; if (x <= 0) return ok[i]; }
+      return ok[0];
+    }
+    function seedOre(s) {
+      if (!belt) return;
+      var r = rng(hashStr('ore:' + s.id)), crys = new THREE.OctahedronGeometry(1, 0);
+      belt.ore = [];
+      belt.list.forEach(function(k) {
+        if (k.r < 7 || r() > 0.42) return;
+        var o = oreFor(s.sec, r);
+        var g = new THREE.Group(); g.position.set(k.x, k.y, k.z); add(g);
+        var m = new THREE.MeshBasicMaterial({ color: o.col });
+        for (var c = 0; c < 4; c++) {
+          var x = new THREE.Mesh(crys, m); var a = r() * 6.28, b = (r() - 0.3) * 2.2;
+          x.position.set(Math.cos(a) * Math.cos(b), Math.sin(b), Math.sin(a) * Math.cos(b)).multiplyScalar(k.r * 0.95);
+          x.scale.set(1, 2.2, 1).multiplyScalar(1 + k.r * 0.07); x.lookAt(0, 0, 0); g.add(x);
+        }
+        belt.ore.push({ x: k.x, y: k.y, z: k.z, r: k.r, ore: o, g: g, left: 2 + Math.floor(k.r / 9), dmg: 0, need: 80 + k.r * 10 });
+      });
+    }
+    function crack(R, at) {
+      R.left--; R.dmg = 0;
+      var p = at.clone().sub(tv.set(R.x, R.y, R.z)).normalize().multiplyScalar(R.r + 4).add(tv2.set(R.x, R.y, R.z));
+      var m = new THREE.Mesh(new THREE.OctahedronGeometry(2.2, 0), new THREE.MeshBasicMaterial({ color: R.ore.col }));
+      m.position.copy(p); add(m);
+      chunks.push({ mesh: m, ore: R.ore, vel: p.clone().sub(tv.set(R.x, R.y, R.z)).normalize().multiplyScalar(8) });
+      explode(p, R.ore.col, 12); _play('hit', 0.4);
+      if (R.left <= 0) { scene.remove(R.g); R.g = null; msg('ROCK DEPLETED'); }
+    }
+    function tickMining(dt) {
+      if (!belt || !belt.ore) return;
+      var cp = camera.position;
+      for (var c = chunks.length - 1; c >= 0; c--) {
+        var ch = chunks[c], m = ch.mesh, d = m.position.distanceTo(cp);
+        m.rotation.x += dt * 2; m.rotation.y += dt * 3;
+        if (d < TRACTOR_R && save.cargo.length < cap()) ch.vel.lerp(tv.copy(cp).sub(m.position).normalize().multiplyScalar(90), Math.min(1, dt * 3));
+        else ch.vel.multiplyScalar(Math.max(0, 1 - dt));
+        m.position.addScaledVector(ch.vel, dt);
+        if (d < 9 && lootOre(ch.ore)) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); chunks.splice(c, 1); }
+      }
+    }
+    // A player bolt at p: true when it struck an ore rock (the caller removes it)
+    function mineHit(pb) {
+      if (CAMP || !belt || !belt.ore || !pb.mesh) return false;
+      var p = pb.mesh.position;
+      if (Math.abs(p.x - belt.c.x) > 700 || Math.abs(p.z - belt.c.z) > 700) return false;
+      for (var i = 0; i < belt.ore.length; i++) {
+        var R = belt.ore[i]; if (!R.g) continue;
+        var dx = p.x - R.x, dy = p.y - R.y, dz = p.z - R.z, rr = R.r + 1.5;
+        if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
+        R.dmg += pb.dmg || 10;
+        if (R.dmg >= R.need) crack(R, p);
+        else explode(p, R.ore.col, 3);
+        return true;
+      }
+      return false;
+    }
+    function lootOre(o) {
+      if (save.cargo.length >= cap()) return loot(o.n, 0);              // shows the hold-full warning
+      save.cargo.push({ n: o.n, v: 0, ore: o.k }); persist();
+      msg('+ ' + o.n.toUpperCase(), 'hit');
+      return true;
+    }
+    // Ore prices: the same at a given station and moment for every pilot
+    function orePrice(k, sysIdx, t) {
+      var o = ORE_BY[k], s = cl.sys[sysIdx]; if (!o || !s) return 0;
+      t = (t || Date.now()) / 1000;
+      var h = hashStr(k + '@' + sysIdx), p1 = (h % 1000) / 159, p2 = ((h >>> 10) % 1000) / 159;
+      var f = 1 + 0.3 * Math.sin(t / 420 + p1) + 0.12 * Math.sin(t / 97 + p2);
+      return Math.max(1, Math.round(o.base * f * (1 + (1 - s.sec) * 0.25)));
+    }
+    function itemValue(c) { return c.ore ? (st && st.sys ? orePrice(c.ore, st.sys.id) : ORE_BY[c.ore].base) : c.v; }
+    function renderMarket() {
+      var el = E('exs-mkt'); if (!el || CAMP || !st) return;
+      var sid = st.sys.id, now = Date.now();
+      el.innerHTML = ORES.map(function(o) {
+        var p = orePrice(o.k, sid, now), prev = orePrice(o.k, sid, now - 20000), pct = Math.round((p / o.base - 1) * 100);
+        var have = save.cargo.filter(function(c) { return c.ore === o.k; }).length;
+        return '<div class="exs-row exs-ore"><span><i style="background:#' + ('00000' + o.col.toString(16)).slice(-6) + '"></i>' + o.n + (have ? ' ×' + have : '') + '</span>' +
+               '<b>✦ ' + p + ' <em class="' + (p >= prev ? 'up' : 'dn') + '">' + (p >= prev ? '▲' : '▼') + ' ' + (pct >= 0 ? '+' : '') + pct + '%</em></b></div>';
+      }).join('') + '<div class="exs-mkt-n">Prices move every few minutes and differ by station. Deep space pays more.</div>';
+    }
+    var mktTimer = 0;
+    function marketLoop(on) {
+      clearInterval(mktTimer); mktTimer = 0;
+      if (on) mktTimer = setInterval(function() {
+        if (!st || gameState !== 'docked' || CAMP) { marketLoop(false); return; }
+        renderMarket(); renderCargo();
+      }, 3000);
+    }
+
 
     // ── Other pilots + races (server/explore.js) ───────────────────────────
     // Signed-in explorers join a lobby per star system and see each other.
@@ -14601,7 +15040,7 @@
       try { model = buildShipFromBuild(peerBuild(p.build), 0x7cc4ff, _cleanSkin(p.skin)); } catch (e) { model = buildShipFromBuild(STARTER_BUILD, 0x7cc4ff); }
       model.group.quaternion.copy(peerFlip);               // model nose is +Z, flight nose is -Z
       root.add(model.group); root.visible = false; scene.add(root);
-      net.peers[p.nid] = { nid: p.nid, name: String(p.name || 'Pilot'), root: root, buf: [], seen: 0 };
+      net.peers[p.nid] = { nid: p.nid, name: String(p.name || 'Pilot'), root: root, buf: [], seen: 0, legion: p.legion === undefined ? null : p.legion, pvp: !!p.pvp };
     }
     function dropPeer(nid) {
       var s = net.peers[nid]; if (!s) return;
@@ -14664,9 +15103,11 @@
         if (tv.z > 1 || Math.abs(tv.x) > 1.02 || Math.abs(tv.y) > 1.02) return;
         var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
         used++;
-        var cls = 'pvp-tag ' + (s.nid === rival ? 'rival' : 'pilot');
+        var foe = canFight(s), cls = 'pvp-tag ' + (foe ? 'foe' : s.nid === rival ? 'rival' : 'pilot'), Lg = legionOf(s.legion);
         if (el.className !== cls) el.className = cls;
-        var d = s.root.position.distanceTo(camera.position), txt = s.name + (d > 60 ? '  ' + fmtDist(d) : '');
+        var col = foe || s.nid === rival || !Lg ? '' : Lg.col;
+        if (el.style.color !== col) el.style.color = col;
+        var d = s.root.position.distanceTo(camera.position), txt = (s.pvp ? '⚔ ' : '') + s.name + (Lg ? ' · ' + Lg.name.split(' ')[0] : '') + (d > 60 ? '  ' + fmtDist(d) : '');
         if (el.textContent !== txt) el.textContent = txt;
         el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
         el.style.display = '';
@@ -14850,13 +15291,50 @@
     _net.on('race_prog', function(m) { if (net.race && net.race.rid === m.rid) net.race.rivalN = m.n; });
     _net.on('race_end', function(m) { if (net.on) endRace(m); });
     _net.on('auth_ok', function() { if (net.on && st) { net.you = 0; _net.send({ type: 'ex_join', sys: net.sys, build: build, skin: skin }); if (gameState === 'docked') sendDocked(); } });
-    _net.on('_close', function() { if (!net.on) return; clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
+    _net.on('auth_ok', function(m) { setLegion(m.legion === undefined ? null : m.legion); });
+    _net.on('legion', function(m) { setLegion(m.legion); });
+    _net.on('ex_hello', function(m) {
+      if (!net.on || m.sys !== net.sys || CAMP) return;
+      clearTasks(); (m.pz || []).forEach(addTask);
+      if (m.legion !== undefined && m.legion !== myLegion) setLegion(m.legion);
+      // A fresh lobby forgets your flag: carry it over, or finish standing down
+      if (pvp.on && !pvp.offAt) _net.send({ type: 'ex_pvp', on: true });
+      else if (pvp.on) setPvp(false, 0);
+      pvp.local = false;
+      renderNav(true);
+    });
+    _net.on('ex_pvp', function(m) {
+      if (!net.on || CAMP) return;
+      if (m.you) { setPvp(!!m.on, m.offIn || 0); return; }
+      var s = net.peers[m.nid]; if (!s) return;
+      s.pvp = !!m.on;
+      if (m.on && pvp.on && !sameLegion(myLegion, s.legion)) _acx.radio('OVERWATCH', s.name + ' has declared PvP. Hostile.', true);
+    });
+    _net.on('ex_hurt', function(m) { if (net.on) onHurt(m); });
+    _net.on('ex_legion', function(m) { var s = net.peers[m.nid]; if (net.on && s) s.legion = m.legion; });
+    _net.on('ex_killfeed', function(m) { if (net.on && !CAMP) _acx.radio('COMBAT', m.by ? m.by + ' destroyed ' + m.victim + '.' : m.victim + ' was destroyed.'); });
+    _net.on('ex_kill_prize', function(m) {
+      if (!net.on || CAMP) return;
+      if (m.prize) { chips += m.prize; saveProgress(); }
+      msg('PILOT DOWN: ' + String(m.victim).toUpperCase() + (m.prize ? '  ·  +' + m.prize + ' ✦' : ''), 'kill'); showKillFlash();
+    });
+    _net.on('pz_spawn', function(m) { if (net.on && st && !CAMP) { addTask(m.pz); msg('NEW TASK SIGNAL', 'hit'); renderNav(true); } });
+    _net.on('pz_gone', function(m) {
+      if (!net.on || !st || CAMP) return;
+      var T = tasks[m.id]; if (!T) return;
+      if (m.by !== net.you && T.pos.distanceTo(camera.position) < 700) msg(String(m.name).toUpperCase() + ' FINISHED THE TASK');
+      explode(T.pos, 0xb48cff, 22);
+      dropTask(m.id); renderNav(true);
+    });
+    _net.on('pz_reward', function(m) { if (net.on && st && !CAMP) payTask(m.chips, !!m.you, String(m.solver || '')); });
+    _net.on('_close', function() { if (!net.on) return; if (pvp.on && !CAMP) { pvp.local = true; setPvp(false, 0); } clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
 
     // ── Public ─────────────────────────────────────────────────────────────
     return {
       enter: function(opts) {
         initDom();
         CAMP = !!(opts && opts.camp); duel = null; brief = null;
+        pvp = { on: false, offAt: 0, local: false }; badgeKey = '';
         save = loadSave();
         if (CAMP) jSave = loadJ();
         cl = CAMP ? journeyCluster() : loreCluster();
@@ -14883,12 +15361,16 @@
         // Start docked at your home station: first-timers see the services and the map
         var startSys = cl.sys[save.sys].station ? save.sys : save.home;
         enterSystem(startSys);
-        dock(save.sites ? '' : 'Welcome, pilot. Undock, press SCAN to sweep for hidden signals, warp to what you find and bring the haul back here to sell.');
+        dock(save.sites ? '' : 'Welcome, pilot. Undock, press SCAN to sweep for hidden signals, mine the belt, run the tasks out in the system, and bring the haul back here to sell. Space is peaceful until you declare PvP.');
       },
       leave: function() {
         if (!st) return;
         netLeave();
         persist();
+        marketLoop(false);
+        if (E('ex-legion')) E('ex-legion').remove();
+        pvp = { on: false, offAt: 0, local: false };
+        if (E('ex-pvp')) E('ex-pvp').style.display = 'none';
         clearSystem(); releaseBackdrop();
         endWarpFx();
         [st.streaks, st.pulseMesh].forEach(function(o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); });
@@ -14944,6 +15426,7 @@
         if (CAMP) tickCamp(dt, now);
         tickSites(dt, now);
         tickLore(dt, now);
+        if (!CAMP) { tickTasks(dt, now); tickMining(dt); pvpBullets(dt); pvpBadge(false); }
         netTick(dt);
         tickHud();
         raceHud();
@@ -14959,6 +15442,9 @@
           dock('Ship destroyed. The recovery tug dragged you back to ' + st.station.name.charAt(0) + st.station.name.slice(1).toLowerCase() + '. The hunter is still out there.');
           return;
         }
+        if (net.on && _net.isReady()) _net.send({ type: 'ex_died' });
+        hitAcc = {};
+        if (pvp.on && (pvp.local || !net.on)) setPvp(false, 0);
         var lost = save.cargo.length;
         save.cargo = []; persist();
         enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
@@ -14972,6 +15458,13 @@
       // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
       voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
+      _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp }; },
+      _togglePvp: function() { togglePvp(); },
+      _tasks: function() { return Object.keys(tasks).map(function(k) { var T = tasks[k]; return { id: T.id, type: T.type, pos: T.pos.toArray(), solved: T.solved, order: T.order, beacons: T.beacons && T.beacons.map(function(b) { return b.pos.toArray(); }), rings: T.rings && T.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), src: T.src && T.src.toArray() }; }); },
+      _ore: function() { return belt && belt.ore ? belt.ore.filter(function(R) { return R.g; }).map(function(R) { return { pos: [R.x, R.y, R.z], r: R.r, ore: R.ore.k, left: R.left, need: R.need }; }) : []; },
+      _chunks: function() { return chunks.length; },
+      _price: function(k, i, t) { return orePrice(k, i, t); },
+      _cargo: function() { return save.cargo.slice(); },
       _backup: function() { return duel ? { called: !!duel.called, foes: duelFoes().length, hp: duelFoes().map(function(e) { return Math.round(e.userData.hp) + '/' + e.userData.maxHp; }) } : null; },
       _heat: function() { return { heat: heat(), calm: calmMs(), leashB: leashBeacon(), leashF: leashFoe(), pursuit: pursuitSpd(), duel: duel && duel.e && { boost: duel.e.userData.skillBoost, skill: duel.e.userData.ai && duel.e.userData.ai.skill, speed: duel.e.userData.speed, hp: duel.e.userData.maxHp } }; },
       inDuel: function() { return !!(CAMP && duel); },
@@ -14987,6 +15480,7 @@
       _pois: function() { return (st && st.pois || []).map(function(q) { return { key: q.key, type: q.type, name: q.name, pos: q.pos.toArray(), i: q.iPos.toArray(), R: q.R, found: q.found }; }); },
       _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
       // Asteroids, stations, gates and den rocks: solid to every ship, shot and missile
+      mine: function(b) { return mineHit(b); },
       solidAt: function(p) {
         for (var i = 0; i < rocks.length; i++) {
           var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z;
@@ -16555,7 +17049,7 @@
       return { name: a.name, state: a.state, skill: +a.skill.toFixed(2), inCone: +a.inCone.toFixed(2), pos: e.position.toArray().map(function(v) { return Math.round(v); }) }; }); },
     fit: function() { return _shipFit(); },
     // test-only: ability state + gather AI enemies in front of the ship
-    abil: function() { return { id: ability && ability.id, abT: _abT, abCd: _abCd, decoy: !!_decoy, vortex: !!_vortex, skyfall: !!_skyfall, fx: _abFx.length,
+    abil: function() { return { id: ability && ability.id, abT: _abT, abCd: _abCd, decoy: !!_decoy, vortex: !!_vortex, skyfall: !!_skyfall, designate: _designate ? { t: _designate.t, hp: _designate.target.userData.hp, idx: enemies.indexOf(_designate.target) } : null, fx: _abFx.length,
       hp: hp, maxHp: maxHp, pos: camera.position.toArray(), body: document.body.className,
       enemies: enemies.filter(function(e) { return !e.userData.isRemote && !e.userData.isBoss; }).map(function(e) { return { hp: Math.round(e.userData.hp), max: e.userData.maxHp,
         d: Math.round(e.position.distanceTo(camera.position)), stun: !!e.userData.stunned, slow: e.userData.slowTimer > 0, burn: e.userData.venomTimer > 0 }; }),

@@ -176,3 +176,86 @@ test('a reconnect replaces the old ship instead of leaving a ghost', function ()
   assert.strictEqual(s.last('b', 'ex_gone').nid, old);
   assert.strictEqual(s.ex.lobbySize(0, 0), 2);
 });
+
+// ── Legions, PvP, shared puzzles ──
+const X = require('../server/explore.js');
+
+test('pvp: peaceful until both declare; same legion can never hit', function () {
+  const s = setup();
+  s.inbox.a = []; s.inbox.b = []; s.inbox.c = [];
+  const nb = s.ex.join({ id: 'b', user: 'b', name: 'B', sys: 0, legion: 1, out: function (m) { s.inbox.b.push(m); } });
+  s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, out: function (m) { s.inbox.a.push(m); } });
+  const nc = s.ex.join({ id: 'c', user: 'c', name: 'C', sys: 0, legion: 0, out: function (m) { s.inbox.c.push(m); } });
+  ['a', 'b', 'c'].forEach(function (id, i) { s.at(id, [i * 50, 0, 0]); });
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), false);          // nobody declared
+  s.ex.setPvp('a', true);
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), false);          // b hasn't declared
+  s.ex.setPvp('b', true); s.ex.setPvp('c', true);
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), true);
+  assert.strictEqual(s.last('b', 'ex_hurt').dmg, 50);
+  assert.strictEqual(s.ex.hit('a', { to: nc, dmg: 50 }), false);          // legion-mate
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 5000 }), true);
+  assert.strictEqual(s.last('b', 'ex_hurt').dmg, 400);                    // capped per hit
+  s.ex.died('b');
+  assert.strictEqual(s.last('a', 'ex_kill_prize').prize, X.KILL_PRIZE);
+  assert.strictEqual(s.last('b', 'ex_pvp').on, false);                    // death stands you down
+});
+
+test('pvp: standing down waits, and waits longer after a fight', function () {
+  const s = setup();
+  s.inbox.a = []; s.inbox.b = [];
+  const nb = s.ex.join({ id: 'b', user: 'b', name: 'B', sys: 0, legion: 1, out: function (m) { s.inbox.b.push(m); } });
+  s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, out: function (m) { s.inbox.a.push(m); } });
+  s.at('a', [0, 0, 0]); s.at('b', [100, 0, 0]);
+  s.ex.setPvp('a', true); s.ex.setPvp('b', true);
+  s.ex.hit('a', { to: nb, dmg: 10 });
+  s.ex.setPvp('a', false);
+  s.clock.add(X.PVP_OFF_MS + 100); s.ex.tick();
+  assert.strictEqual(s.last('a', 'ex_pvp').on, true);                     // still in combat
+  s.clock.add(X.PVP_COMBAT_MS); s.ex.tick();
+  assert.strictEqual(s.last('a', 'ex_pvp').on, false);
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 10 }), false);
+});
+
+test('puzzles: shared, despawn for all when solved, legion-mates nearby share, respawn later', function () {
+  const s = setup();
+  ['a', 'b', 'c', 'd'].forEach(function (id) { s.inbox[id] = []; });
+  s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 3, legion: 2, out: function (m) { s.inbox.a.push(m); } });
+  ['b', 'c', 'd'].forEach(function (id, i) { s.ex.join({ id: id, user: id, name: id, sys: 3, legion: i === 1 ? 0 : 2, out: function (m) { s.inbox[id].push(m); } }); });
+  const pz = s.last('a', 'ex_hello').pz;
+  assert.strictEqual(pz.length, X.PZ_ACTIVE);
+  assert.deepStrictEqual(s.last('d', 'ex_hello').pz.map(function (z) { return z.id; }), pz.map(function (z) { return z.id; }));
+  const z = pz[0];
+  s.at('a', [z.p[0] + X.PZ_SOLVE_R + 50, z.p[1], z.p[2]]);
+  s.clock.add(X.PZ_MIN_MS);
+  assert.strictEqual(s.ex.solve('a', z.id), false);                       // too far
+  s.at('a', z.p);
+  s.at('b', [z.p[0] + 500, z.p[1], z.p[2]]);                              // same legion, within PZ_SHARE_R
+  s.at('c', [z.p[0] + 10, z.p[1], z.p[2]]);                               // other legion, near
+  s.at('d', [z.p[0] + 5000 > 9000 ? 0 : z.p[0] + 3000, z.p[1], z.p[2]]);  // same legion, far
+  assert.strictEqual(s.ex.solve('a', z.id), true);
+  assert.strictEqual(s.ex.solve('b', z.id), false);                       // already gone
+  ['a', 'b', 'c', 'd'].forEach(function (id) { assert.strictEqual(s.last(id, 'pz_gone').id, z.id); });
+  assert.strictEqual(s.last('a', 'pz_reward').you, true);
+  assert.strictEqual(s.last('b', 'pz_reward').chips, X.PZ_PRIZE);
+  assert.strictEqual(s.last('c', 'pz_reward'), undefined);
+  assert.strictEqual(s.last('d', 'pz_reward'), undefined);
+  assert.strictEqual(s.ex.puzzles(3).length, X.PZ_ACTIVE - 1);
+  s.clock.add(5000); s.ex.tick();
+  assert.strictEqual(s.ex.puzzles(3).length, X.PZ_ACTIVE - 1);            // not straight back
+  s.clock.add(40000); s.ex.tick();
+  assert.strictEqual(s.ex.puzzles(3).length, X.PZ_ACTIVE);
+  assert.ok(s.last('a', 'pz_spawn'));
+});
+
+test('legion picked mid-session reaches the lobby and protects legion-mates', function () {
+  const s = setup();
+  s.inbox.a = []; s.inbox.c = [];
+  s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, out: function (m) { s.inbox.a.push(m); } });
+  const nc = s.ex.join({ id: 'c', user: 'c', name: 'C', sys: 0, legion: null, out: function (m) { s.inbox.c.push(m); } });
+  s.at('a', [0, 0, 0]); s.at('c', [50, 0, 0]);
+  s.ex.setPvp('a', true); s.ex.setPvp('c', true);
+  s.ex.setLegion('c', 0);
+  assert.strictEqual(s.last('a', 'ex_legion').legion, 0);
+  assert.strictEqual(s.ex.hit('a', { to: nc, dmg: 50 }), false);
+});
