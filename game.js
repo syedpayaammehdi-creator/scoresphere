@@ -2518,6 +2518,8 @@
   var _cloakGhost = new THREE.Vector3();    // where enemies think you are while cloaked
   var _decoy = null, _vortex = null, _skyfall = null, _designate = null;
   var DESIGNATE_MUL = 1.45, DESIGNATE_JUMP = 250;
+  // Wingmen fly in 5v5, and in an exploration PvP war (bots of your legion)
+  function _alliesOn() { return gameMode === 'team' || (gameMode === 'explore' && allies.length > 0); }
   // Damage multiplier on an enemy painted by DESIGNATE
   function _markMul(e) { return _designate && _designate.target === e ? DESIGNATE_MUL : 1; }
   var _mirrorStore = 0, _siphonHit = false, _siphonT = 0, _abWas = '';
@@ -11327,7 +11329,7 @@
           else { triggerGameOver(); return; }
         }
       }
-      if (!eBHit && gameMode === 'team') {
+      if (!eBHit && _alliesOn()) {
         for (var ai = allies.length-1; ai >= 0; ai--) {
           if (b.mesh.position.distanceTo(allies[ai].position) < 2.5) {
             allies[ai].userData.hp -= (b.dmg || 15);
@@ -11377,7 +11379,7 @@
 
       // In team mode go for the nearest target (player or ally); otherwise the player
       var teamTargetPos = camera.position, tgtVel = flight.vel, tgtIsPlayer = true;
-      if (gameMode === 'team' && allies.length > 0) {
+      if (_alliesOn() && allies.length > 0) {
         var nearestTgtDist = (playerRespawning || _abActive('cloak')) ? Infinity : edist;
         for (var ti = 0; ti < allies.length; ti++) {
           var td = e.position.distanceTo(allies[ti].position);
@@ -11450,8 +11452,8 @@
 
     _collideShips(dt);
 
-    // ── Ally AI + bullets (team mode) ─────────────────────────────────────
-    if (gameMode === 'team') {
+    // ── Ally AI + bullets (team mode, exploration wars) ───────────────────
+    if (_alliesOn()) {
       updateAllies(dt);
       for (var i = allyBullets.length-1; i >= 0; i--) {
         var b = allyBullets[i];
@@ -13174,7 +13176,7 @@
       if (m.kaiLight) m.kaiLight.visible = Math.floor(now / 700) % 2 === 0;
       // outposts wake up when you come close
       lo.outposts.forEach(function(o) {
-        if (!o.woke && pvpLive() && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
+        if (!o.woke && declared() && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
           o.woke = true; spawnPirates(2 + Math.round((1 - st.sys.sec) * 3), o.pos, 'op', 160);
           _acx.radio('OVERWATCH', 'Syndicate outpost has you on scope. They\'re launching.', true);
         }
@@ -14147,7 +14149,7 @@
                fireInt: 2.3 - t * 1.4, fireDmg: Math.round(7 + t * 32), fireSpd: 40 + t * 28, fireSpread: 0.3 - t * 0.16, tierName: 'PIRATES' };
     }
     function spawnPirates(n, at, siteId, spread) {
-      if (!CAMP && !pvpLive()) return;                      // peaceful: pirates leave you alone
+      if (!CAMP && !declared()) return;                     // peaceful: pirates leave you alone
       for (var i = 0; i < n; i++) {
         spawnEnemy();
         var e = enemies[enemies.length - 1];
@@ -14307,6 +14309,7 @@
       setTimeout(function() {
         enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
         eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+        clearAllies(); botCount = 0;
         enterSystem(g.to, from);
         gameState = 'playing';
         dom.fade.style.opacity = '0';
@@ -14415,7 +14418,7 @@
         if (!st.fullT || t - st.fullT > 2500) { st.fullT = t; msg('CARGO HOLD FULL', 'kill'); _acx.radio('NAV', 'Hold is full. Dock and sell before you take more.'); }
         return false;
       }
-      if (pvpLive()) value = Math.round(value * PVP_LOOT);
+      if (declared()) value = Math.round(value * PVP_LOOT);
       save.cargo.push({ n: name, v: value }); persist();
       msg('+ ' + name.toUpperCase(), 'hit');
       return true;
@@ -14450,8 +14453,8 @@
             if (s.hack >= 1 && loot('Encrypted data core', Math.round((450 + Math.random() * 450) * mult()))) finish(s);
           } else s.hack = Math.max(0, s.hack - dt * 0.08);
         } else {
-          if (!s.triggered && d < 520 && !pvpLive()) st.denPeace = s;
-          if (!s.triggered && d < 520 && pvpLive()) {
+          if (!s.triggered && d < 520 && !declared()) st.denPeace = s;
+          if (!s.triggered && d < 520 && declared()) {
             s.triggered = true;
             spawnPirates(3 + Math.round((1 - st.sys.sec) * 4), s.pos, s.id, 160);
             _acx.radio('OVERWATCH', 'Pirate den is waking up. Clear them out and the cache is yours.', true);
@@ -14632,9 +14635,17 @@
     ];
     var myLegion;                                  // undefined until the server says; null = not chosen yet
     var pvp = { on: false, offAt: 0, local: false };
+    // The lobby's war: live once PVP_MIN pilots there have declared (server decides)
+    var PVP_MIN = 4, LOBBY_SLOTS = 16, BOT_ALLY_MAX = 4, BOT_FOE_MAX = 10, BOT_RESPAWN_MS = 12000;
+    function noWar() { return { live: false, declared: 0, need: PVP_MIN, humans: 1, legions: [0, 0, 0] }; }
+    var war = noWar(), botNext = 0, botCount = 0;
+    var BOT_NAMES = ['Kestrel', 'Onyx', 'Vandal', 'Rook', 'Sable', 'Jinx', 'Halberd', 'Wisp', 'Cinder', 'Talon', 'Mako', 'Quill', 'Ferro', 'Lark', 'Brand', 'Zephyr', 'Nyx', 'Corvid'];
     var PVP_OFF_MS = 10000, PVP_HIT_R = 8, PVP_LOOT = 1.5;
     function legionOf(i) { return i === null || i === undefined ? null : LEGIONS[i] || null; }
-    function pvpLive() { return !CAMP && pvp.on; }
+    // Declared: pirates come for you and loot pays more (solo or offline too).
+    // Live war (PVP_MIN pilots declared): other players and AI legion pilots as well.
+    function declared() { return !CAMP && pvp.on; }
+    function pvpLive() { return !CAMP && pvp.on && war.live; }
     function sameLegion(a, b) { return a !== null && a !== undefined && a === b; }
 
     function legionPicker() {
@@ -14682,18 +14693,84 @@
       pvp.on = on; pvp.offAt = on && offIn ? performance.now() + offIn : 0;
       if (on && !was) {
         msg('PvP DECLARED', 'kill'); _buzz(40);
-        _acx.radio('OVERWATCH', 'Weapons hot. Rival legions and pirates can engage you now. Loot pays half again.', true);
+        if (war.live) _acx.radio('OVERWATCH', 'You\'re in the war. Rival legions, their AI pilots and pirates can engage you now. Loot pays half again.', true);
+        else _acx.radio('OVERWATCH', 'Weapons hot: pirates will come for you now, and loot pays half again. Pilot-versus-pilot starts once ' + PVP_MIN + ' pilots in this system have declared.', true);
       } else if (on && offIn) msg('STANDING DOWN IN ' + Math.ceil(offIn / 1000) + 's');
       else if (!on && was) {
         msg('PEACEFUL', 'hit');
         _acx.radio('OVERWATCH', 'You\'re flagged peaceful. Nobody can touch you out here.');
-        // Pirates break off and jump out
-        if (!CAMP) {
-          enemies.forEach(function(e) { explode(e.position, 0x8fe4ff, 10); disposeGroup(e); scene.remove(e); }); enemies = [];
-          eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
-        }
+        // Pirates and AI pilots break off and jump out
+        if (!CAMP) clearHostiles();
       }
       pvpBadge(true);
+    }
+    function clearHostiles() {
+      enemies.forEach(function(e) { explode(e.position, 0x8fe4ff, 10); disposeGroup(e); scene.remove(e); }); enemies = [];
+      eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
+      clearAllies();
+      botCount = 0;
+    }
+    function clearBots() {
+      for (var i = enemies.length - 1; i >= 0; i--) if (enemies[i].userData.exBot) { explode(enemies[i].position, 0x8fe4ff, 10); disposeGroup(enemies[i]); scene.remove(enemies[i]); enemies.splice(i, 1); }
+      clearAllies(); botCount = 0;
+    }
+    function clearAllies() {
+      allies.forEach(function(a) { disposeGroup(a); scene.remove(a); }); allies = [];
+      allyBullets.forEach(function(b) { scene.remove(b.mesh); }); allyBullets = [];
+    }
+    function onWar(m) {
+      var was = war.live;
+      war = { live: !!m.live, declared: m.declared | 0, need: m.need || PVP_MIN, humans: m.humans || 1, legions: m.legions || [0, 0, 0] };
+      if (war.live && !was && pvp.on) {
+        msg('WAR IS ON', 'kill'); _buzz(60); botNext = 0;
+        _acx.radio('OVERWATCH', war.declared + ' pilots declared. The war is live: AI pilots are filling the empty slots. Watch your six.', true);
+      } else if (!war.live && was) {
+        clearBots();
+        if (pvp.on) { msg('WAR PAUSED · ' + war.declared + '/' + war.need + ' DECLARED'); _acx.radio('OVERWATCH', 'Not enough pilots declared to keep the war going. The legion pilots are breaking off; pirates are still out there.'); }
+      }
+      pvpBadge(true);
+    }
+    // How many AI pilots each legion gets: the empty lobby slots, shared out so
+    // the legions end up as even as possible. Yours fly with you, the rest hunt you.
+    function botPlan() {
+      var free = Math.max(0, LOBBY_SLOTS - war.humans), size = war.legions.slice(), bots = [0, 0, 0];
+      for (var k = 0; k < free; k++) {
+        var lo = 0;
+        for (var i = 1; i < 3; i++) if (size[i] + bots[i] < size[lo] + bots[lo]) lo = i;
+        bots[lo]++;
+      }
+      var mine = myLegion === null || myLegion === undefined ? -1 : myLegion, ally = 0, foe = 0;
+      bots.forEach(function(n, i) { if (i === mine) ally += n; else foe += n; });
+      return { ally: Math.min(BOT_ALLY_MAX, ally), foe: Math.min(BOT_FOE_MAX, foe), foeLegions: [0, 1, 2].filter(function(i) { return i !== mine && bots[i] > 0; }) };
+    }
+    function botName() { return BOT_NAMES[Math.floor(Math.random() * BOT_NAMES.length)]; }
+    function spawnBot(ally, legion) {
+      var dir = tv.set(Math.random() - 0.5, (Math.random() - 0.5) * 0.3, Math.random() - 0.5).normalize();
+      if (ally) {
+        var used = allies.map(function(a) { return a.userData.allyIdx; }), idx = [0, 1, 2, 3].filter(function(i) { return used.indexOf(i) < 0; })[0];
+        if (idx === undefined) return;
+        spawnAlly(idx);
+        var a = allies[allies.length - 1];
+        a.position.copy(camera.position).addScaledVector(dir, 40 + Math.random() * 30);
+        a.userData.exBot = true; a.userData.legion = legion; a.userData.name = a.userData.voiceName = botName();
+      } else {
+        spawnEnemy();
+        var e = enemies[enemies.length - 1];
+        e.position.copy(camera.position).addScaledVector(dir, 450 + Math.random() * 300);
+        e.userData.exBot = true; e.userData.legion = legion; e.userData.voiceName = botName();
+      }
+    }
+    function tickBots() {
+      if (!pvpLive()) return;
+      var now = performance.now(), na = 0, nf = 0;
+      allies.forEach(function(a) { if (a.userData.exBot) na++; });
+      enemies.forEach(function(e) { if (e.userData.exBot) nf++; });
+      if (na + nf < botCount) botNext = Math.max(botNext, now + BOT_RESPAWN_MS);   // one went down: reinforcements later
+      botCount = na + nf;
+      if (now < botNext || gameState !== 'playing') return;
+      var plan = botPlan();
+      if (na < plan.ally) { spawnBot(true, myLegion); botCount++; botNext = now + 350; }
+      else if (nf < plan.foe) { spawnBot(false, plan.foeLegions[nf % plan.foeLegions.length]); botCount++; botNext = now + 350; }
     }
     var badgeKey = '';
     function pvpBadge(force) {
@@ -14701,16 +14778,17 @@
       if (CAMP || !st) { el.style.display = 'none'; return; }
       var L = legionOf(myLegion), left = pvp.offAt ? Math.max(0, Math.ceil((pvp.offAt - performance.now()) / 1000)) : 0;
       if (pvp.local && pvp.offAt && left <= 0) { setPvp(false, 0); return; }
-      var k = (L ? L.name : '') + pvp.on + left + hasTouchScreen;
+      var k = (L ? L.name : '') + pvp.on + left + hasTouchScreen + war.live + war.declared;
       if (!force && k === badgeKey) return;
       badgeKey = k;
       el.className = pvp.on ? 'war' : 'peace';
       el.innerHTML = (L ? '<span class="exp-leg" style="color:' + L.col + '">' + L.name + '</span>' : '') +
-        (pvp.on ? (pvp.offAt ? '⚔ STANDING DOWN ' + left + 's' : '⚔ PvP DECLARED' + (hasTouchScreen ? '  ·  TAP TO STAND DOWN' : '  ·  [P] STAND DOWN'))
+        (pvp.on ? (pvp.offAt ? '⚔ STANDING DOWN ' + left + 's'
+                  : (war.live ? '⚔ WAR · ' + war.declared + ' DECLARED' : net.on ? '⚔ DECLARED · PvP AT ' + war.declared + '/' + war.need : '⚔ PvP DECLARED') + (hasTouchScreen ? '  ·  TAP TO STAND DOWN' : '  ·  [P] STAND DOWN'))
                 : '☮ PEACEFUL' + (hasTouchScreen ? '  ·  TAP TO DECLARE PvP' : '  ·  [P] DECLARE PvP'));
       el.style.display = '';
     }
-    function canFight(s) { return pvp.on && s.pvp && !sameLegion(myLegion, s.legion); }
+    function canFight(s) { return pvp.on && war.live && s.pvp && !sameLegion(myLegion, s.legion); }
     var hitAcc = {}, hitT = 0;
     function pvpBullets(dt) {
       if (!pvp.on || !net.on || racing()) return;
@@ -14829,7 +14907,7 @@
       setTimeout(function() { if (st && !net.on) { localTask(); renderNav(true); } }, t);
     }
     function payTask(base, mine, solver) {
-      var v = Math.round(base * mult() * (pvpLive() ? PVP_LOOT : 1));
+      var v = Math.round(base * mult() * (declared() ? PVP_LOOT : 1));
       chips += v; save.earned += v; saveProgress(); persist();
       if (mine) msg('TASK DONE  ·  +' + v + ' ✦', 'kill');
       else { msg('LEGION SHARE  ·  +' + v + ' ✦', 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips.'); }
@@ -15014,6 +15092,7 @@
     function netOk() { return _loggedIn && !_guest; }
     function netJoin(sysIdx) {
       clearPeers(); clearRace();
+      war = noWar();
       net.sys = sysIdx;
       if (!netOk()) return;
       net.on = true; net.you = 0;
@@ -15111,6 +15190,25 @@
         if (el.textContent !== txt) el.textContent = txt;
         el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
         el.style.display = '';
+      });
+      // AI pilots in a war carry tags too
+      if (war.live) [allies, enemies].forEach(function(list, foeList) {
+        list.forEach(function(b) {
+          var ud = b.userData; if (!ud.exBot) return;
+          tv.copy(b.position); tv.y += 3.2; tv.project(rc);
+          if (tv.z > 1 || Math.abs(tv.x) > 1.02 || Math.abs(tv.y) > 1.02) return;
+          var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
+          used++;
+          var Lg = legionOf(ud.legion), cls = 'pvp-tag ' + (foeList ? 'foe' : 'pilot');
+          if (el.className !== cls) el.className = cls;
+          var col = foeList || !Lg ? '' : Lg.col;
+          if (el.style.color !== col) el.style.color = col;
+          var nm = ud.ai ? ud.ai.name : (ud.voiceName || ud.name || 'Pilot');
+          var d = b.position.distanceTo(camera.position), txt = 'AI · ' + nm + (Lg ? ' · ' + Lg.name.split(' ')[0] : '') + (d > 60 ? '  ' + fmtDist(d) : '');
+          if (el.textContent !== txt) el.textContent = txt;
+          el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
+          el.style.display = '';
+        });
       });
       for (var i = used; i < labelPool.length; i++) labelPool[i].style.display = 'none';
     }
@@ -15311,6 +15409,7 @@
       if (m.on && pvp.on && !sameLegion(myLegion, s.legion)) _acx.radio('OVERWATCH', s.name + ' has declared PvP. Hostile.', true);
     });
     _net.on('ex_hurt', function(m) { if (net.on) onHurt(m); });
+    _net.on('ex_war', function(m) { if (net.on && st && !CAMP) onWar(m); });
     _net.on('ex_legion', function(m) { var s = net.peers[m.nid]; if (net.on && s) s.legion = m.legion; });
     _net.on('ex_killfeed', function(m) { if (net.on && !CAMP) _acx.radio('COMBAT', m.by ? m.by + ' destroyed ' + m.victim + '.' : m.victim + ' was destroyed.'); });
     _net.on('ex_kill_prize', function(m) {
@@ -15327,7 +15426,7 @@
       dropTask(m.id); renderNav(true);
     });
     _net.on('pz_reward', function(m) { if (net.on && st && !CAMP) payTask(m.chips, !!m.you, String(m.solver || '')); });
-    _net.on('_close', function() { if (!net.on) return; if (pvp.on && !CAMP) { pvp.local = true; setPvp(false, 0); } clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
+    _net.on('_close', function() { if (!net.on) return; if (!CAMP && war.live) { war = noWar(); clearBots(); } if (pvp.on && !CAMP) { pvp.local = true; setPvp(false, 0); } clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
 
     // ── Public ─────────────────────────────────────────────────────────────
     return {
@@ -15368,6 +15467,7 @@
         netLeave();
         persist();
         marketLoop(false);
+        clearAllies(); war = noWar();
         if (E('ex-legion')) E('ex-legion').remove();
         pvp = { on: false, offAt: 0, local: false };
         if (E('ex-pvp')) E('ex-pvp').style.display = 'none';
@@ -15426,7 +15526,7 @@
         if (CAMP) tickCamp(dt, now);
         tickSites(dt, now);
         tickLore(dt, now);
-        if (!CAMP) { tickTasks(dt, now); tickMining(dt); pvpBullets(dt); pvpBadge(false); }
+        if (!CAMP) { tickTasks(dt, now); tickMining(dt); pvpBullets(dt); tickBots(); pvpBadge(false); }
         netTick(dt);
         tickHud();
         raceHud();
@@ -15443,7 +15543,7 @@
           return;
         }
         if (net.on && _net.isReady()) _net.send({ type: 'ex_died' });
-        hitAcc = {};
+        hitAcc = {}; clearAllies(); botCount = 0;
         if (pvp.on && (pvp.local || !net.on)) setPvp(false, 0);
         var lost = save.cargo.length;
         save.cargo = []; persist();
@@ -15458,7 +15558,7 @@
       // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
       voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
-      _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp }; },
+      _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp, war: war, bots: { ally: allies.filter(function(a) { return a.userData.exBot; }).length, foe: enemies.filter(function(e) { return e.userData.exBot; }).length }, plan: botPlan() }; },
       _togglePvp: function() { togglePvp(); },
       _tasks: function() { return Object.keys(tasks).map(function(k) { var T = tasks[k]; return { id: T.id, type: T.type, pos: T.pos.toArray(), solved: T.solved, order: T.order, beacons: T.beacons && T.beacons.map(function(b) { return b.pos.toArray(); }), rings: T.rings && T.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), src: T.src && T.src.toArray() }; }); },
       _ore: function() { return belt && belt.ore ? belt.ore.filter(function(R) { return R.g; }).map(function(R) { return { pos: [R.x, R.y, R.z], r: R.r, ore: R.ore.k, left: R.left, need: R.need }; }) : []; },

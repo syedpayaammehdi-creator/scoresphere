@@ -18,7 +18,9 @@ const { cleanBuild, cleanSkin } = require('./skin.js');
 // and share puzzle rewards.
 //
 // PvP: exploration is peaceful. A pilot who declares PvP can shoot, and be shot
-// by, other declared pilots from other legions. Standing down takes effect
+// by, other declared pilots from other legions, but only once at least PVP_MIN
+// pilots in the lobby have declared (the lobby's "war" is live). Clients fill the
+// empty lobby slots with AI pilots while the war is on. Standing down takes effect
 // PVP_OFF_MS after the request, and never within PVP_COMBAT_MS of a fight.
 // Hits are reported by the shooter and checked here (both declared, same
 // lobby, in range, damage capped per second); the victim reports its death.
@@ -46,6 +48,7 @@ const RACE_MAX_SPEED = 160;       // m/s: afterburner on the fastest build is ~9
 const PRIZE = 300;
 const PRIZE_GAP_MS = 3 * 60000;
 const LEGIONS = 3;
+const PVP_MIN = 4;                // declared pilots a lobby needs before anyone can fight
 const PVP_OFF_MS = 10000;         // standing down takes this long...
 const PVP_COMBAT_MS = 15000;      // ...and can't finish within this long of a hit
 const HIT_RANGE = 1500;           // m: farther than any gun reaches
@@ -110,6 +113,7 @@ function createExplore(deps) {
     fillPuzzles(L);
     m.out({ type: 'ex_hello', you: m.nid, sys: sys, peers: others, hz: SNAP_HZ, legion: m.legion, pz: Array.from(L.pz.values()).map(pzPublic) });
     toLobby(L, { type: 'ex_peer', peer: peer(m) }, m);
+    L.warKey = null; warCheck(L);
     return m.nid;
   }
 
@@ -122,7 +126,7 @@ function createExplore(deps) {
     m.lobby.members.forEach(function (o) { if (o.invite && o.invite.to === m.nid) o.invite = null; });
     m.lobby.members.delete(m.nid);
     if (!m.lobby.members.size) lobbies.delete(m.lobby.key);
-    else toLobby(m.lobby, { type: 'ex_gone', nid: m.nid });
+    else { toLobby(m.lobby, { type: 'ex_gone', nid: m.nid }); warCheck(m.lobby); }
   }
 
   // msg: { p:[x,y,z], q:[x,y,z,w], v:[x,y,z], d: docked }
@@ -272,10 +276,25 @@ function createExplore(deps) {
     if (!m) return false;
     m.legion = legionOf(legion);
     toLobby(m.lobby, { type: 'ex_legion', nid: m.nid, legion: m.legion });
+    warCheck(m.lobby);
     return true;
   }
 
   // ── PvP ──
+  function warOf(L) {
+    let declared = 0; const legions = new Array(LEGIONS).fill(0);
+    L.members.forEach(function (o) { if (pvpOn(o)) declared++; if (o.legion !== null) legions[o.legion]++; });
+    return { type: 'ex_war', live: declared >= PVP_MIN, declared: declared, need: PVP_MIN, humans: L.members.size, legions: legions };
+  }
+  // Tell the lobby when the war starts/stops, or its head-count changes
+  function warCheck(L) {
+    if (!L || !L.members.size) return;
+    const w = warOf(L), key = [w.live, w.declared, w.humans].concat(w.legions).join(',');
+    if (key === L.warKey) return;
+    L.warKey = key; L.war = w.live;
+    toLobby(L, w);
+  }
+  function warLive(m) { return !!(m && m.lobby.war); }
   function setPvp(id, on) {
     const m = members.get(id);
     if (!m) return false;
@@ -284,6 +303,7 @@ function createExplore(deps) {
       if (!pvpOn(m)) { m.pvp = { on: true, at: t, lastHit: 0, offAt: 0 }; toLobby(m.lobby, { type: 'ex_pvp', nid: m.nid, on: true }); }
       else m.pvp.offAt = 0;                              // changed their mind: stay declared
       m.out({ type: 'ex_pvp', nid: m.nid, on: true, you: true });
+      warCheck(m.lobby);
       return true;
     }
     if (!pvpOn(m)) return false;
@@ -292,7 +312,7 @@ function createExplore(deps) {
     return true;
   }
   function offDelay(m, t) { return Math.max(0, Math.max(m.pvp.offAt, m.pvp.lastHit + PVP_COMBAT_MS) - t); }
-  function standDown(m) { m.pvp = null; toLobby(m.lobby, { type: 'ex_pvp', nid: m.nid, on: false }); m.out({ type: 'ex_pvp', nid: m.nid, on: false, you: true }); }
+  function standDown(m) { m.pvp = null; toLobby(m.lobby, { type: 'ex_pvp', nid: m.nid, on: false }); m.out({ type: 'ex_pvp', nid: m.nid, on: false, you: true }); warCheck(m.lobby); }
 
   // shooter reports a hit on pilot `to`
   function hit(id, msg) {
@@ -301,7 +321,7 @@ function createExplore(deps) {
     const o = m.lobby.members.get(msg.to | 0);
     const dmg = Number(msg.dmg);
     if (!o || o === m || !isFinite(dmg) || dmg <= 0) return false;
-    if (!pvpOn(m) || !pvpOn(o)) return false;
+    if (!pvpOn(m) || !pvpOn(o) || !warLive(m)) return false;
     if (m.legion !== null && m.legion === o.legion) return false;
     if (!m.st || !o.st || m.docked || o.docked || m.race || o.race) return false;
     if (dist(m.st.p, o.st.p) > HIT_RANGE) return false;
@@ -383,10 +403,11 @@ function createExplore(deps) {
   }
 
   return { join, leave, state, challenge, answer, ring, quit, tick, setPvp, setLegion, hit, died, solve,
+           war: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? warOf(L) : null; },
            puzzles: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? Array.from(L.pz.values()).map(pzPublic) : []; },
            has: function (id) { return members.has(id); },
            lobbySize: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? L.members.size : 0; } };
 }
 
 module.exports = { createExplore, SNAP_HZ, LOBBY_MAX, RINGS, RING_R, PRIZE, PRIZE_GAP_MS, COUNTDOWN_MS, CHALLENGE_RANGE,
-  LEGIONS, PVP_OFF_MS, PVP_COMBAT_MS, KILL_PRIZE, PZ_ACTIVE, PZ_PRIZE, PZ_SOLVE_R, PZ_SHARE_R, PZ_MIN_MS };
+  LEGIONS, PVP_MIN, PVP_OFF_MS, PVP_COMBAT_MS, KILL_PRIZE, PZ_ACTIVE, PZ_PRIZE, PZ_SOLVE_R, PZ_SHARE_R, PZ_MIN_MS };

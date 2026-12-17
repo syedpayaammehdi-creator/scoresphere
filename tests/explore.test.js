@@ -180,6 +180,15 @@ test('a reconnect replaces the old ship instead of leaving a ghost', function ()
 // ── Legions, PvP, shared puzzles ──
 const X = require('../server/explore.js');
 
+// Two more declared pilots (legion 2) so a lobby reaches PVP_MIN
+function fill(s, sys) {
+  ['x', 'y'].forEach(function (id, i) {
+    s.inbox[id] = [];
+    s.ex.join({ id: id, user: id, name: id, sys: sys || 0, legion: 2, out: function (m) { s.inbox[id].push(m); } });
+    s.at(id, [3000 + i * 10, 0, 0]); s.ex.setPvp(id, true);
+  });
+}
+
 test('pvp: peaceful until both declare; same legion can never hit', function () {
   const s = setup();
   s.inbox.a = []; s.inbox.b = []; s.inbox.c = [];
@@ -191,6 +200,9 @@ test('pvp: peaceful until both declare; same legion can never hit', function () 
   s.ex.setPvp('a', true);
   assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), false);          // b hasn't declared
   s.ex.setPvp('b', true); s.ex.setPvp('c', true);
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), false);         // 3 declared: war not live
+  fill(s);
+  assert.strictEqual(s.last('a', 'ex_war').live, true);
   assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 50 }), true);
   assert.strictEqual(s.last('b', 'ex_hurt').dmg, 50);
   assert.strictEqual(s.ex.hit('a', { to: nc, dmg: 50 }), false);          // legion-mate
@@ -207,8 +219,8 @@ test('pvp: standing down waits, and waits longer after a fight', function () {
   const nb = s.ex.join({ id: 'b', user: 'b', name: 'B', sys: 0, legion: 1, out: function (m) { s.inbox.b.push(m); } });
   s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, out: function (m) { s.inbox.a.push(m); } });
   s.at('a', [0, 0, 0]); s.at('b', [100, 0, 0]);
-  s.ex.setPvp('a', true); s.ex.setPvp('b', true);
-  s.ex.hit('a', { to: nb, dmg: 10 });
+  s.ex.setPvp('a', true); s.ex.setPvp('b', true); fill(s);
+  assert.strictEqual(s.ex.hit('a', { to: nb, dmg: 10 }), true);
   s.ex.setPvp('a', false);
   s.clock.add(X.PVP_OFF_MS + 100); s.ex.tick();
   assert.strictEqual(s.last('a', 'ex_pvp').on, true);                     // still in combat
@@ -254,8 +266,27 @@ test('legion picked mid-session reaches the lobby and protects legion-mates', fu
   s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, out: function (m) { s.inbox.a.push(m); } });
   const nc = s.ex.join({ id: 'c', user: 'c', name: 'C', sys: 0, legion: null, out: function (m) { s.inbox.c.push(m); } });
   s.at('a', [0, 0, 0]); s.at('c', [50, 0, 0]);
-  s.ex.setPvp('a', true); s.ex.setPvp('c', true);
+  s.ex.setPvp('a', true); s.ex.setPvp('c', true); fill(s);
   s.ex.setLegion('c', 0);
   assert.strictEqual(s.last('a', 'ex_legion').legion, 0);
   assert.strictEqual(s.ex.hit('a', { to: nc, dmg: 50 }), false);
+});
+
+test('war: needs PVP_MIN declared pilots; ends when one stands down; head-count is shared', function () {
+  const s = setup();
+  const ids = ['p', 'q', 'r', 't'], nids = {};
+  ids.forEach(function (id, i) { s.inbox[id] = []; nids[id] = s.ex.join({ id: id, user: id, name: id, sys: 4, legion: i % 2, out: function (m) { s.inbox[id].push(m); } }); s.at(id, [i * 30, 0, 0]); });
+  assert.strictEqual(X.PVP_MIN, 4);
+  assert.deepStrictEqual(s.last('p', 'ex_war').legions, [2, 2, 0]);
+  assert.strictEqual(s.last('p', 'ex_war').humans, 4);
+  ids.slice(0, 3).forEach(function (id) { s.ex.setPvp(id, true); });
+  assert.strictEqual(s.last('t', 'ex_war').live, false);
+  assert.strictEqual(s.last('t', 'ex_war').declared, 3);
+  assert.strictEqual(s.ex.hit('p', { to: nids.q, dmg: 10 }), false);
+  s.ex.setPvp('t', true);
+  assert.strictEqual(s.last('t', 'ex_war').live, true);
+  assert.strictEqual(s.ex.hit('p', { to: nids.q, dmg: 10 }), true);
+  s.ex.leave('r');                                                       // a declared pilot leaves: back to 3
+  assert.strictEqual(s.last('p', 'ex_war').live, false);
+  assert.strictEqual(s.ex.hit('p', { to: nids.q, dmg: 10 }), false);
 });
