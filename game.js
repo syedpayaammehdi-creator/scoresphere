@@ -271,9 +271,10 @@
     { id:'seeker',  name:'SEEKER',   size:'H', cost:32000, rarity:'legendary',
       desc:'Homing beam that locks on and curves onto its target.',
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
-    { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'exotic',
-      desc:'Three charges of a slow plasma orb that shreds everything near its path.',
-      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:160, spd:65, col:0x9900ff, heat:0, area:20, pierce:true } },   // was dmg 55, spd 28
+    { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'legendary',
+      desc:'Three charges of a plasma orb that tears a wide path through everything it passes, then detonates on the first ship it touches.',
+      // dmg = burn per second inside the 40m path; the pass hit, contact blast and splash are below (ORB_*)
+      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:3000, spd:65, col:0x9900ff, heat:0, area:40 } },   // was dmg 160 (exotic), path 20m
   ];
 
   var ABILITIES = {
@@ -321,6 +322,8 @@
     return Math.round((1500 + part.cost * 0.12) * (toLevel - 1) / 100) * 100;
   }
 
+  // Singularity: flat and huge, because a ship is only in the orb's path for a moment
+  var ORB_PASS = 2500, ORB_BLAST = 6000, ORB_SPLASH = 4000, ORB_SPLASH_R = 45, ORB_TOUCH_R = 9, ORB_BOSS = 0.25;
   // Single-target damage per second while the trigger is held (no heat limit)
   function weaponBurst(w) {
     switch (w.style) {
@@ -332,7 +335,9 @@
       case 'flak-50':     return 50 * w.dmg / w.rate * 0.3;   // a wide cone: ~30% of the pellets land at fighting range
       case 'revoker':     return 1.5 * w.dmg / (2 * w.maxRange / w.spd); // the return pass doesn't always connect
       case 'venom-burst': return 2 * (w.dmg + w.dot * 5);
-      case 'plasma-orb':  return 3 * 7 * w.dmg / 3;
+      // Singularity is scored like any legendary heavy gun (its flat pass/blast/splash
+      // are deliberately outside the score, so equipping it doesn't make the campaign tougher)
+      case 'plasma-orb':  return w.dmg * 0.22;
     }
     var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
@@ -352,10 +357,11 @@
       case 'missile':     return 1.4 * w.dmg;
       case 'revoker':     return weaponBurst(w);
       case 'venom-burst': return (w.dmg + w.dot * 5) / CHARGE_RECHARGE;
-      case 'plasma-orb':  return 7 * w.dmg / CHARGE_RECHARGE;
+      case 'plasma-orb':  return w.dmg * 0.09;
     }
     return 0;
   }
+
 
   // Special weapons own single-instance state (beam meshes, lock-on, charges,
   // the missile launcher), so a ship can carry at most one of them.
@@ -7944,7 +7950,6 @@
     _muzzleFlash(wep.col, 16, 38, 160);
   }
 
-  var ORB_PASS_VS_ECLIPSE = 1.15;
   function _firePlasmaOrb() {
     if (wep.useCharges) {
       if (venomCharges <= 0) return;
@@ -7954,16 +7959,15 @@
     }
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(wep.dmg * _chMods.playerDmgMult)) : wep.dmg;
-    // the pass: each ship the orb reaches takes one railgun-class hit, a bit
-    // more than an Eclipse shot, since it's only near the orb for a split second
-    var ecl = WEAPONS.filter(function(x) { return x.id === 'railgun'; })[0];
-    var passDmg = Math.round((ecl ? ecl.wep.dmg : 280) * ORB_PASS_VS_ECLIPSE * (actualDmg / (wep.dmg || 1)));
+    // pass / blast / splash follow the same per-part scaling as the burn (actualDmg / base)
+    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1);
+    var passDmg = Math.round(ORB_PASS * k);
     var m = new THREE.Mesh(_getPlasmaGeo(4.5), _getPlasmaMat(wep.col));
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
     scene.add(m);
     pBullets.push({
       mesh: m, dir: _fwd.clone(), life: 4.5, spd: wep.spd,
-      dmg: actualDmg, pierce: true, pierced: 0, passDmg: passDmg, passed: [],
+      dmg: actualDmg, pierce: false, pierced: 0, passDmg: passDmg, passed: [], blastDmg: Math.round(ORB_BLAST * k), splashDmg: Math.round(ORB_SPLASH * k),
       area: wep.area, col: wep.col,
       isPlasma: true, isPlasmOrb: true,
       crit: 0, stun: 0, critMult: 2,
@@ -11157,35 +11161,44 @@
         }
       }
 
-      // Plasma orb: continuous 20-unit area path damage while travelling
+      // Plasma orb: a wide (area) path that burns everything in it, a big hit on
+      // each ship it first reaches, and it detonates on the first ship it touches
       if (b.isPlasmOrb) {
         b.mesh.scale.setScalar(1 + 0.12 * Math.sin(_demoT * 4 + i)); // subtle pulse
+        var orbR = b.area || 40, touched = false;
         for (var jo = enemies.length-1; jo >= 0; jo--) {
-          if (b.mesh.position.distanceTo(enemies[jo].position) < 20) {
-            if (b.passed.indexOf(enemies[jo]) < 0) {                  // first contact: the big hit
-              b.passed.push(enemies[jo]);
-              enemies[jo].userData.hp -= (b.passDmg || 0) * _dmgScale() * _markMul(enemies[jo]);
-              explode(enemies[jo].position, b.col, 26);
-            }
-            enemies[jo].userData.hp -= b.dmg * dt * _dmgScale() * _markMul(enemies[jo]);
-            flashShield(enemies[jo]);
-            if (enemies[jo].userData.hp <= 0) killEnemy(jo);
+          var eo = enemies[jo], od = b.mesh.position.distanceTo(eo.position);
+          if (od >= orbR) continue;
+          var bf = eo.userData.isBoss ? ORB_BOSS : 1;
+          if (b.passed.indexOf(eo) < 0) {                              // first reach: the pass hit
+            b.passed.push(eo);
+            eo.userData.hp -= (b.passDmg || 0) * bf * _dmgScale() * _markMul(eo);
+            explode(eo.position, b.col, 26);
           }
+          eo.userData.hp -= b.dmg * dt * bf * _dmgScale() * _markMul(eo);
+          flashShield(eo);
+          if (od < ORB_TOUCH_R + (eo.userData.isBoss ? 25 : 0)) { touched = true; b.hitTarget = eo; }
+          if (eo.userData.hp <= 0) killEnemy(jo);
         }
+        if (touched) b.life = 0;                                        // detonate below
       }
 
       if (b.life <= 0) {
         if (b.isMissile) explode(b.mesh.position, b.col, 12);
         if (b.isRevoker) _revokerActive = false;
         if (b.isPlasmOrb) {
+          // Detonation (on contact, or at the end of its flight): the ship it hit takes
+          // the blast, everything within ORB_SPLASH_R takes the splash
           var spPos = b.mesh.position.clone();
-          explode(spPos, b.col, 90);
-          _sfxExplosion(false);
+          explode(spPos, b.col, 120);
+          _pulseFx(spPos, ORB_SPLASH_R, b.col, 0.5);
+          _sfxExplosion(true);
           for (var ks = enemies.length-1; ks >= 0; ks--) {
-            if (spPos.distanceTo(enemies[ks].position) < 20) {
-              enemies[ks].userData.hp -= b.dmg * 5 * _dmgScale() * _markMul(enemies[ks]);
-              if (enemies[ks].userData.hp <= 0) killEnemy(ks);
-            }
+            var ek = enemies[ks];
+            if (ek !== b.hitTarget && spPos.distanceTo(ek.position) >= ORB_SPLASH_R + (ek.userData.isBoss ? 25 : 0)) continue;
+            ek.userData.hp -= (ek === b.hitTarget ? b.blastDmg : b.splashDmg) * (ek.userData.isBoss ? ORB_BOSS : 1) * _dmgScale() * _markMul(ek);
+            flashShield(ek);
+            if (ek.userData.hp <= 0) killEnemy(ks);
           }
         }
         scene.remove(b.mesh); pBullets.splice(i,1); continue;
@@ -17167,8 +17180,7 @@
       _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       _firePlasmaOrb(); wep = keep;
       var b = pBullets[pBullets.length - 1];
-      var ecl = WEAPONS.filter(function(x) { return x.id === 'railgun'; })[0];
-      return b && b.isPlasmOrb ? { spd: b.spd, dmg: b.dmg, life: b.life, pass: b.passDmg, eclipse: ecl.wep.dmg } : null;
+      return b && b.isPlasmOrb ? { spd: b.spd, dmg: b.dmg, life: b.life, pass: b.passDmg, blast: b.blastDmg, splash: b.splashDmg, area: b.area, pierce: b.pierce, rarity: w.rarity } : null;
     },
     // a standard player missile launched 30 m from enemy i, locked on to it
     pMissile: function(i) {
