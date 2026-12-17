@@ -273,8 +273,8 @@
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
     { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'legendary',
       desc:'Three charges of a plasma orb that tears a wide path through everything it passes, then detonates on the first ship it touches.',
-      // dmg = burn per second inside the 40m path; the pass hit, contact blast and splash are below (ORB_*)
-      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:3000, spd:65, col:0x9900ff, heat:0, area:40 } },   // was dmg 160 (exotic), path 20m
+      // damage is a share of the target's hull (ORB_*); dmg only rates it for build power
+      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:1000, spd:65, col:0x9900ff, heat:0, area:40 } },   // was dmg 3000 (Dec 2026: too much), before that 160 exotic
   ];
 
   var ABILITIES = {
@@ -322,8 +322,11 @@
     return Math.round((1500 + part.cost * 0.12) * (toLevel - 1) / 100) * 100;
   }
 
-  // Singularity: flat and huge, because a ship is only in the orb's path for a moment
-  var ORB_PASS = 2500, ORB_BLAST = 6000, ORB_SPLASH = 4000, ORB_SPLASH_R = 45, ORB_TOUCH_R = 9, ORB_BOSS = 0.25;
+  // Singularity: shares of the target's hull, like missiles. A direct hit (pass +
+  // ~0.5s of burn + contact blast) takes about 45%; the splash takes 20% around it.
+  // Bosses take a sliver of each (ORB_BOSS), as they do from missiles.
+  var ORB_PASS = 0.10, ORB_BURN = 0.15, ORB_BLAST = 0.28, ORB_SPLASH = 0.20, ORB_SPLASH_R = 45, ORB_TOUCH_R = 9, ORB_BOSS = 0.05;
+  function _orbHull(e) { var ud = e.userData; return (ud.isRemote ? 270 : (ud.maxHp || ud.hp || 100)) * (ud.isBoss ? ORB_BOSS : 1); }
   // Single-target damage per second while the trigger is held (no heat limit)
   function weaponBurst(w) {
     switch (w.style) {
@@ -337,7 +340,7 @@
       case 'venom-burst': return 2 * (w.dmg + w.dot * 5);
       // Singularity is scored like any legendary heavy gun (its flat pass/blast/splash
       // are deliberately outside the score, so equipping it doesn't make the campaign tougher)
-      case 'plasma-orb':  return w.dmg * 0.22;
+      case 'plasma-orb':  return w.dmg * 0.66;
     }
     var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
@@ -357,7 +360,7 @@
       case 'missile':     return 1.4 * w.dmg;
       case 'revoker':     return weaponBurst(w);
       case 'venom-burst': return (w.dmg + w.dot * 5) / CHARGE_RECHARGE;
-      case 'plasma-orb':  return w.dmg * 0.09;
+      case 'plasma-orb':  return w.dmg * 0.27;
     }
     return 0;
   }
@@ -7959,15 +7962,15 @@
     }
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(wep.dmg * _chMods.playerDmgMult)) : wep.dmg;
-    // pass / blast / splash follow the same per-part scaling as the burn (actualDmg / base)
-    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1);
-    var passDmg = Math.round(ORB_PASS * k);
+    // hull shares: part level and challenge modifiers still count (actualDmg / base), and overdrive
+    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1) * (_abActive('overdrive') ? 1.35 : 1);
+    var passDmg = ORB_PASS * k;
     var m = new THREE.Mesh(_getPlasmaGeo(4.5), _getPlasmaMat(wep.col));
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
     scene.add(m);
     pBullets.push({
       mesh: m, dir: _fwd.clone(), life: 4.5, spd: wep.spd,
-      dmg: actualDmg, pierce: false, pierced: 0, passDmg: passDmg, passed: [], blastDmg: Math.round(ORB_BLAST * k), splashDmg: Math.round(ORB_SPLASH * k),
+      dmg: actualDmg, pierce: false, pierced: 0, passDmg: passDmg, passed: [], burn: ORB_BURN * k, blastDmg: ORB_BLAST * k, splashDmg: ORB_SPLASH * k,
       area: wep.area, col: wep.col,
       isPlasma: true, isPlasmOrb: true,
       crit: 0, stun: 0, critMult: 2,
@@ -11169,13 +11172,13 @@
         for (var jo = enemies.length-1; jo >= 0; jo--) {
           var eo = enemies[jo], od = b.mesh.position.distanceTo(eo.position);
           if (od >= orbR) continue;
-          var bf = eo.userData.isBoss ? ORB_BOSS : 1;
+          var hull = _orbHull(eo);
           if (b.passed.indexOf(eo) < 0) {                              // first reach: the pass hit
             b.passed.push(eo);
-            eo.userData.hp -= (b.passDmg || 0) * bf * _dmgScale() * _markMul(eo);
+            eo.userData.hp -= b.passDmg * hull * _markMul(eo);
             explode(eo.position, b.col, 26);
           }
-          eo.userData.hp -= b.dmg * dt * bf * _dmgScale() * _markMul(eo);
+          eo.userData.hp -= b.burn * dt * hull * _markMul(eo);
           flashShield(eo);
           if (od < ORB_TOUCH_R + (eo.userData.isBoss ? 25 : 0)) { touched = true; b.hitTarget = eo; }
           if (eo.userData.hp <= 0) killEnemy(jo);
@@ -11196,7 +11199,7 @@
           for (var ks = enemies.length-1; ks >= 0; ks--) {
             var ek = enemies[ks];
             if (ek !== b.hitTarget && spPos.distanceTo(ek.position) >= ORB_SPLASH_R + (ek.userData.isBoss ? 25 : 0)) continue;
-            ek.userData.hp -= (ek === b.hitTarget ? b.blastDmg : b.splashDmg) * (ek.userData.isBoss ? ORB_BOSS : 1) * _dmgScale() * _markMul(ek);
+            ek.userData.hp -= (ek === b.hitTarget ? b.blastDmg : b.splashDmg) * _orbHull(ek) * _markMul(ek);
             flashShield(ek);
             if (ek.userData.hp <= 0) killEnemy(ks);
           }
