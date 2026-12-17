@@ -2118,9 +2118,13 @@
       box.querySelector('.np-title').textContent = t[1];
       var src = box.querySelector('.np-src'); src.href = t[3]; src.textContent = '\u201c' + t[1] + '\u201d';
     }
+    // On touch screens during a match it's a slim, untouchable banner at the top,
+    // clear of the sticks and fire buttons; the full box with links is on the menus
+    function inPlay() { return hasTouchScreen && !!INGAME[gameState]; }
     function showBox(ms) {
       var t = cur(); if (!box || !t) return;
-      fillBox(t); box.classList.add('show');
+      fillBox(t); box.classList.toggle('np-play', inPlay()); box.classList.add('show');
+      if (inPlay() && ms) ms = Math.min(ms, 5000);
       boxT = ms ? performance.now() + ms : Infinity;
     }
     function hideBox() { if (box) box.classList.remove('show'); boxT = 0; }
@@ -2143,6 +2147,7 @@
     function refreshBtn() { if (btn) btn.textContent = musicOff() ? 'Music: off' : 'Music: on'; label(); }
     function tick() {
       if (boxT && boxT !== Infinity && performance.now() > boxT) hideBox();
+      if (box && box.classList.contains('show') && box.classList.contains('np-play') !== inPlay()) box.classList.toggle('np-play', inPlay());
       var w = want(), dt = 0.1;
       if (w && w !== list) pending = w;
       if (w && !el) { start(w); pending = null; }
