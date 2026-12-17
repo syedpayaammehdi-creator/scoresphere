@@ -273,7 +273,7 @@
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
     { id:'singularity', name:'SINGULARITY', size:'H', cost:34000, rarity:'exotic',
       desc:'Three charges of a slow plasma orb that shreds everything near its path.',
-      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:55, spd:28, col:0x9900ff, heat:0, area:20, pierce:true } },
+      wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:160, spd:65, col:0x9900ff, heat:0, area:20, pierce:true } },   // was dmg 55, spd 28
   ];
 
   var ABILITIES = {
@@ -464,12 +464,12 @@
   var TIER_DATA = [
     { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600 },
     { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, hp:0.55, backup:2 },   // were far too spongy; radio for 2 wingmen when critical
-    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc },
-    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff },
-    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff },
-    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff },
-    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044 },
-    { maxLvl:199, name:'OMEGA ELITE',    col:0xddaa00, emit:0x443300, fireCol:0xffee00 },
+    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc, backup:2 },
+    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff, backup:2 },
+    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff, backup:3 },
+    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff, backup:3 },
+    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044, backup:3 },
+    { maxLvl:199, name:'OMEGA ELITE',    col:0xddaa00, emit:0x443300, fireCol:0xffee00, backup:3 },
   ];
 
   function getTier(lvl) {
@@ -7903,7 +7903,7 @@
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
     scene.add(m);
     pBullets.push({
-      mesh: m, dir: _fwd.clone(), life: 5.5, spd: wep.spd,
+      mesh: m, dir: _fwd.clone(), life: 4.5, spd: wep.spd,
       dmg: actualDmg, pierce: true, pierced: 0,
       area: wep.area, col: wep.col,
       isPlasma: true, isPlasmOrb: true,
@@ -13742,8 +13742,11 @@
       if (!duel) return [];
       return [duel.e].concat(duel.backup || []).filter(function(e) { return e && enemies.indexOf(e) >= 0; });
     }
-    var BACKUP_CALL = ['Need backup! Any Marauder on this channel, converge on me!', 'Wings, wings! I\'ve got an Imperial on me, get over here!',
-                       'Mayday to Marauder net, I\'m going down, bring guns!'];
+    // {T} = the tier, e.g. "Marauder"; machine tiers get machine traffic
+    var BACKUP_CALL = ['Need backup! Any {T} on this channel, converge on me!', 'Wings, wings! I\'ve got an Imperial on me, get over here!',
+                       'Mayday to {T} net, I\'m going down, bring guns!'];
+    var BACKUP_CALL_MACHINE = ['Hull integrity critical. Requesting reinforcement.', 'Unit compromised. All {T} units, converge on this position.',
+                               'Target exceeds threat model. Summoning wing.'];
     // A tier with `backup` radios for wingmen once its hull goes critical (<= 25%):
     // they warp in from the far side and join the fight
     function callBackup() {
@@ -13751,16 +13754,18 @@
       var tier = getTier(d.lvl), ud = d.e.userData;
       if (!tier.backup || !ud.maxHp || ud.hp > ud.maxHp * 0.25) return;
       d.called = true; d.backup = [];
-      _acx.radio('INTERCEPT · ' + (d.voice || tier.name), BACKUP_CALL[Math.floor(Math.random() * BACKUP_CALL.length)], true, 'enemy');
+      var tName = tier.name.toLowerCase().replace(/\b\w/g, function(c) { return c.toUpperCase(); });
+      var calls = /SHADOW BLADE/.test(tier.name) ? BACKUP_CALL_MACHINE : BACKUP_CALL;
+      _acx.radio('INTERCEPT · ' + (d.voice || tier.name), calls[Math.floor(Math.random() * calls.length)].replace('{T}', tName), true, 'enemy');
       var away = new THREE.Vector3().subVectors(d.e.position, camera.position);
       if (away.lengthSq() < 1) away.set(0, 0, -1);
       away.normalize();
       for (var k = 0; k < tier.backup; k++) {
         spawnEnemy();
         var b = enemies[enemies.length - 1];
-        var side = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar((k ? 1 : -1) * 260);
-        b.position.copy(d.e.position).addScaledVector(away, 650).add(side);
-        b.position.y += (k ? 60 : -60);
+        var side = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar([-260, 260, 0, 0][k % 4]);
+        b.position.copy(d.e.position).addScaledVector(away, 650 + (k >= 2 ? 200 : 0)).add(side);
+        b.position.y += [-60, 60, 140, -140][k % 4];
         b.userData.hp = b.userData.maxHp = Math.round(b.userData.maxHp * 0.6);   // wingmen, not another ace
         b.userData.voiceName = tier.name.charAt(0) + tier.name.slice(1).toLowerCase() + ' wing ' + (k + 1);
         d.backup.push(b);
@@ -16540,6 +16545,15 @@
       return n; },
     allyNear: function() { allies.forEach(function(a, i) { a.position.copy(camera.position).add(new THREE.Vector3(i * 8 - 12, 5, 20)); }); },
     // test-only: launch an enemy missile from camera + (dx,dy,dz); stick(x,y,hiG,boost) holds the stick
+    // fire one Singularity orb straight ahead (whatever gun is fitted); returns the orb's stats
+    orb: function() {
+      var keep = wep, w = WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0];
+      wep = w.wep; venomCharges = Math.max(1, venomCharges);
+      _fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
+      _firePlasmaOrb(); wep = keep;
+      var b = pBullets[pBullets.length - 1];
+      return b && b.isPlasmOrb ? { spd: b.spd, dmg: b.dmg, life: b.life } : null;
+    },
     // a standard player missile launched 30 m from enemy i, locked on to it
     pMissile: function(i) {
       var e = enemies[i || 0]; if (!e) return false;
