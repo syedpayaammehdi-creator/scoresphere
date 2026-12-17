@@ -110,3 +110,17 @@ test('an old account that already has a cloud save gets no account-age windfall'
   assert.strictEqual(out.ok, false);
   assert.ok(r.sc.checkMain(prev, Object.assign({}, prev, { chips: 5000 + 30000, campaignBestLevel: 11 }), null, created).ok);
 });
+
+test('artifacts: earned at a normal pace pass; a big jump or a bad value is refused', function () {
+  const { ART_BURST } = require('../server/savecheck.js');
+  const r = rig(), created = r.now() - 3600e3;
+  let out = r.sc.checkMain(START, Object.assign({}, START, { artifacts: 3, t: 2 }), null, created);
+  assert.ok(out.ok, JSON.stringify(out));
+  const ac = out.ac, prev = Object.assign({}, START, { artifacts: 3 });
+  r.adv(30e3);
+  assert.ok(r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: 6 }), ac, created).ok);
+  const big = r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: 3 + ART_BURST * 20 }), ac, created);
+  assert.strictEqual(big.ok, false); assert.strictEqual(big.severe, true);
+  assert.strictEqual(r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: -1 }), ac, created).reason, 'artifacts out of range');
+  assert.strictEqual(r.sc.checkMain(prev, Object.assign({}, prev, { artifacts: 2.5 }), ac, created).ok, false);
+});

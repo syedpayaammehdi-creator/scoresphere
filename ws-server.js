@@ -596,9 +596,11 @@ function handle(socket, raw) {
       send(socket, { type: 'save_data', data: publicSave(saves[socket._user]) });
       break;
     case 'save_put': {
-      const t = Date.now();                          // at most one upload per second per socket
-      if (t - (socket._saveT || 0) < 1000) break;
-      socket._saveT = t;
+      if (!SAVE_PARTS[msg.part]) break;
+      const t = Date.now();                          // at most one upload per second per socket, per save part
+      socket._saveT = socket._saveT || {};           // (main + explore often save together: one mustn't drop the other)
+      if (t - (socket._saveT[msg.part] || 0) < 1000) break;
+      socket._saveT[msg.part] = t;
       if (!SAVE_PARTS[msg.part] || !msg.data || typeof msg.data !== 'object' || Array.isArray(msg.data)) break;
       const json = JSON.stringify(msg.data);
       if (json.length > SAVE_MAX_BYTES) break;

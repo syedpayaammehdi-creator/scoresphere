@@ -458,6 +458,10 @@
     #hud { position:fixed; top:0; left:0; width:100%; height:100%; pointer-events:none; z-index:20; display:none; }
     #hud-score   { position:absolute; top:18px; right:28px; color:#00eeff; font-size:20px; text-shadow:0 0 10px #00eeff; letter-spacing:2px; }
     #hud-chips   { position:absolute; top:52px; right:28px; color:#ffd700; font-size:14px; text-shadow:0 0 8px #ffd700; letter-spacing:2px; }
+    #hud-art     { display:none; position:absolute; top:72px; right:28px; color:#c9a8ff; font-size:14px; letter-spacing:2px; font-family: var(--cond, 'Barlow Condensed'), sans-serif; font-weight:600; }
+    body.explore:not(.journey) #hud-art { display:block; }
+    body.touch #hud-art { right: var(--tc-hud-r, 80px); }
+    .art-num { color:#c9a8ff; }
     #hud-wave    { position:absolute; top:18px; left:50%; transform:translateX(-50%); color:#ffffff55; font-size:13px; letter-spacing:4px; }
     #hud-enemies { position:absolute; top:18px; left:28px; color:#ff8800; font-size:13px; text-shadow:0 0 8px #ff8800; line-height:1.9; letter-spacing:1px; }
     #hud-hp      { position:absolute; bottom:68px; left:28px; width:210px; }
@@ -1624,6 +1628,7 @@
         <div id="home-rank"></div>
         <div class="pc-stats">
           <div><span class="pc-label">Credits</span><span id="home-chips"></span></div>
+          <div><span class="pc-label">Artifacts</span><span id="home-artifacts" class="art-num"></span></div>
           <div><span class="pc-label">Best run</span><span id="home-hs"></span></div>
         </div>
       </div>
@@ -1808,7 +1813,7 @@
   <div id="hangar-screen" class="screen">
     <div class="hangar-header">
       <div class="hangar-title">⬡ WORKSHOP</div>
-      <div class="hangar-chips-display">CHIPS: <span id="hangar-chips-val">0</span></div>
+      <div class="hangar-chips-display">CHIPS: <span id="hangar-chips-val">0</span> <span class="art-num" title="Artifacts: earned by completing puzzles in exploration">· ❖ <span id="hangar-art-val">0</span></span></div>
     </div>
     <div id="ws-body">
       <div id="ws-left">
@@ -2014,6 +2019,7 @@
   <div id="hud">
     <div id="hud-score">SCORE: <span id="sv">0</span></div>
     <div id="hud-chips">✦ <span id="chips-val">0</span></div>
+    <div id="hud-art" title="Artifacts">❖ <span id="art-val">0</span></div>
     <div id="hud-wave"><span id="hud-wave-label">WAVE</span> <span id="wv">1</span></div>
     <div id="hud-enemies">ENEMIES: <span id="ev">0</span><br>KILLS: <span id="kv">0</span></div>
 

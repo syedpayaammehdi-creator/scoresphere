@@ -17,6 +17,9 @@
 // best legitimate player. Small overshoots are just refused; blatant ones are
 // reported as tampering.
 
+const ART_RATE = 1 / 15;        // Artifacts (exploration puzzles) per second: one per 15s...
+const ART_BURST = 40;           // ...with up to this many banked
+const MAX_ARTIFACTS = 1e7;
 const CHIP_RATE = 500;          // chips per second of server time (30k/min)
 const CHIP_BURST = 250000;      // one sale of a full 16-slot cargo hold in a 0.0-security system (~180k)
 const LVL_EVERY = 10000;        // ms per campaign level
@@ -48,6 +51,7 @@ function createSaveCheck(opts) {
   function badShape(d) {
     if (!d || typeof d !== 'object' || Array.isArray(d)) return 'not an object';
     if (d.chips !== undefined && !(typeof d.chips === 'number' && isFinite(d.chips) && d.chips >= 0 && d.chips <= MAX_CHIPS)) return 'chips out of range';
+    if (d.artifacts !== undefined && !isInt(d.artifacts, 0, MAX_ARTIFACTS)) return 'artifacts out of range';
     if (d.campaignBestLevel !== undefined && !isInt(d.campaignBestLevel, 0, MAX_LEVEL)) return 'campaign level out of range';
     if (d.skillRating !== undefined && !(typeof d.skillRating === 'number' && d.skillRating >= 0 && d.skillRating <= 100)) return 'skill rating out of range';
     if (d.ownedParts !== undefined) {
@@ -88,21 +92,26 @@ function createSaveCheck(opts) {
       // filling since signup (an old local save may arrive all at once). Already has
       // a cloud save (from before this check existed): just a normal full bucket.
       const since = prev ? 0 : Math.max(0, t - (created || t));
-      a = { t: t, chips: CHIP_BURST + since / 1000 * CHIP_RATE, lvl: LVL_BURST + since / LVL_EVERY };
+      a = { t: t, chips: CHIP_BURST + since / 1000 * CHIP_RATE, lvl: LVL_BURST + since / LVL_EVERY, art: ART_BURST + since / 1000 * ART_RATE };
     } else {
+      if (typeof a.art !== 'number') a.art = ART_BURST;               // allowance from before Artifacts existed
       const dt = Math.max(0, t - a.t);
       a.chips = Math.min(CHIP_BURST, a.chips + dt / 1000 * CHIP_RATE);
       a.lvl = Math.min(LVL_BURST, a.lvl + dt / LVL_EVERY);
+      a.art = Math.min(ART_BURST, a.art + dt / 1000 * ART_RATE);
       a.t = t;
     }
     const base = prev && !badShape(prev) ? prev : { chips: 0, campaignBestLevel: 0, ownedParts: starterParts() };
     const gain = ((+next.chips || 0) - (+base.chips || 0)) + Math.max(0, partsValue(next.ownedParts) - partsValue(base.ownedParts));
     const lvlGain = (next.campaignBestLevel || 0) - (base.campaignBestLevel || 0);
+    const artGain = (next.artifacts || 0) - (base.artifacts || 0);
     if (gain > a.chips) return { ok: false, reason: 'chips gained too fast', severe: gain > a.chips * 10 + 500000, detail: { gain: Math.round(gain), allowed: Math.round(a.chips) } };
     if (lvlGain > a.lvl) return { ok: false, reason: 'campaign levels gained too fast', severe: lvlGain > a.lvl + 20, detail: { levels: lvlGain, allowed: Math.floor(a.lvl) } };
+    if (artGain > a.art) return { ok: false, reason: 'artifacts gained too fast', severe: artGain > a.art * 10 + 200, detail: { gain: artGain, allowed: Math.floor(a.art) } };
     a.chips -= Math.max(0, gain);
+    a.art -= Math.max(0, artGain);
     a.lvl -= Math.max(0, lvlGain);
-    if (!ac || typeof ac.t !== 'number') { a.chips = Math.min(a.chips, CHIP_BURST); a.lvl = Math.min(a.lvl, LVL_BURST); }
+    if (!ac || typeof ac.t !== 'number') { a.chips = Math.min(a.chips, CHIP_BURST); a.lvl = Math.min(a.lvl, LVL_BURST); a.art = Math.min(a.art, ART_BURST); }
     return { ok: true, ac: a };
   }
 
@@ -111,4 +120,4 @@ function createSaveCheck(opts) {
   return { checkMain: checkMain, badShape: badShape, partsValue: partsValue, fresh: fresh };
 }
 
-module.exports = { createSaveCheck, CHIP_RATE, CHIP_BURST, LVL_EVERY, LVL_BURST };
+module.exports = { createSaveCheck, CHIP_RATE, CHIP_BURST, LVL_EVERY, LVL_BURST, ART_RATE, ART_BURST };

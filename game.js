@@ -1398,6 +1398,17 @@
   var gameMode   = 'survival'; // 'survival'|'campaign'
   var score = 0, kills = 0, wave = 1;
   var chips = 0;
+  var artifacts = 0;        // exploration currency: earned by completing puzzles out in the systems
+  var ART_SYM = '❖';
+  function _artUi() {
+    var t = artifacts.toLocaleString();
+    ['home-artifacts', 'hangar-art-val', 'art-val'].forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = t; });
+  }
+  // Earn Artifacts (exploration puzzles only)
+  function gainArtifacts(n) {
+    n = Math.max(0, Math.floor(n)); if (!n) return;
+    artifacts += n; saveProgress(); _artUi();
+  }
   var ownedParts = {};      // part id -> level (1..MAX_PART_LEVEL); owning a weapon allows any number of copies
   var build = null;         // { hull, core, wings, engine, weapons:[left id, right id] }
   var skin = {};            // paint job (see PAINT_*); {} = factory colours
@@ -2383,6 +2394,7 @@
       }
     }
     chips             = typeof d.chips === 'number'             ? d.chips             : 0;
+    artifacts         = typeof d.artifacts === 'number' && d.artifacts >= 0 ? Math.floor(d.artifacts) : 0;
     _skillRating      = typeof d.skillRating === 'number'       ? d.skillRating       : 50;
     campaignBestLevel = typeof d.campaignBestLevel === 'number' ? d.campaignBestLevel : 0;
     _trainingProgress = Array.isArray(d.trainingProgress)       ? d.trainingProgress  : [];
@@ -2403,7 +2415,7 @@
   function saveProgress(keepT) {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
-        chips: chips, ownedParts: ownedParts, build: build, skin: skin,
+        chips: chips, artifacts: artifacts, ownedParts: ownedParts, build: build, skin: skin,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
         t: keepT !== undefined ? keepT : Date.now(),
@@ -4530,6 +4542,7 @@
 
   function renderHangar() {
     hangarChips.textContent = chips.toLocaleString();
+    _artUi();
     _renderPreview();
     _renderSchematic();
     _renderStats();
@@ -10407,6 +10420,7 @@
     var top = getHS();
     homeHsEl.textContent    = top.length ? top[0].toLocaleString() : '—';
     homeChipsEl.textContent = chips.toLocaleString();
+    _artUi();
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
@@ -10521,6 +10535,7 @@
     ev.textContent          = enemies.length;
     kv.textContent          = kills;
     chipsHudEl.textContent  = chips.toLocaleString();
+    _artUi();
 
     document.getElementById('hud-wave-label').textContent = gameMode === 'campaign' ? 'LEVEL' : 'WAVE';
 
@@ -13169,11 +13184,11 @@
       lo.done = true;
       save.relics = (save.relics || []).concat([L.relic.id]);
       var reward = Math.round(3000 * mult());
-      chips += reward; saveProgress();
+      chips += reward; gainArtifacts(ART_VAULT);
       explode(lo.vault.mesh.position, 0xffd36a, 30);
       scene.remove(lo.vault.mesh); lo.vault = null;
       persist();
-      msg('ARTIFACT: ' + L.relic.name.toUpperCase() + '  ·  +' + reward + ' ✦', 'kill');
+      msg('RELIC: ' + L.relic.name.toUpperCase() + '  ·  +' + reward + ' ✦  +' + ART_VAULT + ' ' + ART_SYM, 'kill');
       _acx.radio('ARTIFACT', L.relic.name + '. ' + L.relic.text);
       if (save.relics.length === LORE_SYS.length && !save.archive) {
         save.archive = true; chips += 25000; saveProgress(); persist();
@@ -14048,7 +14063,7 @@
       var s = st.sys, S = s.J, nx = nextLvl(), n = S.b - S.a + 1, left = huntersLeft();
       E('exs-title').textContent = S.cp + '  ·  CHECKPOINT';
       E('exs-sub').innerHTML = esc(S.name) + ' · <span style="color:#ffd65a">' + S.day + ' — ' + S.tier + '</span>';
-      E('exs-chips').textContent = '✦ ' + chips.toLocaleString();
+      E('exs-chips').textContent = '✦ ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
       var fit = _shipFit();
       E('exs-diag').innerHTML = [['HULL', 'REPAIRED · ' + Math.round(maxHp)], ['MISSILES', 'RESTOCKED'], ['CHECKPOINT', 'SAVED'], ['SHIP POWER', '×' + fit.r.toFixed(2)]]
         .map(function(r) { return '<div class="exs-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
@@ -14363,7 +14378,7 @@
       var s = st.sys;
       E('exs-title').textContent = st.station ? st.station.name.toUpperCase() : s.name;
       E('exs-sub').innerHTML = s.name + ' · <span style="color:' + secCol(s.sec) + '">SEC ' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
-      E('exs-chips').textContent = '✦ ' + chips.toLocaleString();
+      E('exs-chips').textContent = '✦ ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
       renderCargo(); renderMarket(); marketLoop(true); legionPicker();
       E('exs-ups').innerHTML = Object.keys(UP).map(function(k) {
         var u = UP[k], l = save.up[k], next = l < 2 ? u.cost[l + 1] : 0;
@@ -14773,20 +14788,29 @@
         spawnEnemy();
         var e = enemies[enemies.length - 1];
         e.position.copy(camera.position).addScaledVector(dir, 450 + Math.random() * 300);
-        e.userData.exBot = true; e.userData.legion = legion; e.userData.voiceName = botName();
+        // Rival legion pilots fly like wingmen do (not like pirates), so wars are even
+        var rs = _roleStats(ALLY_BASE, _randRole(), 0xff4a3a), u = e.userData;
+        u.hp = u.maxHp = rs.hp; u.speed = rs.speed; u.fireInt = rs.fireInt; u.fireDmg = rs.fireDmg;
+        u.fireSpd = rs.fireSpd; u.fireSpread = rs.fireSpread;
+        u.exBot = true; u.legion = legion; u.voiceName = botName();
       }
     }
+    // Each bot that goes down holds its slot for BOT_RESPAWN_MS; the rest fill straight away
+    var botDown = { ally: [], foe: [] }, botSeen = { ally: 0, foe: 0 };
     function tickBots() {
-      if (!pvpLive()) return;
-      var now = performance.now(), na = 0, nf = 0;
-      allies.forEach(function(a) { if (a.userData.exBot) na++; });
-      enemies.forEach(function(e) { if (e.userData.exBot) nf++; });
-      if (na + nf < botCount) botNext = Math.max(botNext, now + BOT_RESPAWN_MS);   // one went down: reinforcements later
-      botCount = na + nf;
+      if (!pvpLive()) { botSeen.ally = botSeen.foe = 0; botDown.ally = []; botDown.foe = []; return; }
+      var now = performance.now(), n = { ally: 0, foe: 0 };
+      allies.forEach(function(a) { if (a.userData.exBot) n.ally++; });
+      enemies.forEach(function(e) { if (e.userData.exBot) n.foe++; });
+      ['ally', 'foe'].forEach(function(k) {
+        for (var d = n[k]; d < botSeen[k]; d++) botDown[k].push(now);
+        botDown[k] = botDown[k].filter(function(t) { return now - t < BOT_RESPAWN_MS; });
+      });
+      botSeen.ally = n.ally; botSeen.foe = n.foe; botCount = n.ally + n.foe;
       if (now < botNext || gameState !== 'playing') return;
       var plan = botPlan();
-      if (na < plan.ally) { spawnBot(true, myLegion); botCount++; botNext = now + 350; }
-      else if (nf < plan.foe) { spawnBot(false, plan.foeLegions[nf % plan.foeLegions.length]); botCount++; botNext = now + 350; }
+      if (n.ally + botDown.ally.length < plan.ally) { spawnBot(true, myLegion); botSeen.ally++; botNext = now + 350; }
+      else if (n.foe + botDown.foe.length < plan.foe) { spawnBot(false, plan.foeLegions[n.foe % plan.foeLegions.length]); botSeen.foe++; botNext = now + 350; }
     }
     var badgeKey = '';
     function pvpBadge(force) {
@@ -14849,6 +14873,7 @@
     var TASK_COLS = [[0xff4a4a, 'RED'], [0x3fb8ff, 'BLUE'], [0x5dff9c, 'GREEN'], [0xffd65a, 'GOLD']];
     var TASK_NAME = { seq: 'BEACON RUN', align: 'RING LOCK', tune: 'RESONANCE' };
     var TASK_PAY = 500, LOCAL_ACTIVE = 3, localSeq = 1;
+    var ART_TASK = 3, ART_SHARE = 1, ART_VAULT = 10;          // Artifacts: solver, legion-mate nearby, a lore vault
     var tasks = {};
     function clearAt(p, rad) {
       for (var i = 0; i < rocks.length; i++) { var k = rocks[i]; if (Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < k.r + rad) return false; }
@@ -14923,10 +14948,10 @@
       setTimeout(function() { if (st && !net.on) { localTask(); renderNav(true); } }, t);
     }
     function payTask(base, mine, solver) {
-      var v = Math.round(base * mult() * (declared() ? PVP_LOOT : 1));
-      chips += v; save.earned += v; saveProgress(); persist();
-      if (mine) msg('TASK DONE  ·  +' + v + ' ✦', 'kill');
-      else { msg('LEGION SHARE  ·  +' + v + ' ✦', 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips.'); }
+      var v = Math.round(base * mult() * (declared() ? PVP_LOOT : 1)), a = mine ? ART_TASK : ART_SHARE;
+      chips += v; save.earned += v; persist(); gainArtifacts(a);
+      if (mine) msg('TASK DONE  ·  +' + v + ' ✦  +' + a + ' ' + ART_SYM, 'kill');
+      else { msg('LEGION SHARE  ·  +' + v + ' ✦  +' + a + ' ' + ART_SYM, 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips and ' + a + (a > 1 ? ' artifacts.' : ' artifact.')); }
     }
     function tickTasks(dt, now) {
       var cp = camera.position;
@@ -15576,6 +15601,7 @@
       _sight: function() { return sightRange(); },
       _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp, war: war, bots: { ally: allies.filter(function(a) { return a.userData.exBot; }).length, foe: enemies.filter(function(e) { return e.userData.exBot; }).length }, plan: botPlan() }; },
       _togglePvp: function() { togglePvp(); },
+      _fakeWar: function(m) { pvp.on = true; onWar(Object.assign({ live: true, declared: 4, need: 4, humans: 4, legions: [2, 1, 1] }, m || {})); },
       _tasks: function() { return Object.keys(tasks).map(function(k) { var T = tasks[k]; return { id: T.id, type: T.type, pos: T.pos.toArray(), solved: T.solved, order: T.order, beacons: T.beacons && T.beacons.map(function(b) { return b.pos.toArray(); }), rings: T.rings && T.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), src: T.src && T.src.toArray() }; }); },
       _ore: function() { return belt && belt.ore ? belt.ore.filter(function(R) { return R.g; }).map(function(R) { return { pos: [R.x, R.y, R.z], r: R.r, ore: R.ore.k, left: R.left, need: R.need }; }) : []; },
       _chunks: function() { return chunks.length; },
