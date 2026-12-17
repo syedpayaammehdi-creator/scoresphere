@@ -4302,12 +4302,12 @@
       rows.push('OUTPUT <b>' + _pct(p.output) + '</b> · COOLING <b>' + _pct(p.output) + '</b> · HEAT <b>' + _pct(1 / p.output) + '</b>');
       rows.push('ABILITY COOLDOWN <b>' + (Math.round(ab.cd * p.output * p.output / m * 10) / 10) + 's</b>');
     } else if (p.kind === 'hull') {
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · MASS <b>' + p.mass.toFixed(2) + '</b>' +
+      rows.push('HP <b>' + _fmt(p.hp * m) + '</b> · MASS <b>' + p.mass.toFixed(2) + '</b>' +
         (p.evade ? ' · EVASION <b>+' + _pct(p.evade) + '</b>' : ''));
     } else if (p.kind === 'wings') {
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
+      rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
     } else if (p.kind === 'engine') {
-      rows.push('HULL <b>' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
+      rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
       rows.push('HEAVE <b>' + _pct(p.heave) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
     } else {
       var w = {}; for (var k in p.wep) w[k] = p.wep[k];
@@ -4360,8 +4360,12 @@
 
   function _renderStats() {
     var c = compileBuild(build, _partLevel), ab = ABILITIES[c.ability];
+    // your HP is the hull plus the wings plus the thrusters
+    function partHp(id) { var q = PART_BY_ID[id]; return q ? q.hp * partMult(_partLevel(id)) : 0; }
+    var hH = partHp(build.hull || 'frame'), hW = partHp(build.wings), hE = partHp(build.engine);
     document.getElementById('ws-stats').innerHTML =
-      '<div class="ws-stat"><span>HULL</span><b>' + _fmt(c.hp) + '</b></div>' +
+      '<div class="ws-stat ws-stat-wide"><span>HP</span><b>' + _fmt(c.hp) + '</b></div>' +
+      '<div class="ws-stat-sub">hull ' + _fmt(hH) + ' + wings ' + _fmt(hW) + ' + thrusters ' + _fmt(hE) + '</div>' +
       '<div class="ws-stat"><span>BURST DPS</span><b>' + _fmt(c.burst) + '</b></div>' +
       '<div class="ws-stat"><span>SUSTAINED DPS</span><b>' + _fmt(c.sustained) + '</b></div>' +
       '<div class="ws-stat"><span>MASS</span><b>' + c.mass.toFixed(2) + '</b></div>' +
