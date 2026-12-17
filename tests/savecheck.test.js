@@ -151,3 +151,37 @@ test('ranks: old level saves migrate at equal power; a rank-up must be paid in a
   out = r.sc.checkMain(earned, Object.assign({}, earned, { artifacts: 0, ownedParts: Object.assign({}, earned.ownedParts, { frame: 7 }) }), ac, created);
   assert.ok(out.ok, JSON.stringify(out));
 });
+
+test('sprays: unlocks must be paid; a bundle counts once; unowned premium paint is refused', function () {
+  const { SPRAY_BURST } = require('../server/savecheck.js');
+  const r = rig(), created = r.now() - 3600e3;
+  const base = Object.assign({}, START, { sprays: 0, unlocks: {}, t: 1 });
+  let out = r.sc.checkMain(base, Object.assign({}, base, { sprays: 3, t: 2 }), null, created);
+  assert.ok(out.ok, JSON.stringify(out));
+  let ac = out.ac;
+  const has3 = Object.assign({}, base, { sprays: 3 });
+  // a premium livery for free (no sprays spent): refused, and big ones are tampering
+  const free = r.sc.checkMain(has3, Object.assign({}, has3, { unlocks: { 'liv:GLITCH': 1, 'liv:DRAGONFIRE': 1, 'liv:VOID WALKER': 1 } }), ac, created);
+  assert.strictEqual(free.ok, false); assert.match(free.reason, /sprays/); assert.strictEqual(free.severe, false);
+  const huge = r.sc.checkMain(has3, Object.assign({}, has3, { sprays: 3 + SPRAY_BURST * 40 }), ac, created);
+  assert.strictEqual(huge.ok, false); assert.strictEqual(huge.severe, true);
+  // earn 40 over time, then buy GOLD RUSH (40, chrome + crown): fine, and its items may be worn
+  r.adv(3600e3);
+  const rich = Object.assign({}, base, { sprays: 40 });
+  out = r.sc.checkMain(has3, rich, ac, created); assert.ok(out.ok, JSON.stringify(out)); ac = out.ac;
+  const gold = { hull: '#d4a62a', finish: 'chrome', emblem: 'crown' };
+  out = r.sc.checkMain(rich, Object.assign({}, rich, { sprays: 0, unlocks: { 'liv:GOLD RUSH': 1 }, skin: gold }), ac, created);
+  assert.ok(out.ok, JSON.stringify(out));
+  // wearing a premium pattern that isn't owned: refused (not flagged)
+  const worn = r.sc.checkMain(rich, Object.assign({}, rich, { skin: { pattern: 'galaxy' } }), ac, created);
+  assert.strictEqual(worn.ok, false); assert.strictEqual(worn.severe, false);
+  // free library items need no unlock; unknown keys are refused
+  assert.ok(!r.sc.badShape(Object.assign({}, rich, { skin: { pattern: 'camo', emblem: 'planet', finish: 'gloss' } })));
+  assert.match(r.sc.badShape(Object.assign({}, rich, { unlocks: { 'pat:nope': 1 } })), /unknown cosmetic/);
+  // prestige wraps: expensive, and wearing one unbought is refused
+  assert.ok(P.spraysValue({ 'wrap:horizon': 1 }) >= 400);
+  assert.match(r.sc.badShape(Object.assign({}, rich, { skin: { wrap: 'horizon' } })), /unknown cosmetic in skin wrap:horizon/);
+  assert.ok(!r.sc.badShape(Object.assign({}, rich, { unlocks: { 'wrap:horizon': 1 }, skin: { wrap: 'horizon' } })));
+  // bundle math: buying a livery and one of its items separately never counts more than paid
+  assert.strictEqual(P.spraysValue({ 'liv:GOLD RUSH': 1, 'fin:chrome': 1 }), P.spraysValue({ 'liv:GOLD RUSH': 1 }));
+});

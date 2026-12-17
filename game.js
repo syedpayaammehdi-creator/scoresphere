@@ -481,6 +481,66 @@
     // Buying gets steeper with rarity: a full legendary set is weeks of play, not days
     CORES.concat(WINGS, ENGINES, HULLS, WEAPONS).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
   }());
+
+  // ── Sprays: premium cosmetics. Looks only: nothing here touches stats. ──
+  // Items are 'fin:' finishes, 'pat:' textured patterns, 'emb:' wing emblems and
+  // 'nose:' nose art. A premium livery is a bundle: buying it ('liv:NAME')
+  // unlocks every premium item it uses, for 75% of their total.
+  var SPRAY_COST = {
+    'fin:chrome': 40, 'fin:candy': 30, 'fin:neon': 60, 'fin:stealth': 25,
+    'pat:hex': 30, 'pat:circuit': 40, 'pat:scales': 45, 'pat:lightning': 45, 'pat:galaxy': 60,
+    'pat:damascus': 50, 'pat:marble': 35, 'pat:weathered': 25, 'pat:glitch': 40,
+    'emb:phoenix': 20, 'emb:dragon': 25, 'emb:crown': 15, 'emb:wolf': 20, 'emb:viper': 15, 'emb:comet': 10, 'emb:eye': 15, 'emb:atom': 10,
+    'nose:tribal': 20, 'nose:storm': 20, 'nose:comet': 15, 'nose:fangs': 25,
+  };
+  // Prestige Wraps: animated artworks that cover the whole ship. Sprays only, and
+  // expensive. A wrap is the entire skin: it can't be painted over or edited.
+  var PRESTIGE_WRAPS = {
+    stream:  { name: 'DATASTREAM',      cost: 400, trim: '#3dff8a', glow: '#3dff8a' },
+    synth:   { name: 'SYNTH HORIZON',   cost: 450, trim: '#ff4fb8', glow: '#ff4fb8' },
+    aurora:  { name: 'AURORA',          cost: 500, trim: '#3dffa0', glow: '#7a5cff' },
+    nebula:  { name: 'NEBULA DRIFT',    cost: 500, trim: '#c25bff', glow: '#c25bff' },
+    molten:  { name: 'MOLTEN CORE',     cost: 550, trim: '#ff6a1a', glow: '#ff6a1a' },
+    metro:   { name: 'NEON METROPOLIS', cost: 650, trim: '#4fd1ff', glow: '#ff4fb8' },
+    holo:    { name: 'HOLO PRISM',      cost: 750, trim: '#e7eaee', glow: '#9fe8ff' },
+    horizon: { name: 'EVENT HORIZON',   cost: 900, trim: '#ffb35a', glow: '#ffb35a' },
+  };
+  Object.keys(PRESTIGE_WRAPS).forEach(function(id) { SPRAY_COST['wrap:' + id] = PRESTIGE_WRAPS[id].cost; });
+  var PREMIUM_LIVERIES = [
+    ['GOLD RUSH',    { hull: '#d4a62a', accent: '#2a2c31', stripe: '#111316', trim: '#f2d23c', glow: '#f2d23c', finish: 'chrome', emblem: 'crown', emblemCol: '#111316', num: 24, numCol: '#111316' }],
+    ['VOID WALKER',  { hull: '#1b2a4a', accent: '#111316', stripe: '#9d8cd9', trim: '#5a2a82', glow: '#9d8cd9', finish: 'candy', pattern: 'galaxy', patternCol: '#9d8cd9', emblem: 'eye', emblemCol: '#4fd1c5' }],
+    ['DRAGONFIRE',   { hull: '#8e1b1b', accent: '#2a2c31', stripe: '#f0a83a', trim: '#f0a83a', glow: '#f0a83a', finish: 'candy', pattern: 'scales', patternCol: '#3a0a0a', nose: 'fangs', emblem: 'dragon', emblemCol: '#f0a83a' }],
+    ['OVERCLOCK',    { hull: '#111316', accent: '#1b2a4a', stripe: '#4fd1c5', trim: '#4fd1c5', glow: '#4fd1c5', finish: 'neon', pattern: 'circuit', patternCol: '#4fd1c5', emblem: 'atom', emblemCol: '#4fd1c5' }],
+    ['STORMBRINGER', { hull: '#2756a8', accent: '#1b2a4a', stripe: '#e7eaee', trim: '#5aa9d6', glow: '#5aa9d6', finish: 'gloss', pattern: 'lightning', patternCol: '#dff3ff', nose: 'storm', emblem: 'comet', emblemCol: '#e7eaee' }],
+    ['SPECTRE',      { hull: '#2a2c31', accent: '#111316', stripe: '#e5484d', trim: '#6c757f', glow: '#e5484d', finish: 'stealth', pattern: 'hex', patternCol: '#17191c', emblem: 'viper', emblemCol: '#e5484d' }],
+    ['ROYAL GUARD',  { hull: '#e7eaee', accent: '#1b2a4a', stripe: '#d4a62a', trim: '#d4a62a', glow: '#f2d23c', finish: 'gloss', pattern: 'marble', patternCol: '#8a8f99', emblem: 'crown', emblemCol: '#d4a62a', num: 1, numCol: '#d4a62a' }],
+    ['WARHOUND',     { hull: '#6c757f', accent: '#3f5a3a', stripe: '#c0392b', trim: '#2a2c31', glow: '#f0a83a', finish: 'matte', pattern: 'weathered', patternCol: '#7a5c3a', nose: 'tribal', emblem: 'wolf', emblemCol: '#e7eaee' }],
+    ['DAMASCUS',     { hull: '#8a8f99', accent: '#2a2c31', stripe: '#111316', trim: '#c8b48a', glow: '#e7eaee', finish: 'chrome', pattern: 'damascus', patternCol: '#3a3d44', emblem: 'phoenix', emblemCol: '#c8b48a' }],
+    ['GLITCH',       { hull: '#ff7ab8', accent: '#111316', stripe: '#4fd1c5', trim: '#4fd1c5', glow: '#ff7ab8', finish: 'neon', pattern: 'glitch', patternCol: '#4fd1c5', nose: 'comet', emblem: 'eye', emblemCol: '#111316' }],
+  ];
+  // The premium items a skin uses
+  function cosmeticKeys(sk) {
+    var out = [];
+    if (!sk || typeof sk !== 'object') return out;
+    [['fin:', sk.finish], ['pat:', sk.pattern], ['emb:', sk.emblem], ['nose:', sk.nose], ['wrap:', sk.wrap]].forEach(function(p) {
+      if (typeof p[1] === 'string' && Object.prototype.hasOwnProperty.call(SPRAY_COST, p[0] + p[1])) out.push(p[0] + p[1]);
+    });
+    return out;
+  }
+  var LIVERY_BY_KEY = {};
+  PREMIUM_LIVERIES.forEach(function(l) {
+    var items = cosmeticKeys(l[1]), sum = 0;
+    items.forEach(function(k) { sum += SPRAY_COST[k]; });
+    LIVERY_BY_KEY['liv:' + l[0]] = { name: l[0], skin: l[1], items: items, cost: Math.round(sum * 0.75 / 5) * 5 };
+  });
+  function isCosmeticKey(k) { return Object.prototype.hasOwnProperty.call(SPRAY_COST, k) || Object.prototype.hasOwnProperty.call(LIVERY_BY_KEY, k); }
+  // Sprays spent to own this set of unlocks (bundled items count once, in their livery)
+  function spraysValue(unlocks) {
+    var v = 0, covered = {}, keys = Object.keys(unlocks || {});
+    keys.forEach(function(k) { var L = LIVERY_BY_KEY[k]; if (L) { v += L.cost; L.items.forEach(function(i) { covered[i] = 1; }); } });
+    keys.forEach(function(k) { if (Object.prototype.hasOwnProperty.call(SPRAY_COST, k) && !covered[k]) v += SPRAY_COST[k]; });
+    return v;
+  }
   // </PARTS>
 
   // ── Campaign config ────────────────────────────────────────────────────────
@@ -1430,6 +1490,33 @@
   function gainArtifacts(n) {
     n = Math.max(0, Math.floor(n)); if (!n) return;
     artifacts += n; saveProgress(); _artUi();
+  }
+  // Sprays: the premium-cosmetics currency. Rare on purpose: wins and milestones only.
+  var sprays = 0;
+  var unlocks = {};         // premium cosmetics owned: SPRAY_COST / LIVERY_BY_KEY keys -> 1
+  var SPR_SYM = '✺';
+  var SPR_RANKED = 3, SPR_TEAM = 1, SPR_RACE = 1, SPR_VAULT = 2, SPR_CAMPAIGN = 5;
+  function _sprUi() {
+    var t = sprays.toLocaleString();
+    ['home-sprays', 'hangar-spr-val'].forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = t; });
+  }
+  function gainSprays(n, why) {
+    n = Math.max(0, Math.floor(n)); if (!n) return;
+    sprays += n; saveProgress(); _sprUi();
+    try { _acx.callout('+' + n + ' ' + SPR_SYM + ' SPRAYS' + (why ? '  ·  ' + why : ''), 'kill'); } catch (e) {}
+  }
+  // A premium item is usable when bought on its own or as part of a livery bundle
+  function hasCosmetic(k) {
+    if (unlocks[k]) return true;
+    for (var lk in unlocks) if (LIVERY_BY_KEY[lk] && LIVERY_BY_KEY[lk].items.indexOf(k) >= 0) return true;
+    return false;
+  }
+  function _lockedIn(sk) { return cosmeticKeys(sk).filter(function(k) { return !hasCosmetic(k); }); }
+  // Drop premium items the player doesn't own (old saves, hand-edited storage)
+  function _ownedSkin(sk) {
+    var o = _cleanSkin(sk);
+    _lockedIn(o).forEach(function(k) { var f = { fin: 'finish', pat: 'pattern', emb: 'emblem', nose: 'nose', wrap: 'wrap' }[k.split(':')[0]]; delete o[f]; });
+    return o;
   }
   var ownedParts = {};      // part id -> level (1..MAX_PART_LEVEL); owning a weapon allows any number of copies
   var build = null;         // { hull, core, wings, engine, weapons:[left id, right id] }
@@ -2418,6 +2505,9 @@
     }
     chips             = typeof d.chips === 'number'             ? d.chips             : 0;
     artifacts         = typeof d.artifacts === 'number' && d.artifacts >= 0 ? Math.floor(d.artifacts) : 0;
+    sprays            = typeof d.sprays === 'number' && d.sprays >= 0 ? Math.floor(d.sprays) : 0;
+    unlocks = {};
+    if (d.unlocks && typeof d.unlocks === 'object') Object.keys(d.unlocks).forEach(function(k) { if (isCosmeticKey(k)) unlocks[k] = 1; });
     _skillRating      = typeof d.skillRating === 'number'       ? d.skillRating       : 50;
     campaignBestLevel = typeof d.campaignBestLevel === 'number' ? d.campaignBestLevel : 0;
     _trainingProgress = Array.isArray(d.trainingProgress)       ? d.trainingProgress  : [];
@@ -2430,8 +2520,8 @@
       });
     }
     build = _sanitizeBuild(d.build);
-    skin = _cleanSkin(d.skin);
-    applyShip();
+    skin = _ownedSkin(d.skin);
+    applyShip(); _sprUi();
     saveProgress(d.t || 0);          // normalise, but a fresh/empty save must not look newer than the cloud
   }
 
@@ -2439,7 +2529,7 @@
   function saveProgress(keepT) {
     try {
       localStorage.setItem(_saveKey(), JSON.stringify({
-        chips: chips, artifacts: artifacts, ownedParts: ownedParts, partsV: PARTS_V, build: build, skin: skin,
+        chips: chips, artifacts: artifacts, sprays: sprays, unlocks: unlocks, ownedParts: ownedParts, partsV: PARTS_V, build: build, skin: skin,
         skillRating: _skillRating,
         campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
         t: keepT !== undefined ? keepT : Date.now(),
@@ -4450,7 +4540,7 @@
       node('engine', build.engine) +
       '<div class="ws-slots">' + slots + '</div>' +
       '<button class="ws-node ws-paint' + (_wsSel.kind === 'paint' ? ' ws-sel' : '') + '" data-sel="paint">' +
-        '<span class="ws-node-lbl">PAINT</span><span class="ws-node-name">' + _liveryName() + '</span><span class="ws-node-lv">FREE</span></button>';
+        '<span class="ws-node-lbl">PAINT</span><span class="ws-node-name">' + _liveryName() + '</span><span class="ws-node-lv">' + (cosmeticKeys(skin).length ? SPR_SYM : 'FREE') + '</span></button>';
   }
 
   function _renderStats() {
@@ -4476,6 +4566,7 @@
   function _renderList() {
     var kind = _wsSel.kind, list, size = null, html = '';
     hangarEl.classList.toggle('ws-painting', kind === 'paint');
+    if (kind !== 'paint' && _tryOn) { _tryOn = null; _renderPreview(); }
     if (kind === 'paint') { _renderPaint(); return; }
     if (kind === 'core') list = CORES;
     else if (kind === 'hull') list = HULLS;
@@ -4563,17 +4654,19 @@
         requestAnimationFrame(spin);
       }());
     }
-    var key = JSON.stringify(build) + _skinKey(skin);
+    var psk = _tryOn ? _tryOn.skin : skin;
+    var key = JSON.stringify(build) + _skinKey(psk);
     if (key === _wsPrev.key) return;
     _wsPrev.key = key;
     if (_wsPrev.ship) _wsPrev.pivot.remove(_wsPrev.ship);
-    _wsPrev.ship = buildShipFromBuild(build, 0xc0392b, skin).group;
+    _wsPrev.ship = buildShipFromBuild(build, 0xc0392b, psk).group;
     _wsPrev.pivot.add(_wsPrev.ship);
   }
 
   function renderHangar() {
     hangarChips.textContent = chips.toLocaleString();
-    _artUi();
+    _artUi(); _sprUi();
+    if (_tryOn && _wsSel.kind !== 'paint') _tryOn = null;
     _renderPreview();
     _renderSchematic();
     _renderStats();
@@ -4595,16 +4688,38 @@
     renderHangar();
   });
 
-  // ── Workshop: paint shop (free; selected from the PAINT node) ──────────────
-  function _liveryName() {
-    var k = _skinKey(skin);
+  // ── Workshop: paint shop (selected from the PAINT node) ────────────────────
+  // Colours and the base library are free. Premium finishes, textured patterns,
+  // decals and liveries cost Sprays. Picking a locked one tries it on (preview
+  // only) until it's unlocked. Cosmetics never change stats.
+  var _tryOn = null;                // { skin, liv } while previewing locked items
+  function _liveryName(sk) {
+    var k = _skinKey(sk || skin), w = (sk || skin).wrap;
+    if (w && PRESTIGE_WRAPS[w]) return PRESTIGE_WRAPS[w].name;
     for (var i = 0; i < PAINT_PRESETS.length; i++) if (_skinKey(PAINT_PRESETS[i][1]) === k) return PAINT_PRESETS[i][0];
+    for (var j = 0; j < PREMIUM_LIVERIES.length; j++) if (_skinKey(PREMIUM_LIVERIES[j][1]) === k) return PREMIUM_LIVERIES[j][0];
     return 'CUSTOM';
   }
   function _thumb(t) { return t._url || (t._url = t._canvas.toDataURL()); }
+  // What unlocking a try-on costs: the livery bundle, or the missing items alone if that's cheaper
+  function _tryCost(t) {
+    var miss = _lockedIn(t.skin), sum = 0;
+    miss.forEach(function(k) { sum += SPRAY_COST[k]; });
+    var L = t.liv && LIVERY_BY_KEY[t.liv];
+    if (L && !unlocks[t.liv] && L.cost <= sum) return { cost: L.cost, keys: [t.liv], miss: miss };
+    return { cost: sum, keys: miss, miss: miss };
+  }
+  function _prettyKey(k) {
+    var p = k.split(':'), lib = { fin: null, pat: PAINT_PATTERNS, emb: PAINT_EMBLEMS, nose: PAINT_NOSE }[p[0]];
+    if (p[0] === 'fin') return PAINT_FINISH[p[1]].name + ' FINISH';
+    if (p[0] === 'liv') return p[1] + ' LIVERY';
+    if (p[0] === 'wrap') return PRESTIGE_WRAPS[p[1]].name + ' PRESTIGE WRAP';
+    return lib[p[1]] + ({ pat: ' PATTERN', emb: ' EMBLEM', nose: ' NOSE ART' }[p[0]]);
+  }
   function _renderPaint() {
-    var sk = skin, h = '';
-    function sec(title, body) { return '<div class="pt-sec"><div class="pt-h">' + title + '</div>' + body + '</div>'; }
+    var sk = _tryOn ? _tryOn.skin : skin, h = '';
+    function sec(title, body, cls) { return '<div class="pt-sec' + (cls ? ' ' + cls : '') + '"><div class="pt-h">' + title + '</div>' + body + '</div>'; }
+    function lockTag(k) { return SPRAY_COST[k] && !hasCosmetic(k) ? '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + SPRAY_COST[k] + '</i>' : ''; }
     function swatches(slot, stock) {
       var cur = sk[slot], out = '';
       out += '<button class="pt-def' + (!cur ? ' on' : '') + '" data-act="pcol" data-slot="' + slot + '" data-col="">' + (stock || 'STOCK') + '</button>';
@@ -4617,45 +4732,86 @@
       return '<div class="pt-sw">' + out + '</div>';
     }
     function row(label, body) { return '<div class="pt-row"><span class="pt-lbl">' + label + '</span>' + body + '</div>'; }
-    function tiles(act, lib, cur, thumb) {
+    function tiles(act, lib, cur, thumb, pre) {
       var out = '<button class="pt-tile' + (!cur ? ' on' : '') + '" data-act="' + act + '" data-id=""><span class="pt-none">∅</span><b>NONE</b></button>';
       Object.keys(lib).forEach(function(id) {
-        out += '<button class="pt-tile' + (cur === id ? ' on' : '') + '" data-act="' + act + '" data-id="' + id + '"><img alt="" src="' + thumb(id) + '"><b>' + lib[id] + '</b></button>';
+        var k = pre + id, prem = !!SPRAY_COST[k];
+        out += '<button class="pt-tile' + (cur === id ? ' on' : '') + (prem ? ' pt-prem' : '') + (prem && !hasCosmetic(k) ? ' pt-locked' : '') + '" data-act="' + act + '" data-id="' + id + '">' +
+               '<img alt="" src="' + thumb(id) + '"><b>' + lib[id] + '</b>' + lockTag(k) + '</button>';
       });
       return '<div class="pt-tiles">' + out + '</div>';
     }
-    var hullCol = _hx(sk.hull, 0xb5bac1);
+    // Sprays balance, and the unlock bar while trying something on
+    var bar = '<div class="pt-spr"><span>' + SPR_SYM + ' <b>' + sprays.toLocaleString() + '</b> SPRAYS</span>' +
+              '<i>Win ranked (+' + SPR_RANKED + '), online team battles (+' + SPR_TEAM + ') and races (+' + SPR_RACE + '), open lore vaults (+' + SPR_VAULT + '), clear every 10th campaign level (+' + SPR_CAMPAIGN + ').</i></div>';
+    if (_tryOn) {
+      var tc = _tryCost(_tryOn), what = tc.keys.map(_prettyKey).join(' + ');
+      bar += '<div class="pt-try"><span>PREVIEWING <b>' + what + '</b></span>' +
+             '<button class="pt-buy" data-act="punlock"' + (sprays >= tc.cost ? '' : ' disabled') + '>' + (sprays >= tc.cost ? 'UNLOCK · ' : 'NEED ') + SPR_SYM + ' ' + tc.cost + '</button>' +
+             '<button class="pt-chip" data-act="pcancel">CANCEL</button></div>';
+    }
+    h += sec('', bar, 'pt-top');
+    h += sec('PRESTIGE WRAPS  ·  ' + SPR_SYM, '<div class="pt-wraps">' + Object.keys(PRESTIGE_WRAPS).map(function(id) {
+      var W = PRESTIGE_WRAPS[id], owned = hasCosmetic('wrap:' + id);
+      return '<button class="pt-wrap' + (sk.wrap === id ? ' on' : '') + (owned ? '' : ' pt-locked') + '" data-act="pwrap" data-id="' + id + '">' +
+             '<img alt="" src="' + _wrapThumb(id) + '"><b>' + W.name + '</b>' +
+             (owned ? '<i class="pt-own">✓ OWNED</i>' : '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + W.cost + '</i>') + '</button>';
+    }).join('') + '</div>' +
+      (sk.wrap ? '<div class="pt-wrapnote">Prestige wraps are finished artworks: they can\'t be repainted or edited. ' +
+                 '<button class="pt-chip" data-act="pwrapoff">REMOVE WRAP</button></div>' : ''), 'pt-prestige');
+    var off = sk.wrap ? 'pt-off' : '';
+    var hullCol = _hx(sk.hull, 0xb5bac1), cur = _liveryName(sk);
     h += sec('LIVERIES', '<div class="pt-chips">' + PAINT_PRESETS.map(function(p, i) {
-      return '<button class="pt-chip' + (_liveryName() === p[0] ? ' on' : '') + '" data-act="ppre" data-i="' + i + '">' + p[0] + '</button>';
+      return '<button class="pt-chip' + (cur === p[0] ? ' on' : '') + '" data-act="ppre" data-i="' + i + '">' + p[0] + '</button>';
     }).join('') + '<button class="pt-chip pt-rand" data-act="prand">⚄ RANDOMIZE</button></div>');
-    h += sec('COLOURS', PAINT_SLOTS.map(function(s) { return row(s[1], swatches(s[0])); }).join(''));
+    h += sec('PREMIUM LIVERIES  ·  ' + SPR_SYM, '<div class="pt-livs">' + PREMIUM_LIVERIES.map(function(p, i) {
+      var L = LIVERY_BY_KEY['liv:' + p[0]], owned = !_lockedIn(p[1]).length, s2 = p[1];
+      var sw = [s2.hull, s2.accent, s2.stripe, s2.glow].map(function(c) { return '<span style="background:' + c + '"></span>'; }).join('');
+      return '<button class="pt-liv' + (cur === p[0] ? ' on' : '') + (owned ? '' : ' pt-locked') + '" data-act="pliv" data-i="' + i + '">' +
+             '<img alt="" src="' + _thumb(_patternTex(s2.pattern || 'carbon', _hx(s2.hull), s2.patternCol || s2.accent)) + '">' +
+             '<div class="pt-liv-sw">' + sw + '</div><b>' + p[0] + '</b>' +
+             (owned ? '<i class="pt-own">✓ OWNED</i>' : '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + L.cost + '</i>') + '</button>';
+    }).join('') + '</div>', 'pt-premsec');
+    h += sec('COLOURS', PAINT_SLOTS.map(function(s) { return row(s[1], swatches(s[0])); }).join(''), off);
     h += sec('FINISH', '<div class="pt-chips">' + Object.keys(PAINT_FINISH).map(function(id) {
-      return '<button class="pt-chip' + ((sk.finish || 'satin') === id ? ' on' : '') + '" data-act="pfin" data-id="' + id + '">' + PAINT_FINISH[id].name + '</button>';
-    }).join('') + '</div>');
-    h += sec('PATTERN', tiles('ppat', PAINT_PATTERNS, sk.pattern, function(id) { return _thumb(_patternTex(id, hullCol, sk.patternCol || '#2a2c31')); }) +
-             (sk.pattern ? row('PATTERN COLOUR', swatches('patternCol')) : ''));
-    h += sec('WING EMBLEM', tiles('pemb', PAINT_EMBLEMS, sk.emblem, function(id) { return _thumb(_emblemTex(id, '#e7eaee')); }) +
-             (sk.emblem ? row('EMBLEM COLOUR', swatches('emblemCol', 'WHITE')) : ''));
-    h += sec('NOSE ART', tiles('pnose', PAINT_NOSE, sk.nose, function(id) { return _thumb(_noseTex(id, false)); }));
+      var k = 'fin:' + id, prem = !!SPRAY_COST[k];
+      return '<button class="pt-chip' + ((sk.finish || 'satin') === id ? ' on' : '') + (prem ? ' pt-prem' : '') + '" data-act="pfin" data-id="' + id + '">' + PAINT_FINISH[id].name + lockTag(k) + '</button>';
+    }).join('') + '</div>', off);
+    h += sec('PATTERN', tiles('ppat', PAINT_PATTERNS, sk.pattern, function(id) { return _thumb(_patternTex(id, hullCol, sk.patternCol || '#2a2c31')); }, 'pat:') +
+             (sk.pattern ? row('PATTERN COLOUR', swatches('patternCol')) : ''), off);
+    h += sec('WING EMBLEM', tiles('pemb', PAINT_EMBLEMS, sk.emblem, function(id) { return _thumb(_emblemTex(id, '#e7eaee')); }, 'emb:') +
+             (sk.emblem ? row('EMBLEM COLOUR', swatches('emblemCol', 'WHITE')) : ''), off);
+    h += sec('NOSE ART', tiles('pnose', PAINT_NOSE, sk.nose, function(id) { return _thumb(_noseTex(id, false)); }, 'nose:'), off);
     h += sec('HULL NUMBER', '<div class="pt-chips"><button class="pt-chip' + (sk.num == null ? ' on' : '') + '" data-act="pnum" data-n="">NONE</button>' +
              '<input id="pt-num" type="number" min="0" max="99" inputmode="numeric" placeholder="00–99" value="' + (sk.num == null ? '' : sk.num) + '"></div>' +
-             (sk.num != null ? row('NUMBER COLOUR', swatches('numCol', 'WHITE')) : ''));
-    h += '<div class="pt-note">Paint is free. Other pilots see it in explore, ranked and 5v5; in team battles your stripes show your team colour.</div>';
-    document.getElementById('ws-list-title').textContent = 'PAINT SHOP — ' + _liveryName();
+             (sk.num != null ? row('NUMBER COLOUR', swatches('numCol', 'WHITE')) : ''), off);
+    h += '<div class="pt-note">Colours are free. ' + SPR_SYM + ' items are looks only: they never change your ship\'s stats. Other pilots see your paint in explore, ranked and 5v5; in team battles your stripes show your team colour.</div>';
+    document.getElementById('ws-list-title').textContent = 'PAINT SHOP — ' + (_tryOn ? 'PREVIEW' : cur);
     // keep the scroll position when the panel redraws after each pick
     var list = document.getElementById('ws-list'), body = document.getElementById('ws-body'), y1 = list.scrollTop, y2 = body.scrollTop;
     list.innerHTML = h;
     list.scrollTop = y1; body.scrollTop = y2;
   }
-  function _setSkin(ns, keepList) {
-    skin = _cleanSkin(ns);
+  function _setSkin(ns, keepList, liv) {
+    ns = _cleanSkin(ns);
+    if (_lockedIn(ns).length) {                     // locked items: try it on, don't save
+      _tryOn = { skin: ns, liv: liv || (_tryOn && _skinKey(_tryOn.skin) !== _skinKey(ns) ? null : _tryOn && _tryOn.liv) };
+      _renderPreview();
+      if (!keepList) _renderPaint();
+      return;
+    }
+    _tryOn = null;
+    skin = ns;
     saveProgress();
     applyShip();                     // menu showcase + chase-cam ship
     _renderPreview();
     if (!keepList) { _renderPaint(); _renderSchematic(); }
   }
   function _paintAct(btn) {
-    var a = btn.dataset.act, ns = JSON.parse(JSON.stringify(skin)), pick = function(l) { return l[Math.floor(Math.random() * l.length)]; };
+    var a = btn.dataset.act, ns = JSON.parse(JSON.stringify(_tryOn ? _tryOn.skin : skin)), pick = function(l) { return l[Math.floor(Math.random() * l.length)]; };
+    // a wrap can't be edited: only swapping it for another look is allowed
+    if (ns.wrap && /^(pcol|pfin|ppat|pemb|pnose|pnum)$/.test(a)) return true;
+    var mine = function(lib, pre) { return Object.keys(lib).filter(function(id) { return !SPRAY_COST[pre + id] || hasCosmetic(pre + id); }); };
     if (a === 'pcol') { if (btn.dataset.col) ns[btn.dataset.slot] = btn.dataset.col; else delete ns[btn.dataset.slot]; }
     else if (a === 'pfin') ns.finish = btn.dataset.id;
     else if (a === 'ppat') { if (btn.dataset.id) ns.pattern = btn.dataset.id; else delete ns.pattern; }
@@ -4663,12 +4819,28 @@
     else if (a === 'pnose') { if (btn.dataset.id) ns.nose = btn.dataset.id; else delete ns.nose; }
     else if (a === 'pnum') delete ns.num;
     else if (a === 'ppre') ns = JSON.parse(JSON.stringify(PAINT_PRESETS[+btn.dataset.i][1]));
+    else if (a === 'pliv') { var lv = PREMIUM_LIVERIES[+btn.dataset.i]; _setSkin(JSON.parse(JSON.stringify(lv[1])), false, 'liv:' + lv[0]); return true; }
+    else if (a === 'pwrap') { _setSkin({ wrap: btn.dataset.id }); return true; }
+    else if (a === 'pwrapoff') { _setSkin({}); return true; }
+    else if (a === 'pcancel') { _tryOn = null; _renderPreview(); _renderPaint(); return true; }
+    else if (a === 'punlock') {
+      if (!_tryOn) return true;
+      var tc = _tryCost(_tryOn);
+      if (sprays < tc.cost) return true;
+      sprays -= tc.cost;
+      tc.keys.forEach(function(k) { unlocks[k] = 1; });
+      _sprUi();
+      try { _play('confirm', 0.6); } catch (e) {}
+      _acx.callout('UNLOCKED · ' + tc.keys.map(_prettyKey).join(' + '), 'kill');
+      _setSkin(_tryOn.skin);         // now owned: equip it (and save)
+      return true;
+    }
     else if (a === 'prand') {
       ns = { hull: pick(PAINT_SWATCHES), accent: pick(PAINT_SWATCHES), stripe: pick(PAINT_SWATCHES), trim: pick(PAINT_SWATCHES),
-             glow: pick(PAINT_SWATCHES), finish: pick(Object.keys(PAINT_FINISH)) };
-      if (Math.random() < 0.45) { ns.pattern = pick(Object.keys(PAINT_PATTERNS)); ns.patternCol = pick(PAINT_SWATCHES); }
-      if (Math.random() < 0.75) { ns.emblem = pick(Object.keys(PAINT_EMBLEMS)); ns.emblemCol = pick(PAINT_SWATCHES); }
-      if (Math.random() < 0.35) ns.nose = pick(Object.keys(PAINT_NOSE));
+             glow: pick(PAINT_SWATCHES), finish: pick(mine(PAINT_FINISH, 'fin:')) };
+      if (Math.random() < 0.45) { ns.pattern = pick(mine(PAINT_PATTERNS, 'pat:')); ns.patternCol = pick(PAINT_SWATCHES); }
+      if (Math.random() < 0.75) { ns.emblem = pick(mine(PAINT_EMBLEMS, 'emb:')); ns.emblemCol = pick(PAINT_SWATCHES); }
+      if (Math.random() < 0.35) ns.nose = pick(mine(PAINT_NOSE, 'nose:'));
       if (Math.random() < 0.5) { ns.num = Math.floor(Math.random() * 100); ns.numCol = pick(PAINT_SWATCHES); }
     } else return false;
     _setSkin(ns);
@@ -4679,13 +4851,14 @@
     // Custom colour: preview while dragging, redraw the panel when it's picked
     list.addEventListener('input', function(e) {
       var t = e.target;
-      if (t.type === 'color' && t.dataset.slot) { var ns = JSON.parse(JSON.stringify(skin)); ns[t.dataset.slot] = t.value; _setSkin(ns, true); }
+      if (t.type === 'color' && t.dataset.slot) { var ns = JSON.parse(JSON.stringify(_tryOn ? _tryOn.skin : skin)); if (ns.wrap) return; ns[t.dataset.slot] = t.value; _setSkin(ns, true); }
     });
     list.addEventListener('change', function(e) {
       var t = e.target, ns;
-      if (t.type === 'color' && t.dataset.slot) { ns = JSON.parse(JSON.stringify(skin)); ns[t.dataset.slot] = t.value; _setSkin(ns); }
+      if ((_tryOn ? _tryOn.skin : skin).wrap) return;
+      if (t.type === 'color' && t.dataset.slot) { ns = JSON.parse(JSON.stringify(_tryOn ? _tryOn.skin : skin)); ns[t.dataset.slot] = t.value; _setSkin(ns); }
       else if (t.id === 'pt-num') {
-        ns = JSON.parse(JSON.stringify(skin));
+        ns = JSON.parse(JSON.stringify(_tryOn ? _tryOn.skin : skin));
         var n = parseInt(t.value, 10);
         if (n >= 0 && n <= 99) ns.num = n; else delete ns.num;
         _setSkin(ns);
@@ -5363,6 +5536,7 @@
     var weWon = teamPlayerKills >= teamEnemyKills;
     var earned = weWon ? 1200 + teamPlayerKills * 50 : 200 + teamPlayerKills * 20;
     chips += earned; saveProgress();
+    if (weWon && _os) gainSprays(SPR_TEAM, 'TEAM WIN');            // online team battles only
     lcLevelEl.textContent = weWon ? '⚔ TEAM BATTLE — VICTORY!' : '⚔ TEAM BATTLE — DEFEAT';
     lcChipsEl.textContent = 'OUR KILLS: ' + teamPlayerKills + '   ENEMY KILLS: ' + teamEnemyKills + '   YOUR KILLS: ' + kills;
     lcTotalEl.textContent = '+' + earned.toLocaleString() + ' CHIPS';
@@ -6289,11 +6463,19 @@
                         '#7a5c3a', '#3f5a3a', '#5bbf7a', '#4fd1c5', '#5aa9d6', '#2756a8', '#1b2a4a', '#9d8cd9', '#5a2a82', '#ff7ab8'];
   var PAINT_SLOTS = [['hull', 'HULL'], ['accent', 'PANELS'], ['stripe', 'STRIPES'], ['trim', 'TRIM'], ['glow', 'ENGINE GLOW']];
   var PAINT_FINISH = { matte: { name: 'MATTE', r: 0.88, m: 0.12 }, satin: { name: 'SATIN', r: 0.62, m: 0.35 },
-                       gloss: { name: 'GLOSS', r: 0.3, m: 0.28 }, metal: { name: 'METALLIC', r: 0.34, m: 0.72 } };
-  var PAINT_PATTERNS = { camo: 'CAMO', splinter: 'SPLINTER', digital: 'DIGITAL', hazard: 'HAZARD', tiger: 'TIGER', carbon: 'CARBON' };
+                       gloss: { name: 'GLOSS', r: 0.3, m: 0.28 }, metal: { name: 'METALLIC', r: 0.34, m: 0.72 },
+                       // premium (Sprays): env = studio reflections, em = the paint glows
+                       chrome: { name: 'CHROME', r: 0.07, m: 1, env: 1.25 }, candy: { name: 'CANDY', r: 0.14, m: 0.45, env: 0.9, em: 0.12 },
+                       neon: { name: 'NEON', r: 0.35, m: 0.15, env: 0.4, em: 0.65 }, stealth: { name: 'STEALTH', r: 1, m: 0.02, dim: 0.55 } };
+  var PAINT_PATTERNS = { camo: 'CAMO', splinter: 'SPLINTER', digital: 'DIGITAL', hazard: 'HAZARD', tiger: 'TIGER', carbon: 'CARBON',
+                         hex: 'HEX PLATE', circuit: 'CIRCUIT', scales: 'DRAGON SCALE', lightning: 'LIGHTNING', galaxy: 'GALAXY',
+                         damascus: 'DAMASCUS', marble: 'MARBLE', weathered: 'WEATHERED', glitch: 'GLITCH' };
   var PAINT_EMBLEMS = { chevron: 'CHEVRON', star: 'STAR', roundel: 'ROUNDEL', bolt: 'BOLT', shield: 'SHIELD', skull: 'SKULL',
-                        wings: 'WINGS', claw: 'CLAW', spade: 'ACE', reticle: 'RETICLE' };
-  var PAINT_NOSE = { shark: 'SHARK MOUTH', eyes: 'WAR EYE', flames: 'FLAMES', tally: 'KILL TALLY', checker: 'CHECKER' };
+                        wings: 'WINGS', claw: 'CLAW', spade: 'ACE', reticle: 'RETICLE',
+                        arrowhead: 'ARROWHEAD', planet: 'PLANET', diamond: 'DIAMOND', sword: 'SWORD',
+                        phoenix: 'PHOENIX', dragon: 'DRAGON', crown: 'CROWN', wolf: 'WOLF', viper: 'VIPER', comet: 'COMET', eye: 'ALL-SEEING', atom: 'ATOM' };
+  var PAINT_NOSE = { shark: 'SHARK MOUTH', eyes: 'WAR EYE', flames: 'FLAMES', tally: 'KILL TALLY', checker: 'CHECKER',
+                     speed: 'SPEED LINES', tribal: 'TRIBAL', storm: 'STORM BOLT', comet: 'COMET TAIL', fangs: 'VAMPIRE' };
   var PAINT_PRESETS = [
     ['FACTORY', {}],
     ['INTERCEPTOR', { hull: '#e7eaee', accent: '#2756a8', stripe: '#2756a8', trim: '#5aa9d6', glow: '#5aa9d6', finish: 'gloss', emblem: 'chevron', emblemCol: '#2756a8', num: 7, numCol: '#2756a8' }],
@@ -6310,6 +6492,7 @@
   function _cleanSkin(s) {
     var o = {};
     if (!s || typeof s !== 'object') return o;
+    if (_own(PRESTIGE_WRAPS, s.wrap)) return { wrap: s.wrap };       // a wrap is the entire skin: nothing to edit
     ['hull', 'accent', 'stripe', 'trim', 'glow', 'patternCol', 'emblemCol', 'numCol'].forEach(function(k) {
       if (_own(s, k) && typeof s[k] === 'string' && _HEX.test(s[k])) o[k] = s[k].toLowerCase();
     });
@@ -6383,6 +6566,110 @@
       }
       x.globalAlpha = 1;
     },
+    // ── premium (Sprays) ──
+    hex: function(x, w, h, r) {
+      var cw = 32, rh = 32;
+      function hexP(cx, cy) { var p = []; for (var a = 0; a < 6; a++) { var an = Math.PI / 6 + a * Math.PI / 3; p.push([cx + Math.cos(an) * 18.5, cy + Math.sin(an) * 21]); } return p; }
+      for (var j = -1; j <= h / rh + 1; j++) for (var i = -1; i <= w / cw + 1; i++) {
+        var cx = i * cw + (j & 1 ? cw / 2 : 0), cy = j * rh, rv = r();
+        if (rv < 0.28) { x.globalAlpha = 0.45; _poly(x, hexP(cx, cy)); x.fill(); }
+        x.globalAlpha = 1; x.lineWidth = 2.5; _poly(x, hexP(cx, cy)); x.stroke();
+      }
+      x.globalAlpha = 1;
+    },
+    circuit: function(x, w, h, r) {
+      x.lineWidth = 3; x.lineCap = 'round'; x.lineJoin = 'round';
+      for (var i = 0; i < 26; i++) {
+        var px = Math.floor(r() * 16) * 16, py = Math.floor(r() * 16) * 16, pts = [[px, py]], n = 2 + Math.floor(r() * 3);
+        for (var k = 0; k < n; k++) {
+          var d = [[1, 0], [0, 1], [1, 1], [1, -1]][Math.floor(r() * 4)], len = 16 * (1 + Math.floor(r() * 3));
+          px += d[0] * len; py += d[1] * len;
+          pts.push([px, py]);
+        }
+        _wrap(x, w, h, function() {
+          x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (var q = 1; q < pts.length; q++) x.lineTo(pts[q][0], pts[q][1]); x.stroke();
+          var e = pts[pts.length - 1]; x.beginPath(); x.arc(e[0], e[1], 5, 0, Math.PI * 2); x.fill();
+          x.beginPath(); x.arc(pts[0][0], pts[0][1], 3.5, 0, Math.PI * 2); x.fill();
+        });
+      }
+    },
+    scales: function(x, w, h) {
+      var sw = 32, sh = 16;
+      for (var j = -2; j <= h / sh + 2; j++) for (var i = -1; i <= w / sw + 1; i++) {
+        var cx = i * sw + (j & 1 ? sw / 2 : 0), cy = j * sh;
+        var g = x.createRadialGradient(cx, cy, 2, cx, cy, 17); g.addColorStop(0, 'rgba(255,255,255,0.10)'); g.addColorStop(1, 'rgba(0,0,0,0)');
+        x.beginPath(); x.arc(cx, cy, 16, 0, Math.PI); x.fillStyle = g; x.fill();
+        x.lineWidth = 3; x.beginPath(); x.arc(cx, cy, 16, 0.05, Math.PI - 0.05); x.stroke();
+      }
+    },
+    lightning: function(x, w, h, r) {
+      x.lineJoin = 'miter'; x.shadowColor = x.strokeStyle; x.shadowBlur = 8;
+      function bolt(x0, y0, ang, len, wid, depth) {
+        var pts = [[x0, y0]], cx = x0, cy = y0, steps = 6 + Math.floor(r() * 4);
+        for (var k = 0; k < steps; k++) {
+          var a = ang + (r() - 0.5) * 1.4; cx += Math.cos(a) * len / steps; cy += Math.sin(a) * len / steps; pts.push([cx, cy]);
+          if (depth < 1 && r() < 0.3) { var bp = pts[pts.length - 1]; bolt(bp[0], bp[1], ang + (r() < 0.5 ? -0.7 : 0.7), len * 0.45, wid * 0.55, depth + 1); }
+        }
+        _wrap(x, w, h, function() { x.lineWidth = wid; x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (var q = 1; q < pts.length; q++) x.lineTo(pts[q][0], pts[q][1]); x.stroke(); });
+      }
+      for (var i = 0; i < 4; i++) bolt(r() * w, r() * h, r() * Math.PI * 2, 150 + r() * 80, 3.5, 0);
+      x.shadowBlur = 0;
+    },
+    galaxy: function(x, w, h, r) {
+      var col = x.fillStyle;
+      for (var i = 0; i < 9; i++) {
+        var cx = r() * w, cy = r() * h, rr = 40 + r() * 70;
+        _wrap(x, w, h, function() {
+          var g = x.createRadialGradient(cx, cy, 0, cx, cy, rr); g.addColorStop(0, col); g.addColorStop(1, 'rgba(0,0,0,0)');
+          x.globalAlpha = 0.35 + r() * 0.2; x.fillStyle = g; x.fillRect(cx - rr, cy - rr, rr * 2, rr * 2);
+        });
+      }
+      x.globalAlpha = 1; x.fillStyle = '#ffffff';
+      for (var s2 = 0; s2 < 140; s2++) { var sx = r() * w, sy = r() * h, sz = r() < 0.08 ? 1.8 : 0.8; x.globalAlpha = 0.4 + r() * 0.6; x.beginPath(); x.arc(sx, sy, sz, 0, Math.PI * 2); x.fill(); }
+      x.globalAlpha = 1;
+    },
+    damascus: function(x, w, h) {
+      for (var k = -2; k < h / 8 + 2; k++) {
+        x.globalAlpha = k & 1 ? 0.85 : 0.35; x.lineWidth = k & 1 ? 2.5 : 1.5; x.beginPath();
+        for (var px = 0; px <= w; px += 4) {
+          var y = k * 8 + 11 * Math.sin(px / w * Math.PI * 4 + Math.sin(k / 32 * Math.PI * 2) * 2.5) + 5 * Math.sin(px / w * Math.PI * 2 * 3);
+          if (px) x.lineTo(px, y); else x.moveTo(px, y);
+        }
+        x.stroke();
+      }
+      x.globalAlpha = 1;
+    },
+    marble: function(x, w, h, r) {
+      for (var i = 0; i < 14; i++) {
+        var x0 = r() * w, y0 = r() * h, a = r() * Math.PI * 2, L = 120 + r() * 140, lw = 0.8 + r() * 2.6, al = 0.25 + r() * 0.5;
+        var x3 = x0 + Math.cos(a) * L, y3 = y0 + Math.sin(a) * L, c1 = [x0 + (r() - 0.5) * 160, y0 + (r() - 0.5) * 160], c2 = [x3 + (r() - 0.5) * 160, y3 + (r() - 0.5) * 160];
+        _wrap(x, w, h, function() { x.globalAlpha = al; x.lineWidth = lw; x.beginPath(); x.moveTo(x0, y0); x.bezierCurveTo(c1[0], c1[1], c2[0], c2[1], x3, y3); x.stroke(); });
+      }
+      x.globalAlpha = 1;
+    },
+    weathered: function(x, w, h, r) {
+      for (var i = 0; i < 40; i++) {
+        var cx = r() * w, cy = r() * h, rr = 3 + r() * 12, pts = [];
+        for (var a = 0; a < 7; a++) { var an = a / 7 * Math.PI * 2, rad = rr * (0.5 + r()); pts.push([cx + Math.cos(an) * rad, cy + Math.sin(an) * rad]); }
+        var al = 0.45 + r() * 0.5;
+        _wrap(x, w, h, function() { x.globalAlpha = al; _poly(x, pts); x.fill(); });
+      }
+      x.lineWidth = 1;
+      for (var s2 = 0; s2 < 50; s2++) {
+        var sx = r() * w, sy = r() * h, sa = -0.3 + r() * 0.6, sl = 8 + r() * 30;
+        _wrap(x, w, h, function() { x.globalAlpha = 0.5; x.beginPath(); x.moveTo(sx, sy); x.lineTo(sx + Math.cos(sa) * sl, sy + Math.sin(sa) * sl); x.stroke(); });
+      }
+      x.globalAlpha = 1;
+    },
+    glitch: function(x, w, h, r) {
+      for (var i = 0; i < 34; i++) {
+        var gy = Math.floor(r() * h / 4) * 4, gh = 2 + Math.floor(r() * 4) * 3, gx = r() * w, gw = 20 + r() * 120, al = 0.35 + r() * 0.65;
+        _wrap(x, w, h, function() { x.globalAlpha = al; x.fillRect(gx, gy, gw, gh); });
+      }
+      x.globalAlpha = 0.18; x.fillStyle = '#000000';
+      for (var y = 0; y < h; y += 4) x.fillRect(0, y, w, 1);
+      x.globalAlpha = 1;
+    },
   };
 
   // Emblems: 256x256, filled in the chosen colour with a dark outline
@@ -6437,6 +6724,92 @@
       [[118, 6, 20, 70], [118, 180, 20, 70], [6, 118, 70, 20], [180, 118, 70, 20]].forEach(function(r) { _sh(x, c, function() { x.beginPath(); x.rect(r[0], r[1], r[2], r[3]); }); });
       _sh(x, c, function() { x.beginPath(); x.arc(128, 128, 16, 0, Math.PI * 2); });
     },
+    arrowhead: function(x, c) { _sh(x, c, function() { _poly(x, [[128, 16], [222, 226], [128, 176], [34, 226]]); }); },
+    planet: function(x, c) {
+      x.save(); x.translate(128, 128); x.rotate(-0.35);
+      x.lineWidth = 30; x.strokeStyle = _INK; x.beginPath(); x.ellipse(0, 0, 118, 34, 0, Math.PI, Math.PI * 2); x.stroke();
+      x.lineWidth = 16; x.strokeStyle = c; x.stroke();
+      x.restore();
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 128, 68, 0, Math.PI * 2); });
+      x.save(); x.translate(128, 128); x.rotate(-0.35);
+      x.lineWidth = 30; x.strokeStyle = _INK; x.beginPath(); x.ellipse(0, 0, 118, 34, 0, 0, Math.PI); x.stroke();
+      x.lineWidth = 16; x.strokeStyle = c; x.stroke();
+      x.restore();
+    },
+    diamond: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[128, 14], [226, 128], [128, 242], [30, 128]]); });
+      x.fillStyle = _INK; _poly(x, [[128, 70], [170, 128], [128, 186], [86, 128]]); x.fill();
+    },
+    sword: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[128, 8], [146, 40], [146, 170], [110, 170], [110, 40]]); });
+      _sh(x, c, function() { x.beginPath(); x.rect(64, 166, 128, 22); });
+      _sh(x, c, function() { x.beginPath(); x.rect(116, 186, 24, 46); });
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 240, 13, 0, Math.PI * 2); });
+    },
+    phoenix: function(x, c) {
+      [-1, 1].forEach(function(s) {
+        _sh(x, c, function() {
+          x.beginPath(); x.moveTo(128, 120);
+          x.quadraticCurveTo(128 + s * 60, 50, 128 + s * 122, 26); x.lineTo(128 + s * 100, 70); x.lineTo(128 + s * 118, 74);
+          x.lineTo(128 + s * 92, 108); x.lineTo(128 + s * 108, 114); x.quadraticCurveTo(128 + s * 70, 140, 128, 150); x.closePath();
+        });
+        _sh(x, c, function() { _poly(x, [[128 + s * 8, 160], [128 + s * 44, 236], [128 + s * 18, 214], [128, 246]]); });
+      });
+      _sh(x, c, function() { x.beginPath(); x.ellipse(128, 118, 20, 46, 0, 0, Math.PI * 2); });
+      _sh(x, c, function() { _poly(x, [[116, 78], [128, 46], [140, 78]]); });
+    },
+    dragon: function(x, c) {
+      _sh(x, c, function() {
+        _poly(x, [[40, 120], [96, 84], [86, 30], [128, 72], [176, 40], [164, 90], [226, 112], [236, 140], [190, 150], [214, 196],
+                  [160, 172], [120, 226], [110, 168], [52, 176], [74, 144]]);
+      });
+      x.fillStyle = _INK; _poly(x, [[156, 110], [190, 116], [160, 124]]); x.fill();
+      x.lineWidth = 6; x.strokeStyle = _INK; x.beginPath(); x.moveTo(200, 140); x.lineTo(232, 140); x.stroke();
+    },
+    crown: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[34, 196], [24, 70], [80, 128], [128, 46], [176, 128], [232, 70], [222, 196]]); });
+      _sh(x, c, function() { x.beginPath(); x.rect(34, 200, 188, 30); });
+      x.fillStyle = _INK; [[24, 64], [128, 40], [232, 64]].forEach(function(p) { x.beginPath(); x.arc(p[0], p[1] + 2, 12, 0, Math.PI * 2); x.fill(); });
+      x.fillStyle = c; [[24, 64], [128, 40], [232, 64]].forEach(function(p) { x.beginPath(); x.arc(p[0], p[1] + 2, 7, 0, Math.PI * 2); x.fill(); });
+      x.fillStyle = _INK; [[80, 216], [128, 216], [176, 216]].forEach(function(p) { x.beginPath(); x.arc(p[0], p[1], 7, 0, Math.PI * 2); x.fill(); });
+    },
+    wolf: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[60, 24], [100, 84], [156, 84], [196, 24], [204, 110], [182, 170], [128, 236], [74, 170], [52, 110]]); });
+      x.fillStyle = _INK;
+      _poly(x, [[80, 126], [116, 134], [104, 148]]); x.fill(); _poly(x, [[176, 126], [140, 134], [152, 148]]); x.fill();
+      _poly(x, [[110, 196], [146, 196], [128, 218]]); x.fill();
+      _poly(x, [[128, 92], [118, 180], [138, 180]]); x.globalAlpha = 0.35; x.fill(); x.globalAlpha = 1;
+    },
+    viper: function(x, c) {
+      x.lineCap = 'round';
+      var path = function() { x.beginPath(); x.moveTo(60, 236); x.bezierCurveTo(240, 210, 10, 130, 150, 100); x.quadraticCurveTo(196, 90, 176, 56); };
+      x.lineWidth = 46; x.strokeStyle = _INK; path(); x.stroke();
+      x.lineWidth = 30; x.strokeStyle = c; path(); x.stroke();
+      _sh(x, c, function() { x.beginPath(); x.ellipse(170, 44, 40, 26, -0.4, 0, Math.PI * 2); });
+      x.fillStyle = _INK; x.beginPath(); x.ellipse(182, 34, 7, 4, -0.4, 0, Math.PI * 2); x.fill();
+      x.lineWidth = 5; x.strokeStyle = '#c0392b'; x.beginPath(); x.moveTo(206, 26); x.lineTo(236, 12); x.moveTo(222, 19); x.lineTo(240, 28); x.stroke();
+    },
+    comet: function(x, c) {
+      [0, 1, 2].forEach(function(i) {
+        _sh(x, c, function() { var o = i * 26 - 26; x.beginPath(); x.moveTo(150 + o * 0.4, 130 + o); x.lineTo(20, 40 + o * 1.4 + i * 10); x.lineTo(150 + o * 0.4 - 6, 150 + o); x.closePath(); });
+      });
+      _sh(x, c, function() { x.beginPath(); x.arc(172, 156, 54, 0, Math.PI * 2); });
+      x.fillStyle = _INK; x.beginPath(); x.arc(186, 142, 16, 0, Math.PI * 2); x.fill();
+    },
+    eye: function(x, c) {
+      _sh(x, c, function() { _poly(x, [[128, 14], [240, 214], [16, 214]]); });
+      x.fillStyle = _INK; x.beginPath(); x.moveTo(62, 158); x.quadraticCurveTo(128, 96, 194, 158); x.quadraticCurveTo(128, 214, 62, 158); x.fill();
+      x.fillStyle = c; x.beginPath(); x.arc(128, 157, 24, 0, Math.PI * 2); x.fill();
+      x.fillStyle = _INK; x.beginPath(); x.arc(128, 157, 10, 0, Math.PI * 2); x.fill();
+    },
+    atom: function(x, c) {
+      [0, Math.PI / 3, -Math.PI / 3].forEach(function(a) {
+        x.save(); x.translate(128, 128); x.rotate(a);
+        x.lineWidth = 26; x.strokeStyle = _INK; x.beginPath(); x.ellipse(0, 0, 112, 38, 0, 0, Math.PI * 2); x.stroke();
+        x.lineWidth = 13; x.strokeStyle = c; x.stroke(); x.restore();
+      });
+      _sh(x, c, function() { x.beginPath(); x.arc(128, 128, 26, 0, Math.PI * 2); });
+    },
   };
   // Nose art: 512x256 with the ship's nose on the LEFT edge (mirrored for the other side)
   function _q(t, a, b, c) { var u = 1 - t; return u * u * a + 2 * u * t * b + t * t * c; }
@@ -6488,6 +6861,45 @@
       for (var i = 0; i < 8; i++) for (var j = 0; j < 4; j++) { x.fillStyle = (i + j) % 2 ? '#e7eaee' : _INK; x.fillRect(16 + i * 40, j * 64, 40, 64); }
       x.fillStyle = _INK; x.fillRect(336, 0, 10, 256);
     },
+    speed: function(x) {
+      for (var i = 0; i < 7; i++) {
+        var y = 50 + i * 26, len = 220 + (i % 3) * 70, th = i % 2 ? 7 : 12;
+        x.fillStyle = _INK; _poly(x, [[20, y - th / 2 - 3], [20 + len + 6, y], [20, y + th / 2 + 3]]); x.fill();
+        x.fillStyle = '#e7eaee'; _poly(x, [[22, y - th / 2], [20 + len, y], [22, y + th / 2]]); x.fill();
+      }
+    },
+    tribal: function(x) {
+      x.fillStyle = _INK;
+      function blade(y, len, curl, wid) {
+        x.beginPath(); x.moveTo(10, y - wid);
+        x.bezierCurveTo(len * 0.4, y - wid - curl, len * 0.8, y - curl * 1.4, len, y - curl * 2.2);
+        x.bezierCurveTo(len * 0.7, y - curl * 0.4, len * 0.35, y + wid * 0.4, 10, y + wid); x.closePath(); x.fill();
+      }
+      blade(110, 420, 24, 26); blade(160, 340, -30, 20); blade(70, 280, 30, 14); blade(200, 250, -26, 12);
+      x.fillStyle = '#c0392b'; x.beginPath(); x.arc(70, 130, 18, 0, Math.PI * 2); x.fill();
+    },
+    storm: function(x) {
+      x.shadowColor = '#7cc4ff'; x.shadowBlur = 18;
+      var pts = [[0, 92], [150, 108], [128, 136], [300, 120], [266, 160], [470, 134], [260, 196], [300, 160], [120, 186], [146, 152], [0, 170]];
+      x.fillStyle = '#dff3ff'; _poly(x, pts); x.fill();
+      x.shadowBlur = 0; x.lineWidth = 6; x.strokeStyle = _INK; _poly(x, pts); x.stroke();
+    },
+    comet: function(x) {
+      var g = x.createLinearGradient(80, 0, 480, 0); g.addColorStop(0, '#ffffff'); g.addColorStop(0.3, '#7cc4ff'); g.addColorStop(1, 'rgba(90,40,200,0)');
+      x.fillStyle = g; x.beginPath(); x.moveTo(90, 86); x.quadraticCurveTo(300, 100, 500, 60); x.quadraticCurveTo(320, 128, 500, 200); x.quadraticCurveTo(300, 160, 90, 170); x.closePath(); x.fill();
+      x.fillStyle = '#ffffff'; x.shadowColor = '#7cc4ff'; x.shadowBlur = 24; x.beginPath(); x.arc(96, 128, 44, 0, Math.PI * 2); x.fill();
+      x.shadowBlur = 0; x.lineWidth = 6; x.strokeStyle = _INK; x.stroke();
+    },
+    fangs: function(x) {
+      x.beginPath(); x.moveTo(18, 100); x.quadraticCurveTo(220, 70, 400, 128); x.quadraticCurveTo(220, 196, 18, 170); x.closePath();
+      x.fillStyle = '#2a0505'; x.fill(); x.lineWidth = 8; x.strokeStyle = _INK; x.stroke();
+      x.fillStyle = '#f4f1ea'; x.lineWidth = 3;
+      [[70, 97, 46], [260, 98, 38]].forEach(function(f) { _poly(x, [[f[0] - 18, f[1]], [f[0] + 18, f[1] + 2], [f[0] + 2, f[1] + f[2]]]); x.fill(); x.stroke(); });
+      [[90, 172, 30], [240, 162, 26]].forEach(function(f) { _poly(x, [[f[0] - 14, f[1]], [f[0] + 14, f[1] - 2], [f[0], f[1] - f[2]]]); x.fill(); x.stroke(); });
+      x.fillStyle = '#c0392b'; x.beginPath(); x.ellipse(160, 136, 26, 10, 0, 0, Math.PI * 2); x.fill();
+      x.fillStyle = '#ff2a2a'; x.shadowColor = '#ff2a2a'; x.shadowBlur = 16; x.beginPath(); x.ellipse(440, 70, 26, 12, -0.25, 0, Math.PI * 2); x.fill(); x.shadowBlur = 0;
+      x.lineWidth = 8; x.strokeStyle = _INK; x.beginPath(); x.moveTo(404, 46); x.lineTo(478, 58); x.stroke();
+    },
   };
   function _patternTex(id, base, col) {
     var t = _canvasTex('p|' + id + '|' + base + '|' + col, 256, 256, function(x, w, h) {
@@ -6517,11 +6929,38 @@
     return tex._mat;
   }
   function _decal(tex, g) { var m = new THREE.Mesh(_geo('plane', function() { return new THREE.PlaneGeometry(1, 1); }), _decalMat(tex)); g.add(m); return m; }
-  function _paintMat(sk, hullCol, r, m) {
-    if (!sk.pattern) return _std(hullCol, r, m);
+  // A tiny studio cube map (soft top light, bright horizon band, dark floor) so
+  // chrome and candy paint have something to reflect. Canvas faces: no files.
+  var _envTex = null;
+  function _studioEnv() {
+    if (_envTex) return _envTex;
+    function face(kind) {
+      var c = document.createElement('canvas'); c.width = c.height = 64; var x = c.getContext('2d');
+      if (kind === 'top') { var rg = x.createRadialGradient(32, 32, 4, 32, 32, 46); rg.addColorStop(0, '#ffffff'); rg.addColorStop(1, '#8da6c4'); x.fillStyle = rg; }
+      else if (kind === 'bot') x.fillStyle = '#0b0d12';
+      else {
+        var g = x.createLinearGradient(0, 0, 0, 64);
+        g.addColorStop(0, '#9fb6d6'); g.addColorStop(0.42, '#dfe8f5'); g.addColorStop(0.5, '#ffffff'); g.addColorStop(0.56, '#4a5262'); g.addColorStop(1, '#0d1016');
+        x.fillStyle = g;
+      }
+      x.fillRect(0, 0, 64, 64);
+      if (kind === 'side') { x.fillStyle = 'rgba(255,190,120,0.55)'; x.fillRect(10, 14, 14, 18); }   // a warm softbox
+      return c;
+    }
+    _envTex = new THREE.CubeTexture([face('side'), face('side'), face('top'), face('bot'), face('side'), face('side')]);
+    _envTex.needsUpdate = true;
+    return _envTex;
+  }
+  function _paintMat(sk, hullCol, fin) {
+    if (fin.dim) hullCol = new THREE.Color(hullCol).multiplyScalar(fin.dim).getHex();
+    if (!sk.pattern && !fin.env && !fin.em) return _std(hullCol, fin.r, fin.m);
     var pc = sk.patternCol || '#2a2c31';
-    return _mat('pat' + sk.pattern + hullCol + pc + r + m, function() {
-      return new THREE.MeshStandardMaterial({ map: _patternTex(sk.pattern, hullCol, pc), roughness: r, metalness: m });
+    return _mat('pm' + (sk.pattern || '') + '|' + hullCol + pc + fin.r + fin.m + (fin.env || 0) + (fin.em || 0), function() {
+      var map = sk.pattern ? _patternTex(sk.pattern, hullCol, pc) : null;
+      var m = new THREE.MeshStandardMaterial({ color: map ? 0xffffff : hullCol, map: map, roughness: fin.r, metalness: fin.m });
+      if (fin.env) { m.envMap = _studioEnv(); m.envMapIntensity = fin.env; }
+      if (fin.em) { m.emissive = new THREE.Color(map ? 0xffffff : hullCol); m.emissiveIntensity = fin.em; if (map) m.emissiveMap = map; }
+      return m;
     });
   }
   function _skinKey(sk) { return JSON.stringify(_cleanSkin(sk)); }
@@ -6616,6 +7055,190 @@
     }
   }
 
+  // ── Prestige Wraps: animated shader artworks (Sprays) ───────────────────────
+  // Each wrap is a procedural "photo" drawn in a fragment shader and projected
+  // over the whole airframe (top-down on the wings and spine, side-on on the
+  // flanks), in ship space so it rides with the ship. Time-animated.
+  var WRAP_COMMON = [
+    'uniform float uTime; uniform float uFlat;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF;',
+    'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
+    'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }',
+    'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*vnoise(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return v; }',
+    'float stars(vec2 uv, float dens){ vec2 g=uv*dens; vec2 i=floor(g), f=fract(g)-.5; float h=h21(i); float tw=.6+.4*sin(uTime*3.+h*40.);',
+    '  return step(.92,h)*tw*smoothstep(.12,0.,length(f+(vec2(h21(i+3.),h21(i+7.))-.5)*.6)); }',
+  ].join('\n');
+  var WRAP_SCENE = {
+    synth: [
+      'vec3 scene(vec2 uv, float t){',
+      '  float hz=.42; vec3 c;',
+      '  if(uv.y>hz){',
+      '    float k=(uv.y-hz)/(1.-hz);',
+      '    c=mix(vec3(1.,.32,.5),vec3(.10,.02,.22),pow(k,.7));',
+      '    c+=vec3(1.)*stars(uv,60.)*k;',
+      '    vec2 s=uv-vec2(.5,hz+.2); float d=length(s*vec2(1.6,1.));',
+      '    float band=min(step(.5,fract((uv.y-hz)*28.-t*.4))+step(hz+.2,uv.y),1.);',
+      '    float sun=smoothstep(.2,.19,d)*band;',
+      '    c=mix(c,mix(vec3(1.,.2,.55),vec3(1.,.9,.3),clamp((uv.y-hz)/.4,0.,1.)),sun);',
+      '    c+=vec3(1.,.3,.6)*smoothstep(.45,0.,d)*.35;',
+      '    float cl=floor(uv.x*36.); float bh=hz+.02+.09*h21(vec2(cl,3.))*step(.35,h21(vec2(cl,5.)));',
+      '    if(uv.y<bh){ c=vec3(.06,.01,.12); vec2 w=floor(uv*vec2(180.,220.)); c+=vec3(1.,.75,.35)*step(.9,h21(w))*.9+vec3(.2,.9,1.)*step(.985,h21(w+9.)); }',
+      '  } else {',
+      '    float k=(hz-uv.y)/hz; float z=1./(k+.04);',
+      '    vec2 g=vec2((uv.x-.5)*z*1.2, z*.6+t*1.5);',
+      '    vec2 f=abs(fract(g)-.5); float d=min(f.x,f.y);',
+      '    c=vec3(.04,0.,.09)+vec3(1.,.15,.75)*smoothstep(.07,0.,d)*(.4+.6*k);',
+      '    c=mix(c,vec3(1.,.35,.6),exp(-k*7.)*.8);',
+      '  }',
+      '  return c; }'],
+    aurora: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec3 c=mix(vec3(.01,.03,.08),vec3(.02,.08,.18),uv.y);',
+      '  c+=stars(uv,70.)*vec3(.9,.95,1.);',
+      '  for(int i=0;i<3;i++){ float fi=float(i);',
+      '    float y=.45+fi*.1+.08*sin(uv.x*5.+t*.35+fi*2.)+.06*fbm(vec2(uv.x*3.+t*.1,fi));',
+      '    float dy=uv.y-y;',
+      '    float a=smoothstep(-.02,.03,dy)*exp(-max(dy,0.)*(5.+fi*2.));',
+      '    a*=.55+.45*sin(uv.x*60.+fbm(vec2(uv.x*8.,t*.3))*10.+t);',
+      '    vec3 ac=mix(vec3(.1,1.,.55),vec3(.6,.25,1.),clamp(dy*4.+fi*.3,0.,1.));',
+      '    c+=ac*a*.85; }',
+      '  float m=.2+.12*fbm(vec2(uv.x*4.,1.))+.05*abs(sin(uv.x*9.));',
+      '  if(uv.y<m){ c=mix(vec3(.02,.03,.07),vec3(.6,.7,.85),smoothstep(m-.05,m,uv.y)*.65); c+=vec3(.05,.3,.2)*(1.-uv.y/m)*.25; }',
+      '  return c; }'],
+    nebula: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec2 p=uv*3.; float n1=fbm(p+vec2(t*.05,0.)); float n2=fbm(p*1.7+n1*2.-vec2(0.,t*.04));',
+      '  vec3 c=vec3(.01,0.,.04);',
+      '  c+=vec3(.9,.2,.6)*pow(n2,3.)*2.4;',
+      '  c+=vec3(.2,.5,1.)*pow(n1,3.)*2.;',
+      '  c+=vec3(1.,.8,.4)*pow(max(n1*n2*2.-.3,0.),2.)*2.;',
+      '  c+=vec3(1.)*(stars(uv,90.)+stars(uv+.3,40.)*1.5);',
+      '  c+=vec3(1.,.9,.8)*exp(-length(uv-vec2(.6,.55))*7.)*.9;',
+      '  return c; }'],
+    metro: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec3 c=mix(vec3(.35,.08,.35),vec3(.02,.02,.08),uv.y);',
+      '  c+=vec3(1.)*stars(uv,60.)*.5*uv.y;',
+      '  for(int l=0;l<3;l++){ float fl=float(l); float sx=uv.x*(14.+fl*10.)+fl*13.;',
+      '    float id=floor(sx); float bh=.2+(.55-fl*.13)*h21(vec2(id,fl+1.));',
+      '    if(uv.y<bh){ float sh=.03+fl*.04; c=vec3(sh*.6,sh*.5,sh*1.2);',
+      '      vec2 w=vec2(fract(sx)*6.,uv.y*(90.+fl*40.)); vec2 wi=floor(w)+id*7.;',
+      '      float lit=step(.6,h21(wi+fl))*step(.15,fract(w.x))*step(.25,fract(w.y));',
+      '      float flick=step(.03,h21(wi+floor(t*.5)));',
+      '      c+=mix(vec3(1.,.75,.4),vec3(.4,.9,1.),h21(wi*1.3))*lit*flick*(.5+fl*.25);',
+      '      if(h21(vec2(id,fl+9.))>.75 && abs(uv.y-bh*.8)<.012) c+=mix(vec3(1.,.2,.7),vec3(.2,1.,.9),h21(vec2(id,4.)))*1.6;',
+      '    } }',
+      '  for(int i=0;i<4;i++){ float fi=float(i); float y=.6+fi*.07; float x=fract(t*(.08+fi*.03)+fi*.37);',
+      '    float s=exp(-abs(uv.y-y)*400.)*smoothstep(.25,0.,x-uv.x)*step(uv.x,x);',
+      '    c+=mix(vec3(1.,.3,.3),vec3(.5,.9,1.),mod(fi,2.))*s*1.6; }',
+      '  c=mix(c,vec3(.6,.2,.6),exp(-uv.y*9.)*.35);',
+      '  return c; }'],
+    molten: [
+      'vec2 vor(vec2 p){ vec2 i=floor(p), f=fract(p); float d1=8., d2=8.;',
+      '  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(h21(i+g),h21(i+g+17.)); float d=length(g+o-f);',
+      '    if(d<d1){ d2=d1; d1=d; } else if(d<d2) d2=d; }',
+      '  return vec2(d1,d2); }',
+      'vec3 scene(vec2 uv, float t){',
+      '  vec2 p=uv*5.+vec2(0.,t*.05); vec2 v=vor(p+fbm(p+t*.1)*.4); float crack=v.y-v.x;',
+      '  float glow=exp(-crack*14.); float pulse=.75+.25*sin(t*2.+fbm(p*.5)*6.);',
+      '  vec3 rock=vec3(.08,.05,.05)*(.6+.8*fbm(p*3.));',
+      '  vec3 lava=mix(vec3(1.,.25,.02),vec3(1.,.85,.3),glow);',
+      '  return rock+lava*glow*pulse*1.6; }'],
+    stream: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec2 g=uv*vec2(36.,28.); float cx=floor(g.x); float sp=.5+h21(vec2(cx,1.));',
+      '  float d=uv.y-(1.-fract(h21(vec2(cx,2.))+t*sp*.18)); float tr=step(0.,d)*exp(-d*6.);',
+      '  float d2=uv.y-(1.-fract(h21(vec2(cx,5.))+t*sp*.11)); tr=max(tr,step(0.,d2)*exp(-d2*9.)*.7);',
+      '  vec2 cell=floor(g*vec2(3.,4.)); float px=step(.45,h21(cell+vec2(0.,13.)*floor(t*3.+h21(vec2(cx,9.))*7.)));',
+      '  vec2 f=fract(g); float gap=step(.12,f.x)*step(f.x,.88)*step(.08,f.y)*step(f.y,.92);',
+      '  vec3 c=vec3(0.,.04,.05)+vec3(0.,.08,.07)*gap*.3;',
+      '  c+=vec3(.15,1.,.55)*tr*px*gap;',
+      '  c+=vec3(.85,1.,.95)*step(0.,d)*exp(-d*80.)*px*gap*1.5;',
+      '  return c; }'],
+    holo: [
+      'vec3 scene(vec2 uv, float t){',
+      '  float k=vF*2.5+uv.x*2.+uv.y*1.3+t*.15+fbm(uv*4.)*.6;',
+      '  vec3 rb=.5+.5*cos(6.2831*(k+vec3(0.,.33,.67)));',
+      '  float lines=.75+.25*sin((uv.x+uv.y)*220.);',
+      '  float sparkle=step(.985,h21(floor(uv*260.)+floor(t*6.)));',
+      '  return mix(vec3(.75,.78,.85),rb,.75)*lines+sparkle*1.2; }'],
+    horizon: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec2 p=(uv-.5)*vec2(1.6,1.); float r=length(p); float a=atan(p.y,p.x);',
+      '  vec3 c=vec3(0.,0.,.02)+vec3(.9)*stars(uv+p*(.02/(r+.05)),80.);',
+      '  vec2 q=p*vec2(1.,3.2); float rq=length(q); float aq=atan(q.y,q.x);',
+      '  float disk=exp(-pow((rq-.42)/.16,2.));',
+      '  float swirl=fbm(vec2(aq*3.+t*1.2-rq*6.,rq*8.));',
+      '  vec3 diskC=mix(vec3(1.,.4,.1),vec3(1.,.95,.8),swirl)*disk*swirl*2.2*(1.+.6*cos(aq));',
+      '  float hole=smoothstep(.155,.14,r);',
+      '  float halo=exp(-pow((r-.2)/.05,2.))*(.5+.5*fbm(vec2(a*4.-t,r*10.)));',
+      '  c+=vec3(1.,.6,.25)*halo*1.2;',
+      '  c+=diskC*step(0.,p.y);',
+      '  c*=1.-hole;',
+      '  c+=vec3(1.,.85,.6)*exp(-pow((r-.155)/.008,2.))*1.5;',
+      '  c+=diskC*step(p.y,0.);',
+      '  return c; }'],
+  };
+  var WRAP_VERT = [
+    'uniform mat4 uInv; uniform vec4 uBox; uniform vec2 uBoxY;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF;',
+    'void main(){',
+    '  vUv=uv; mat4 M=uInv*modelMatrix; vec4 lp=M*vec4(position,1.); vec3 nl=normalize((M*vec4(normal,0.)).xyz);',
+    '  vec2 top=vec2((lp.x-uBox.x)/uBox.z,(lp.z-uBox.y)/uBox.w);',
+    '  vec2 side=vec2((lp.z-uBox.y)/uBox.w,(lp.y-uBoxY.x)/uBoxY.y*.45+.3);',
+    '  vP=abs(nl.y)>.55?top:side;',
+    '  vec3 nv=normalize(normalMatrix*normal); vN=nv; vF=pow(1.-abs(nv.z),2.);',
+    '  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
+  ].join('\n');
+  var WRAP_MAIN = [
+    'void main(){',
+    '  vec2 uv=uFlat>.5?vUv:vP; vec3 c=scene(uv,uTime);',
+    '  float lit=max(dot(vN,normalize(vec3(.4,.8,.5))),0.)*(1.-uFlat);',
+    '  vec3 col=c*(.78+.35*lit)+c*vF*.6*(1.-uFlat)+vec3(vF*.12)*(1.-uFlat);',
+    // authored in display colours: back to linear, then the same tone mapping and output as every other material
+    '  gl_FragColor=vec4(pow(max(col,0.),vec3(2.2))*1.25,1.);',
+    '  #include <tonemapping_fragment>',
+    '  #include <encodings_fragment>',
+    '}',
+  ].join('\n');
+  function _wrapMat(id, flat) {
+    return new THREE.ShaderMaterial({
+      uniforms: { uTime: { value: 2 }, uFlat: { value: flat ? 1 : 0 }, uInv: { value: new THREE.Matrix4() },
+                  uBox: { value: new THREE.Vector4(-1, -1, 2, 2) }, uBoxY: { value: new THREE.Vector2(-1, 2) } },
+      vertexShader: WRAP_VERT,
+      fragmentShader: WRAP_COMMON + '\n' + WRAP_SCENE[id].join('\n') + '\n' + WRAP_MAIN,
+    });
+  }
+  // Fit the projection to the ship, and keep it riding with the ship each frame
+  function _wrapAttach(mat, g) {
+    g.updateMatrixWorld(true);
+    var bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3());
+    mat.uniforms.uBox.value.set(bb.min.x, bb.min.z, Math.max(sz.x, 0.1), Math.max(sz.z, 0.1));
+    mat.uniforms.uBoxY.value.set(bb.min.y, Math.max(sz.y, 0.1));
+    var U = mat.uniforms;
+    function upd() { U.uTime.value = performance.now() / 1000; U.uInv.value.copy(g.matrixWorld).invert(); }
+    g.traverse(function(o) { if (o.isMesh && o.material === mat) o.onBeforeRender = upd; });
+  }
+  // Shop thumbnails: each wrap rendered flat once, on a tiny throwaway renderer
+  var _wrapThumbs = {};
+  function _wrapThumb(id) {
+    if (_wrapThumbs[id]) return _wrapThumbs[id];
+    try {
+      var cv = document.createElement('canvas'); cv.width = 240; cv.height = 140;
+      var r = new THREE.WebGLRenderer({ canvas: cv, preserveDrawingBuffer: true });
+      r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+      var sc = new THREE.Scene(), cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 10);
+      Object.keys(PRESTIGE_WRAPS).forEach(function(k) {
+        var m = _wrapMat(k, true), q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), m);
+        q.position.z = -1; sc.add(q); r.render(sc, cam);
+        _wrapThumbs[k] = cv.toDataURL('image/jpeg', 0.85);
+        sc.remove(q); q.geometry.dispose(); m.dispose();
+      });
+      r.dispose(); try { r.forceContextLoss(); } catch (e) {}
+    } catch (e) {}
+    return _wrapThumbs[id] || '';
+  }
+
   function buildShipFromBuild(b, stripeCol, sk, iff) {
     sk = sk || {};
     var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
@@ -6626,12 +7249,13 @@
     // Paint: a skin overrides the factory colours; in team modes (iff) the
     // stripes keep the team colour so friend and foe stay readable
     var fin = _own(PAINT_FINISH, sk.finish) ? PAINT_FINISH[sk.finish] : PAINT_FINISH.satin;
-    var hull  = _paintMat(sk, _hx(sk.hull, core.dark || hs.dark ? 0x2a2c31 : 0xb5bac1), fin.r, fin.m);
-    var dark  = _std(_hx(sk.accent, 0x4a4f57), 0.7, 0.45);
-    var trim  = _std(_hx(sk.trim, core.trim), 0.55, 0.25);
-    var stripe = _std(iff || !sk.stripe ? (stripeCol || 0xc0392b) : _hx(sk.stripe), 0.55, 0.25);
+    var wrap = _own(PRESTIGE_WRAPS, sk.wrap) && WRAP_SCENE[sk.wrap] ? PRESTIGE_WRAPS[sk.wrap] : null;
+    var hull  = wrap ? _wrapMat(sk.wrap) : _paintMat(sk, _hx(sk.hull, core.dark || hs.dark ? 0x2a2c31 : 0xb5bac1), fin);
+    var dark  = wrap ? _std(0x15171c, 0.45, 0.6) : _std(_hx(sk.accent, 0x4a4f57), 0.7, 0.45);
+    var trim  = wrap ? _std(_hx(wrap.trim), 0.4, 0.4, _hx(wrap.trim)) : _std(_hx(sk.trim, core.trim), 0.55, 0.25);
+    var stripe = wrap && !iff ? trim : _std(iff || !sk.stripe ? (stripeCol || 0xc0392b) : _hx(sk.stripe), 0.55, 0.25);
     var glass = _mat('glass', function() { return new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.6, emissive: 0x0a2233, emissiveIntensity: 0.5 }); });
-    var engCol = _hx(sk.glow, eng.col), engMat = _glow(engCol);
+    var engCol = _hx(wrap ? wrap.glow : sk.glow, eng.col), engMat = _glow(engCol);
     var L = core.len, W = core.w, H = core.h;
 
     // Fuselage: main body, tapered nose, cockpit, spine and panel detail
@@ -6728,6 +7352,7 @@
       if (eng.vanes) for (var v = 0; v < 4; v++) _part(G.box(), dark, ex, ey, -L * 0.3 - eng.len * 0.55, 0, 0, v * Math.PI / 4, eng.r * 2.4, 0.04, 0.12, g);
       if (eng.rings) _part(G.ring(), engMat, ex, ey, -L * 0.3 - eng.len * 0.75, 0, 0, 0, eng.r * 1.5, eng.r * 1.5, eng.r * 1.5, g);
     }
+    if (wrap) _wrapAttach(hull, g);
     return { group: g, eng: engMesh, engColor: engCol };
   }
 
@@ -8837,6 +9462,7 @@
     if (campaignLevel > campaignBestLevel) {
       campaignBestLevel = campaignLevel;
       saveProgress();
+      if (campaignLevel % 10 === 0) gainSprays(SPR_CAMPAIGN, 'SECTOR ' + campaignLevel + ' CLEARED');   // first clear of every 10th level
     }
 
     var bonus = levelCfg ? levelCfg.reward : 0;
@@ -10459,7 +11085,7 @@
     var top = getHS();
     homeHsEl.textContent    = top.length ? top[0].toLocaleString() : '—';
     homeChipsEl.textContent = chips.toLocaleString();
-    _artUi();
+    _artUi(); _sprUi();
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
@@ -13223,7 +13849,7 @@
       lo.done = true;
       save.relics = (save.relics || []).concat([L.relic.id]);
       var reward = Math.round(3000 * mult());
-      chips += reward; gainArtifacts(ART_VAULT);
+      chips += reward; gainArtifacts(ART_VAULT); gainSprays(SPR_VAULT, 'LORE VAULT');
       explode(lo.vault.mesh.position, 0xffd36a, 30);
       scene.remove(lo.vault.mesh); lo.vault = null;
       persist();
@@ -15415,6 +16041,7 @@
       R.done = true;
       var won = m.winner && m.winner === net.you, txt;
       if (won && m.prize) { chips += m.prize; saveProgress(); }
+      if (won && m.why === 'finish') gainSprays(SPR_RACE, 'RACE WIN');
       if (won) txt = m.why === 'finish' ? 'YOU WIN  ·  ' + fmtTime(m.ms) + (m.prize ? '  ·  +' + m.prize + ' ✦' : '') : esc(R.rival.name.toUpperCase()) + ' LEFT  ·  YOU WIN';
       else if (m.winner) txt = esc(String(m.name).toUpperCase()) + ' WINS  ·  ' + fmtTime(m.ms);
       else txt = m.why === 'timeout' ? 'RACE TIMED OUT' : 'RACE CALLED OFF';
@@ -16515,6 +17142,7 @@
       var won = r.result === 'win';
       var earned = won ? 1200 + kills * 50 : 200 + kills * 20;
       chips += earned; saveProgress();
+      if (won) gainSprays(SPR_RANKED, 'RANKED WIN');
       lcLevelEl.textContent = '🏆 RANKED — ' + (won ? 'VICTORY' : r.result === 'draw' ? 'DRAW' : 'DEFEAT');
       lcChipsEl.textContent = 'YOUR TEAM ' + r.ours + '  ·  RIVALS ' + r.theirs + '  ·  YOUR KILLS ' + kills + '  ·  +' + earned.toLocaleString() + ' CHIPS';
       var line = (r.delta >= 0 ? '+' : '') + r.delta + ' RP';
@@ -17294,7 +17922,8 @@
     build: function() { return build && _copyBuild(build); },
     setBuildRaw: function(b) { build = b; applyShip(); },
     grant: function(n, lvl, art) { chips += n; if (art) artifacts += art; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); _artUi(); return { chips: chips, campaign: campaignBestLevel, artifacts: artifacts }; },
-    parts: function() { return { owned: Object.assign({}, ownedParts), chips: chips, artifacts: artifacts }; },
+    parts: function() { return { owned: Object.assign({}, ownedParts), chips: chips, artifacts: artifacts, sprays: sprays, unlocks: Object.assign({}, unlocks), skin: JSON.parse(JSON.stringify(skin)) }; },
+    grantSprays: function(n) { gainSprays(n, 'TEST'); return sprays; },
     openHangar: function() { openHangar(); },
     progress: function() { return { chips: chips, campaign: campaignBestLevel, training: _trainingProgress.length }; },
     // test-only: fly a given build (no ownership checks)

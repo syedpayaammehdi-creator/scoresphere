@@ -9,7 +9,7 @@ const path = require('path');
 const src = fs.readFileSync(process.argv[2] || path.join(__dirname, '..', 'game.js'), 'utf8');
 const m = src.match(/\/\/ <PARTS>[^\n]*\n([\s\S]*?)\/\/ <\/PARTS>/);
 if (!m) { console.error('No <PARTS> block found'); process.exit(1); }
-const P = new Function(m[1] + '\nreturn { CORES, HULLS, WINGS, ENGINES, WEAPONS, compileBuild, weaponBurst, weaponHeatPerSec, partMult, isSpecialWeapon, MAX_PART_LEVEL, upgradeCost, rankValue };')();
+const P = new Function(m[1] + '\nreturn { CORES, HULLS, WINGS, ENGINES, WEAPONS, compileBuild, weaponBurst, weaponHeatPerSec, partMult, isSpecialWeapon, MAX_PART_LEVEL, upgradeCost, rankValue, SPRAY_COST, LIVERY_BY_KEY };')();
 
 // Weapon-only view: the weapon paired with a TWIN CANNON on the starter ship
 console.log('\nWEAPONS (paired with a twin cannon on the starter ship)');
@@ -60,3 +60,8 @@ const maxCost = p => { let c = 0; for (let l = 2; l <= P.MAX_PART_LEVEL; l++) c 
 console.log(`\nlegendary parts: ${leg.length}, buy all: ${buyLeg.toLocaleString()} chips`);
 const ex = leg[0];
 console.log(`one legendary (${ex.name}) to rank 4 max: ${maxCost(ex).toLocaleString()} chips + ${P.rankValue(ex, P.MAX_PART_LEVEL)} artifacts`);
+const sprKeys = Object.keys(P.SPRAY_COST), wraps = sprKeys.filter(k => /^wrap:/.test(k)).map(k => P.SPRAY_COST[k]);
+const sprAll = sprKeys.filter(k => !/^wrap:/.test(k)).reduce((a, k) => a + P.SPRAY_COST[k], 0);
+const livs = Object.values(P.LIVERY_BY_KEY).map(l => l.cost);
+console.log(`premium cosmetics: ${sprKeys.length - wraps.length} items, all: ${sprAll} sprays; liveries ${Math.min(...livs)}-${Math.max(...livs)} sprays`);
+console.log(`prestige wraps: ${wraps.length}, ${Math.min(...wraps)}-${Math.max(...wraps)} sprays each, all: ${wraps.reduce((a, b) => a + b, 0)}`);
