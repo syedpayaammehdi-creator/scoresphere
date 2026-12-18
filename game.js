@@ -2601,7 +2601,21 @@
     ability      = ABILITIES[cb.ability] || null;
     if (scene) _refreshPlayerShip(b && compileBuild(b, lvlOf) ? b : STARTER_BUILD);
   }
-  function applyShip() { applyBuild(build); }
+  function applyShip() { applyBuild(build); _cockpitWrap(); }
+  // A Prestige Wrap also covers the nose you see from the cockpit
+  function _cockpitWrap() {
+    var c = _cockpit; if (!c) return;
+    var id = skin && _own(PRESTIGE_WRAPS, skin.wrap) && WRAP_SCENE[skin.wrap] ? skin.wrap : null;
+    if (c.wrap && c.wrap.id === id) return;
+    if (c.wrap) { c.wrap.mat.dispose(); c.wrap = null; }
+    c.noseParts.forEach(function(m, i) { m.material = c.noseMats[i]; m.onBeforeRender = function() {}; });
+    if (!id) return;
+    var mat = _wrapMat(id);
+    c.noseParts[0].material = mat;                                   // the nose wears the wrap; stripes go to its trim colour
+    c.noseParts[1].material = c.noseParts[2].material = new THREE.MeshBasicMaterial({ color: new THREE.Color(PRESTIGE_WRAPS[id].glow) });
+    _wrapAttach(mat, c.nose);
+    c.wrap = { id: id, mat: mat };
+  }
 
   // Campaign hull scales with sector level, mirroring the player damage scale,
   // so late sectors stay a fight rather than becoming one-shot territory.
@@ -6245,7 +6259,9 @@
 
     camera.add(grp);
     _cockpit = { grp: grp, stick: stickPivot, thr: thrPivot, mfdL: mfdL, mfdR: mfdR,
-                 caution: caution, warning: warning, leds: leds, t: 0, mfdT: 0 };
+                 caution: caution, warning: warning, leds: leds, t: 0, mfdT: 0,
+                 nose: nose, noseParts: [noseBody, stripeL, stripeR], noseMats: [noseBody.material, stripeL.material, stripeR.material], wrap: null };
+    _cockpitWrap();
   }
 
   // Animates the stick/throttle/warning lights and redraws the displays
@@ -7060,8 +7076,8 @@
   // over the whole airframe (top-down on the wings and spine, side-on on the
   // flanks), in ship space so it rides with the ship. Time-animated.
   var WRAP_COMMON = [
-    'uniform float uTime; uniform float uFlat;',
-    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF;',
+    'uniform float uTime; uniform float uFlat; uniform vec3 uGlow;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN;',
     'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
     'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }',
     'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*vnoise(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return v; }',
@@ -7181,9 +7197,10 @@
   };
   var WRAP_VERT = [
     'uniform mat4 uInv; uniform vec4 uBox; uniform vec2 uBoxY;',
-    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN;',
     'void main(){',
     '  vUv=uv; mat4 M=uInv*modelMatrix; vec4 lp=M*vec4(position,1.); vec3 nl=normalize((M*vec4(normal,0.)).xyz);',
+    '  vL=lp.xyz; vW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize((modelMatrix*vec4(normal,0.)).xyz);',
     '  vec2 top=vec2((lp.x-uBox.x)/uBox.z,(lp.z-uBox.y)/uBox.w);',
     '  vec2 side=vec2((lp.z-uBox.y)/uBox.w,(lp.y-uBoxY.x)/uBoxY.y*.45+.3);',
     '  vP=abs(nl.y)>.55?top:side;',
@@ -7192,11 +7209,29 @@
   ].join('\n');
   var WRAP_MAIN = [
     'void main(){',
-    '  vec2 uv=uFlat>.5?vUv:vP; vec3 c=scene(uv,uTime);',
-    '  float lit=max(dot(vN,normalize(vec3(.4,.8,.5))),0.)*(1.-uFlat);',
-    '  vec3 col=c*(.78+.35*lit)+c*vF*.6*(1.-uFlat)+vec3(vF*.12)*(1.-uFlat);',
-    // authored in display colours: back to linear, then the same tone mapping and output as every other material
-    '  gl_FragColor=vec4(pow(max(col,0.),vec3(2.2))*1.25,1.);',
+    '  vec2 uv=uFlat>.5?vUv:(vP-.5)*.78+.5; vec3 c=scene(uv,uTime); float on=1.-uFlat;',
+    '  float lit=max(dot(vN,normalize(vec3(.4,.8,.5))),0.)*on;',
+    '  vec3 col=c*(.8+.35*lit);',
+    // authored in display colours: back to linear
+    '  col=pow(max(col,0.),vec3(2.2))*1.05;',
+    // sharp key-light glint (no environment reflections: the art stays the art)
+    '  vec3 V=normalize(cameraPosition-vW), Nw=normalize(vWN);',
+    '  float spec=pow(max(dot(reflect(-V,Nw),normalize(vec3(.4,.9,.35))),0.),48.)*on;',
+    '  col+=vec3(1.)*spec*.4;',
+    // energy seams: a panel grid over the airframe, faint glow plus pulses racing nose to tail
+    '  vec3 q=vL*vec3(1.6,1.6,1.15);',
+    '  vec3 sq=abs(fract(q)-.5);',
+    '  float seam=max(smoothstep(.47,.495,sq.x),smoothstep(.47,.495,sq.z));',
+    '  float pulse=pow(fract(vL.z*.22+uTime*.55),7.);',
+    '  float pulse2=pow(fract(vL.z*.22+uTime*.55+.5),14.);',
+    '  col+=uGlow*seam*(.18+3.*pulse+1.5*pulse2)*on;',
+    // silhouette rim in the wrap colour, breathing
+    '  float rim=pow(1.-abs(dot(Nw,V)),5.);',
+    '  col+=uGlow*rim*(.45+.25*sin(uTime*2.2))*on;',
+    // a sheen that sweeps across the ship every few seconds
+    '  float sw=vL.x*.35+vL.z*.55-(mod(uTime*4.,22.)-11.);',
+    '  col+=vec3(1.)*exp(-sw*sw*2.5)*.3*on;',
+    '  gl_FragColor=vec4(col,1.);',
     '  #include <tonemapping_fragment>',
     '  #include <encodings_fragment>',
     '}',
@@ -7204,6 +7239,7 @@
   function _wrapMat(id, flat) {
     return new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 2 }, uFlat: { value: flat ? 1 : 0 }, uInv: { value: new THREE.Matrix4() },
+                  uGlow: { value: new THREE.Color(PRESTIGE_WRAPS[id].glow).convertSRGBToLinear().multiplyScalar(1.6) },
                   uBox: { value: new THREE.Vector4(-1, -1, 2, 2) }, uBoxY: { value: new THREE.Vector2(-1, 2) } },
       vertexShader: WRAP_VERT,
       fragmentShader: WRAP_COMMON + '\n' + WRAP_SCENE[id].join('\n') + '\n' + WRAP_MAIN,
@@ -7212,7 +7248,14 @@
   // Fit the projection to the ship, and keep it riding with the ship each frame
   function _wrapAttach(mat, g) {
     g.updateMatrixWorld(true);
-    var bb = new THREE.Box3().setFromObject(g), sz = bb.getSize(new THREE.Vector3());
+    // bounds in g's own space (g may hang off the camera, e.g. the cockpit nose)
+    var inv = new THREE.Matrix4().copy(g.matrixWorld).invert(), bb = new THREE.Box3(), tb = new THREE.Box3(), mm = new THREE.Matrix4();
+    g.traverse(function(o) {
+      if (!o.isMesh || !o.geometry) return;
+      if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+      bb.union(tb.copy(o.geometry.boundingBox).applyMatrix4(mm.multiplyMatrices(inv, o.matrixWorld)));
+    });
+    var sz = bb.getSize(new THREE.Vector3());
     mat.uniforms.uBox.value.set(bb.min.x, bb.min.z, Math.max(sz.x, 0.1), Math.max(sz.z, 0.1));
     mat.uniforms.uBoxY.value.set(bb.min.y, Math.max(sz.y, 0.1));
     var U = mat.uniforms;
@@ -12822,16 +12865,19 @@
     ammo: 32, reload: 3.2, lockRange: 520, lockCone: 0.80, lockTime: 0.7,
     // Missiles fly at believable speeds: a little quicker than the fastest ships
     spd0: 40, spdMax: 95, accel: 60, turn: 2.2, life: 7, loseAngle: 1.35,
-    // Enemy missiles: 88 m/s top, turn 1.7 rad/s, lose you past ~86 deg off their nose
-    eSpd0: 35, eSpdMax: 88, eAccel: 48, eTurn: 1.7, eLife: 10, eLose: 1.5, eRange: 320,
+    // Enemy missiles: 88 m/s top, turn 1.45 rad/s, lose you past ~75 deg off their nose
+    eSpd0: 35, eSpdMax: 88, eAccel: 48, eTurn: 1.45, eLife: 10, eLose: 1.3, eRange: 320,
     // Breaking a lock: once it's inside eWindow m, every rad/s you turn above eBreak
     // strains the seeker (x1.6 in a high-G turn, x1.2 boosting); past eStrain it loses you.
     // Flying straight, gentle turns or breaking early get you hit: it takes a late, hard break.
     // Off its nose it keeps trying to come back round for eLoseT s before it gives up.
-    eWindow: 90, eBreak: 1.6, eStrain: 0.6, eLoseT: 1.2,
+    // Eased (checked in a sim of this seeker logic): inside 130 m a 70%+ pull, a full
+    // sideways break started early, pull+side, or high-G all shake it, even a full pull
+    // as late as 40 m. Flying straight, gentle turns and half-hearted pulls still get hit.
+    eWindow: 130, eBreak: 0.8, eStrain: 0.4, eLoseT: 0.8, eHeld: 0.6,
     // Like a real SAM: the motor burns eBurn s, then it coasts, bleeding speed and
     // turning worse as it slows, and gives up below eDead m/s. Outlast it or out-turn it.
-    eBurn: 5.5, eDrag: 0.45, eDead: 34,
+    eBurn: 4.5, eDrag: 0.45, eDead: 40,
   };
   var _acx = (function() {
     var st = { ammo: STDM.ammo, pylon: [0, 0], side: 0, target: null, lockT: 0, locked: false,
@@ -13094,7 +13140,7 @@
             if (em.held === undefined) em.held = turnR > STDM.eBreak * 0.8;
             else if (turnR < STDM.eBreak * 0.6) em.held = false;
           }
-          var over = losD < STDM.eWindow ? (turnR - STDM.eBreak) * (flight.highG ? 1.6 : 1) * (flight.boosting ? 1.2 : 1) * (em.held ? 0.3 : 1) : -0.6;
+          var over = losD < STDM.eWindow ? (turnR - STDM.eBreak) * (flight.highG ? 1.6 : 1) * (flight.boosting ? 1.2 : 1) * (em.held ? STDM.eHeld : 1) : -0.6;
           em.strain = Math.max(0, (em.strain || 0) + (over > 0 ? over : -0.6) * dt);
           var a = steer(em, camera.position, STDM.eTurn * Math.max(0.35, Math.min(1, em.spd / STDM.eSpdMax)), dt);   // slower = wider turns
           // Lost: off its nose, out-turned, or overshot you up close
