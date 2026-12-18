@@ -116,6 +116,27 @@
       desc:'Huge armoured deltas. Very tough, turns slow.' },
   ];
 
+  // Noses: extra hull, a touch of agility, and how hard a crash hits you (ram:
+  // collision damage multiplier; upgrades soften it further).
+  var NOSES = [
+    { id:'nosecone', name:'STANDARD', cost:0,     rarity:'common',    hp:20, agility:1.00, ram:1.00,
+      desc:'A plain sensor cone. Does the job.' },
+    { id:'spire',    name:'SPIRE',    cost:8000,  rarity:'common',    hp:10, agility:1.08, ram:1.15,
+      desc:'Long and needle-thin. Cuts into turns, crumples in a crash.' },
+    { id:'shark',    name:'SHARK',    cost:12000, rarity:'rare',      hp:26, agility:1.05, ram:0.85,
+      desc:'A flattened wedge that bites the air. Quick and fairly tough.' },
+    { id:'radome',   name:'RADOME',   cost:13000, rarity:'rare',      hp:34, agility:1.02, ram:0.75,
+      desc:'A rounded armoured dome. Glances off what it hits.' },
+    { id:'ram',      name:'BATTERING RAM', cost:17000, rarity:'epic', hp:50, agility:0.95, ram:0.45, mass:0.05,
+      desc:'A blunt armoured prow. Heavy, but rocks and hulls barely scratch you.' },
+    { id:'canard',   name:'CANARD',   cost:18000, rarity:'epic',      hp:24, agility:1.12, ram:0.90,
+      desc:'Small fore-wings that snap the nose round.' },
+    { id:'ironclad', name:'IRONCLAD', cost:24000, rarity:'legendary', hp:58, agility:1.00, ram:0.40, mass:0.04,
+      desc:'A keel-bladed armoured prow. Tough without the drag.' },
+    { id:'lance',    name:'VOID LANCE', cost:26000, rarity:'legendary', hp:30, agility:1.15, ram:0.70,
+      desc:'A ringed spear of a nose. The sharpest turner made.' },
+  ];
+
   // Thrusters (kind 'engine'): forward speed, vertical heave thrust, evasion.
   var ENGINES = [
     { id:'ion',    name:'ION',    cost:0,     rarity:'common', hp:50, speed:1.00, heave:1.00, evade:0.05,
@@ -312,8 +333,9 @@
   ENGINES.forEach(function(p) { p.kind = 'engine'; PART_BY_ID[p.id] = p; });
   WEAPONS.forEach(function(p) { p.kind = 'weapon'; PART_BY_ID[p.id] = p; });
   HULLS.forEach(function(p)   { p.kind = 'hull';   PART_BY_ID[p.id] = p; });
+  NOSES.forEach(function(p)   { p.kind = 'nose';   PART_BY_ID[p.id] = p; });
 
-  var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', weapons:['twin','twin'] };
+  var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', nose:'nosecone', weapons:['twin','twin'] };
   // Part progression: four ranks, each with five chip upgrades (pips). Reach 5 pips,
   // then rank up with Artifacts (earned from exploration puzzles); the pips start
   // over at the next rank. A part's level is one number, its step 1..MAX_PART_LEVEL:
@@ -403,10 +425,11 @@
     lvlOf = lvlOf || function() { return 1; };
     if (!b) return null;
     var core = PART_BY_ID[b.core], wings = PART_BY_ID[b.wings], eng = PART_BY_ID[b.engine], hull = PART_BY_ID[b.hull || 'frame'];
+    var nose = PART_BY_ID[b.nose || 'nosecone'];                 // builds from before noses get the standard one
     if (!core || core.kind !== 'core' || !wings || wings.kind !== 'wings' || !eng || eng.kind !== 'engine' ||
-        !hull || hull.kind !== 'hull') return null;
+        !hull || hull.kind !== 'hull' || !nose || nose.kind !== 'nose') return null;
     if (!b.weapons || b.weapons.length !== 2) return null;
-    var mounts = [], primary = -1, mass = hull.mass;
+    var mounts = [], primary = -1, mass = hull.mass + (nose.mass || 0);
     for (var i = 0; i < 2; i++) {
       var wdef = PART_BY_ID[b.weapons[i]];
       if (!wdef || wdef.kind !== 'weapon') return null;
@@ -421,7 +444,7 @@
     }
     if (primary < 0) primary = 0;
 
-    var hp = hull.hp * partMult(lvlOf(hull.id)) + wings.hp * partMult(lvlOf(wings.id)) + eng.hp * partMult(lvlOf(eng.id));
+    var hp = hull.hp * partMult(lvlOf(hull.id)) + wings.hp * partMult(lvlOf(wings.id)) + eng.hp * partMult(lvlOf(eng.id)) + nose.hp * partMult(lvlOf(nose.id));
     var burst = 0, heatBurst = 0, heatPS = 0, ownSus = 0;
     mounts.forEach(function(m) {
       var bu = weaponBurst(m.w), h = weaponHeatPerSec(m.w);
@@ -435,13 +458,14 @@
       sustained += heatBurst * T / (T + R);
     }
     var speed   = eng.speed * Math.pow(mass, -0.5);
-    var agility = wings.agility * Math.pow(mass, -0.7);
+    var agility = wings.agility * nose.agility * Math.pow(mass, -0.7);
     var heave   = eng.heave * Math.pow(mass, -0.7);
     var evade   = eng.evade + (hull.evade || 0);
     var ehp = hp / (1 - evade), mob = 0.5 * (speed + agility);
     var ab = ABILITIES[core.ability];
     return {
       mounts: mounts, primary: primary,
+      ram: Math.round(nose.ram / partMult(lvlOf(nose.id)) * 100) / 100,
       hp: Math.round(hp), cool: core.output, output: core.output, speed: speed, agility: agility, heave: heave, mass: mass, evade: evade,
       ability: core.ability, abilityCd: ab ? Math.round(ab.cd * core.output * core.output / partMult(lvlOf(core.id)) * 10) / 10 : 0,
       burst: Math.round(burst), sustained: Math.round(sustained), ehp: Math.round(ehp),
@@ -477,9 +501,9 @@
       w.dmg = Math.round(w.dmg * f * 10) / 10;
       if (w.dot) w.dot = Math.round(w.dot * f * 10) / 10;
     });
-    HULLS.concat(WINGS, ENGINES).forEach(function(p) { p.hp = Math.round(p.hp * (RARITY_HULL[p.rarity] || 1)); });
+    HULLS.concat(WINGS, ENGINES, NOSES).forEach(function(p) { p.hp = Math.round(p.hp * (RARITY_HULL[p.rarity] || 1)); });
     // Buying gets steeper with rarity: a full legendary set is weeks of play, not days
-    CORES.concat(WINGS, ENGINES, HULLS, WEAPONS).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
+    CORES.concat(WINGS, ENGINES, HULLS, WEAPONS, NOSES).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
   }());
 
   // ── Sprays: premium cosmetics. Looks only: nothing here touches stats. ──
@@ -1526,6 +1550,7 @@
   var primaryMount = 0;     // the mount that owns the per-frame special logic (beams, lock-on, charges)
   var speedMult = 1, coolMult = 1, evadeChance = 0, ability = null;
   var agilityMult = 1, heaveMult = 1, abilityCd = 20, heatOutMult = 1;   // from wings / thrusters / core level
+  var ramMult = 1;          // collision damage taken (from the nose)
   var _skillRating = 50; // 0-100 performance rating, persisted
   var campaignLevel = 1, campaignBestLevel = 0;
   var pendingLoreLevel = 1;
@@ -1673,7 +1698,7 @@
     if (!build) return null;
     var lv = {};
     [build.hull || 'frame', build.core, build.wings, build.engine].concat(build.weapons || []).forEach(function(id) { if (id) lv[id] = _partLevel(id); });
-    return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, weapons: (build.weapons || []).slice(0, 2), levels: lv };
+    return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, nose: build.nose || 'nosecone', weapons: (build.weapons || []).slice(0, 2), levels: lv };
   }
   // Ship power, 0 at the starter build up to ~1 for a maxed legendary ship
   function _shipPowerFrac() {
@@ -2452,7 +2477,7 @@
 
   function _starterParts() {
     var o = {};
-    [STARTER_BUILD.hull, STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine].concat(STARTER_BUILD.weapons)
+    [STARTER_BUILD.hull, STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine, STARTER_BUILD.nose].concat(STARTER_BUILD.weapons)
       .forEach(function(id) { o[id] = 1; });
     return o;
   }
@@ -2463,9 +2488,9 @@
     var w = (Array.isArray(b.weapons) ? b.weapons : []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
     while (w.length < 2) w.push('twin');
     return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
-             engine: ok(b.engine, 'engine') ? b.engine : S.engine, weapons: w };
+             engine: ok(b.engine, 'engine') ? b.engine : S.engine, nose: ok(b.nose, 'nose') ? b.nose : S.nose, weapons: w };
   }
-  function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, weapons:(b.weapons || []).slice() }; }
+  function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, nose:b.nose || 'nosecone', weapons:(b.weapons || []).slice() }; }
 
   // Only keep parts the player owns; fall back to the starter build. Older saves
   // had 1-3 size-locked hardpoints and no hull: keep the first two owned guns
@@ -2474,6 +2499,7 @@
     if (!b || !ownedParts[b.core] || !ownedParts[b.wings] || !ownedParts[b.engine]) return _copyBuild(STARTER_BUILD);
     var out = _copyBuild(b);
     if (!PART_BY_ID[out.hull] || PART_BY_ID[out.hull].kind !== 'hull' || !ownedParts[out.hull]) out.hull = 'frame';
+    if (!PART_BY_ID[out.nose] || PART_BY_ID[out.nose].kind !== 'nose' || !ownedParts[out.nose]) out.nose = 'nosecone';
     var guns = [], special = false;
     (b.weapons || []).forEach(function(id) {
       var p = PART_BY_ID[id];
@@ -2593,6 +2619,7 @@
     wep          = mounts[primaryMount].w;
     speedMult    = cb.speed;
     agilityMult  = cb.agility;
+    ramMult      = cb.ram || 1;
     heaveMult    = cb.heave;
     abilityCd    = cb.abilityCd;
     heatOutMult  = 1 / cb.output;
@@ -4505,6 +4532,9 @@
         (p.evade ? ' · EVASION <b>+' + _pct(p.evade) + '</b>' : ''));
     } else if (p.kind === 'wings') {
       rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>');
+    } else if (p.kind === 'nose') {
+      rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>' + (p.mass ? ' · MASS <b>+' + p.mass.toFixed(2) + '</b>' : ''));
+      rows.push('CRASH DAMAGE <b>' + _pct(p.ram / m) + '</b>');
     } else if (p.kind === 'engine') {
       rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
       rows.push('HEAVE <b>' + _pct(p.heave) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
@@ -4529,7 +4559,7 @@
     return compileBuild(b, _partLevel) ? b : null;
   }
 
-  var KIND_LABEL = { hull:'HULL', core:'CORE', wings:'WINGS', engine:'THRUSTERS' };
+  var KIND_LABEL = { hull:'HULL', core:'CORE', wings:'WINGS', engine:'THRUSTERS', nose:'NOSE' };
   function _renderSchematic() {
     function node(kind, id) {
       var p = PART_BY_ID[id], sel = _wsSel.kind === kind ? ' ws-sel' : '';
@@ -4552,6 +4582,7 @@
       node('core', build.core) +
       node('wings', build.wings) +
       node('engine', build.engine) +
+      node('nose', build.nose || 'nosecone') +
       '<div class="ws-slots">' + slots + '</div>' +
       '<button class="ws-node ws-paint' + (_wsSel.kind === 'paint' ? ' ws-sel' : '') + '" data-sel="paint">' +
         '<span class="ws-node-lbl">PAINT</span><span class="ws-node-name">' + _liveryName() + '</span><span class="ws-node-lv">' + (cosmeticKeys(skin).length ? SPR_SYM : 'FREE') + '</span></button>';
@@ -4561,10 +4592,10 @@
     var c = compileBuild(build, _partLevel), ab = ABILITIES[c.ability];
     // your HP is the hull plus the wings plus the thrusters
     function partHp(id) { var q = PART_BY_ID[id]; return q ? q.hp * partMult(_partLevel(id)) : 0; }
-    var hH = partHp(build.hull || 'frame'), hW = partHp(build.wings), hE = partHp(build.engine);
+    var hH = partHp(build.hull || 'frame'), hW = partHp(build.wings), hE = partHp(build.engine), hN = partHp(build.nose || 'nosecone');
     document.getElementById('ws-stats').innerHTML =
       '<div class="ws-stat ws-stat-wide"><span>HP</span><b>' + _fmt(c.hp) + '</b></div>' +
-      '<div class="ws-stat-sub">hull ' + _fmt(hH) + ' + wings ' + _fmt(hW) + ' + thrusters ' + _fmt(hE) + '</div>' +
+      '<div class="ws-stat-sub">hull ' + _fmt(hH) + ' + wings ' + _fmt(hW) + ' + thrusters ' + _fmt(hE) + ' + nose ' + _fmt(hN) + '</div>' +
       '<div class="ws-stat"><span>BURST DPS</span><b>' + _fmt(c.burst) + '</b></div>' +
       '<div class="ws-stat"><span>SUSTAINED DPS</span><b>' + _fmt(c.sustained) + '</b></div>' +
       '<div class="ws-stat"><span>MASS</span><b>' + c.mass.toFixed(2) + '</b></div>' +
@@ -4573,6 +4604,7 @@
       '<div class="ws-stat"><span>HEAVE</span><b>' + _pct(c.heave) + '</b></div>' +
       '<div class="ws-stat"><span>EVASION</span><b>' + _pct(c.evade) + '</b></div>' +
       '<div class="ws-stat"><span>CORE OUTPUT</span><b>' + _pct(c.output) + '</b></div>' +
+      '<div class="ws-stat"><span>CRASH DAMAGE</span><b>' + _pct(c.ram) + '</b></div>' +
       '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [' + (hasTouchScreen ? 'ABILITY' : 'G') + ']<br><span>' + ab.desc + ' ' + c.abilityCd + 's cooldown.</span></div>' +
       '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, missiles, charges) per ship. Core output: higher runs the guns cooler, lower recharges the ability faster.</div>';
   }
@@ -4586,6 +4618,7 @@
     else if (kind === 'hull') list = HULLS;
     else if (kind === 'wings') list = WINGS;
     else if (kind === 'engine') list = ENGINES;
+    else if (kind === 'nose') list = NOSES;
     else {
       size = _wsSel.size || PART_BY_ID[build.weapons[_wsSel.slot]].size;
       list = WEAPONS.filter(function(w) { return w.size === size; });
@@ -4594,6 +4627,7 @@
     var SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
     var titles = { core:'CORES — power output and ability', hull:'HULLS — hull HP and mass',
                    wings:'WINGS — agility and armour', engine:'THRUSTERS — speed, heave and evasion',
+                   nose:'NOSES — armour, agility and crash protection',
                    weapon:'WEAPONS — ' + SLOT_NAMES[_wsSel.slot] + ' (' + (hasTouchScreen ? (_wsSel.slot ? 'R FIRE' : 'L FIRE') : (_wsSel.slot ? 'RIGHT CLICK' : 'LEFT CLICK')) + ')' };
     if (kind === 'weapon') {
       html += '<div class="ws-size-tabs">' + ['L','M','H'].map(function(sz) {
@@ -5290,7 +5324,7 @@
     if (sink > 3 && _crashCd <= 0 && !playerRespawning) {
       _crashCd = 0.6;
       explode(p.clone().add(new THREE.Vector3(0, -2, 0)), 0x8a7a66, 22);
-      _acx.hurt(6 + sink * 2.4);
+      _acx.hurt((6 + sink * 2.4) * ramMult);
     }
   }
 
@@ -7282,6 +7316,67 @@
     return _wrapThumbs[id] || '';
   }
 
+  // ── Noses: a chamfered frustum that starts flush with the fuselage (so it's
+  // sized to the core: width W, height H, length a share of L) and tapers to tip.
+  function _noseGeo(tip, c) {
+    return _geo('nf' + tip + '|' + c, function() {
+      var P = [[1, -(1 - c)], [1, 1 - c], [1 - c, 1], [-(1 - c), 1], [-1, 1 - c], [-1, -(1 - c)], [-(1 - c), -1], [1 - c, -1]];
+      var pos = [], uv = [];
+      function tri(a, b2, d, ua, ub, ud) { pos.push(a[0], a[1], a[2], b2[0], b2[1], b2[2], d[0], d[1], d[2]); uv.push(ua[0], ua[1], ub[0], ub[1], ud[0], ud[1]); }
+      for (var i = 0; i < 8; i++) {
+        var a = P[i], q = P[(i + 1) % 8], u0 = i / 8, u1 = (i + 1) / 8;
+        var A0 = [a[0], a[1], 0], B0 = [q[0], q[1], 0], A1 = [a[0] * tip, a[1] * tip, 1], B1 = [q[0] * tip, q[1] * tip, 1];
+        tri(A0, B0, B1, [u0, 0], [u1, 0], [u1, 1]); tri(A0, B1, A1, [u0, 0], [u1, 1], [u0, 1]);
+        tri(A1, B1, [0, 0, 1], [u0, 1], [u1, 1], [(u0 + u1) / 2, 1]);
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.computeVertexNormals();
+      return g;
+    });
+  }
+  // len: share of the core length; tip: tip size vs the base; c: chamfer; sy: height squash
+  var NOSE_STYLE = {
+    nosecone: { len: 0.5,  tip: 0.3,  c: 0.35, cap: 'cone' },
+    spire:    { len: 0.66, tip: 0.14, c: 0.4,  cap: 'probe' },
+    shark:    { len: 0.5,  tip: 0.22, c: 0.25, sy: 0.72, sx: 1.08, cap: 'cone', gills: true },
+    radome:   { len: 0.42, tip: 0.5,  c: 0.45, cap: 'dome' },
+    ram:      { len: 0.36, tip: 0.62, c: 0.2,  cap: 'block', plates: true },
+    canard:   { len: 0.56, tip: 0.26, c: 0.35, cap: 'cone', canards: true },
+    ironclad: { len: 0.52, tip: 0.24, c: 0.15, cap: 'cone', blade: true, plates: true },
+    lance:    { len: 0.72, tip: 0.12, c: 0.4,  cap: 'probe', rings: true },
+  };
+  function _buildNose(g, id, W, H, L, hull, dark, trim, glowMat) {
+    var st = NOSE_STYLE[id] || NOSE_STYLE.nosecone;
+    var sx = W * 0.65 * (st.sx || 1), sy = H * 0.5 * (st.sy || 1), len = L * st.len, z0 = L * 0.275, tip = st.tip;
+    var m = new THREE.Mesh(_noseGeo(tip, st.c), hull);
+    m.position.set(0, 0, z0); m.scale.set(sx, sy, len); g.add(m);
+    var tz = z0 + len, tw = sx * tip, th = sy * tip;
+    if (st.cap === 'cone') _part(G.cone(), dark, 0, 0, tz + L * 0.05, 0, 0, 0, tw * 1.7, th * 1.7, L * 0.1, g);
+    else if (st.cap === 'probe') {
+      _part(G.cone(), dark, 0, 0, tz + L * 0.04, 0, 0, 0, tw * 1.8, th * 1.8, L * 0.08, g);
+      _part(G.cylZ(), trim, 0, 0, tz + L * 0.13, 0, 0, 0, 0.05, 0.05, L * 0.16, g);                 // pitot probe
+    } else if (st.cap === 'dome') _part(G.ball(), dark, 0, 0, tz, 0, 0, 0, tw * 2, th * 2, L * 0.12, g);
+    else if (st.cap === 'block') _part(G.box(), dark, 0, 0, tz + L * 0.025, 0, 0, 0, tw * 2.1, th * 2.1, L * 0.05, g);
+    if (st.plates) [-1, 1].forEach(function(s) {                                                    // bolted armour cheeks, lying on the flanks
+      var kk = 1 - (1 - tip) * 0.3;
+      _part(G.box(), dark, s * (sx * kk + 0.03), 0, z0 + len * 0.3, 0, -s * Math.atan2(sx * (1 - tip), len), 0, 0.05, sy * kk * 1.5, len * 0.5, g);
+    });
+    if (st.gills) [-1, 1].forEach(function(s) { for (var i = 0; i < 3; i++) _part(G.box(), dark, s * sx * (1 - (1 - tip) * 0.12) * 1.01, -sy * 0.2, z0 + len * (0.06 + i * 0.07), 0, 0, 0, 0.02, sy * 0.5, 0.04, g); });
+    if (st.blade) {                                                                                 // keel blade under the chin, following its slope
+      var bh = sy * 0.45;
+      _part(G.box(), dark, 0, -sy * (1 - (1 - tip) * 0.5) - bh * 0.35, z0 + len * 0.5, -Math.atan2(sy * (1 - tip), len), 0, 0, 0.05, bh, len * 1.02, g);
+    }
+    if (st.canards) [-1, 1].forEach(function(s) {
+      _part(G.wing(), hull, s * sx * 0.82, 0, z0 + len * 0.32, 0, s < 0 ? Math.PI : 0, 0.05, W * 0.75, 1, 0.45, g);
+    });
+    if (st.rings) for (var r = 0; r < 3; r++) {
+      var f = 0.3 + r * 0.22, k = 1 - (1 - tip) * f;
+      _part(G.ring(), glowMat || trim, 0, 0, z0 + len * f, 0, 0, 0, sx * k * 2.15, sy * k * 2.15, sx * 0.6, g);
+    }
+    return { sx: sx, sy: sy, len: len, z0: z0, tip: tip, c: st.c };
+  }
   function buildShipFromBuild(b, stripeCol, sk, iff) {
     sk = sk || {};
     var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
@@ -7303,15 +7398,12 @@
 
     // Fuselage: main body, tapered nose, cockpit, spine and panel detail
     _part(G.box(), hull, 0, 0, 0, 0, 0, 0, W * 1.3, H, L * 0.55, g);
-    _part(G.taper(), hull, 0, 0, L * 0.52, 0, 0, Math.PI / 4, W * 1.55, W * 1.55, L * 0.5, g);
-    _part(G.cone(), dark, 0, 0, L * 0.8, 0, 0, 0, W * 0.45, W * 0.45, L * 0.14, g);
+    var nz = _buildNose(g, b.nose, W, H, L, hull, dark, trim, engMat);
     _part(G.dome(), glass, 0, H * 0.45, L * 0.14, -0.15, 0, 0, W * 0.95, H * 0.9, W * 1.6, g);
     _part(G.box(), dark, 0, H * 0.55, -L * 0.12, 0, 0, 0, W * 0.35, H * 0.2, L * 0.4, g);           // dorsal spine
-    if (!sk.nose || iff) {                                                                          // nose art replaces them
-      _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);       // squadron stripes
-      _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.3, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
-    }
-    _part(G.box(), trim, 0, H * 0.51, L * 0.36, 0, 0, 0, W * 0.9, 0.02, L * 0.08, g);
+    _part(G.box(), stripe, W * 0.66, H * 0.1, L * 0.04, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);        // squadron stripes (on the body)
+    _part(G.box(), stripe, -W * 0.66, H * 0.1, L * 0.04, 0, 0, 0, 0.02, H * 0.35, L * 0.3, g);
+    _part(G.box(), trim, 0, H * 0.51, L * 0.22, 0, 0, 0, W * 0.9, 0.02, L * 0.08, g);
     if (core.plates || hs.plates) [-1, 1].forEach(function(s) { _part(G.box(), dark, s * W * 0.7, 0, 0, 0, 0, 0, 0.12, H * 1.05, L * 0.5, g); });
     if (hs.belly) _part(G.box(), dark, 0, -H * 0.55, L * 0.05, 0, 0, 0, W * 1.2, H * 0.3, L * 0.6, g);          // armour keel
     if (hs.ribs) for (var hr = 0; hr < 3; hr++) _part(G.box(), trim, 0, H * 0.52, L * 0.18 - hr * 0.5, 0, 0, 0, W * 1.32, 0.03, 0.05, g);
@@ -7359,12 +7451,17 @@
       d.quaternion.copy(ws.mesh.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, s > 0 ? Math.PI : 0)));
       d.scale.set(es, es, 1);
     });
-    var sideX = (core.plates || hs.plates) ? W * 0.7 + 0.072 : W * 0.65 + 0.012;
-    if (sk.nose && NOSE_DRAW[sk.nose]) {
+    // Nose art on the nose itself: on its flat flanks, tilted to the taper
+    if (sk.nose && NOSE_DRAW[sk.nose] && nz) {
+      var shrink = 1 - nz.tip, len = nz.len;
+      // near the wide base of the nose, as tall as the flank is there
+      var fc = 0.3, ht = nz.sy * (1 - shrink * fc) * 2 * 0.88, wid = Math.min(len * 0.58, ht * 2.4);
+      var nxv = len, nzv = nz.sx * shrink, nl = Math.sqrt(nxv * nxv + nzv * nzv);
       [-1, 1].forEach(function(s) {
-        var d = _decal(_noseTex(sk.nose, s < 0), g);
-        d.position.set(s * (Math.max(sideX, W * 0.67 + 0.006) + 0.004), -H * 0.04, L * 0.275 - H * 0.88);
-        d.rotation.set(0, s * Math.PI / 2, 0); d.scale.set(H * 1.7, H * 0.85, 1);
+        var d = _decal(_noseTex(sk.nose, s < 0), g), half = nz.sx * (1 - shrink * fc);
+        d.position.set(s * (half + 0.006 * nxv / nl), 0, nz.z0 + len * fc + 0.006 * nzv / nl);
+        d.rotation.set(0, Math.atan2(s * nxv / nl, nzv / nl), 0);
+        d.scale.set(wid, ht, 1);
       });
     }
 
@@ -7443,7 +7540,7 @@
     var cores = CORES.filter(function(c) { return !c.campaignReward; });
     var guns = WEAPONS.filter(function(w) { return !isSpecialWeapon(w); });
     var a = pick(guns).id;
-    return { hull: pick(HULLS).id, core: pick(cores).id, wings: pick(WINGS).id, engine: pick(ENGINES).id,
+    return { hull: pick(HULLS).id, core: pick(cores).id, wings: pick(WINGS).id, engine: pick(ENGINES).id, nose: pick(NOSES).id,
       weapons: [a, Math.random() < 0.6 ? a : pick(guns).id] };
   }
 
@@ -11012,7 +11109,7 @@
       op.hurtCd -= dt;
       if (pushOut(camera.position, 2.5)) {
         flight.vel.multiplyScalar(0.35);
-        if (op.hurtCd <= 0) { op.hurtCd = 0.7; _acx.hurt(30); }
+        if (op.hurtCd <= 0) { op.hurtCd = 0.7; _acx.hurt(30 * ramMult); }
       }
       op.doors.forEach(function(d) {
         if (d.opening) d.open = Math.min(1, d.open + dt * 0.45);
@@ -11714,7 +11811,7 @@
     if (_l200.active()) { _l200.step(dt); if (gameState !== 'playing') return; }
     if (bossRef && bossRef.userData.hitBoxes && _bossPushOut(bossRef, camera.position, 3)) {
       flight.vel.multiplyScalar(0.3);                     // scraping the hull
-      if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25); }
+      if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25 * ramMult); }
     }
     _crashCd -= dt;
     var _gunDt = _abActive('overclock') ? dt * 1.6 : dt;     // Overclock: guns cycle 60% faster
@@ -13695,7 +13792,7 @@
         var pick = function(list) { return list[Math.floor(r() * list.length)].id; };
         for (var row = -1; row <= 1; row += 2) for (var bay = -5; bay <= 5; bay++) {
           if (r() < 0.25) continue;                                             // some bays empty
-          var bb = { hull: pick(HULLS), core: pick(CORES.filter(function(c) { return !c.campaignReward; })), wings: pick(WINGS), engine: pick(ENGINES), weapons: [pick(WEAPONS.filter(function(w) { return !isSpecialWeapon(w); })), 'twin'] };
+          var bb = { hull: pick(HULLS), core: pick(CORES.filter(function(c) { return !c.campaignReward; })), wings: pick(WINGS), engine: pick(ENGINES), nose: pick(NOSES), weapons: [pick(WEAPONS.filter(function(w) { return !isSpecialWeapon(w); })), 'twin'] };
           var ship = buildShipFromBuild(bb, 0x6a6f78);
           ship.group.scale.setScalar(2.3);
           ship.group.position.set(bay * 25 + 12.5, 4, row * 60);
@@ -16260,7 +16357,7 @@
             tv.set(dx / d, dy / d, dz / d);
           }
           var into = flight.vel.dot(tv);
-          if (into < 0) { flight.vel.addScaledVector(tv, -into * 1.3); if (into < -12) _acx.hurt(-into * 0.8); }
+          if (into < 0) { flight.vel.addScaledVector(tv, -into * 1.3); if (into < -12) _acx.hurt(-into * 0.8 * ramMult); }
         }
         // Backdrop rides with the camera
         for (i = 0; i < backdrop.length; i++) backdrop[i].obj.position.copy(backdrop[i].base).add(camera.position);

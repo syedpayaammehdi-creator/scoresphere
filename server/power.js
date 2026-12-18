@@ -24,7 +24,7 @@ function id(s) { return typeof s === 'string' && /^[a-z0-9_-]{1,20}$/.test(s) ? 
 function powerOf(build) {
   const p = load();
   if (!p || !build || typeof build !== 'object') return null;
-  const b = { hull: id(build.hull) || 'frame', core: id(build.core), wings: id(build.wings), engine: id(build.engine),
+  const b = { hull: id(build.hull) || 'frame', core: id(build.core), wings: id(build.wings), engine: id(build.engine), nose: id(build.nose) || 'nosecone',
               weapons: Array.isArray(build.weapons) ? build.weapons.slice(0, 2).map(id) : [] };
   const lv = build.levels && typeof build.levels === 'object' ? build.levels : {};
   const c = p.compileBuild(b, function (pid) {

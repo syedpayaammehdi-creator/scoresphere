@@ -110,11 +110,11 @@ function ownedBuild(u, build) {
   const main = saves[u] && saves[u].main;
   if (!P || !build || typeof build !== 'object') return { build: build };
   const owned = (main && main.ownedParts && typeof main.ownedParts === 'object') ? main.ownedParts : null;
-  const ids = [build.hull, build.core, build.wings, build.engine].concat(Array.isArray(build.weapons) ? build.weapons.slice(0, 2) : []);
+  const ids = [build.hull, build.core, build.wings, build.engine, build.nose].concat(Array.isArray(build.weapons) ? build.weapons.slice(0, 2) : []);
   const levels = {};
   for (const id of ids) {
     if (typeof id !== 'string') continue;
-    const starter = [P.STARTER_BUILD.hull, P.STARTER_BUILD.core, P.STARTER_BUILD.wings, P.STARTER_BUILD.engine].concat(P.STARTER_BUILD.weapons).indexOf(id) !== -1;
+    const starter = [P.STARTER_BUILD.hull, P.STARTER_BUILD.core, P.STARTER_BUILD.wings, P.STARTER_BUILD.engine, P.STARTER_BUILD.nose].concat(P.STARTER_BUILD.weapons).indexOf(id) !== -1;
     const lv = owned && Object.prototype.hasOwnProperty.call(owned, id) ? Math.floor(+owned[id]) || 1 : (starter ? 1 : 0);
     if (!lv) return { error: 'Your ship uses parts that aren\'t on your account yet. Let your progress sync, then try again.' };
     levels[id] = lv;

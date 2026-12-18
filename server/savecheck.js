@@ -37,7 +37,7 @@ function createSaveCheck(opts) {
 
   function starterParts() {
     const S = P.STARTER_BUILD, o = {};
-    [S.hull, S.core, S.wings, S.engine].concat(S.weapons).forEach(function (id) { if (id) o[id] = 1; });
+    [S.hull, S.core, S.wings, S.engine, S.nose].concat(S.weapons).forEach(function (id) { if (id) o[id] = 1; });
     return o;
   }
   function own(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }

@@ -6,7 +6,7 @@
 const HEX = /^#[0-9a-f]{6}$/i;
 const ID = /^[a-z0-9_-]{1,20}$/;
 const COLOURS = ['hull', 'accent', 'stripe', 'trim', 'glow', 'patternCol', 'emblemCol', 'numCol'];
-const IDS = ['finish', 'pattern', 'emblem', 'nose'];
+const IDS = ['finish', 'pattern', 'emblem', 'nose', 'wrap'];
 
 function cleanSkin(s) {
   const o = {};
@@ -22,7 +22,7 @@ function cleanBuild(b) {
   if (!b || typeof b !== 'object') return null;
   const id = function (s) { return typeof s === 'string' && ID.test(s) ? s : null; };
   const w = Array.isArray(b.weapons) ? b.weapons.slice(0, 2).map(id) : [];
-  return { hull: id(b.hull), core: id(b.core), wings: id(b.wings), engine: id(b.engine), weapons: w };
+  return { hull: id(b.hull), core: id(b.core), wings: id(b.wings), engine: id(b.engine), nose: id(b.nose), weapons: w };
 }
 
 // What a match roster carries per pilot
