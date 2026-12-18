@@ -530,6 +530,8 @@
     horizon: { name: 'EVENT HORIZON',   cost: 900, trim: '#ffb35a', glow: '#ffb35a' },
   };
   Object.keys(PRESTIGE_WRAPS).forEach(function(id) { SPRAY_COST['wrap:' + id] = PRESTIGE_WRAPS[id].cost; });
+  // Premium liveries are no longer sold (only Prestige Wraps are); kept so the
+  // ones already bought still unlock their items and count as Sprays spent.
   var PREMIUM_LIVERIES = [
     ['GOLD RUSH',    { hull: '#d4a62a', accent: '#2a2c31', stripe: '#111316', trim: '#f2d23c', glow: '#f2d23c', finish: 'chrome', emblem: 'crown', emblemCol: '#111316', num: 24, numCol: '#111316' }],
     ['VOID WALKER',  { hull: '#1b2a4a', accent: '#111316', stripe: '#9d8cd9', trim: '#5a2a82', glow: '#9d8cd9', finish: 'candy', pattern: 'galaxy', patternCol: '#9d8cd9', emblem: 'eye', emblemCol: '#4fd1c5' }],
@@ -2638,6 +2640,7 @@
     c.noseParts.forEach(function(m, i) { m.material = c.noseMats[i]; m.onBeforeRender = function() {}; });
     if (!id) return;
     var mat = _wrapMat(id);
+    mat.uniforms.uRim.value = 0.25;                                  // seen edge-on from the seat: keep the glare off your view
     c.noseParts[0].material = mat;                                   // the nose wears the wrap; stripes go to its trim colour
     c.noseParts[1].material = c.noseParts[2].material = new THREE.MeshBasicMaterial({ color: new THREE.Color(PRESTIGE_WRAPS[id].glow) });
     _wrapAttach(mat, c.nose);
@@ -4812,14 +4815,6 @@
     h += sec('LIVERIES', '<div class="pt-chips">' + PAINT_PRESETS.map(function(p, i) {
       return '<button class="pt-chip' + (cur === p[0] ? ' on' : '') + '" data-act="ppre" data-i="' + i + '">' + p[0] + '</button>';
     }).join('') + '<button class="pt-chip pt-rand" data-act="prand">⚄ RANDOMIZE</button></div>');
-    h += sec('PREMIUM LIVERIES  ·  ' + SPR_SYM, '<div class="pt-livs">' + PREMIUM_LIVERIES.map(function(p, i) {
-      var L = LIVERY_BY_KEY['liv:' + p[0]], owned = !_lockedIn(p[1]).length, s2 = p[1];
-      var sw = [s2.hull, s2.accent, s2.stripe, s2.glow].map(function(c) { return '<span style="background:' + c + '"></span>'; }).join('');
-      return '<button class="pt-liv' + (cur === p[0] ? ' on' : '') + (owned ? '' : ' pt-locked') + '" data-act="pliv" data-i="' + i + '">' +
-             '<img alt="" src="' + _thumb(_patternTex(s2.pattern || 'carbon', _hx(s2.hull), s2.patternCol || s2.accent)) + '">' +
-             '<div class="pt-liv-sw">' + sw + '</div><b>' + p[0] + '</b>' +
-             (owned ? '<i class="pt-own">✓ OWNED</i>' : '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + L.cost + '</i>') + '</button>';
-    }).join('') + '</div>', 'pt-premsec');
     h += sec('COLOURS', PAINT_SLOTS.map(function(s) { return row(s[1], swatches(s[0])); }).join(''), off);
     h += sec('FINISH', '<div class="pt-chips">' + Object.keys(PAINT_FINISH).map(function(id) {
       var k = 'fin:' + id, prem = !!SPRAY_COST[k];
@@ -4867,7 +4862,6 @@
     else if (a === 'pnose') { if (btn.dataset.id) ns.nose = btn.dataset.id; else delete ns.nose; }
     else if (a === 'pnum') delete ns.num;
     else if (a === 'ppre') ns = JSON.parse(JSON.stringify(PAINT_PRESETS[+btn.dataset.i][1]));
-    else if (a === 'pliv') { var lv = PREMIUM_LIVERIES[+btn.dataset.i]; _setSkin(JSON.parse(JSON.stringify(lv[1])), false, 'liv:' + lv[0]); return true; }
     else if (a === 'pwrap') { _setSkin({ wrap: btn.dataset.id }); return true; }
     else if (a === 'pwrapoff') { _setSkin({}); return true; }
     else if (a === 'pcancel') { _tryOn = null; _renderPreview(); _renderPaint(); return true; }
@@ -7110,8 +7104,8 @@
   // over the whole airframe (top-down on the wings and spine, side-on on the
   // flanks), in ship space so it rides with the ship. Time-animated.
   var WRAP_COMMON = [
-    'uniform float uTime; uniform float uFlat; uniform vec3 uGlow;',
-    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN;',
+    'uniform float uTime; uniform float uFlat; uniform vec3 uGlow; uniform float uRim;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN; varying vec3 vNL;',
     'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
     'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }',
     'float fbm(vec2 p){ float v=0., a=.5; for(int i=0;i<5;i++){ v+=a*vnoise(p); p=p*2.03+vec2(1.7,9.2); a*=.5; } return v; }',
@@ -7231,40 +7225,52 @@
   };
   var WRAP_VERT = [
     'uniform mat4 uInv; uniform vec4 uBox; uniform vec2 uBoxY;',
-    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN;',
+    'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN; varying vec3 vNL;',
     'void main(){',
     '  vUv=uv; mat4 M=uInv*modelMatrix; vec4 lp=M*vec4(position,1.); vec3 nl=normalize((M*vec4(normal,0.)).xyz);',
-    '  vL=lp.xyz; vW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize((modelMatrix*vec4(normal,0.)).xyz);',
+    '  vNL=nl; vL=lp.xyz; vW=(modelMatrix*vec4(position,1.)).xyz; vWN=normalize((modelMatrix*vec4(normal,0.)).xyz);',
     '  vec2 top=vec2((lp.x-uBox.x)/uBox.z,(lp.z-uBox.y)/uBox.w);',
     '  vec2 side=vec2((lp.z-uBox.y)/uBox.w,(lp.y-uBoxY.x)/uBoxY.y*.45+.3);',
     '  vP=abs(nl.y)>.55?top:side;',
     '  vec3 nv=normalize(normalMatrix*normal); vN=nv; vF=pow(1.-abs(nv.z),2.);',
     '  gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }',
   ].join('\n');
+  // The futuristic layer every wrap gets on top of its art: a hex energy lattice
+  // (strongest at the edges, like a force field) with waves flowing nose to
+  // tail and data cells blinking, chevrons racing up the spine, hologram
+  // scanlines with the odd glitch slice, a two-tone rim, a sweeping sheen.
   var WRAP_MAIN = [
+    'vec4 hexC(vec2 uv){ vec2 r=vec2(1.,1.732), h=r*.5; vec2 a=mod(uv,r)-h, b=mod(uv-h,r)-h; vec2 gv=dot(a,a)<dot(b,b)?a:b;',
+    '  vec2 q=abs(gv); float e=.5-max(dot(q,normalize(vec2(1.,1.732))),q.x); return vec4(gv,e,h21(uv-gv)); }',
     'void main(){',
-    '  vec2 uv=uFlat>.5?vUv:(vP-.5)*.78+.5; vec3 c=scene(uv,uTime); float on=1.-uFlat;',
+    '  float on=1.-uFlat, t=uTime;',
+    // glitch: now and then a thin slice of the art jumps sideways
+    '  float gk=step(.93,h21(vec2(floor(t*5.),3.)))*step(abs(fract(vL.z*.35+h21(vec2(floor(t*5.),9.)))-.5),.04)*on;',
+    '  vec2 uv=uFlat>.5?vUv:(vP-.5)*.78+.5; uv.x+=gk*.06;',
+    '  vec3 c=scene(uv,t);',
+    '  c*=1.-.12*on*(.5+.5*sin(vL.y*140.-t*9.));',                                 // hologram scanlines
     '  float lit=max(dot(vN,normalize(vec3(.4,.8,.5))),0.)*on;',
-    '  vec3 col=c*(.8+.35*lit);',
-    // authored in display colours: back to linear
-    '  col=pow(max(col,0.),vec3(2.2))*1.05;',
-    // sharp key-light glint (no environment reflections: the art stays the art)
+    '  vec3 col=pow(max(c*(.8+.35*lit),0.),vec3(2.2))*1.05;',
     '  vec3 V=normalize(cameraPosition-vW), Nw=normalize(vWN);',
-    '  float spec=pow(max(dot(reflect(-V,Nw),normalize(vec3(.4,.9,.35))),0.),48.)*on;',
-    '  col+=vec3(1.)*spec*.4;',
-    // energy seams: a panel grid over the airframe, faint glow plus pulses racing nose to tail
-    '  vec3 q=vL*vec3(1.6,1.6,1.15);',
-    '  vec3 sq=abs(fract(q)-.5);',
-    '  float seam=max(smoothstep(.47,.495,sq.x),smoothstep(.47,.495,sq.z));',
-    '  float pulse=pow(fract(vL.z*.22+uTime*.55),7.);',
-    '  float pulse2=pow(fract(vL.z*.22+uTime*.55+.5),14.);',
-    '  col+=uGlow*seam*(.18+3.*pulse+1.5*pulse2)*on;',
-    // silhouette rim in the wrap colour, breathing
-    '  float rim=pow(1.-abs(dot(Nw,V)),5.);',
-    '  col+=uGlow*rim*(.45+.25*sin(uTime*2.2))*on;',
-    // a sheen that sweeps across the ship every few seconds
-    '  float sw=vL.x*.35+vL.z*.55-(mod(uTime*4.,22.)-11.);',
+    '  float fr=(1.-abs(dot(Nw,V)))*uRim;',
+    '  col+=vec3(1.)*pow(max(dot(reflect(-V,Nw),normalize(vec3(.4,.9,.35))),0.),48.)*.4*on;',
+    // hex lattice in surface space (top faces: x/z, flanks: z/y)
+    '  vec2 sp=abs(vNL.y)>.55?vL.xz:vL.zy;',
+    '  vec4 hx=hexC(sp*2.3);',
+    '  float edge=1.-smoothstep(.015,.05,hx.z);',
+    '  float wave=pow(fract(vL.z*.22+t*.55),6.)+.6*pow(fract(vL.z*.22+t*.55+.5),12.);',
+    '  float cell=step(.9,h21(vec2(hx.w*91.,floor(t*2.5+hx.w*7.))))*smoothstep(.0,.2,hx.z);',
+    '  col+=uGlow*edge*(.1+1.6*wave+.9*pow(fr,2.))*on;',
+    '  col+=uGlow*cell*.22*on;',
+    // chevrons racing forward along the spine (top only)
+    '  float top=step(.55,vNL.y), cv=fract((vL.z-abs(vL.x)*.9)*.8-t*1.3);',
+    '  float chev=smoothstep(0.,.06,cv)*smoothstep(.22,.14,cv)*step(abs(vL.x),.42)*top;',
+    '  col+=uGlow*chev*1.3*on;',
+    // two-tone rim: the wrap colour, with a shifted fringe outside it
+    '  col+=(uGlow*pow(fr,3.)*.45+uGlow.zxy*pow(fr,7.)*.8)*(.8+.3*sin(t*2.2))*on;',
+    '  float sw=vL.x*.35+vL.z*.55-(mod(t*4.,22.)-11.);',
     '  col+=vec3(1.)*exp(-sw*sw*2.5)*.3*on;',
+    '  col+=uGlow*gk*.5;',
     '  gl_FragColor=vec4(col,1.);',
     '  #include <tonemapping_fragment>',
     '  #include <encodings_fragment>',
@@ -7272,7 +7278,7 @@
   ].join('\n');
   function _wrapMat(id, flat) {
     return new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 2 }, uFlat: { value: flat ? 1 : 0 }, uInv: { value: new THREE.Matrix4() },
+      uniforms: { uTime: { value: 2 }, uFlat: { value: flat ? 1 : 0 }, uRim: { value: 1 }, uInv: { value: new THREE.Matrix4() },
                   uGlow: { value: new THREE.Color(PRESTIGE_WRAPS[id].glow).convertSRGBToLinear().multiplyScalar(1.6) },
                   uBox: { value: new THREE.Vector4(-1, -1, 2, 2) }, uBoxY: { value: new THREE.Vector2(-1, 2) } },
       vertexShader: WRAP_VERT,
