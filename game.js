@@ -16834,6 +16834,25 @@
           }
         }
       }
+      // Missile warning, kept simple: a red arrow round the crosshair toward each incoming missile + a flashing MISSILE
+      if (S.alert) {
+        var any = false, ar = R + 30 * s;
+        ctx.fillStyle = RED; ctx.shadowColor = 'rgba(255,77,94,0.6)';
+        S.eMsls.forEach(function(em) {
+          if (!em.tracking || em.d == null || em.d > MSL_WARN_UI) return;
+          any = true;
+          v.subVectors(em.mesh.position, camera.position);
+          var ang = Math.atan2(-v.dot(up), v.dot(right));
+          if (v.dot(fwd) < 0 && Math.abs(v.dot(up)) < 0.2 * v.length()) ang = Math.PI / 2;   // dead astern: point down
+          var sz = (1 + (1 - Math.min(1, em.d / MSL_WARN_UI))) * s, px = cx + Math.cos(ang) * ar, py = cy + Math.sin(ang) * ar;
+          ctx.beginPath();
+          ctx.moveTo(px + Math.cos(ang) * 12 * sz, py + Math.sin(ang) * 12 * sz);
+          ctx.lineTo(px + Math.cos(ang + 2.4) * 8 * sz, py + Math.sin(ang + 2.4) * 8 * sz);
+          ctx.lineTo(px + Math.cos(ang - 2.4) * 8 * sz, py + Math.sin(ang - 2.4) * 8 * sz);
+          ctx.fill();
+        });
+        if (any && (performance.now() / 200 | 0) % 2) text('MISSILE', cx, cy - R - 52 * s, 'center', 14, RED);
+      }
     }
 
     function draw(dt) {
