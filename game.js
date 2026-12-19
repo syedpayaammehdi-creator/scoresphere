@@ -13417,41 +13417,191 @@
     function metal(c, r, m) { return new THREE.MeshStandardMaterial({ color: new THREE.Color(c).multiplyScalar(0.5), roughness: r === undefined ? 0.6 : r, metalness: m === undefined ? 0.45 : m }); }
     function glow(c) { return new THREE.MeshBasicMaterial({ color: c }); }
 
+    // Stations are genuinely huge: ~950 units across (your ship is ~4), so they
+    // fill the sky from kilometres out. Spire + command tower + reactor, two slow
+    // habitat rings, a long docking arm with a lit bay, solar wings, cargo blocks and
+    // a few shuttles on orbit for scale. Axis-aligned, so the big parts are solid boxes.
+    var STN_R = 480, DEN_R = 440;
+    // Docking range: anywhere close to the hull
+    function nearStation() { return !!(st && st.station && st.station.pos.distanceTo(camera.position) < st.station.R + 200); }
+    // Push a placement out of the station's bulk (deterministic: no rng used)
+    function clearOfStation(p, pad) {
+      if (!st || !st.station) return p;
+      var c = st.station.pos, need = st.station.R + pad, d = p.distanceTo(c);
+      if (d < need) { if (d < 1) p.x += 1; p.sub(c).setLength(need).add(c); }
+      return p;
+    }
+    function sphereSolid(x, y, z, r) { rocks.push({ x: x, y: y, z: z, r: r }); }
+    function instLights(geo, mat, pts) {
+      var im = new THREE.InstancedMesh(geo, mat, pts.length), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1);
+      pts.forEach(function(p, i) { q.setFromEuler(new THREE.Euler(0, p[3] || 0, 0)); tm.compose(tv.set(p[0], p[1], p[2]), q, sc); im.setMatrixAt(i, tm); });
+      return im;
+    }
     function buildStation(pos) {
-      var g = new THREE.Group(), hull = metal(0x7d8590), dark = metal(0x3a3f46, 0.6), lamp = glow(0xffc46a);
-      var hub = new THREE.Mesh(new THREE.CylinderGeometry(10, 12, 70, 16), hull); g.add(hub);
-      var cap1 = new THREE.Mesh(new THREE.SphereGeometry(12, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2), dark); cap1.position.y = 35; g.add(cap1);
-      var ring = new THREE.Group(); g.add(ring);
-      var torus = new THREE.Mesh(new THREE.TorusGeometry(48, 6, 10, 56), hull); torus.rotation.x = Math.PI / 2; ring.add(torus);
-      for (var i = 0; i < 4; i++) {
-        var sp = new THREE.Mesh(new THREE.BoxGeometry(44, 3, 3), dark); sp.rotation.y = i * Math.PI / 4 * 2; sp.position.y = 0;
-        sp.position.x = Math.cos(i * Math.PI / 2) * 24; sp.position.z = -Math.sin(i * Math.PI / 2) * 24;
-        sp.rotation.y = i * Math.PI / 2; ring.add(sp);
+      var g = new THREE.Group(), hull = metal(0x6a7079, 0.85, 0.35), dark = metal(0x353a41, 0.8), pale = metal(0x858b93, 0.8, 0.35),   // rough: bloom turns shiny hulls white
+          lamp = glow(0xffc46a), green = glow(0x5dff9c), red = glow(0xff4a3a), cyan = emi(0x58d6ff, 1.2), panel = metal(0x1c2a44, 0.35, 0.7);
+      var P = pos, i, a;
+      function M(geo, mat, x, y, z, parent) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); (parent || g).add(m); return m; }
+      function Bx(w, h, d, x, y, z, mat, solid, parent) {
+        var m = M(new THREE.BoxGeometry(w, h, d), mat || hull, x, y, z, parent);
+        if (solid) solidBox(P.x + x, P.y + y, P.z + z, w / 2, h / 2, d / 2);
+        return m;
       }
-      for (i = 0; i < 12; i++) {
-        var l = new THREE.Mesh(new THREE.SphereGeometry(1.2, 6, 4), lamp);
-        l.position.set(Math.cos(i / 12 * Math.PI * 2) * 48, 6.5, Math.sin(i / 12 * Math.PI * 2) * 48); ring.add(l);
+      // ── The concourse: a hollow hub you fly into through the docking tunnel ──
+      var HY = -170, HW = 360, HH = 160, HD = 360, T = 10, DW = 100, DH = 76;
+      Bx(HW + 2 * T, T, HD + 2 * T, 0, HY - HH / 2 - T / 2, 0, dark, true);              // floor
+      Bx(HW + 2 * T, T, HD + 2 * T, 0, HY + HH / 2 + T / 2, 0, hull, true);              // roof
+      Bx(HW + 2 * T, HH, T, 0, HY, -HD / 2 - T / 2, hull, true);                           // back
+      Bx(T, HH, HD, -HW / 2 - T / 2, HY, 0, hull, true); Bx(T, HH, HD, HW / 2 + T / 2, HY, 0, hull, true);
+      var sideW = (HW + 2 * T - DW) / 2, capH = (HH - DH) / 2;                              // front, round the door
+      Bx(sideW, HH, T, -(DW / 2 + sideW / 2), HY, HD / 2 + T / 2, hull, true);
+      Bx(sideW, HH, T, DW / 2 + sideW / 2, HY, HD / 2 + T / 2, hull, true);
+      Bx(DW, capH, T, 0, HY + DH / 2 + capH / 2, HD / 2 + T / 2, hull, true);
+      Bx(DW, capH, T, 0, HY - DH / 2 - capH / 2, HD / 2 + T / 2, hull, true);
+      // inner skin: unlit panels (colour black + a dim emissive) so sunlight can't wash the inside out
+      function skin(e) { return new THREE.MeshStandardMaterial({ color: 0x000000, emissive: e, roughness: 1 }); }
+      var skW = skin(0x23272e), skF = skin(0x16191d), skR = skin(0x1b1e23), e = 0.6;
+      Bx(HW, 1, HD, 0, HY - HH / 2 + e, 0, skF); Bx(HW, 1, HD, 0, HY + HH / 2 - e, 0, skR);
+      Bx(HW, HH, 1, 0, HY, -HD / 2 + e, skW);
+      Bx(1, HH, HD, -HW / 2 + e, HY, 0, skW); Bx(1, HH, HD, HW / 2 - e, HY, 0, skW);
+      Bx((HW - DW) / 2, HH, 1, -(DW / 2 + (HW - DW) / 4), HY, HD / 2 - e, skW); Bx((HW - DW) / 2, HH, 1, DW / 2 + (HW - DW) / 4, HY, HD / 2 - e, skW);
+      Bx(DW, capH, 1, 0, HY + DH / 2 + capH / 2, HD / 2 - e, skW); Bx(DW, capH, 1, 0, HY - DH / 2 - capH / 2, HD / 2 - e, skW);
+      for (i = -4; i <= 4; i++) { Bx(HW, 0.4, 2, 0, HY - HH / 2 + 1.4, i * 40, skin(0x2a2f36)); Bx(2, 0.4, HD, i * 40, HY - HH / 2 + 1.4, 0, skin(0x2a2f36)); }   // floor grid
+      // outside: window bands and roof greebles
+      var ow = [];
+      for (i = 0; i < 36; i++) {
+        var u = -HD / 2 + 10 + i * (HD - 20) / 35;
+        ow.push([-HW / 2 - T - 0.6, HY + 40, u, Math.PI / 2]); ow.push([HW / 2 + T + 0.6, HY + 40, u, Math.PI / 2]);
+        ow.push([u, HY + 40, -HD / 2 - T - 0.6, 0]);
       }
-      var arm = new THREE.Mesh(new THREE.BoxGeometry(8, 8, 40), dark); arm.position.set(0, -22, 28); g.add(arm);
-      var mouth = new THREE.Mesh(new THREE.TorusGeometry(6, 1, 8, 20), glow(0x5dff9c)); mouth.position.set(0, -22, 48); g.add(mouth);
-      var dish = new THREE.Mesh(new THREE.CylinderGeometry(9, 2, 4, 16), hull); dish.position.y = 52; dish.rotation.x = 0.4; g.add(dish);
-      var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 18, 6), dark); mast.position.y = 44; g.add(mast);
+      g.add(instLights(new THREE.BoxGeometry(5, 2.5, 1), lamp, ow));
+      for (i = 0; i < 10; i++) Bx(20 + (i * 37) % 30, 8 + (i * 13) % 14, 20 + (i * 23) % 26, -150 + (i * 71) % 300, HY + HH / 2 + T + 6, -150 + (i * 113) % 300, i % 2 ? dark : pale);
+      // Tunnel from the bay to the concourse
+      var TZ0 = HD / 2 + T, TZ1 = 425, TL = TZ1 - TZ0, TC = (TZ0 + TZ1) / 2;
+      Bx(T, DH + 2 * T, TL, -DW / 2 - T / 2, HY, TC, hull, true); Bx(T, DH + 2 * T, TL, DW / 2 + T / 2, HY, TC, hull, true);
+      Bx(DW + 2 * T, T, TL, 0, HY + DH / 2 + T / 2, TC, hull, true); Bx(DW + 2 * T, T, TL, 0, HY - DH / 2 - T / 2, TC, dark, true);
+      for (var dz = TZ0 + 20; dz < TZ1; dz += 40) Bx(DW + 2 * T + 8, DH + 2 * T + 8, 5, 0, HY, dz, dark);
+      Bx(1, DH, TL, -DW / 2 + e, HY, TC, skW); Bx(1, DH, TL, DW / 2 - e, HY, TC, skW);
+      Bx(DW, 1, TL, 0, HY + DH / 2 - e, TC, skR); Bx(DW, 1, TL, 0, HY - DH / 2 + e, TC, skF);
+      var gl = [];
+      for (dz = TZ0 + 6; dz <= TZ1; dz += 10) { gl.push([-DW / 2 + 0.6, HY - DH / 2 + 3, dz]); gl.push([DW / 2 - 0.6, HY - DH / 2 + 3, dz]); gl.push([-DW / 2 + 0.6, HY + DH / 2 - 3, dz]); gl.push([DW / 2 - 0.6, HY + DH / 2 - 3, dz]); }
+      g.add(instLights(new THREE.BoxGeometry(1, 1, 4), green, gl));
+      // Inside: landing pads with parked shuttles, catwalks, gantries, consoles, lights
+      var inLit = emi(0xffd08a, 0.22), inCyan = emi(0x58d6ff, 0.3), floorY = HY - HH / 2;
+      [[-110, -110], [110, -110], [-110, 110], [110, 110]].forEach(function(c, k) {
+        var pad = M(new THREE.CylinderGeometry(34, 34, 1.5, 32), metal(0x2c3036, 0.9), c[0], floorY + 0.8, c[1]);
+        var rim = M(new THREE.TorusGeometry(34, 0.8, 6, 48), k % 2 ? inCyan : inLit, c[0], floorY + 1.8, c[1]); rim.rotation.x = Math.PI / 2;
+        if (k !== 3) {
+          var shp = new THREE.Group(); shp.position.set(c[0], floorY + 6, c[1]); shp.rotation.y = k * 1.3; g.add(shp);
+          M(new THREE.BoxGeometry(12, 6, 30), metal(0x9aa0a8, 0.6), 0, 0, 0, shp); M(new THREE.BoxGeometry(30, 1.5, 9), metal(0x5a6068, 0.7), 0, 0, 4, shp);
+          M(new THREE.BoxGeometry(6, 4, 2), glow(0x8fd6ff), 0, 0, 15.5, shp);
+          solidBox(P.x + c[0], P.y + floorY + 6, P.z + c[1], 15, 5, 15);
+        }
+      });
+      [-1, 1].forEach(function(sx) {
+        Bx(14, 2, HD - 20, sx * (HW / 2 - 7), HY - 30, 0, dark, true);                    // catwalks
+        Bx(1, 6, HD - 20, sx * (HW / 2 - 14), HY - 26, 0, dark);
+        for (var k = -2; k <= 2; k++) Bx(1, 10, 22, sx * (HW / 2 - 0.6), HY + 10, k * 64, k % 2 ? inCyan : inLit);
+      });
+      for (i = -2; i <= 2; i++) {
+        Bx(HW, 6, 8, 0, HY + HH / 2 - 6, i * 70, dark);                                        // gantries (visual only)
+        Bx(HW - 40, 1, 3, 0, HY + HH / 2 - 10, i * 70 + 6, inLit);
+      }
+      Bx(200, 24, 10, 0, floorY + 12, -HD / 2 + 6, dark, true);                                // consoles along the back
+      for (i = -4; i <= 4; i++) Bx(16, 8, 1, i * 22, floorY + 18, -HD / 2 + 11.6, i % 2 ? inCyan : inLit);
+      Bx(DW + 20, 8, 1, 0, HY + DH / 2 + 10, HD / 2 - 0.6, emi(0x5dff9c, 0.3));               // lit sign over the door, inside
+      var hallLight = new THREE.PointLight(0xffe2b8, 0.45, 420, 1.2); hallLight.position.set(0, HY + 40, 0); g.add(hallLight);
+      // Spire above the concourse, reactor below it
+      var spB = HY + HH / 2 + T, spT = 330;
+      M(new THREE.CylinderGeometry(40, 46, spT - spB, 28), hull, 0, (spT + spB) / 2, 0);
+      solidBox(P.x, P.y + (spT + spB) / 2, P.z, 46, (spT - spB) / 2, 46);
+      for (var cy = -40; cy <= 280; cy += 80) M(new THREE.CylinderGeometry(56, 56, 16, 28), cy % 160 ? dark : pale, 0, cy, 0);
+      // Command tower: stacked tiers, a dome, antenna masts and a beacon
+      M(new THREE.CylinderGeometry(66, 44, 50, 24), pale, 0, 355, 0);
+      M(new THREE.CylinderGeometry(50, 66, 34, 24), hull, 0, 397, 0);
+      M(new THREE.SphereGeometry(48, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), dark, 0, 414, 0);
+      sphereSolid(P.x, P.y + 380, P.z, 70);
+      var tw = [];
+      for (i = 0; i < 48; i++) { a = i / 48 * Math.PI * 2; tw.push([Math.cos(a) * 66.5, 362, Math.sin(a) * 66.5, -a]); tw.push([Math.cos(a) * 58, 397, Math.sin(a) * 58, -a]); }
+      g.add(instLights(new THREE.BoxGeometry(1, 3, 5), lamp, tw));
+      [[0, 0, 140], [24, 10, 100], [-20, -14, 90]].forEach(function(m) {
+        M(new THREE.CylinderGeometry(1.6, 2.4, m[2], 6), dark, m[0], 440 + m[2] / 2, m[1]);
+        M(new THREE.SphereGeometry(3.5, 8, 6), red, m[0], 440 + m[2], m[1]);
+      });
+      var neck = HY - HH / 2 - T;
+      M(new THREE.CylinderGeometry(40, 50, 30, 24), dark, 0, neck - 15, 0);
+      M(new THREE.SphereGeometry(78, 28, 18), dark, 0, neck - 100, 0); sphereSolid(P.x, P.y + neck - 100, P.z, 80);
+      var rc = M(new THREE.TorusGeometry(84, 5, 10, 60), cyan, 0, neck - 100, 0); rc.rotation.x = Math.PI / 2;
+      M(new THREE.ConeGeometry(34, 120, 16), hull, 0, neck - 230, 0).rotation.x = Math.PI;
+      // Cargo blocks round the spire
+      for (i = 0; i < 8; i++) {
+        a = i / 8 * Math.PI * 2; var cx = Math.round(Math.cos(a) * 82), cz = Math.round(Math.sin(a) * 82);
+        Bx(34, 40, 34, cx, 60 + (i % 2) * 44, cz, i % 3 ? dark : pale, true);
+      }
+      // Habitat rings (spin slowly; colliders are a necklace of spheres, which spin doesn't change)
+      var spin = new THREE.Group(); g.add(spin);
+      var ringA = M(new THREE.TorusGeometry(300, 26, 16, 120), hull, 0, 190, 0, spin); ringA.rotation.x = Math.PI / 2;
+      var ringA2 = M(new THREE.TorusGeometry(300, 30, 6, 120), dark, 0, 190, 0, spin); ringA2.rotation.x = Math.PI / 2; ringA2.scale.z = 0.25;
+      for (i = 0; i < 6; i++) { a = i / 6 * Math.PI * 2; var sp = M(new THREE.BoxGeometry(260, 12, 12), dark, Math.cos(a) * 170, 190, Math.sin(a) * 170, spin); sp.rotation.y = -a; }
+      var win = [];
+      for (i = 0; i < 160; i++) { a = i / 160 * Math.PI * 2; win.push([Math.cos(a) * 326.5, 190 + (i % 2 ? 7 : -7), Math.sin(a) * 326.5, -a + Math.PI / 2]); }
+      spin.add(instLights(new THREE.BoxGeometry(6, 3, 1), lamp, win));
+      for (i = 0; i < 40; i++) { a = i / 40 * Math.PI * 2; sphereSolid(P.x + Math.cos(a) * 300, P.y + 190, P.z + Math.sin(a) * 300, 30); }
+      var spin2 = new THREE.Group(); g.add(spin2);
+      var ringB = M(new THREE.TorusGeometry(215, 17, 12, 96), pale, 0, 20, 0, spin2); ringB.rotation.x = Math.PI / 2;
+      for (i = 0; i < 4; i++) { a = i / 4 * Math.PI * 2 + 0.4; var sp2 = M(new THREE.BoxGeometry(170, 8, 8), dark, Math.cos(a) * 125, 20, Math.sin(a) * 125, spin2); sp2.rotation.y = -a; }
+      var win2 = [];
+      for (i = 0; i < 100; i++) { a = i / 100 * Math.PI * 2; win2.push([Math.cos(a) * 232.5, 20, Math.sin(a) * 232.5, -a + Math.PI / 2]); }
+      spin2.add(instLights(new THREE.BoxGeometry(5, 2.5, 1), glow(0x9fd8ff), win2));
+      for (i = 0; i < 30; i++) { a = i / 30 * Math.PI * 2; sphereSolid(P.x + Math.cos(a) * 215, P.y + 20, P.z + Math.sin(a) * 215, 20); }
+      // The bay at the mouth of the tunnel
+      var BZ = 440;
+      Bx(130, 12, 30, 0, HY + 46, BZ, pale, true); Bx(130, 12, 30, 0, HY - 46, BZ, pale, true);
+      Bx(12, 80, 30, -59, HY, BZ, pale, true); Bx(12, 80, 30, 59, HY, BZ, pale, true);
+      Bx(110, 2, 2, 0, HY + 39, BZ + 16, green); Bx(110, 2, 2, 0, HY - 39, BZ + 16, green);
+      Bx(2, 78, 2, -52, HY, BZ + 16, green); Bx(2, 78, 2, 52, HY, BZ + 16, green);
+      var bay = M(new THREE.PlaneGeometry(104, 78), new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.12, depthWrite: false, side: THREE.DoubleSide }), 0, HY, BZ - 6);
+      // Solar wings on four trusses (axis-aligned, solid)
+      [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(function(d) {
+        var tx = d[0], tz = d[1];
+        Bx(tx ? 200 : 8, 8, tz ? 200 : 8, tx * 146, 250, tz * 146, dark);
+        Bx(tx ? 170 : 90, 2, tz ? 170 : 90, tx * 300, 250, tz * 300, panel, true);
+        Bx(tx ? 170 : 2, 4, tz ? 170 : 2, tx * 300, 252, tz * 300, dark);
+        M(new THREE.SphereGeometry(3, 8, 6), red, tx * 386, 252, tz * 386);
+      });
+      // Traffic: shuttles on slow orbits round the station, to show how big it is
+      var traffic = new THREE.Group(); g.add(traffic);
+      var shGeo = new THREE.BoxGeometry(3, 2, 8), shMat = metal(0xb0b6be, 0.5), shEng = glow(0x8fd6ff);
+      for (i = 0; i < 14; i++) {
+        a = i / 14 * Math.PI * 2 + (i % 3) * 0.2; var rr = 520 + (i % 4) * 40, yy = -240 + (i * 97) % 520;
+        var sh = M(shGeo, shMat, Math.cos(a) * rr, yy, Math.sin(a) * rr, traffic); sh.rotation.y = -a;
+        var en = M(new THREE.SphereGeometry(1.2, 6, 4), shEng, 0, 0, 4.5, sh);
+      }
+      // Nav beacons at the extremities
+      [[0, neck - 300, 0], [0, HY, BZ + 30]].forEach(function(b) { M(new THREE.SphereGeometry(4, 8, 6), red, b[0], b[1], b[2]); });
       g.position.copy(pos);
-      g.userData.spin = ring;
+      g.userData.spin = spin; g.userData.spin2 = spin2; g.userData.traffic = traffic; g.userData.spinRate = 0.015;
+      g.userData.undock = new THREE.Vector3(0, HY, BZ + 110);
+      g.userData.bay = bay;
+      g.userData.hall = new THREE.Vector3(0, HY - 15, -20);              // where the station's task runs
+      g.userData.hallBox = { y: HY, hw: HW / 2, hh: HH / 2, hd: HD / 2 };
       return add(g);
     }
     // Out past the law the hub is a smugglers' den: a hollowed rock with a lit dock
     function buildDen(pos) {
       var g = new THREE.Group(), rock = new THREE.Mesh(rockGeo(46, 777), new THREE.MeshStandardMaterial({ color: 0x2e2924, roughness: 1, flatShading: true }));
-      g.add(rock);
+      rock.scale.setScalar(6); g.add(rock);
       var dark = metal(0x3a3f46, 0.6), lamp = glow(0xffb347), green = glow(0x5dff9c);
-      var arm = new THREE.Mesh(new THREE.BoxGeometry(10, 8, 60), dark); arm.position.set(0, -10, 50); g.add(arm);
-      var mouth = new THREE.Mesh(new THREE.TorusGeometry(7, 1, 8, 20), green); mouth.position.set(0, -10, 80); g.add(mouth);
+      var arm = new THREE.Mesh(new THREE.BoxGeometry(40, 30, 200), dark); arm.position.set(0, -40, 330); g.add(arm);
+      solidBox(pos.x, pos.y - 40, pos.z + 330, 20, 15, 100);
+      var mouth = new THREE.Mesh(new THREE.TorusGeometry(34, 4, 10, 32), green); mouth.position.set(0, -40, 432); g.add(mouth);
       var spin = new THREE.Group(); g.add(spin);
-      for (var i = 0; i < 10; i++) { var l = new THREE.Mesh(new THREE.SphereGeometry(1.3, 6, 4), lamp); var a = i / 10 * Math.PI * 2; l.position.set(Math.cos(a) * 50, Math.sin(a * 2) * 10, Math.sin(a) * 50); spin.add(l); }
-      var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 30, 6), dark); mast.position.y = 56; g.add(mast);
-      g.position.copy(pos); g.userData.spin = spin;
-      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 44 });
+      for (var i = 0; i < 40; i++) { var l = new THREE.Mesh(new THREE.SphereGeometry(3, 6, 4), lamp); var a = i / 40 * Math.PI * 2; l.position.set(Math.cos(a) * 310, Math.sin(a * 2) * 50, Math.sin(a) * 310); spin.add(l); }
+      var mast = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 140, 6), dark); mast.position.y = 330; g.add(mast);
+      var tip = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), glow(0xff4a3a)); tip.position.y = 402; g.add(tip);
+      g.position.copy(pos); g.userData.spin = spin; g.userData.spinRate = 0.03;
+      g.userData.undock = new THREE.Vector3(0, -40, 520);
+      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 264 });
       return add(g);
     }
     function buildGate(pos) {
@@ -13674,6 +13824,7 @@
       }
       return add(im);
     }
+    var OUTPOST_SCALE = 4;
     function outpost(pos, r) {
       var g = new THREE.Group(), body = metal(0x3a2a2a, 0.6), red = emi(0xff3a1a, 1.4);
       var core = new THREE.Mesh(new THREE.CylinderGeometry(14, 18, 30, 6), body); g.add(core);
@@ -13686,7 +13837,12 @@
       }
       var hex = new THREE.Mesh(new THREE.CircleGeometry(7, 6), red); hex.position.set(0, 6, 18.2); g.add(hex);    // the Syndicate emblem
       g.position.copy(pos); g.rotation.y = r() * 6;
-      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 20 });
+      g.scale.setScalar(OUTPOST_SCALE);                    // a fortress, not a shed: ~360 across
+      rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 20 * OUTPOST_SCALE });
+      for (var pi = 0; pi < 3; pi++) {
+        var pa = pi / 3 * Math.PI * 2 - g.rotation.y;
+        rocks.push({ x: pos.x + Math.cos(pa) * 44 * OUTPOST_SCALE, y: pos.y, z: pos.z + Math.sin(pa) * 44 * OUTPOST_SCALE, r: 7 * OUTPOST_SCALE });
+      }
       return add(g);
     }
     function shardMesh(pos) {
@@ -13908,18 +14064,19 @@
       var R = LM_R[L.piece] || 200;
       var sa0 = st.station ? Math.atan2(st.station.pos.z, st.station.pos.x) : r() * 6.28;
       var la = sa0 + Math.PI + (r() - 0.5) * 1.2, ld = 700 + R * 0.5 + r() * 300;
-      lo.pos = new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld);
+      lo.pos = clearOfStation(new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld), R + 250);
       lo.mesh = buildLandmark(L.piece, lo.pos, r);
       lo.name = landmarkName(L.piece);
       var outD = lo.pos.clone().setY(0).normalize().negate(), side = new THREE.Vector3(-outD.z, 0, outD.x);
       lo.debris = lo.pos.clone().addScaledVector(side, R + 280).add(tv.set(0, 40, 0));
+      clearOfStation(lo.debris, 460);
       debrisField(r, lo.debris, hasTouchScreen ? 40 : 80, 420, L.piece === 'graveyard' ? 0x5a6068 : 0x4a4038);
-      debrisField(r, new THREE.Vector3((r() - 0.5) * 2600, (r() - 0.5) * 300, (r() - 0.5) * 2600), hasTouchScreen ? 25 : 50, 300);
+      debrisField(r, clearOfStation(new THREE.Vector3((r() - 0.5) * 2600, (r() - 0.5) * 300, (r() - 0.5) * 2600), 340), hasTouchScreen ? 25 : 50, 300);
       // Syndicate outposts (none at the capital)
       var nOut = s.id === 0 ? 0 : s.sec >= 0.6 ? 1 : 2;
       for (var o = 0; o < nOut; o++) {
         var oa = la + (o ? -1 : 1) * (1.2 + r()), od = 700 + r() * 900;
-        var op = new THREE.Vector3(Math.cos(oa) * od, (r() - 0.5) * 200, Math.sin(oa) * od);
+        var op = clearOfStation(new THREE.Vector3(Math.cos(oa) * od, (r() - 0.5) * 200, Math.sin(oa) * od), 60 * OUTPOST_SCALE + 300);
         lo.outposts.push({ kind: 'outpost', key: 'op' + o, name: 'SYNDICATE OUTPOST ' + (o + 1), pos: op, mesh: outpost(op, r), woke: false });
       }
       // Data shards: one at the landmark, one in the debris, one in deep space
@@ -14015,8 +14172,8 @@
       if (m.kaiLight) m.kaiLight.visible = Math.floor(now / 700) % 2 === 0;
       // outposts wake up when you come close
       lo.outposts.forEach(function(o) {
-        if (!o.woke && declared() && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 450) {
-          o.woke = true; spawnPirates(2 + Math.round((1 - st.sys.sec) * 3), o.pos, 'op', 160);
+        if (!o.woke && declared() && st.sys.sec < 0.9 && o.pos.distanceTo(cp) < 750) {
+          o.woke = true; spawnPirates(2 + Math.round((1 - st.sys.sec) * 3), o.pos, 'op', 300);
           _acx.radio('OVERWATCH', 'Syndicate outpost has you on scope. They\'re launching.', true);
         }
       });
@@ -14392,7 +14549,7 @@
       // The checkpoint sits on the way in, between the back gate and the sector
       var back = st.gates.filter(function(g) { return g.to < idx; })[0];
       var sp = back ? back.pos.clone().multiplyScalar(0.62).add(tv.set(0, 60, 0)) : new THREE.Vector3(-1500, 20, 400);
-      st.station = { kind: 'station', name: S.cp, pos: sp, mesh: buildStation(sp) };
+      st.station = { kind: 'station', name: S.cp, pos: sp, R: STN_R, mesh: buildStation(sp) };
       // The last sector ends at the Dreadnought, straight on past the Wall
       var fwd = back ? back.pos.clone().setY(0).normalize().negate() : new THREE.Vector3(1, 0, 0);
       if (idx === J_SECT.length - 1) {
@@ -14403,17 +14560,17 @@
       // A landmark from the story, across from the checkpoint
       var R = LM_R[S.lm] || 200;
       var la = Math.atan2(sp.z, sp.x) + Math.PI + (st.dread ? 1.7 : (r() - 0.5) * 0.8), ld = 700 + R * 0.5 + r() * 200;
-      var lp = new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld);
+      var lp = clearOfStation(new THREE.Vector3(Math.cos(la) * ld, (r() - 0.5) * 160, Math.sin(la) * ld), R + 250);
       st.jlm = { kind: 'landmark', key: 'lm', name: landmarkName(S.lm), pos: lp, R: R, mesh: buildLandmark(S.lm, lp, r) };
       var ba = r() * Math.PI * 2;
-      buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
-      debrisField(r, lp.clone().add(tv.set(0, 0, R + 260)), hasTouchScreen ? 30 : 60, 380, S.lm === 'graveyard' ? 0x5a6068 : 0x4a4038);
-      debrisField(r, new THREE.Vector3((r() - 0.5) * 2400, (r() - 0.5) * 300, (r() - 0.5) * 2400), hasTouchScreen ? 20 : 40, 300);
+      buildBelt(r, clearOfStation(new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400), 640));
+      debrisField(r, clearOfStation(lp.clone().add(tv.set(0, 0, R + 260)), 420), hasTouchScreen ? 30 : 60, 380, S.lm === 'graveyard' ? 0x5a6068 : 0x4a4038);
+      debrisField(r, clearOfStation(new THREE.Vector3((r() - 0.5) * 2400, (r() - 0.5) * 300, (r() - 0.5) * 2400), 340), hasTouchScreen ? 20 : 40, 300);
 
       // Places to find: an outpost, rubble, a parking lot and a gutted hull
       st.pois = [];
       var found = (jSave.found && jSave.found[idx]) || [];
-      var pAvoid = [[sp, 520], [lp, R + 320]];
+      var pAvoid = [[sp, STN_R + 420], [lp, R + 320]];
       st.gates.forEach(function(g) { pAvoid.push([g.pos, 380]); });
       if (st.dread) pAvoid.push([st.dread.pos, 1000]);
       (POI_LORE[idx] || []).forEach(function(L, pi) {
@@ -14433,7 +14590,7 @@
       // Hunters at their beacons (fixed per sector, so the map stays the same)
       var mats = { hullGeo: new THREE.ConeGeometry(3.2, 14, 4), hull: metal(0x2a1414, 0.5), ringGeo: new THREE.TorusGeometry(11, 0.6, 6, 32),
                    ring: new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.8 }), lampGeo: new THREE.SphereGeometry(1.4, 8, 6), lamp: glow(0xff5a3a) };
-      var n = S.b - S.a + 1, cleared = clearedIn(idx), avoid = [[sp, 450], [lp, R + 160]];
+      var n = S.b - S.a + 1, cleared = clearedIn(idx), avoid = [[sp, STN_R + 380], [lp, R + 160]];
       st.pois.forEach(function(q) { avoid.push([q.pos, q.R + 300]); });      // explore the places in peace
       st.gates.forEach(function(g) { avoid.push([g.pos, 320]); });
       if (st.dread) avoid.push([st.dread.pos, 900]);
@@ -14455,7 +14612,7 @@
       if (arriveFrom !== undefined) st.gates.forEach(function(g) { if (g.to === arriveFrom) arrive = g; });
       var anchor = arrive ? arrive.pos : sp;
       tv.copy(anchor).multiplyScalar(-1).normalize();
-      camera.position.copy(anchor).addScaledVector(tv, arrive ? 120 : 200);
+      camera.position.copy(anchor).addScaledVector(tv, arrive ? 120 : st.station.R + 250);
       tm.lookAt(camera.position, tv2.set(0, camera.position.y, 0), upV);
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
 
@@ -14519,7 +14676,7 @@
       var q0 = nearPoi();                                  // a log within reach beats everything, even mid-duel
       if (q0 && q0.iPos.distanceTo(camera.position) < POI_REACH) return K + '  ·  ' + (q0.found ? 'REPLAY LOG' : POI_KIND[q0.type].verb) + '  ·  ' + q0.name;
       if (duel) return 'DUEL  ·  LVL ' + duel.lvl + '  ·  ' + (levelCfg ? levelCfg.tierName : '');
-      if (st.station.pos.distanceTo(camera.position) < 140) return K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT';
+      if (nearStation()) return K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT';
       var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
       if (g) return gateLocked(g) ? 'GATE LOCKED  ·  ' + huntersLeft() + ' HUNTERS LEFT IN SECTOR' : K + '  ·  JUMP TO ' + cl.sys[g.to].name;
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750)
@@ -14557,7 +14714,7 @@
       msg('LOG RECOVERED  ·  +✦ ' + bonus.toLocaleString() + '  ·  HULL PATCHED  ·  MISSILES RESTOCKED', 'kill');
     }
     function campInteract() {
-      if (st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
+      if (nearStation()) { dock(); return; }
       for (var i = 0; i < st.gates.length; i++) {
         var g = st.gates[i];
         if (g.pos.distanceTo(camera.position) < 90) { if (gateLocked(g)) { msg('GATE LOCKED — ' + huntersLeft() + ' HUNTERS LEFT', 'kill'); return; } jump(g); return; }
@@ -14775,7 +14932,7 @@
       var d = _pv.length(); if (d < 350) return;
       e.position.addScaledVector(_pv, Math.min(d - 350, pursuitSpd() * dt) / d);
     }
-    var SAFE_R = 650, toldLvl = 0, finalT = 0, calmUntil = 0;
+    var SAFE_R = 1100, toldLvl = 0, finalT = 0, calmUntil = 0;
     // A lore entry as radio traffic: the title, then the log in readable bites
     function loreChunks(text) {
       var sent = text.replace(/\s*\n+\s*/g, ' ').match(/[^.!?]+[.!?]+["\u201d']?\s*|[^.!?]+$/g) || [text], out = [], cur = '';
@@ -14935,7 +15092,8 @@
       if (s.station) {
         var sa = r() * Math.PI * 2, sd = 400 + r() * 500;
         var sp = new THREE.Vector3(Math.cos(sa) * sd, (r() - 0.5) * 120, Math.sin(sa) * sd);
-        st.station = { kind: 'station', name: s.stationName, pos: sp, mesh: s.L && s.L.den ? buildDen(sp) : buildStation(sp) };
+        var den = !!(s.L && s.L.den);
+        st.station = { kind: 'station', name: s.stationName, pos: sp, R: den ? DEN_R : STN_R, mesh: den ? buildDen(sp) : buildStation(sp) };
       }
       st.gates = s.links.map(function(j) {
         var o = cl.sys[j], dx = o.x - s.x, dy = o.y - s.y, l = Math.hypot(dx, dy) || 1;
@@ -14943,7 +15101,7 @@
         return { kind: 'gate', to: j, name: 'GATE → ' + o.name, pos: gp, mesh: buildGate(gp) };
       });
       var ba = r() * Math.PI * 2;
-      buildBelt(r, new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400));
+      buildBelt(r, clearOfStation(new THREE.Vector3(Math.cos(ba) * 1400, (r() - 0.5) * 200, Math.sin(ba) * 1400), 640));
       seedOre(s);
       st.lore = null;
       if (s.L) buildLore(s, r);
@@ -14957,7 +15115,7 @@
         do {
           p = new THREE.Vector3((vr() - 0.5) * 2 * 2300, (vr() - 0.5) * 600, (vr() - 0.5) * 2 * 2300);
           tries++;
-        } while (tries < 30 && (p.length() > 2400 || (st.station && p.distanceTo(st.station.pos) < 350) ||
+        } while (tries < 30 && (p.length() > 2400 || (st.station && p.distanceTo(st.station.pos) < st.station.R + 300) ||
                  st.gates.some(function(g) { return p.distanceTo(g.pos) < 300; })));
         var sig = { id: 'S' + i + '-' + Math.floor(vr() * 1e6), type: type, pos: p, strength: 0, resolved: false, done: false,
                     seed: (vr() * 1e9) >>> 0, off: new THREE.Vector3(vr() - 0.5, (vr() - 0.5) * 0.4, vr() - 0.5).normalize(),
@@ -14971,13 +15129,13 @@
       if (arriveFrom !== undefined) st.gates.forEach(function(g) { if (g.to === arriveFrom) arrive = g; });
       var anchor = arrive ? arrive.pos : (st.station ? st.station.pos : new THREE.Vector3(0, 0, 400));
       tv.copy(anchor).multiplyScalar(-1).normalize();             // toward the system centre
-      camera.position.copy(anchor).addScaledVector(tv, 120);
+      camera.position.copy(anchor).addScaledVector(tv, arrive || !st.station ? 120 : st.station.R + 250);
       tm.lookAt(camera.position, tv2.set(0, camera.position.y, 0), upV);
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
 
       persist();
       netJoin(idx);
-      localFill();
+      localFill(); stationTask();
       updateHudStatic();
       _acx.radio('NAV', 'Entering ' + s.name + '. Security ' + s.sec.toFixed(1) + ' — ' + secClass(s.sec).toLowerCase() + '.' +
                   (s.station ? '' : ' No station here. Watch yourself.'), s.sec < 0.35);
@@ -15086,7 +15244,21 @@
       var d = t.pos.distanceTo(camera.position);
       if (d < 220) { msg('TOO CLOSE TO WARP'); return; }
       if (nearestEnemyDist() < 420) { msg('WARP DISRUPTED — HOSTILES CLOSE', 'kill'); return; }
-      st.warp = { target: t, phase: 'align', t: 0, spool: UP.warp.spool[save.up.warp], speed: UP.warp.speed[save.up.warp] };
+      var next = null;
+      if (t.inStation && st.station) {
+        // A task inside a station: warp to the bay mouth (round the side first if
+        // you're behind it), then fly in through the tunnel yourself
+        var S0 = st.station, q0 = S0.mesh.quaternion, bayDir = new THREE.Vector3(0, 0, 1).applyQuaternion(q0);
+        var bayP = S0.mesh.userData.undock.clone().applyQuaternion(q0).add(S0.pos);
+        var rel = camera.position.clone().sub(S0.pos);
+        next = { kind: 'bay', key: t.key, name: t.name, pos: bayP };
+        if (rel.dot(bayDir) < S0.R * 0.5) {
+          var perp = rel.addScaledVector(bayDir, -rel.dot(bayDir)); if (perp.lengthSq() < 1) perp.set(1, 0, 0);
+          t = { kind: 'bay', key: t.key, name: t.name, pos: perp.setLength(S0.R + 320).add(S0.pos).addScaledVector(bayDir, S0.R * 0.6) };
+        } else { t = next; next = null; }
+        if (t.pos.distanceTo(camera.position) < 220) { if (!next) { msg('TOO CLOSE TO WARP'); return; } t = next; next = null; }
+      }
+      st.warp = { target: t, next: next, phase: 'align', t: 0, spool: UP.warp.spool[save.up.warp], speed: UP.warp.speed[save.up.warp] };
       _acx.radio('NAV', 'Warp drive spooling. Destination ' + t.name + ', ' + fmtDist(d) + '.');
     }
     function endWarpFx() {
@@ -15108,8 +15280,8 @@
         }
         return;
       }
-      var STOP = { poi: 150, hunter: 230, dread: 700, landmark: 320, outpost: 280, vault: 45, shard: 40, beacon: 70, puzzle: 120 };
-      var stop = STOP[w.target.kind] || (w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? 160 : 90);
+      var STOP = { bay: 10, poi: 150, hunter: 230, dread: 700, landmark: 320, outpost: 420, vault: 45, shard: 40, beacon: 70, puzzle: 120 };
+      var stop = STOP[w.target.kind] || (w.target.kind === 'gate' ? 70 : w.target.kind === 'station' ? (st.station ? st.station.R + 220 : 160) : 90);
       var step = Math.min(w.speed * dt * Math.min(1, 0.25 + d / 600), Math.max(0, d - stop));
       camera.position.addScaledVector(tv, step);
       flight.vel.copy(tv).multiplyScalar(THRUST * speedMult);
@@ -15118,10 +15290,11 @@
       if (_chaseCam) { _chaseCam.fov = 68 + 22 * k; _chaseCam.updateProjectionMatrix(); }
       if (st.streaks) { st.streaks.visible = true; st.streaks.position.copy(camera.position); st.streaks.quaternion.copy(camera.quaternion); }
       if (d - step <= stop + 1) {
+        if (w.next) { st.warp = { target: w.next, phase: 'warp', t: 0, spool: 0, speed: w.speed }; return; }
         st.warp = null; endWarpFx();
         msg('ARRIVED');
         // Ambushes get likelier the further from the law you are
-        if (!CAMP && st.sys.sec < 0.6 && w.target.kind !== 'station' && Math.random() < (0.6 - st.sys.sec) * 0.6) {
+        if (!CAMP && st.sys.sec < 0.6 && w.target.kind !== 'station' && w.target.kind !== 'bay' && Math.random() < (0.6 - st.sys.sec) * 0.6) {
           tv2.copy(camera.position).add(tv.multiplyScalar(260));
           spawnPirates(2 + Math.floor(Math.random() * 2), tv2, 'ambush', 180);
           _acx.radio('OVERWATCH', 'Contacts decloaking ahead — it\'s an ambush!', true);
@@ -15131,7 +15304,7 @@
     function interact() {
       if (!st || gameState !== 'playing' || st.warp) return;
       if (CAMP) { campInteract(); return; }
-      if (st.station && st.station.pos.distanceTo(camera.position) < 140) { dock(); return; }
+      if (nearStation()) { dock(); return; }
       for (var i = 0; i < st.gates.length; i++) {
         if (st.gates[i].pos.distanceTo(camera.position) < 90) { jump(st.gates[i]); return; }
       }
@@ -15173,8 +15346,7 @@
     function undock() {
       dom.station.style.display = 'none';
       var sp = st.station.pos;
-      tv.set(0, 0, 1).applyQuaternion(st.station.mesh.quaternion);
-      camera.position.copy(sp).add(tv.set(0, -22, 140));
+      camera.position.copy(st.station.mesh.userData.undock || tv.set(0, -22, 140)).applyQuaternion(st.station.mesh.quaternion).add(sp);
       tm.lookAt(camera.position, tv2.copy(camera.position).add(tv.set(0, 0, 1)), upV);
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
       flight.throttle = 0.5;
@@ -15366,7 +15538,7 @@
       if (st.warp) p = st.warp.phase === 'align' ? 'WARP DRIVE SPOOLING…' : 'IN WARP';
       else if (CAMP) p = campPrompt();
       else if (st.hackShow) p = 'HACKING RELAY  ' + Math.round(st.hackShow.hack * 100) + '%  ·  HOLD POSITION';
-      else if (st.station && st.station.pos.distanceTo(camera.position) < 140) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
+      else if (nearStation()) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
       else {
         var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
         var cp = !g && challengeTarget();
@@ -15690,9 +15862,9 @@
     function addTask(z) {
       if (!st || CAMP || tasks[z.id]) return;
       var r = rng(z.seed >>> 0), base = new THREE.Vector3().fromArray(z.p), c = base.clone();
-      for (var tries = 0; tries < 24 && !clearAt(c, 140); tries++)
+      for (var tries = 0; tries < 24 && !z.fixed && !clearAt(c, 140); tries++)
         c.copy(base).add(tv.set((r() - 0.5) * 360, (r() - 0.5) * 120, (r() - 0.5) * 360));
-      var T = { id: z.id, type: z.type, pos: c, key: 'tk' + z.id, kind: 'task', name: 'TASK · ' + TASK_NAME[z.type], objs: [], solved: false, sent: 0 };
+      var T = { id: z.id, type: z.type, pos: c, key: 'tk' + z.id, kind: 'task', name: (z.inStation ? 'STATION TASK · ' : 'TASK · ') + TASK_NAME[z.type], objs: [], solved: false, sent: 0, inStation: !!z.inStation };
       function put(o) { add(o); T.objs.push(o); return o; }
       // A marker pylon so the task reads from afar
       var pyl = put(new THREE.Mesh(new THREE.OctahedronGeometry(5, 0), new THREE.MeshBasicMaterial({ color: 0xb48cff, wireframe: true })));
@@ -15743,7 +15915,16 @@
       addTask({ id: -(localSeq++), type: ['seq', 'align', 'tune'][Math.floor(Math.random() * 3)], seed: (Math.random() * 2147483647) | 0,
                 p: [Math.cos(a) * d, (Math.random() - 0.5) * 500, Math.sin(a) * d] });
     }
-    function localFill() { if (net.on || CAMP || !st) return; while (Object.keys(tasks).length < LOCAL_ACTIVE) localTask(); }
+    function spaceTasks() { return Object.keys(tasks).filter(function(k) { return !tasks[k].inStation; }).length; }
+    function localFill() { if (net.on || CAMP || !st) return; while (spaceTasks() < LOCAL_ACTIVE) localTask(); }
+    // Every station runs one task inside its concourse, online or off (paid locally)
+    function stationTask(type) {
+      if (!st || CAMP || !st.station || !st.station.mesh.userData.hall) return;
+      if (Object.keys(tasks).some(function(k) { return tasks[k].inStation; })) return;
+      var c = st.station.mesh.userData.hall.clone().add(st.station.pos);
+      addTask({ id: -(localSeq++), type: type || ['seq', 'align', 'tune'][Math.floor(Math.random() * 3)], seed: (Math.random() * 2147483647) | 0,
+                p: c.toArray(), fixed: true, inStation: true });
+    }
     function taskSolved(T) {
       if (T.solved) return;
       T.solved = true;
@@ -15753,6 +15934,7 @@
       explode(T.pos, 0xb48cff, 26);
       dropTask(T.id);
       var t = 15000 + Math.random() * 20000;
+      if (T.inStation) { var sysNow = st && st.sys; setTimeout(function() { if (st && st.sys === sysNow) { stationTask(); renderNav(true); } }, t); return; }
       setTimeout(function() { if (st && !net.on) { localTask(); renderNav(true); } }, t);
     }
     function payTask(base, mine, solver) {
@@ -16243,7 +16425,7 @@
     _net.on('legion', function(m) { setLegion(m.legion); });
     _net.on('ex_hello', function(m) {
       if (!net.on || m.sys !== net.sys || CAMP) return;
-      clearTasks(); (m.pz || []).forEach(addTask);
+      clearTasks(); (m.pz || []).forEach(addTask); stationTask();
       if (m.legion !== undefined && m.legion !== myLegion) setLegion(m.legion);
       // A fresh lobby forgets your flag: carry it over, or finish standing down
       if (pvp.on && !pvp.offAt) _net.send({ type: 'ex_pvp', on: true });
@@ -16362,7 +16544,13 @@
         // Backdrop rides with the camera
         for (i = 0; i < backdrop.length; i++) backdrop[i].obj.position.copy(backdrop[i].base).add(camera.position);
         // Moving parts
-        if (st.station) st.station.mesh.userData.spin.rotation.y += dt * 0.08;
+        if (st.station) {
+          var ud = st.station.mesh.userData, sr = ud.spinRate || 0.08;
+          ud.spin.rotation.y += dt * sr;
+          if (ud.spin2) ud.spin2.rotation.y -= dt * sr * 1.4;
+          if (ud.traffic) ud.traffic.rotation.y += dt * 0.025;
+          if (ud.bay) ud.bay.material.opacity = 0.1 + Math.sin(now * 0.002) * 0.05;
+        }
         st.gates.forEach(function(g) { g.mesh.userData.disc.material.opacity = 0.18 + Math.sin(now * 0.003) * 0.08; });
         if (st.pulse) {
           st.pulse.t += dt;
@@ -16411,7 +16599,8 @@
       _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp, war: war, bots: { ally: allies.filter(function(a) { return a.userData.exBot; }).length, foe: enemies.filter(function(e) { return e.userData.exBot; }).length }, plan: botPlan() }; },
       _togglePvp: function() { togglePvp(); },
       _fakeWar: function(m) { pvp.on = true; onWar(Object.assign({ live: true, declared: 4, need: 4, humans: 4, legions: [2, 1, 1] }, m || {})); },
-      _tasks: function() { return Object.keys(tasks).map(function(k) { var T = tasks[k]; return { id: T.id, type: T.type, pos: T.pos.toArray(), solved: T.solved, order: T.order, beacons: T.beacons && T.beacons.map(function(b) { return b.pos.toArray(); }), rings: T.rings && T.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), src: T.src && T.src.toArray() }; }); },
+      _stationTask: function(type) { Object.keys(tasks).forEach(function(k) { if (tasks[k].inStation) dropTask(+k); }); stationTask(type); return Object.keys(tasks).length; },
+      _tasks: function() { return Object.keys(tasks).map(function(k) { var T = tasks[k]; return { id: T.id, type: T.type, inStation: T.inStation, name: T.name, pos: T.pos.toArray(), solved: T.solved, order: T.order, beacons: T.beacons && T.beacons.map(function(b) { return b.pos.toArray(); }), rings: T.rings && T.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), src: T.src && T.src.toArray() }; }); },
       _ore: function() { return belt && belt.ore ? belt.ore.filter(function(R) { return R.g; }).map(function(R) { return { pos: [R.x, R.y, R.z], r: R.r, ore: R.ore.k, left: R.left, need: R.need }; }) : []; },
       _chunks: function() { return chunks.length; },
       _price: function(k, i, t) { return orePrice(k, i, t); },
@@ -16456,7 +16645,7 @@
       _state: function() { return st && { sys: st.sys.name, sec: st.sys.sec, sigs: st.sigs.map(function(s) { return { type: s.type, str: s.strength, res: s.resolved, done: s.done, d: s.pos.distanceTo(camera.position), pos: s.pos.toArray() }; }),
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
                                            station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }),
-                                           lore: st.lore && { type: st.sys.L.puzzle.type, order: st.sys.L.puzzle.order, piece: st.lore.piece, solved: st.lore.solved, done: st.lore.done, pz: st.lore.pz.toArray(), lm: st.lore.pos.toArray(), step: st.lore.step, res: st.lore.res, src: st.lore.src && st.lore.src.toArray(), vault: st.lore.vault && st.lore.vault.pos.toArray(), shards: st.lore.shards.map(function(x) { return x.pos.toArray(); }), beacons: st.lore.beacons.map(function(b) { return b.pos.toArray(); }), rings: st.lore.rings && st.lore.rings.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), outposts: st.lore.outposts.length }, relics: (save.relics || []).slice(), shardsGot: (save.shards || []).length }; },
+                                           lore: st.lore && { type: st.sys.L.puzzle.type, order: st.sys.L.puzzle.order, piece: st.lore.piece, solved: st.lore.solved, done: st.lore.done, pz: st.lore.pz.toArray(), lm: st.lore.pos.toArray(), step: st.lore.step, res: st.lore.res, src: st.lore.src && st.lore.src.toArray(), vault: st.lore.vault && st.lore.vault.pos.toArray(), shards: st.lore.shards.map(function(x) { return x.pos.toArray(); }), beacons: st.lore.beacons.map(function(b) { return b.pos.toArray(); }), rings: st.lore.rings && st.lore.rings.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), outposts: st.lore.outposts.length, opos: st.lore.outposts.map(function(o) { return o.pos.toArray(); }) }, relics: (save.relics || []).slice(), shardsGot: (save.shards || []).length }; },
       _net: function() { var R = net.race; return { on: net.on, you: net.you, sys: net.sys, invite: net.invite && net.invite.name, last: net.lastResult || null,
                                 peers: livePeers().map(function(p) { return { nid: p.nid, name: p.name, pos: p.root.position.toArray() }; }),
                                 race: R && { rid: R.rid, idx: R.idx, n: R.n, rivalN: R.rivalN, done: R.done, goIn: R.goAt - performance.now(), rings: R.rings.map(function(r) { return r.pos.toArray(); }) },
