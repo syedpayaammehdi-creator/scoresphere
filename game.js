@@ -12515,6 +12515,15 @@
       if (boostTog) { boostTog = false; flight.boost = false; }
     }
     function axis(v) { var a = Math.abs(v); if (a < DZ) return 0; return Math.sign(v) * (a - DZ) / (1 - DZ); }
+    // Which button names to show: PlayStation pads by vendor id / name, everything else Xbox-style
+    var brand = 'xbox', kbm = false;
+    var LABELS = { xbox: { A: 'A', B: 'B', X: 'X', Y: 'Y', LB: 'LB', RB: 'RB', LT: 'LT', RT: 'RT', L3: 'L3', R3: 'R3', VIEW: 'VIEW', MENU: 'MENU' },
+                   ps:   { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', L3: 'L3', R3: 'R3', VIEW: 'CREATE', MENU: 'OPTIONS' } };
+    function setBrand(id) {
+      id = String(id || '');
+      brand = !/xbox|xinput|045e/i.test(id) && /054c|dualsense|dualshock|playstation|wireless controller/i.test(id) ? 'ps' : 'xbox';
+      document.body.classList.toggle('pad-ps', brand === 'ps');
+    }
     function setActive(on) {
       if (active === on) return;
       active = on;
@@ -12613,6 +12622,7 @@
       var gp = null;
       for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) { gp = pads[i]; if (i === lastIdx) break; }
       if (!gp) { if (prev.length) { releaseAll(); prev = []; } return; }
+      if (gp.index !== lastIdx || !document.body.classList.contains('pad-seen')) { setBrand(gp.id); document.body.classList.add('pad-seen'); }
       lastIdx = gp.index;
       var B = gp.buttons, A = gp.axes;
       function pr(i) { return !!(B[i] && (B[i].pressed || B[i].value > 0.4)); }
@@ -12620,7 +12630,7 @@
       for (var b = 0; b < 17; b++) now[b] = pr(b);
       function down(i) { return now[i] && !prev[i]; }
       var lx = axis(A[0] || 0), ly = axis(A[1] || 0), rx = axis(A[2] || 0), ry = axis(A[3] || 0);
-      if (now.some(Boolean) || Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.3) setActive(true);
+      if (now.some(Boolean) || Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.3) { setActive(true); kbm = false; }
 
       var flying = gameState === 'playing';
       if (flying) {
@@ -12650,7 +12660,7 @@
         if (down(3)) tap(invite ? 'KeyY' : 'KeyV');                 // Y: camera
         hold('lb', 'KeyT', now[4]);                                  // LB: high-G
         if (down(5)) tap('KeyR');                                    // RB: missile
-        if (down(8)) tap(ex ? 'KeyM' : 'KeyH');                     // View: next destination / HUD
+        if (down(8)) { if (gameMode === 'tutorial' && _tut.active()) _tut.toggleText(); else tap(ex ? 'KeyM' : 'KeyH'); }   // View: next destination / HUD (flight school: instructions)
         if (down(9)) tap('Escape');                                  // Menu: pause
         if (down(10)) { boostTog = !boostTog; flight.boost = boostTog; }   // L3: afterburner on / off
         if (boostTog && flight.boostFuel <= 0.01) { boostTog = false; flight.boost = false; }
@@ -12676,12 +12686,17 @@
       }
       prev = now;
     }
-    window.addEventListener('gamepadconnected', function(e) { toast('CONTROLLER CONNECTED · ' + String(e.gamepad.id || '').replace(/\(.*\)/, '').trim().slice(0, 32)); });
+    window.addEventListener('gamepadconnected', function(e) { setBrand(e.gamepad.id); kbm = false; toast('CONTROLLER CONNECTED · ' + String(e.gamepad.id || '').replace(/\(.*\)/, '').trim().slice(0, 32)); });
     window.addEventListener('gamepaddisconnected', function() { releaseAll(); toast('CONTROLLER DISCONNECTED'); });
-    document.addEventListener('mousemove', function(e) { if (active && (Math.abs(e.movementX) + Math.abs(e.movementY) > 3)) setActive(false); });
-    document.addEventListener('keydown', function(e) { if (e.isTrusted) setActive(false); });
+    document.addEventListener('mousemove', function(e) { if (Math.abs(e.movementX) + Math.abs(e.movementY) > 3) { kbm = true; if (active) setActive(false); } });
+    document.addEventListener('keydown', function(e) { if (e.isTrusted) { kbm = true; setActive(false); } });
+    function connected() { var pads = navigator.getGamepads ? navigator.getGamepads() : []; for (var i = 0; i < pads.length; i++) if (pads[i] && pads[i].connected) return true; return false; }
     return {
       poll: poll,
+      // a controller is plugged in and was the last thing used (or nothing else has been touched since)
+      inUse: function() { return active || (connected() && !kbm); },
+      brand: function() { return brand; },
+      label: function(n) { return LABELS[brand][n] || n; },
       inverted: function() { return inv; },
       setInvert: function(v) { inv = !!v; try { localStorage.setItem(INV_KEY, inv ? '1' : '0'); } catch (e) {} },
       rumble: function(strength, ms) {
@@ -17786,59 +17801,65 @@
     var ringGeo = null, matNext = null, matLater = null, matDone = null;
 
     function K(k) { return '<kbd>' + k + '</kbd>'; }
+    // Controller wording: {LB}, {RT} … become this pad's button names (Xbox or PlayStation)
+    var PADW = { LSTICK: 'left stick', RSTICK: 'right stick', DUP: '▲', DDOWN: '▼', DLEFT: '◀', DRIGHT: '▶' };
+    function padText(t) { return t.replace(/\{(\w+)\}/g, function(_, n) { return K(PADW[n] || _pad.label(n)); }); }
+    var mode = '';
+    function inputMode() { return _pad.inUse() ? 'pad:' + _pad.brand() : touch ? 'touch' : 'pc'; }
+    function stepText(s) { return mode.indexOf('pad') === 0 ? padText(s.pad) : mode === 'touch' ? s.tc : s.pc; }
     // Each step: title, how-to (PC / touch), set-up, and a check that returns true when done
     var STEPS = [
-      { t: 'THROTTLE UP', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
+      { t: 'THROTTLE UP', pad: 'Push the {RSTICK} up to go to full throttle.', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
         tc: 'Slide the throttle on the left edge all the way up.',
         show: ['touch-throttle-btn'], keys: 'W/S THROTTLE',
         check: function() { return flight.throttle > 0.95; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'STEER', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
+      { t: 'STEER', pad: 'Steer with the {LSTICK}. It\'s a rate stick: let go and the nose stops turning. Fly through the rings.', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
         tc: 'Drag on the left half of the screen to steer. Fly through the rings.',
         keys: 'MOUSE STEER',
         setup: function() { makeRings(3, 95, 24); }, check: ringsDone },
-      { t: 'THROTTLE DOWN', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
+      { t: 'THROTTLE DOWN', pad: 'Now pull the {RSTICK} down to drop below 30% throttle. Slower means tighter turns.', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
         tc: 'Now slide it back down below 30%. Slower means tighter turns.',
         check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'ROLL', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll. ' + K('B') + ' toggles SUPER ROLL: sideways mouse then spins the ship around its nose, fast.',
+      { t: 'ROLL', pad: 'Push the {RSTICK} left or right to roll. Do one full roll. Click {R3} to toggle SUPER ROLL: sideways on the left stick then spins the ship around its nose, fast.', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll. ' + K('B') + ' toggles SUPER ROLL: sideways mouse then spins the ship around its nose, fast.',
         tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll. S-ROLL (by the throttle) makes sideways steering spin the ship around its nose, fast.',
         show: ['touch-sroll-btn'], keys: 'A/D ROLL · B SUPER ROLL',
         check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
-      { t: 'YAW', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
+      { t: 'YAW', pad: 'Hold {DLEFT} or {DRIGHT} on the D-pad to swing the nose left or right without rolling. Good for small aim corrections.', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
         show: ['touch-yaw-btn'], keys: 'Q/E YAW',
         check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
-      { t: 'VERTICAL THRUSTERS', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
+      { t: 'VERTICAL THRUSTERS', pad: 'Hold {DUP} on the D-pad to thrust straight up and {DDOWN} to thrust straight down, without pitching the nose. Try both.', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
         tc: 'Hold UP or DN (beside the throttle) to thrust straight up or down without pitching the nose. Great for dodging and lining up shots. Try both.',
         show: ['touch-up-btn', 'touch-dn-btn'], keys: 'F/C UP/DOWN',
         check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
         prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
-      { t: 'AFTERBURNER', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
+      { t: 'AFTERBURNER', pad: 'Click {L3} (press the left stick in) to light the afterburner, and again to cut it. It runs on fuel that refills when it\'s off. Burn through the rings.', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         show: ['touch-boost-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
-      { t: 'HIGH-G TURN', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
+      { t: 'HIGH-G TURN', pad: 'The ring is behind you. Hold {LB} while you turn for a much tighter high-G turn.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
         show: ['touch-hig-btn'], keys: 'T HIGH-G',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
-      { t: 'GUNS', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
+      { t: 'GUNS', pad: 'Each gun has its own trigger: {LT} fires the left gun, {RT} the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on.', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
         tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge. (Tap LINK any time so either button fires both.)',
         show: ['touch-lfire-btn', 'touch-fire-btn', 'touch-link-btn'], keys: 'L/R CLICK GUNS · L LINK',
         setup: function() { makeDummies(3, 140); },
         check: function() { if (_trig[0]) flag = true; if (_trig[1]) flag2 = true; return flag && flag2 && dummiesDone(); },
         prog: function() { return dummyProg() + ' · LEFT ' + (flag ? '✓' : '–') + ' RIGHT ' + (flag2 ? '✓' : '–'); } },
-      { t: 'MISSILES', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
+      { t: 'MISSILES', pad: 'Press {X} to pick a target and keep it in front of you until it says LOCK. Then {RB} to fire a missile. Finish it off.', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
         tc: 'Tap TGT to pick the drone and keep it in front of you until it says LOCK, then tap MSL to fire. Finish it off.',
         show: ['touch-tgt-btn', 'touch-msl-btn'], keys: 'TAB TARGET · R MISSILE',
         setup: function() { makeDummies(1, 260); mslSeen = false; },
         check: function() { if (_acx.state.msls.length) mslSeen = true; return mslSeen && dummiesDone(); }, prog: function() { return mslSeen ? 'missile away' : 'fire a missile'; } },
-      { t: 'SHIP ABILITY', pc: 'Press ' + K('G') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
+      { t: 'SHIP ABILITY', pad: 'Press {B} for your ship ability. Yours depends on your core: right now it is a shield.', pc: 'Press ' + K('G') + ' for your ship ability. Yours depends on your core: right now it is a shield.',
         tc: 'Tap ABILITY for your ship ability. Yours depends on your core: right now it is a shield.',
         show: ['touch-ability-btn'], keys: 'G ABILITY',
         check: function() { return _abT > 0 || _abCd > 0; } },
-      { t: 'CAMERA', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
+      { t: 'CAMERA', pad: 'Press {Y} to switch between the cockpit and the chase camera. Use whichever you like.', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
         tc: 'Tap CAM to switch between the cockpit and the chase camera. Use whichever you like.',
         show: ['touch-cam-btn'], keys: 'V CAMERA',
         setup: function() { camStart = camView; }, check: function() { return camView !== camStart; } }
@@ -17964,7 +17985,9 @@
     function setText(up, pinned) {
       textUp = up; textPinned = !up && !!pinned;
       dom.card.classList.toggle('tut-up', up); dom.card.classList.toggle('tut-pin', textPinned);
-      dom.hint.textContent = touch ? (up ? '▾ TAP FOR INSTRUCTIONS' : '▴ TAP TO HIDE') : (up ? 'HOLD ESC 3 S FOR INSTRUCTIONS' : 'TAP ESC TO HIDE');
+      var pv = _pad.label('VIEW');
+      dom.hint.textContent = mode.indexOf('pad') === 0 ? (up ? pv + ' FOR INSTRUCTIONS' : pv + ' TO HIDE')
+        : touch ? (up ? '▾ TAP FOR INSTRUCTIONS' : '▴ TAP TO HIDE') : (up ? 'HOLD ESC 3 S FOR INSTRUCTIONS' : 'TAP ESC TO HIDE');
     }
     function toggleText() { setText(!textUp, textUp); }
     function showStep() {
@@ -17975,7 +17998,8 @@
       reveal(step);
       dom.step.textContent = 'FLIGHT SCHOOL · ' + (step + 1) + ' / ' + STEPS.length;
       dom.title.textContent = s.t;
-      dom.text.innerHTML = touch ? s.tc : s.pc;
+      mode = inputMode();
+      dom.text.innerHTML = stepText(s);
       dom.prog.textContent = '';
       dom.dots.innerHTML = STEPS.map(function(_, i) { return '<i class="' + (i < step ? 'ok' : i === step ? 'on' : '') + '"></i>'; }).join('');
       dom.card.classList.remove('pass'); void dom.card.offsetWidth; dom.card.classList.add('in');
@@ -17991,6 +18015,8 @@
       stepT += dt;
       tickRings(); prevPos.copy(camera.position);
       tickMark();
+      var m = inputMode();
+      if (m !== mode) { mode = m; dom.text.innerHTML = stepText(s); setText(textUp, textPinned); }   // picked up the pad / went back to mouse: re-word it
       if (!textUp && !textPinned && stepT > TEXT_SHOW) setText(true);
       if (s.prog) dom.prog.textContent = s.prog();
       else if (rings.length) dom.prog.textContent = ringIdx + ' / ' + rings.length;
@@ -18055,7 +18081,7 @@
     function isDone() { try { return localStorage.getItem(key('done')) === '1'; } catch (e) { return true; } }
 
     return { offer: offer, tick: tick, cleanup: cleanup, isDone: isDone, require: require, due: due, active: function() { return step >= 0; },
-             textPinned: function() { return step >= 0 && textPinned; }, dropText: function() { if (step >= 0) setText(false, true); },
+             textPinned: function() { return step >= 0 && textPinned; }, toggleText: function() { if (step >= 0) toggleText(); }, dropText: function() { if (step >= 0) setText(false, true); },
              raiseText: function() { if (step >= 0) setText(true); }, textUp: function() { return textUp; },
              _step: function() { return step; }, _rings: function() { return rings; }, _dummies: function() { return dummies; },
              _goto: function(n) { if (step >= 0) { step = n; finishT = 0; showStep(); } }, _title: function() { return STEPS[step] && STEPS[step].t; } };
