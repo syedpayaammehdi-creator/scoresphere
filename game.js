@@ -11447,11 +11447,24 @@
     if (e.code === 'KeyH' && !e.repeat && gameState === 'playing') _toggleHud();
     if (e.code === 'KeyB' && !e.repeat && gameState === 'playing') _toggleSuperRoll();
     if (e.code === 'Escape') {
+      if (gameState === 'playing' && gameMode === 'tutorial' && _tut.active()) {
+        // Flight school: tap = pause (on release), hold 3 s = drop the instructions back down,
+        // and while they're dropped a tap folds them up again
+        if (e.repeat) return;
+        if (_escHold) { clearTimeout(_escHold); _escHold = null; pauseGame(); return; }   // missed keyup: treat as a fresh tap
+        if (_tut.textPinned()) { _tut.raiseText(); return; }
+        _escHold = setTimeout(function() { _escHold = null; if (gameState === 'playing' && _tut.active()) _tut.dropText(); }, 3000);
+        return;
+      }
+      if (e.repeat) return;
       if (gameState === 'playing') pauseGame();
       else if (gameState === 'paused') resumeGame();
     }
   });
+  var _escHold = null;
+  window.addEventListener('blur', function() { if (_escHold) { clearTimeout(_escHold); _escHold = null; } });
   document.addEventListener('keyup', function(e) {
+    if (e.code === 'Escape' && _escHold) { clearTimeout(_escHold); _escHold = null; if (gameState === 'playing') pauseGame(); }
     if (e.code === 'KeyT') flight.highG = false;
     if ((e.code === 'KeyF' && flight.heaveKey > 0) || (e.code === 'KeyC' && flight.heaveKey < 0)) flight.heaveKey = 0;
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = false;
@@ -17646,7 +17659,8 @@
     function initDom() {
       if (dom) return;
       dom = { intro: E('tut-intro'), card: E('tut-card'), step: E('tut-step'), title: E('tut-title'), text: E('tut-text'),
-              prog: E('tut-prog'), dots: E('tut-dots'), mark: E('tut-mark'), done: E('tut-done') };
+              prog: E('tut-prog'), dots: E('tut-dots'), mark: E('tut-mark'), done: E('tut-done'), hint: E('tut-hint') };
+      dom.card.addEventListener('click', function() { if (touch && step >= 0) toggleText(); });
       E('tut-begin').addEventListener('click', begin);
       E('tut-finish').addEventListener('click', finish);
     }
@@ -17755,6 +17769,15 @@
       dom.mark.style.transform = 'translate(-50%,-50%)' + (off ? ' rotate(' + Math.atan2(-y, x) + 'rad)' : '');
     }
 
+    // Instructions fold up after 5 s. PC: hold Esc 3 s to drop them, tap Esc to fold them again.
+    // Touch: the card is a dropdown, tap it to open / close.
+    var TEXT_SHOW = 5, textUp = false, textPinned = false;
+    function setText(up, pinned) {
+      textUp = up; textPinned = !up && !!pinned;
+      dom.card.classList.toggle('tut-up', up); dom.card.classList.toggle('tut-pin', textPinned);
+      dom.hint.textContent = touch ? (up ? '▾ TAP FOR INSTRUCTIONS' : '▴ TAP TO HIDE') : (up ? 'HOLD ESC 3 S FOR INSTRUCTIONS' : 'TAP ESC TO HIDE');
+    }
+    function toggleText() { setText(!textUp, textUp); }
     function showStep() {
       var s = STEPS[step];
       acc = 0; acc2 = 0; flag = false; flag2 = false; stepT = 0;
@@ -17767,6 +17790,7 @@
       dom.prog.textContent = '';
       dom.dots.innerHTML = STEPS.map(function(_, i) { return '<i class="' + (i < step ? 'ok' : i === step ? 'on' : '') + '"></i>'; }).join('');
       dom.card.classList.remove('pass'); void dom.card.offsetWidth; dom.card.classList.add('in');
+      setText(false, false);
     }
 
     function tick(dt) {
@@ -17778,6 +17802,7 @@
       stepT += dt;
       tickRings(); prevPos.copy(camera.position);
       tickMark();
+      if (!textUp && !textPinned && stepT > TEXT_SHOW) setText(true);
       if (s.prog) dom.prog.textContent = s.prog();
       else if (rings.length) dom.prog.textContent = ringIdx + ' / ' + rings.length;
       if (stepT > 0.6 && s.check(dt)) {
@@ -17841,6 +17866,8 @@
     function isDone() { try { return localStorage.getItem(key('done')) === '1'; } catch (e) { return true; } }
 
     return { offer: offer, tick: tick, cleanup: cleanup, isDone: isDone, require: require, due: due, active: function() { return step >= 0; },
+             textPinned: function() { return step >= 0 && textPinned; }, dropText: function() { if (step >= 0) setText(false, true); },
+             raiseText: function() { if (step >= 0) setText(true); }, textUp: function() { return textUp; },
              _step: function() { return step; }, _rings: function() { return rings; }, _dummies: function() { return dummies; },
              _goto: function(n) { if (step >= 0) { step = n; finishT = 0; showStep(); } }, _title: function() { return STEPS[step] && STEPS[step].t; } };
   }());

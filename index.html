@@ -1223,6 +1223,12 @@
     #tut-step { font: 600 11px/1 var(--cond); letter-spacing: .16em; color: var(--ink-3); }
     #tut-title { font: 700 22px/1.1 var(--cond); letter-spacing: .06em; color: var(--ink); margin: 6px 0 4px; }
     #tut-text { font: 400 15px/1.45 var(--body); color: var(--ink-2); }
+    /* After 5 s the instructions fold away: hold Esc (PC) or tap the card (touch) to drop them back down */
+    #tut-text { max-height: 260px; overflow: hidden; transition: opacity .6s ease, max-height .5s ease; }
+    #tut-card.tut-up #tut-text { opacity: 0; max-height: 0; }
+    #tut-hint { display: none; margin-top: 4px; font: 600 11px/1 var(--cond); letter-spacing: .14em; color: var(--ink-3); }
+    #tut-card.tut-up #tut-hint, #tut-card.tut-pin #tut-hint { display: block; }
+    body.touch #tut-card { pointer-events: auto; cursor: pointer; }
     #tut-text kbd { font: 600 12px/1 var(--cond); letter-spacing: .06em; color: var(--ink); border: 1px solid var(--line-2);
       padding: .2em .45em .12em; margin: 0 1px; background: rgba(255,255,255,0.04); }
     #tut-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 10px; }
@@ -1791,6 +1797,7 @@
     <div id="tut-step"></div>
     <div id="tut-title"></div>
     <div id="tut-text"></div>
+    <div id="tut-hint"></div>
     <div id="tut-foot"><span id="tut-dots"></span><span id="tut-prog"></span></div>
   </div>
   <div id="tut-mark"></div>
