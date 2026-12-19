@@ -737,6 +737,8 @@
     /* Hidden HUD: a clean view; crosshair, touch controls and pop-ups that need an answer stay */
     body.hud-off #hud, body.hud-off #jet-hud, body.hud-off #pvp-labels, body.hud-off #ex-hud, body.hud-off .ehp-wrap { visibility: hidden !important; }
     body.hud-off #crosshair { visibility: visible; }   /* the HUD canvas drew the reticle: keep something to aim with */
+    /* Basic HUD (H): the canvas comes back with only the crosshair arcs, lock circle and enemy arrows */
+    body.hud-off.hud-basic:not(.killcam) #jet-hud { visibility: visible !important; }
     /* Ace Combat callouts + radio */
     #ac-callout { position:absolute; top:30%; left:50%; transform:translate(-50%,-50%) scale(1.25); opacity:0; pointer-events:none;
       font:900 26px/1 'Barlow Condensed', sans-serif; letter-spacing:6px; transition:opacity .15s, transform .15s; zoom: var(--ui, 1); }

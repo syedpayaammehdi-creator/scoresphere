@@ -11215,9 +11215,12 @@
   // ── Survival start ─────────────────────────────────────────────────────────
   // H / the HUD button: hide the HUD for a clean view (crosshair and touch controls stay).
   // Only lasts for the current flight.
+  // A player toggle switches to the basic HUD (crosshair, speed / altitude arcs,
+  // lock circle, enemy arrows); forced calls (cutscenes) hide it outright.
   function _toggleHud(force) {
     var off = typeof force === 'boolean' ? force : !document.body.classList.contains('hud-off');
     document.body.classList.toggle('hud-off', off);
+    document.body.classList.toggle('hud-basic', off && typeof force !== 'boolean');
     var b = document.getElementById('touch-hud-btn'); if (b) b.classList.toggle('on', off);
   }
   function goHome() {
@@ -16773,6 +16776,65 @@
       return best;
     }
 
+    // ── Basic HUD: crosshair (the DOM one) + speed / altitude arcs, lock circle, enemy arrows
+    function arcBar(cx, cy, r, a0, sweep, frac, col) {
+      var dir = sweep < 0;
+      ctx.lineWidth = Math.max(3, 5 * _uiScale);
+      ctx.strokeStyle = 'rgba(93,255,156,0.18)';
+      ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + sweep, dir); ctx.stroke();
+      if (frac > 0.002) {
+        ctx.strokeStyle = col;
+        ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + sweep * Math.min(1, frac), dir); ctx.stroke();
+      }
+      ctx.lineWidth = Math.max(1, 1.6 * _uiScale);
+    }
+    function drawBasic(s, cx, cy) {
+      var D = Math.PI / 180, R = 62 * s, S = _acx.state;
+      // Airspeed: bottom-left of the crosshair, filling outward from the bottom
+      var spd = Math.max(0, curThrust), top = THRUST * BOOST.mult;
+      var boosting = flight.boosting || _abActive('afterburner');
+      arcBar(cx, cy, R, 100 * D, 70 * D, spd / top, boosting ? AMBER : GREEN);
+      text(Math.round(spd * 10) + '', cx + Math.cos(178 * D) * R - 6 * s, cy + Math.sin(178 * D) * R + 4 * s, 'right', 12, boosting ? AMBER : GREEN);
+      text('SPD', cx + Math.cos(132 * D) * (R + 14 * s), cy + Math.sin(132 * D) * (R + 14 * s) + 4 * s, 'right', 9, GREEN_DIM);
+      // Altitude: bottom-right, filling outward from the bottom
+      var y = camera.position.y, lo = -ARENA_R, hi = ARENA_R;
+      if (_planet && _planet.map) { lo = _planet.map.heightAt(camera.position.x, camera.position.z); hi = _planet.map.ceiling; }
+      var altF = Math.max(0, Math.min(1, (y - lo) / Math.max(1, hi - lo)));
+      var low = _planet && _planet.map && y - lo < 40;
+      arcBar(cx, cy, R, 80 * D, -70 * D, altF, low ? RED : GREEN);
+      text(Math.round((y + 200) * 10) + '', cx + Math.cos(2 * D) * R + 6 * s, cy + Math.sin(2 * D) * R + 4 * s, 'left', 12, low ? RED : GREEN);
+      text('ALT', cx + Math.cos(48 * D) * (R + 14 * s), cy + Math.sin(48 * D) * (R + 14 * s) + 4 * s, 'left', 9, GREEN_DIM);
+      if (playerRespawning) return;
+      // Enemies: an arrow above each one on screen, pointing down at it (off-screen ones use the edge arrows)
+      ctx.shadowColor = 'rgba(255,60,60,0.6)';
+      for (var i = 0; i < enemies.length; i++) {
+        var en = enemies[i], es = toScreen(en.position);
+        if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
+        var tg = en === S.target, d = camera.position.distanceTo(en.position);
+        var a = Math.max(6, Math.min(12, 260 / Math.max(d, 1))) * s * (tg ? 1.3 : 1), gap = tg && S.locked ? 26 * s : a * 1.6;   // clear of the lock ring
+        ctx.fillStyle = tg ? AMBER : 'rgba(255,51,51,0.9)';
+        ctx.beginPath();
+        ctx.moveTo(es.x, es.y - gap); ctx.lineTo(es.x - a * 0.8, es.y - gap - a * 1.6); ctx.lineTo(es.x + a * 0.8, es.y - gap - a * 1.6);
+        ctx.closePath(); ctx.fill();
+      }
+      // Lock circle: closes on the target while locking, red ring once locked
+      if (S.target && S.target.parent) {
+        var sk = toScreen(S.target.position);
+        if (sk) {
+          if (S.locked) {
+            ctx.strokeStyle = RED; ctx.shadowColor = 'rgba(255,77,94,0.6)'; ctx.lineWidth = Math.max(2, 2.4 * s);
+            ctx.beginPath(); ctx.arc(sk.x, sk.y, 22 * s, 0, Math.PI * 2); ctx.stroke();
+            text('LOCK', sk.x, sk.y + 36 * s, 'center', 11, RED);
+            ctx.lineWidth = Math.max(1, 1.6 * s);
+          } else if (S.lockT > 0) {
+            var lf = Math.min(1, S.lockT / STDM.lockTime);
+            ctx.strokeStyle = AMBER; ctx.shadowColor = 'rgba(255,179,71,0.6)';
+            ctx.beginPath(); ctx.arc(sk.x, sk.y, (70 - 48 * lf) * s, 0, Math.PI * 2); ctx.stroke();
+          }
+        }
+      }
+    }
+
     function draw(dt) {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
@@ -16784,6 +16846,7 @@
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
       ctx.shadowColor = 'rgba(93,255,156,0.6)'; ctx.shadowBlur = hasTouchScreen ? 0 : 6;
+      if (document.body.classList.contains('hud-basic')) { drawBasic(s, cx, cy); ctx.shadowBlur = 0; return; }
 
       // ── Pitch ladder + horizon, rotated by bank ─────────────────────────
       // (cockpit view only; the chase view keeps the screen clear like Ace Combat)
@@ -18037,6 +18100,7 @@
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
+    foePlace: function(i, loc) { var e = enemies[i]; if (!e) return false; e.position.copy(camera.position).add(new THREE.Vector3().fromArray(loc).applyQuaternion(camera.quaternion)); return true; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
     // test-only: 5-DOF / split-trigger / build state
