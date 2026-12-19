@@ -16777,10 +16777,11 @@
     }
 
     // ── Basic HUD: crosshair (the DOM one) + speed / altitude arcs, lock circle, enemy arrows
+    var BLUE = '#3fa9ff', BLUE_DIM = 'rgba(63,169,255,0.55)';   // the basic HUD is blue and red only
     function arcBar(cx, cy, r, a0, sweep, frac, col) {
       var dir = sweep < 0;
       ctx.lineWidth = Math.max(3, 5 * _uiScale);
-      ctx.strokeStyle = 'rgba(93,255,156,0.18)';
+      ctx.strokeStyle = 'rgba(63,169,255,0.2)';
       ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + sweep, dir); ctx.stroke();
       if (frac > 0.002) {
         ctx.strokeStyle = col;
@@ -16789,21 +16790,21 @@
       ctx.lineWidth = Math.max(1, 1.6 * _uiScale);
     }
     function drawBasic(s, cx, cy) {
+      ctx.shadowColor = 'rgba(63,169,255,0.6)';
       var D = Math.PI / 180, R = 62 * s, S = _acx.state;
       // Airspeed: bottom-left of the crosshair, filling outward from the bottom
       var spd = Math.max(0, curThrust), top = THRUST * BOOST.mult;
-      var boosting = flight.boosting || _abActive('afterburner');
-      arcBar(cx, cy, R, 100 * D, 70 * D, spd / top, boosting ? AMBER : GREEN);
-      text(Math.round(spd * 10) + '', cx + Math.cos(178 * D) * R - 6 * s, cy + Math.sin(178 * D) * R + 4 * s, 'right', 12, boosting ? AMBER : GREEN);
-      text('SPD', cx + Math.cos(132 * D) * (R + 14 * s), cy + Math.sin(132 * D) * (R + 14 * s) + 4 * s, 'right', 9, GREEN_DIM);
+      arcBar(cx, cy, R, 100 * D, 70 * D, spd / top, BLUE);
+      text(Math.round(spd * 10) + '', cx + Math.cos(178 * D) * R - 6 * s, cy + Math.sin(178 * D) * R + 4 * s, 'right', 12, BLUE);
+      text('SPD', cx + Math.cos(132 * D) * (R + 14 * s), cy + Math.sin(132 * D) * (R + 14 * s) + 4 * s, 'right', 9, BLUE_DIM);
       // Altitude: bottom-right, filling outward from the bottom
       var y = camera.position.y, lo = -ARENA_R, hi = ARENA_R;
       if (_planet && _planet.map) { lo = _planet.map.heightAt(camera.position.x, camera.position.z); hi = _planet.map.ceiling; }
       var altF = Math.max(0, Math.min(1, (y - lo) / Math.max(1, hi - lo)));
-      var low = _planet && _planet.map && y - lo < 40;
-      arcBar(cx, cy, R, 80 * D, -70 * D, altF, low ? RED : GREEN);
-      text(Math.round((y + 200) * 10) + '', cx + Math.cos(2 * D) * R + 6 * s, cy + Math.sin(2 * D) * R + 4 * s, 'left', 12, low ? RED : GREEN);
-      text('ALT', cx + Math.cos(48 * D) * (R + 14 * s), cy + Math.sin(48 * D) * (R + 14 * s) + 4 * s, 'left', 9, GREEN_DIM);
+      var low = altF < 0.25 || (_planet && _planet.map && y - lo < 40);   // red when low, blue when high
+      arcBar(cx, cy, R, 80 * D, -70 * D, altF, low ? RED : BLUE);
+      text(Math.round((y + 200) * 10) + '', cx + Math.cos(2 * D) * R + 6 * s, cy + Math.sin(2 * D) * R + 4 * s, 'left', 12, low ? RED : BLUE);
+      text('ALT', cx + Math.cos(48 * D) * (R + 14 * s), cy + Math.sin(48 * D) * (R + 14 * s) + 4 * s, 'left', 9, BLUE_DIM);
       if (playerRespawning) return;
       // Enemies: an arrow above each one on screen, pointing down at it (off-screen ones use the edge arrows)
       ctx.shadowColor = 'rgba(255,60,60,0.6)';
@@ -16812,7 +16813,7 @@
         if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
         var tg = en === S.target, d = camera.position.distanceTo(en.position);
         var a = Math.max(6, Math.min(12, 260 / Math.max(d, 1))) * s * (tg ? 1.3 : 1), gap = tg && S.locked ? 26 * s : a * 1.6;   // clear of the lock ring
-        ctx.fillStyle = tg ? AMBER : 'rgba(255,51,51,0.9)';
+        ctx.fillStyle = tg ? RED : 'rgba(255,51,51,0.85)';
         ctx.beginPath();
         ctx.moveTo(es.x, es.y - gap); ctx.lineTo(es.x - a * 0.8, es.y - gap - a * 1.6); ctx.lineTo(es.x + a * 0.8, es.y - gap - a * 1.6);
         ctx.closePath(); ctx.fill();
@@ -16828,7 +16829,7 @@
             ctx.lineWidth = Math.max(1, 1.6 * s);
           } else if (S.lockT > 0) {
             var lf = Math.min(1, S.lockT / STDM.lockTime);
-            ctx.strokeStyle = AMBER; ctx.shadowColor = 'rgba(255,179,71,0.6)';
+            ctx.strokeStyle = BLUE; ctx.shadowColor = 'rgba(63,169,255,0.6)';
             ctx.beginPath(); ctx.arc(sk.x, sk.y, (70 - 48 * lf) * s, 0, Math.PI * 2); ctx.stroke();
           }
         }
