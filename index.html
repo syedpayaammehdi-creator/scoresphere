@@ -772,6 +772,41 @@
     #hud-score { animation: hud-pulse 4s ease-in-out infinite; }
     #hud-chips { animation: hud-pulse 4s ease-in-out infinite 1s; }
 
+    /* ── Complex tasks: list, markers, console panels ── */
+    #cx-list { position: fixed; left: 18px; top: 92px; z-index: 31; display: none; min-width: 260px; max-width: 360px; padding: 10px 12px;
+      background: rgba(10,13,17,0.78); border-left: 3px solid #ffd65a; font: 600 13px/1.5 'Barlow Condensed', sans-serif; letter-spacing: .06em; color: #c9d1da; pointer-events: none; zoom: var(--ui, 1); }
+    #cx-list b { display: block; color: #ffd65a; letter-spacing: .12em; margin-bottom: 4px; }
+    #cx-list .ok { color: #5dff9c; opacity: .75; }
+    body.hud-off:not(.hud-basic) #cx-list, body.hud-off:not(.hud-basic) .cx-mark { visibility: hidden; }
+    .cx-mark { position: fixed; z-index: 30; display: none; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+      font: 700 11px/1 'Barlow Condensed', sans-serif; letter-spacing: .1em; color: #ffd65a; text-shadow: 0 0 6px rgba(0,0,0,.9); }
+    #cx-panel { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.35); }
+    .cxp-box { width: min(420px, 94vw); background: rgba(12,15,19,0.97); border: 1px solid #2b323b; border-top: 3px solid #ffd65a; padding: 14px 16px 16px;
+      font-family: 'Barlow Condensed', sans-serif; color: #e8ecf0; box-shadow: 0 18px 50px rgba(0,0,0,.6); }
+    .cxp-head { display: flex; justify-content: space-between; align-items: center; font: 700 20px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; }
+    .cxp-x { background: none; border: 1px solid #3a424c; color: #a9b1ba; font: 600 12px/1 'Barlow Condensed', sans-serif; letter-spacing: .12em; padding: 6px 10px; cursor: pointer; }
+    .cxp-room { font: 600 11px/1 'Barlow Condensed', sans-serif; letter-spacing: .16em; color: #7d8792; margin: 6px 0 12px; }
+    .cxp-body canvas { display: block; width: 100%; height: auto; background: #0c1014; border: 1px solid #222a33; }
+    .cxp-row { display: flex; gap: 8px; justify-content: center; margin-top: 10px; flex-wrap: wrap; }
+    .cxp-btn { background: #1a2028; border: 1px solid #3a4652; color: #e8ecf0; font: 700 15px/1 'Barlow Condensed', sans-serif; letter-spacing: .08em; padding: 10px 14px; min-width: 64px; cursor: pointer; }
+    .cxp-btn:active, .cxp-btn.pad-focus { border-color: #ffd65a; }
+    .cxp-btn.big { min-width: 180px; padding: 14px; font-size: 18px; background: #232b14; border-color: #6c8a2a; }
+    .cxp-read { text-align: center; margin-top: 8px; font: 700 15px/1 'Barlow Condensed', sans-serif; letter-spacing: .14em; color: #58d6ff; }
+    .cxp-msg { margin-top: 12px; text-align: center; font: 600 13px/1.2 'Barlow Condensed', sans-serif; letter-spacing: .12em; color: #a9b1ba; min-height: 16px; }
+    .cxp-msg.ok { color: #5dff9c; font-size: 18px; }
+    .cxp-valves { display: flex; gap: 12px; justify-content: center; }
+    .cxp-valve { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+    .cxp-valve .cxp-btn { min-width: 52px; padding: 6px 10px; }
+    .cxp-gauge { position: relative; width: 34px; height: 110px; background: #0c1014; border: 1px solid #2b323b; }
+    .cxp-gauge i { position: absolute; left: 3px; right: 3px; bottom: 3px; background: #58d6ff; max-height: calc(100% - 6px); }
+    .cxp-gauge i.ok { background: #5dff9c; }
+    .cxp-gauge s { position: absolute; left: -5px; right: -5px; height: 2px; background: #ffd65a; }
+    .cxp-vn { font: 600 11px/1 'Barlow Condensed', sans-serif; letter-spacing: .12em; color: #7d8792; }
+    .cxp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .cxp-grid .cxp-btn.brk { padding: 18px 0; font-size: 22px; }
+    .cxp-grid .cxp-btn.on { background: #173322; border-color: #5dff9c; color: #5dff9c; }
+    .cxp-grid.bad .cxp-btn { border-color: #ff4d5e; }
+
     /* ── Lock-on indicator ── */
     #lk-indicator {
       display: none; position: fixed; pointer-events: none; z-index: 30;
