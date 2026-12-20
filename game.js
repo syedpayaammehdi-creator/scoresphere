@@ -5649,15 +5649,8 @@
     var yawBtn = document.getElementById('touch-yaw-btn');
     function showYaw() { yawBtn.classList.toggle('on', flight.yawMode); yawBtn.textContent = flight.yawMode ? 'YAW ON' : 'YAW OFF'; }
     showYaw();
-    yawBtn.addEventListener('touchstart', function(e) {
-      e.preventDefault();
-      flight.yawMode = !flight.yawMode;
-      if (flight.yawMode && flight.superRoll) _toggleSuperRoll(true);   // one stick mode at a time
-      showYaw();
-      try { localStorage.setItem('sa_yawmode', flight.yawMode ? '1' : '0'); } catch (err) {}
-      _buzz(15);
-    }, { passive: false });
-    // SUPER ROLL toggle (B on desktop): sideways stick rolls fast instead of turning
+    yawBtn.addEventListener('touchstart', function(e) { e.preventDefault(); _toggleYaw(true); _buzz(15); }, { passive: false });
+    // SUPER ROLL toggle (D on desktop): sideways stick rolls fast instead of turning
     var srBtn = document.getElementById('touch-sroll-btn');
     srBtn.addEventListener('touchstart', function(e) { e.preventDefault(); _toggleSuperRoll(); _buzz(15); }, { passive: false });
     _showSuperRoll = function() {
@@ -11426,7 +11419,7 @@
   });
   document.addEventListener('keydown', function(e) {
     // PC flight layout: mouse steers, left / right click fire the left / right
-    // gun, R missile, W/S throttle, A/D roll, Q/E yaw, F/C heave up/down,
+    // gun, R missile, W/S throttle, A yaw toggle, D super-roll toggle, F/C heave up/down,
     // Shift afterburner, T high-G, Tab target, G ability, V camera, Space scan
     // (exploration). No Ctrl bindings: Ctrl+W would close the tab mid-flight.
     if (e.code === 'Space' && gameState === 'playing') e.preventDefault();
@@ -11435,10 +11428,10 @@
     if (e.code === 'KeyC') flight.heaveKey = -1;
     if (e.code === 'KeyW') flight.throttleIn = 1;
     if (e.code === 'KeyS') flight.throttleIn = -1;
-    if (e.code === 'KeyA') flight.rollIn = 1;
-    if (e.code === 'KeyD') flight.rollIn = -1;
-    if (e.code === 'KeyQ') flight.yawIn = 1;
-    if (e.code === 'KeyE') flight.yawIn = -1;
+    // Flight: A / D are the same YAW and S-ROLL toggles touch has (no held roll or rudder keys).
+    // On foot (the L200 brawl) A / D dodge.
+    if (_l200.camera()) { if (e.code === 'KeyA') flight.rollIn = 1; if (e.code === 'KeyD') flight.rollIn = -1; }
+    else if (!e.repeat && gameState === 'playing') { if (e.code === 'KeyA') _toggleYaw(); if (e.code === 'KeyD') _toggleSuperRoll(); }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = true;
     if (e.code === 'KeyR' && !e.repeat) _acx.fire();
     if (e.code === 'KeyG' && !e.repeat) useAbility();
@@ -11446,7 +11439,6 @@
     if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
     if (e.code === 'KeyV' && !e.repeat && gameState === 'playing') toggleCamView();
     if (e.code === 'KeyH' && !e.repeat && gameState === 'playing') _toggleHud();
-    if (e.code === 'KeyB' && !e.repeat && gameState === 'playing') _toggleSuperRoll();
     if (e.code === 'Escape') {
       if (gameState === 'playing' && gameMode === 'tutorial' && _tut.active()) {
         // Flight school: tap = pause (on release), hold 3 s = drop the instructions back down,
@@ -11514,12 +11506,20 @@
     vel: new THREE.Vector3(), ang: new THREE.Vector3(), stick: new THREE.Vector2(),
     throttle: 0, rollIn: 0, throttleIn: 0, gLoad: 1, touchStick: null, highG: false,
     heaveIn: 0, heaveKey: 0, heaveTouch: 0,  // vertical thrusters: +1 up / -1 down (ship's own up axis)
-    yawIn: 0, boost: false, boostFuel: 1,     // Q/E rudder, Shift afterburner
+    yawIn: 0, boost: false, boostFuel: 1,     // (rudder input: unbound since Q/E went), Shift afterburner
     yawMode: (function() { try { return localStorage.getItem('sa_yawmode') === '1'; } catch (e) { return false; } }()),   // touch YAW toggle
     superRoll: (function() { try { return localStorage.getItem('sa_superroll') === '1'; } catch (e) { return false; } }())   // B / SUPER ROLL toggle
   };
   var SUPER_ROLL = 1.8;   // roll-rate multiplier while SUPER ROLL is on
   var _showSuperRoll = function() {};
+  // YAW toggle (A on desktop, the YAW button on touch): sideways stick swings the nose flat, wings level
+  function _toggleYaw(quiet) {
+    flight.yawMode = !flight.yawMode;
+    if (flight.yawMode && flight.superRoll) _toggleSuperRoll(true);   // one stick mode at a time
+    try { localStorage.setItem('sa_yawmode', flight.yawMode ? '1' : '0'); } catch (e) {}
+    _showSuperRoll();
+    if (!quiet && gameState === 'playing') _acx.callout(flight.yawMode ? 'YAW ON' : 'YAW OFF', flight.yawMode ? 'kill' : 'miss');
+  }
   function _toggleSuperRoll(quiet) {
     flight.superRoll = !flight.superRoll;
     if (flight.superRoll && flight.yawMode) {          // one stick mode at a time
@@ -11619,7 +11619,7 @@
     var tYaw   = (-S.x + flight.yawIn * 0.7) * FLIGHT.maxRate.yaw * agility;
     var tRoll  =  flight.rollIn * FLIGHT.maxRate.roll * agility;
     // SUPER ROLL: sideways stick / mouse spins the ship around its nose at a
-    // much faster rate instead of turning, and A/D roll faster too
+    // much faster rate instead of turning
     if (flight.superRoll) {
       tYaw  = flight.yawIn * 0.7 * FLIGHT.maxRate.yaw * agility;
       tRoll = (flight.rollIn - S.x) * FLIGHT.maxRate.roll * SUPER_ROLL * agility;
@@ -11633,7 +11633,7 @@
       var bank = Math.atan2(_flRight.y, _flUp.y);              // + = banked left
       // Bank into cursor / touch turns; wings come level as the stick centres.
       // Touch YAW mode: sideways stick slides the nose flat, wings held level.
-      var flat = flight.touchStick && flight.yawMode;
+      var flat = flight.yawMode;
       var wantBank = flat ? 0 : -S.x * (flight.touchStick ? FLIGHT.autoBank : FLIGHT.cursorBank);
       tRoll += (wantBank - bank) * (flat ? 3.5 : flight.touchStick ? 3.0 : 3.8) * (1 - Math.abs(_flFwd.y));
     }
@@ -12665,9 +12665,8 @@
         if (down(9)) tap('Escape');                                  // Menu: pause
         if (down(10)) { boostTog = !boostTog; flight.boost = boostTog; }   // L3: afterburner on / off
         if (boostTog && flight.boostFuel <= 0.01) { boostTog = false; flight.boost = false; }
-        if (down(11)) tap(ex ? 'KeyX' : 'KeyB');                    // R3: warp / super roll
+        if (down(11)) { if (ex) tap('KeyX'); else if (gameState === 'playing' && !_l200.camera()) _toggleSuperRoll(); }   // R3: warp / super roll
         hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad: heave up / down
-        hold('lf', 'KeyQ', now[14]); hold('rt', 'KeyE', now[15]);    // d-pad: rudder
       } else {
         if (Object.keys(held).length || trig[0] || trig[1] || ownStick || ownRoll || ownThr || boostTog) releaseAll();
         // menus: d-pad or left stick moves the focus (repeats while held)
@@ -18426,15 +18425,15 @@
       { t: 'THROTTLE DOWN', pad: 'Now pull the {RSTICK} down to drop below 30% throttle. Slower means tighter turns.', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
         tc: 'Now slide it back down below 30%. Slower means tighter turns.',
         check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'ROLL', pad: 'Push the {RSTICK} left or right to roll. Do one full roll. Click {R3} to toggle SUPER ROLL: sideways on the left stick then spins the ship around its nose, fast.', pc: 'Hold ' + K('A') + ' or ' + K('D') + ' to roll. Do one full roll. ' + K('B') + ' toggles SUPER ROLL: sideways mouse then spins the ship around its nose, fast.',
+      { t: 'ROLL', pad: 'Push the {RSTICK} left or right to roll. Do one full roll. Click {R3} to toggle SUPER ROLL: sideways on the left stick then spins the ship around its nose, fast.', pc: 'Press ' + K('D') + ' for SUPER ROLL: sideways mouse then spins the ship around its nose, fast. Do one full roll, then ' + K('D') + ' again to turn it off.',
         tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll. S-ROLL (by the throttle) makes sideways steering spin the ship around its nose, fast.',
-        show: ['touch-sroll-btn'], keys: 'A/D ROLL · B SUPER ROLL',
+        show: ['touch-sroll-btn'], keys: 'D SUPER ROLL',
         check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
-      { t: 'YAW', pad: 'Hold {DLEFT} or {DRIGHT} on the D-pad to swing the nose left or right without rolling. Good for small aim corrections.', pc: 'Hold ' + K('Q') + ' or ' + K('E') + ' to swing the nose left or right without rolling. Good for small aim corrections.',
+      { t: 'YAW', pad: 'Push the {LSTICK} sideways and hold it to swing the nose left or right. Good for small aim corrections.', pc: 'Press ' + K('A') + ' for YAW, then move the ' + K('mouse') + ' sideways: the nose swings left or right with the wings held level. Good for small aim corrections. ' + K('A') + ' again turns it off.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
-        show: ['touch-yaw-btn'], keys: 'Q/E YAW',
-        check: function(dt) { if (flight.yawIn || (flight.yawMode && flight.touchStick && Math.abs(flight.stick.x) > 0.3)) acc += dt; return acc > 1.2; },
+        show: ['touch-yaw-btn'], keys: 'A YAW',
+        check: function(dt) { if (Math.abs(flight.stick.x) > 0.3 && (mode.indexOf('pad') === 0 || flight.yawMode)) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
       { t: 'VERTICAL THRUSTERS', pad: 'Hold {DUP} on the D-pad to thrust straight up and {DDOWN} to thrust straight down, without pitching the nose. Try both.', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
         tc: 'Hold UP or DN (beside the throttle) to thrust straight up or down without pitching the nose. Great for dodging and lining up shots. Try both.',
