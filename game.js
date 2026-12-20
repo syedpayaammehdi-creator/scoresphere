@@ -12630,7 +12630,7 @@
       var B = gp.buttons, A = gp.axes;
       function pr(i) { return !!(B[i] && (B[i].pressed || B[i].value > 0.4)); }
       var now = [];
-      for (var b = 0; b < 17; b++) now[b] = pr(b);
+      for (var b = 0; b < 18; b++) now[b] = pr(b);                 // 16: home / PS · 17: DualSense / DualShock touchpad click
       function down(i) { return now[i] && !prev[i]; }
       var lx = axis(A[0] || 0), ly = axis(A[1] || 0), rx = axis(A[2] || 0), ry = axis(A[3] || 0);
       if (now.some(Boolean) || Math.abs(lx) + Math.abs(ly) + Math.abs(rx) + Math.abs(ry) > 0.3) { setActive(true); kbm = false; }
@@ -12675,8 +12675,8 @@
         hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad up / down: vertical thrusters
         if (down(14)) tap('Space');                                  // d-pad left: scan / action
         if (down(15)) tap('KeyZ');                                   // d-pad right: dock / gate / console / terminal
-        if (down(8)) { if (gameMode === 'tutorial' && _tut.active()) _tut.toggleText(); else tap(ex ? 'KeyM' : 'KeyH'); }   // View: next destination / HUD (flight school: instructions)
-        if (down(9)) tap('Escape');                                  // Menu: pause
+        if (down(8) || down(17)) { if (gameMode === 'tutorial' && _tut.active()) _tut.toggleText(); else tap(ex ? 'KeyM' : 'KeyH'); }   // View / touchpad: next destination / HUD (flight school: instructions)
+        if (down(9)) tap('Escape');                                  // Menu / Options: pause
       } else if (onFoot) {
         if (cur) focusEl(null);
         flight.padFly = false;
@@ -18636,7 +18636,7 @@
     function setText(up, pinned) {
       textUp = up; textPinned = !up && !!pinned;
       dom.card.classList.toggle('tut-up', up); dom.card.classList.toggle('tut-pin', textPinned);
-      var pv = _pad.label('VIEW');
+      var pv = _pad.brand() === 'ps' ? 'TOUCHPAD' : _pad.label('VIEW');
       dom.hint.textContent = mode.indexOf('pad') === 0 ? (up ? pv + ' FOR INSTRUCTIONS' : pv + ' TO HIDE')
         : touch ? (up ? '▾ TAP FOR INSTRUCTIONS' : '▴ TAP TO HIDE') : (up ? 'HOLD ESC 3 S FOR INSTRUCTIONS' : 'TAP ESC TO HIDE');
     }
