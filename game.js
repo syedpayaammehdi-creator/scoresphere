@@ -13437,14 +13437,18 @@
     // fill the sky from kilometres out. Spire + command tower + reactor, two slow
     // habitat rings, a long docking arm with a lit bay, solar wings, cargo blocks and
     // a few shuttles on orbit for scale. Axis-aligned, so the big parts are solid boxes.
-    var STN_R = 620, DEN_R = 560;
+    var STN_R = 1000, DEN_R = 720;                // campus-sized: the blocks spread ~800 out from the hub
     // Docking range: anywhere close to the hull
     function nearStation() {                       // docking: only once you're inside (concourse, wings, or the tunnel)
       if (!st || !st.station) return false;
       var cx = st.station.mesh.userData.cx;
       return cx ? insideCx(cx, camera.position) : st.station.pos.distanceTo(camera.position) < st.station.R + 200;
     }
-    function besideStation() { return !!(st && st.station && !nearStation() && st.station.pos.distanceTo(camera.position) < st.station.R + 260); }
+    function besideStation() {
+      if (!st || !st.station || nearStation()) return false;
+      var cx = st.station.mesh.userData.cx;
+      return cx ? cx.box.distanceToPoint(camera.position) < 120 : st.station.pos.distanceTo(camera.position) < st.station.R + 260;
+    }
     // Push a placement out of the station's bulk (deterministic: no rng used)
     function clearOfStation(p, pad) {
       if (!st || !st.station) return p;
@@ -13525,6 +13529,7 @@
       cxDom = { list: document.createElement('div'), marks: [] };
       cxDom.list.id = 'cx-list'; document.body.appendChild(cxDom.list);
       for (var i = 0; i < 8; i++) { var m = document.createElement('div'); m.className = 'cx-mark'; document.body.appendChild(m); cxDom.marks.push(m); }
+      cxDom.way = document.createElement('div'); cxDom.way.className = 'cx-mark cx-way'; document.body.appendChild(cxDom.way);
     }
     var cxListKey = '';
     function tickCx(dt) {
@@ -13561,8 +13566,10 @@
       }
       if (key !== cxListKey) { cxListKey = key; cxDom.list.style.display = here ? 'block' : 'none'; }
       var mi = 0, rc = _renderCam(), W2 = window.innerWidth / 2, H2 = window.innerHeight / 2;
-      if (here) here.tasks.forEach(function(T) {
+      var hereRoom = here ? cxRoomAt(here, cp) : -1;
+      if (here) here.tasks.forEach(function(T) {                  // only what's in this room or close by: the guide shows the way to the rest
         if (T.done || mi >= cxDom.marks.length) return;
+        if (!(T.room && T.room.i === hereRoom) && T.pos.distanceTo(cp) > 160) return;
         _projV.copy(T.pos).project(rc);
         if (_projV.z > 1 || Math.abs(_projV.x) > 1.1 || Math.abs(_projV.y) > 1.1) return;
         var el = cxDom.marks[mi++];
@@ -13571,8 +13578,69 @@
         el.style.display = 'block';
       });
       for (; mi < cxDom.marks.length; mi++) cxDom.marks[mi].style.display = 'none';
+      // the way on: the next door toward the nearest unfinished task (or the terminal)
+      var wp = here ? cxRoute(here, cp) : null;
+      if (wp) {
+        _projV.copy(wp.pos).project(rc);
+        var behind = _projV.z > 1, px = _projV.x, py = _projV.y;
+        if (behind) { px = -px; py = -py; }
+        var off = behind || Math.abs(px) > 0.92 || Math.abs(py) > 0.86;
+        if (off) { var mxy = Math.max(Math.abs(px) / 0.92, Math.abs(py) / 0.86) || 1; px /= mxy; py /= mxy; }
+        cxDom.way.style.left = (W2 + px * W2) + 'px'; cxDom.way.style.top = (H2 - py * H2) + 'px';
+        cxDom.way.textContent = '›› ' + wp.to + '  ' + Math.round(wp.pos.distanceTo(cp)) + ' m';
+        cxDom.way.classList.toggle('edge', off);
+        cxDom.way.style.display = 'block';
+      } else cxDom.way.style.display = 'none';
     }
-    function cxHide() { if (cxDom) { cxDom.list.style.display = 'none'; cxListKey = ''; cxDom.marks.forEach(function(m) { m.style.display = 'none'; }); } }
+    // Which room of a complex a point is in (-1: a walkway); which walkway (-1: none)
+    function cxRoomAt(cx, p) {
+      for (var i = 0; i < cx.rooms.length; i++) {
+        var r = cx.rooms[i];
+        if (Math.abs(p.x - r.c.x) < r.w / 2 && Math.abs(p.z - r.c.z) < r.d / 2 && p.y > r.floor - 2 && p.y < r.floor + r.h + 2) return i;
+      }
+      return -1;
+    }
+    function cxLinkAt(cx, p) {
+      for (var i = 0; i < cx.inner.length; i++) {
+        var b = cx.inner[i];
+        if (b.link !== undefined && p.x > b.min.x && p.x < b.max.x && p.y > b.min.y && p.y < b.max.y && p.z > b.min.z && p.z < b.max.z) return b.link;
+      }
+      return -1;
+    }
+    // Hops from every room to the nearest goal room (breadth-first over the walkways)
+    function cxHops(cx, goals) {
+      var adj = cx.adj;
+      if (!adj) { adj = cx.adj = cx.rooms.map(function() { return []; }); cx.links.forEach(function(L, li) { adj[L.a].push(li); adj[L.b].push(li); }); }
+      var dist = cx.rooms.map(function() { return Infinity; }), q = [];
+      goals.forEach(function(g) { if (dist[g] !== 0) { dist[g] = 0; q.push(g); } });
+      while (q.length) {
+        var u = q.shift();
+        adj[u].forEach(function(li) { var L = cx.links[li], v = L.a === u ? L.b : L.a; if (dist[v] === Infinity) { dist[v] = dist[u] + 1; q.push(v); } });
+      }
+      return dist;
+    }
+    function cxRoute(cx, p) {
+      if (!cx.links || !cx.links.length) return null;
+      var goals = [];
+      cx.tasks.forEach(function(T) { if (!T.done && T.room && goals.indexOf(T.room.i) < 0) goals.push(T.room.i); });
+      if (cx.goal !== undefined && cx.goal !== null && goals.indexOf(cx.goal) < 0) goals.push(cx.goal);
+      if (!goals.length) return null;
+      var key = goals.join(',');
+      if (cx.hopKey !== key) { cx.hopKey = key; cx.hops = cxHops(cx, goals); }
+      var H = cx.hops, ri = cxRoomAt(cx, p), best = null;
+      if (ri >= 0) {
+        if (H[ri] === 0 || H[ri] === Infinity) return null;              // the goal's in this room: its own marker shows it
+        cx.adj[ri].forEach(function(li) {
+          var L = cx.links[li], v = L.a === ri ? L.b : L.a;
+          if (H[v] === H[ri] - 1 && !best) { var near = L.a === ri ? L.da : L.db, far = L.a === ri ? L.db : L.da; best = { pos: near.distanceTo(p) < 24 ? far : near, to: cx.rooms[v].name }; }
+        });
+        return best;
+      }
+      var li = cxLinkAt(cx, p); if (li < 0) return null;
+      var L = cx.links[li], toB = H[L.b] <= H[L.a], v = toB ? L.b : L.a;
+      return { pos: toB ? L.db : L.da, to: cx.rooms[v].name };
+    }
+    function cxHide() { if (cxDom) { cxDom.list.style.display = 'none'; cxListKey = ''; cxDom.marks.forEach(function(m) { m.style.display = 'none'; }); cxDom.way.style.display = 'none'; } }
 
     // ── The panel mini-games (originals): calibrate, sync, valves, breakers ──
     function cxOpenPanel(T) {
@@ -13670,9 +13738,16 @@
     }
     // Warp safety: the first solid thing on the segment a → b (fraction 0..1), or null
     function segBlocked(a, b, pad) {
-      var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, best = null;
-      for (var i = 0; i < rocks.length; i++) {
-        var k = rocks[i], t;
+      var dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, best = null, L2 = dx * dx + dy * dy + dz * dz;
+      var list = [];
+      rocks.forEach(function(k) {
+        if (!k.grp) { list.push(k); return; }
+        var u = L2 > 1e-9 ? Math.max(0, Math.min(1, ((k.x - a.x) * dx + (k.y - a.y) * dy + (k.z - a.z) * dz) / L2)) : 0;
+        var ex = a.x + dx * u - k.x, ey = a.y + dy * u - k.y, ez = a.z + dz * u - k.z;
+        if (ex * ex + ey * ey + ez * ez < (k.r + pad) * (k.r + pad)) for (var j = 0; j < k.grp.length; j++) list.push(k.grp[j]);
+      });
+      for (var i = 0; i < list.length; i++) {
+        var k = list[i], t;
         if (k.box) {
           var t0 = 0, t1 = 1, ok = true;
           [[a.x, dx, k.x, k.hx], [a.y, dy, k.y, k.hy], [a.z, dz, k.z, k.hz]].forEach(function(q) {
@@ -13693,6 +13768,20 @@
       return best;
     }
     function sphereSolid(x, y, z, r) { rocks.push({ x: x, y: y, z: z, r: r }); }
+    // Every solid whose bound comes within rad of (x,y,z); a complex's walls sit behind
+    // one group entry, so far-off campuses cost a single sphere test. fn returns true to stop.
+    function eachRock(x, y, z, rad, fn) {
+      for (var i = 0; i < rocks.length; i++) {
+        var k = rocks[i], dx = x - k.x, dy = y - k.y, dz = z - k.z, rr = k.r + rad;
+        if (dx * dx + dy * dy + dz * dz >= rr * rr) continue;
+        if (!k.grp) { if (fn(k)) return true; continue; }
+        for (var j = 0, G = k.grp; j < G.length; j++) {
+          var q = G[j], ex = x - q.x, ey = y - q.y, ez = z - q.z, r2 = q.r + rad;
+          if (ex * ex + ey * ey + ez * ez < r2 * r2 && fn(q)) return true;
+        }
+      }
+      return false;
+    }
     function instLights(geo, mat, pts) {
       var im = new THREE.InstancedMesh(geo, mat, pts.length), q = new THREE.Quaternion(), sc = new THREE.Vector3(1, 1, 1);
       pts.forEach(function(p, i) { q.setFromEuler(new THREE.Euler(0, p[3] || 0, 0)); tm.compose(tv.set(p[0], p[1], p[2]), q, sc); im.setMatrixAt(i, tm); });
@@ -13737,7 +13826,8 @@
     // spec: { floor (local y of every floor), rooms: [{ name, x, z, w, d, h, t?, doors?: [{ side, w, h, bottom }], noConsole? }],
     //         links: [[i, j]], entry: { room, len, w?, h? } }   sides: n = -z, s = +z, e = +x, w = -x
     function buildComplex(origin, spec, styleId, name) {
-      var sty = CX_STYLE[styleId], mats = cxMats(sty), B = new Batch(), O = origin, F = spec.floor;
+      var sty = CX_STYLE[styleId], mats = cxMats(sty), B = new Batch(), O = origin, F = spec.floor, rocks0 = rocks;
+      rocks = [];                                           // collect this complex's walls (one broad-phase entry below)
       var g = new THREE.Group(); g.position.copy(O);
       var cx = { name: name, style: styleId, origin: O.clone(), rooms: [], consoles: [], inner: [], tasks: [], group: g, entry: null, entryDir: new THREE.Vector3(0, 0, 1) };
       function solid(k, w, h, d, x, y, z) { B.box(k, w, h, d, x, y, z); solidBox(O.x + x, O.y + y, O.z + z, w / 2, h / 2, d / 2); }
@@ -13746,16 +13836,19 @@
       R.forEach(function(r) { r.doors = r.doors || []; r.t = r.t || 6; });
       // doors from links
       var corridors = [];
-      spec.links.forEach(function(l) {
-        var A = R[l[0]], Bm = R[l[1]];
+      cx.links = [];
+      spec.links.forEach(function(l, li) {
+        var A = R[l[0]], Bm = R[l[1]], dy = O.y + F + CX_DH / 2;
         if (Math.abs(A.z - Bm.z) < 1) {
           var e = Bm.x > A.x; A.doors.push({ side: e ? 'e' : 'w' }); Bm.doors.push({ side: e ? 'w' : 'e' });
           var a0 = e ? A.x + A.w / 2 + A.t : A.x - A.w / 2 - A.t, b0 = e ? Bm.x - Bm.w / 2 - Bm.t : Bm.x + Bm.w / 2 + Bm.t;
-          corridors.push({ ax: 'x', from: Math.min(a0, b0), to: Math.max(a0, b0), at: A.z, w: CX_DW, h: CX_DH });
+          corridors.push({ ax: 'x', from: Math.min(a0, b0), to: Math.max(a0, b0), at: A.z, w: CX_DW, h: CX_DH, link: li });
+          cx.links.push({ a: l[0], b: l[1], da: new THREE.Vector3(O.x + (e ? A.x + A.w / 2 - 8 : A.x - A.w / 2 + 8), dy, O.z + A.z), db: new THREE.Vector3(O.x + (e ? Bm.x - Bm.w / 2 + 8 : Bm.x + Bm.w / 2 - 8), dy, O.z + A.z) });
         } else {
           var sth = Bm.z > A.z; A.doors.push({ side: sth ? 's' : 'n' }); Bm.doors.push({ side: sth ? 'n' : 's' });
           var c0 = sth ? A.z + A.d / 2 + A.t : A.z - A.d / 2 - A.t, d0 = sth ? Bm.z - Bm.d / 2 - Bm.t : Bm.z + Bm.d / 2 + Bm.t;
-          corridors.push({ ax: 'z', from: Math.min(c0, d0), to: Math.max(c0, d0), at: A.x, w: CX_DW, h: CX_DH });
+          corridors.push({ ax: 'z', from: Math.min(c0, d0), to: Math.max(c0, d0), at: A.x, w: CX_DW, h: CX_DH, link: li });
+          cx.links.push({ a: l[0], b: l[1], da: new THREE.Vector3(O.x + A.x, dy, O.z + (sth ? A.z + A.d / 2 - 8 : A.z - A.d / 2 + 8)), db: new THREE.Vector3(O.x + A.x, dy, O.z + (sth ? Bm.z - Bm.d / 2 + 8 : Bm.z + Bm.d / 2 - 8)) });
         }
       });
       if (spec.entry) {
@@ -13803,7 +13896,7 @@
         }
         ['n', 's', 'e', 'w'].forEach(function(sd) { wall(r, sd); });
         inner(r.x - r.w / 2, F, r.z - r.d / 2, r.x + r.w / 2, F + r.h, r.z + r.d / 2);
-        var room = { name: r.name, c: new THREE.Vector3(O.x + r.x, O.y + F + r.h / 2, O.z + r.z), w: r.w, d: r.d, h: r.h, floor: O.y + F, big: r.w * r.d >= 12000 };
+        var room = { name: r.name, i: ri, c: new THREE.Vector3(O.x + r.x, O.y + F + r.h / 2, O.z + r.z), w: r.w, d: r.d, h: r.h, floor: O.y + F, big: r.w * r.d >= 12000 };
         cx.rooms.push(room);
         // a console on a wall without a door
         if (!r.noConsole) {
@@ -13828,10 +13921,17 @@
         cb('wall', L, h, 0.8, mid, F + h / 2, c.at - w / 2 + 0.4); cb('wall', L, h, 0.8, mid, F + h / 2, c.at + w / 2 - 0.4);
         for (var q = c.from + 5; q < c.to; q += 9) { cb('accent', 3, 0.6, 0.6, q, F + 1.2, c.at - w / 2 + 1); cb('accent', 3, 0.6, 0.6, q, F + 1.2, c.at + w / 2 - 1); }
         cb('lit', L * 0.9, 0.5, 2, mid, F + h - 1, c.at);
-        if (x) inner(c.from - 1, F, c.at - w / 2, c.to + 1, F + h, c.at + w / 2); else inner(c.at - w / 2, F, c.from - 1, c.at + w / 2, F + h, c.to + 1);
+        // (reaches 12 into each room so the doorway through the wall counts as inside)
+        if (x) inner(c.from - 12, F, c.at - w / 2, c.to + 12, F + h, c.at + w / 2); else inner(c.at - w / 2, F, c.from - 12, c.at + w / 2, F + h, c.to + 12);
+        if (c.link !== undefined) cx.inner[cx.inner.length - 1].link = c.link;
       });
       B.build(g, mats);
       add(g);
+      var sb = new THREE.Box3(), sv = new THREE.Vector3();
+      rocks.forEach(function(k) { sb.expandByPoint(sv.set(k.x - k.hx, k.y - k.hy, k.z - k.hz)); sb.expandByPoint(sv.set(k.x + k.hx, k.y + k.hy, k.z + k.hz)); });
+      var sc = sb.getCenter(new THREE.Vector3());
+      cx.solids = rocks; rocks = rocks0;
+      rocks.push({ grp: cx.solids, x: sc.x, y: sc.y, z: sc.z, r: sb.getSize(sv).length() / 2 + 2 });
       cx.box = new THREE.Box3(); cx.inner.forEach(function(b) { cx.box.expandByPoint(b.min); cx.box.expandByPoint(b.max); });
       cx.center = cx.box.getCenter(new THREE.Vector3()); cx.R = cx.box.getSize(new THREE.Vector3()).length() / 2;
       cxList.push(cx);
@@ -13846,26 +13946,66 @@
       return false;
     }
     function cxAt(p) { for (var i = 0; i < cxList.length; i++) if (insideCx(cxList[i], p)) return cxList[i]; return null; }
-    // Layout helpers: a hub with wings (all rooms share one floor level)
-    function wingLayout(hub, rm, gap, wings, deep) {
-      // hub: {w,d,h,name}; wings: list of { dir: 'e'|'w'|'n'|'s', names: [] } chains of rooms of size rm
-      var rooms = [Object.assign({ x: 0, z: 0 }, hub)], links = [];
-      wings.forEach(function(wg) {
-        var px = 0, pz = 0, prev = 0, pw = hub.w, pd = hub.d;
-        wg.names.forEach(function(nm, k) {
-          var dx = wg.dir === 'e' ? 1 : wg.dir === 'w' ? -1 : 0, dz = wg.dir === 's' ? 1 : wg.dir === 'n' ? -1 : 0;
-          var step = (dx ? pw : pd) / 2 + gap + rm / 2 + 12;
-          px += dx * step; pz += dz * step;
-          rooms.push({ name: nm, x: px, z: pz, w: rm, d: rm, h: hub.roomH || 52 });
-          links.push([prev, rooms.length - 1]); prev = rooms.length - 1; pw = rm; pd = rm;
-          if (wg.side && k === 0) {                                  // a side room off the first room of the wing
-            var sdx = wg.side === 'e' ? 1 : wg.side === 'w' ? -1 : 0, sdz = wg.side === 's' ? 1 : wg.side === 'n' ? -1 : 0, ss = rm + gap + 12;
-            rooms.push({ name: wg.sideName, x: px + sdx * ss, z: pz + sdz * ss, w: rm, d: rm, h: hub.roomH || 52 });
-            links.push([prev, rooms.length - 1]);
-          }
+    // Campus layout: a grid of buildings joined by walkways, as big as a whole campus.
+    // map: rows of cells, north row first. '#' a room, '.' open ground (nothing built),
+    // 'H' the hub (spec.hub; sits at the origin), 'E' the entry room (doorway south),
+    // 'T' the end room (spec.endName, no console). Without an 'H' the middle cell is the origin.
+    // cols / rows: cell widths (west→east) and depths (north→south); gap: walkway length.
+    // A random spanning tree of walkways joins every room, plus a few loops; every room
+    // that wants a console keeps one wall without a door.
+    function campusLayout(spec) {
+      var rnd = rng((spec.seed >>> 0) || 1), map = spec.map, NR = map.length, NC = map[0].length, gap = spec.gap;
+      var xs = [], zs = [], acc = 0, j, i;
+      for (j = 0; j < NC; j++) { xs.push(acc + spec.cols[j] / 2); acc += spec.cols[j] + gap; }
+      acc = 0; for (i = 0; i < NR; i++) { zs.push(acc + spec.rows[i] / 2); acc += spec.rows[i] + gap; }
+      var ai = Math.floor(NR / 2), aj = Math.floor(NC / 2);
+      for (i = 0; i < NR; i++) for (j = 0; j < NC; j++) if (map[i][j] === 'H') { ai = i; aj = j; }
+      var ox = xs[aj], oz = zs[ai], rooms = [], links = [], cell = {}, names = (spec.names || []).slice(), heights = spec.heights || [46];
+      var entry = -1, hub = -1, end = -1;
+      for (i = 0; i < NR; i++) for (j = 0; j < NC; j++) {
+        var ch = map[i][j]; if (ch === '.') continue;
+        var cw = spec.cols[j], cd = spec.rows[i], rm;
+        if (ch === 'H') { rm = Object.assign({}, spec.hub); hub = rooms.length; }
+        else {
+          var k = spec.fill ? 1 : 0.78 + rnd() * 0.22;                   // not every building fills its plot
+          rm = { name: ch === 'T' ? spec.endName : (names.shift() || ('BLOCK ' + (rooms.length + 1))), w: Math.round(cw * k), d: Math.round(cd * (spec.fill ? 1 : 0.78 + rnd() * 0.22)),
+                 h: heights[Math.floor(rnd() * heights.length)] };
+          if (ch === 'T') { rm.noConsole = true; end = rooms.length; }
+          if (ch === 'E') entry = rooms.length;
+        }
+        rm.x = xs[j] - ox; rm.z = zs[i] - oz; rm.gi = i; rm.gj = j; rm.sides = {};
+        if (ch === 'E') rm.sides.s = 1;                                    // the way in
+        (spec.hub && ch === 'H' && spec.hub.doors || []).forEach(function(d) { rm.sides[d.side] = 1; });
+        cell[i + ',' + j] = rooms.length; rooms.push(rm);
+      }
+      var start = entry >= 0 ? entry : hub >= 0 ? hub : 0, seen = {}, stack = [start];
+      function nb(ri) {
+        var r = rooms[ri], out = [];
+        [[-1, 0, 'n', 's'], [1, 0, 's', 'n'], [0, 1, 'e', 'w'], [0, -1, 'w', 'e']].forEach(function(d) {
+          var o = cell[(r.gi + d[0]) + ',' + (r.gj + d[1])];
+          if (o !== undefined) out.push({ o: o, a: d[2], b: d[3] });
+        });
+        return out;
+      }
+      function free(ri) { var r = rooms[ri], n = 0; ['n', 's', 'e', 'w'].forEach(function(sd) { if (!r.sides[sd]) n++; }); return n; }
+      function can(ri, sd) { var r = rooms[ri]; return !r.sides[sd] && (r.noConsole || free(ri) > 1); }
+      function join(a, b, sa, sb) { rooms[a].sides[sa] = 1; rooms[b].sides[sb] = 1; links.push([a, b]); }
+      seen[start] = 1;
+      while (stack.length) {                                              // random depth-first walk: a winding campus
+        var cur = stack[stack.length - 1], opts = nb(cur).filter(function(q) { return !seen[q.o] && !rooms[cur].sides[q.a] && !rooms[q.o].sides[q.b]; });
+        if (!opts.length) { stack.pop(); continue; }
+        var pick = opts[Math.floor(rnd() * opts.length)];
+        join(cur, pick.o, pick.a, pick.b); seen[pick.o] = 1; stack.push(pick.o);
+      }
+      rooms.forEach(function(r, ri) {                                     // anything the walk missed (boxed in), then a few short cuts
+        nb(ri).forEach(function(q) {
+          if (q.o < ri || r.sides[q.a] || rooms[q.o].sides[q.b]) return;
+          var isolated = !seen[ri] || !seen[q.o];
+          if (isolated || (rnd() < (spec.loops || 0.3) && can(ri, q.a) && can(q.o, q.b))) { join(ri, q.o, q.a, q.b); seen[ri] = seen[q.o] = 1; }
         });
       });
-      return { rooms: rooms, links: links };
+      rooms.forEach(function(r) { delete r.sides; delete r.gi; delete r.gj; });
+      return { rooms: rooms, links: links, entry: entry, hub: hub, end: end };
     }
     function buildStation(pos) {
       var g = new THREE.Group(), hull = metal(0x6a7079, 0.85, 0.35), dark = metal(0x353a41, 0.8), pale = metal(0x858b93, 0.8, 0.35),   // rough: bloom turns shiny hulls white
@@ -13879,11 +14019,21 @@
       }
       // ── The concourse: a hollow hub you fly into through the docking tunnel ──
       var HY = -170, HW = 360, HH = 160, HD = 360, T = 10, DW = 100, DH = 76;
-      var lay = wingLayout({ name: 'CONCOURSE', w: HW, d: HD, h: HH, t: T, roomH: 52, noConsole: true,
-                             doors: [{ side: 's', w: DW, h: DH, bottom: (HH - DH) / 2 }] }, 130, 46, [
-        { dir: 'e', names: ['EAST WING · REACTOR CONTROL', 'EAST WING · COOLANT'], side: 's', sideName: 'EAST WING · STORES' },
-        { dir: 'w', names: ['WEST WING · COMMS', 'WEST WING · ARCHIVE'], side: 'n', sideName: 'WEST WING · MEDBAY' },
-        { dir: 'n', names: ['NORTH WING · NAVIGATION', 'NORTH WING · POWER'] }]);
+      // ...and round it, a whole campus of halls, labs and plants on the same deck (the tunnel
+      // runs south through open ground between the blocks)
+      var lay = campusLayout({ seed: 7001, gap: 70, heights: [46, 52, 60, 72],
+        hub: { name: 'CONCOURSE', w: HW, d: HD, h: HH, t: T, noConsole: true, doors: [{ side: 's', w: DW, h: DH, bottom: (HH - DH) / 2 }] },
+        cols: [130, 140, 150, HW, 150, 140, 130], rows: [130, 150, HD, 150, 130],
+        map: ['#.###.#',
+              '#######',
+              '###H###',
+              '###.###',
+              '##...##'],
+        names: ['HYDROPONICS A', 'OBSERVATORY', 'NAVIGATION', 'FLIGHT CONTROL', 'HYDROPONICS B',
+                'WEST DORMS', 'MESS HALL', 'COMMS', 'POWER', 'ARCHIVE', 'GYM', 'EAST DORMS',
+                'MEDBAY', 'SECURITY', 'CUSTOMS', 'TRADE HALL', 'MARKET', 'REACTOR CONTROL',
+                'LIBRARY', 'SCHOOL', 'CHAPEL', 'COOLANT', 'PUMP ROOM', 'WORKSHOP',
+                'STORES', 'CARGO A', 'CARGO B', 'FABRICATION'] });
       var scx = buildComplex(P, { floor: HY - HH / 2, rooms: lay.rooms, links: lay.links, entry: { room: 0, custom: true } }, 'station', 'STATION');
       function skin(e) { return new THREE.MeshStandardMaterial({ color: 0x000000, emissive: e, roughness: 1 }); }
       var skW = skin(0x23272e), skF = skin(0x16191d), skR = skin(0x1b1e23), e = 0.6;
@@ -13995,7 +14145,7 @@
       var traffic = new THREE.Group(); g.add(traffic);
       var shGeo = new THREE.BoxGeometry(3, 2, 8), shMat = metal(0xb0b6be, 0.5), shEng = glow(0x8fd6ff);
       for (i = 0; i < 14; i++) {
-        a = i / 14 * Math.PI * 2 + (i % 3) * 0.2; var rr = 520 + (i % 4) * 40, yy = -240 + (i * 97) % 520;
+        a = i / 14 * Math.PI * 2 + (i % 3) * 0.2; var rr = 520 + (i % 4) * 40, yy = -120 + (i * 97) % 400;   // above the campus roofs
         var sh = M(shGeo, shMat, Math.cos(a) * rr, yy, Math.sin(a) * rr, traffic); sh.rotation.y = -a;
         var en = M(new THREE.SphereGeometry(1.2, 6, 4), shEng, 0, 0, 4.5, sh);
       }
@@ -14007,7 +14157,7 @@
       g.userData.bay = bay;
       scx.inner.push({ min: new THREE.Vector3(P.x - DW / 2, P.y + HY - DH / 2, P.z + TZ0 - 1), max: new THREE.Vector3(P.x + DW / 2, P.y + HY + DH / 2, P.z + TZ1 + 6) });
       scx.entry = new THREE.Vector3(P.x, P.y + HY, P.z + BZ + 110); scx.door = new THREE.Vector3(P.x, P.y + HY, P.z + BZ);
-      scx.center = P.clone(); scx.name = 'STATION'; cxRegister(scx, 5, 2);
+      scx.center = P.clone(); scx.name = 'STATION'; cxRegister(scx, 9, 3);
       g.userData.cx = scx;
       return add(g);
     }
@@ -14017,16 +14167,22 @@
       rock.scale.setScalar(6); g.add(rock);
       var dark = metal(0x3a3f46, 0.6), lamp = glow(0xffb347), green = glow(0x5dff9c);
       // the den proper: rooms dug out in front of the rock
-      var dl = wingLayout({ name: 'DEN · TAPROOM', w: 160, d: 130, h: 56, roomH: 50 }, 120, 40, [
-        { dir: 'e', names: ['DEN · CARGO HOLD', 'DEN · CHOP SHOP'] }, { dir: 'w', names: ['DEN · BUNKS', 'DEN · BACK ROOM'] }]);
-      dl.rooms.forEach(function(rm) { rm.z += 360; });
-      var dcx = buildComplex(pos, { floor: -70, rooms: dl.rooms, links: dl.links, entry: { room: 0, len: 40 } }, 'den', 'SMUGGLERS\' DEN');
+      var dl = campusLayout({ seed: 7333, gap: 60, heights: [44, 50, 58], cols: [130, 120, 200, 120, 130], rows: [130, 120, 200, 120, 130],
+        map: ['#####',
+              '#...#',
+              '#...#',
+              '#...#',
+              '##E##'],
+        names: ['DEN · LOOKOUT', 'DEN · BUNKS', 'DEN · STILL', 'DEN · BACK ROOM', 'DEN · VAULT', 'DEN · KENNELS', 'DEN · ARMOURY',
+                'DEN · CARD ROOM', 'DEN · CHOP SHOP', 'DEN · GARAGE', 'DEN · FENCE', 'DEN · CARGO HOLD', 'DEN · JUNK YARD', 'DEN · TAPROOM', 'DEN · DOCK OFFICE', 'DEN · SALVAGE'] });
+      var dcx = buildComplex(pos, { floor: -70, rooms: dl.rooms, links: dl.links, entry: { room: dl.entry, len: 40 } }, 'den', 'SMUGGLERS\' DEN');
+      var der = dl.rooms[dl.entry];
       var spin = new THREE.Group(); g.add(spin);
-      for (var i = 0; i < 40; i++) { var l = new THREE.Mesh(new THREE.SphereGeometry(3, 6, 4), lamp); var a = i / 40 * Math.PI * 2; l.position.set(Math.cos(a) * 310, Math.sin(a * 2) * 50, Math.sin(a) * 310); spin.add(l); }
+      for (var i = 0; i < 40; i++) { var l = new THREE.Mesh(new THREE.SphereGeometry(3, 6, 4), lamp); var a = i / 40 * Math.PI * 2; l.position.set(Math.cos(a) * 300, 40 + Math.sin(a * 2) * 40, Math.sin(a) * 300); spin.add(l); }
       var mast = new THREE.Mesh(new THREE.CylinderGeometry(3, 3, 140, 6), dark); mast.position.y = 330; g.add(mast);
       var tip = new THREE.Mesh(new THREE.SphereGeometry(5, 8, 6), glow(0xff4a3a)); tip.position.y = 402; g.add(tip);
       g.position.copy(pos); g.userData.spin = spin; g.userData.spinRate = 0.03;
-      g.userData.undock = new THREE.Vector3(0, -45, 380); g.userData.cx = dcx; cxRegister(dcx, 3, 2);
+      g.userData.undock = new THREE.Vector3(der.x, -45, der.z); g.userData.cx = dcx; cxRegister(dcx, 6, 2);
       rocks.push({ x: pos.x, y: pos.y, z: pos.z, r: 264 });
       return add(g);
     }
@@ -14250,19 +14406,26 @@
       }
       return add(im);
     }
-    var OUTPOST_SCALE = 4;
+    var OUTPOST_SCALE = 4, OP_R = 680;                   // a Syndicate fort's campus reaches ~680 from its middle
     function outpost(pos, r, name) {
       r();                                                 // (kept: the layout used to spend one roll here)
-      var lay = wingLayout({ name: 'COMMAND', w: 140, d: 140, h: 60, roomH: 50 }, 120, 40, [
-        { dir: 'e', names: ['ARMOURY'] }, { dir: 'w', names: ['BARRACKS'] }, { dir: 'n', names: ['SIGNALS', 'VAULT'] }]);
-      var cx = buildComplex(pos, { floor: -30, rooms: lay.rooms, links: lay.links, entry: { room: 0, len: 40 } }, 'syndicate', name || 'SYNDICATE OUTPOST');
+      var lay = campusLayout({ seed: 9001 + Math.round(Math.abs(pos.x * 7 + pos.z * 13)), gap: 70, heights: [44, 50, 58],
+        hub: { name: 'COMMAND', w: 150, d: 150, h: 60 }, cols: [120, 130, 150, 130, 120], rows: [120, 140, 150, 140, 130],
+        map: ['#.#.#',
+              '#####',
+              '##H##',
+              '#.#.#',
+              '.#E#.'],
+        names: ['WATCHTOWER W', 'VAULT', 'WATCHTOWER E', 'BARRACKS A', 'ARMOURY', 'SIGNALS', 'INTERROGATION', 'BARRACKS B',
+                'MOTOR POOL', 'BRIG', 'FUEL DEPOT', 'MESS', 'SMUGGLE HOLD', 'LOOT ROOM', 'MUNITIONS', 'GATEHOUSE', 'DRILL HALL'] });
+      var cx = buildComplex(pos, { floor: -30, rooms: lay.rooms, links: lay.links, entry: { room: lay.entry, len: 40 } }, 'syndicate', name || 'SYNDICATE OUTPOST');
       // the tower on the roof
       var g = new THREE.Group(), body = metal(0x3a2a2a, 0.6), red = emi(0xff3a1a, 1.4);
       var core = new THREE.Mesh(new THREE.CylinderGeometry(28, 36, 60, 6), body); core.position.y = 30 + 6 + 30; g.add(core);
       var top = new THREE.Mesh(new THREE.ConeGeometry(32, 28, 6), body); top.position.y = 30 + 6 + 74; g.add(top);
       var hex = new THREE.Mesh(new THREE.CircleGeometry(14, 6), red); hex.position.set(0, 30 + 6 + 40, 33); g.add(hex);    // the Syndicate emblem
       [[-1, -1], [1, -1], [-1, 1], [1, 1]].forEach(function(c) { var l = new THREE.Mesh(new THREE.SphereGeometry(3, 6, 4), red); l.position.set(c[0] * 66, 32, c[1] * 66); g.add(l); });
-      g.position.copy(pos); g.userData.cx = cx; cxRegister(cx, 3, 1);
+      g.position.copy(pos); g.userData.cx = cx; cxRegister(cx, 6, 2);
       solidBox(pos.x, pos.y + 66, pos.z, 34, 30, 34);
       return add(g);
     }
@@ -14302,16 +14465,23 @@
       var out = { group: g, flick: flick, iLocal: new THREE.Vector3(), R: 120, lamp: null };
       if (kind === 'outpost') {
         // a complex you fly into: main hall, side wings, and the terminal deep in the back
-        var lay = wingLayout({ name: 'MAIN HALL', w: 130, d: 130, h: 50, roomH: 46 }, 110, 40, [
-          { dir: 'w', names: ['STORES'] }, { dir: 'e', names: ['QUARTERS'] }, { dir: 'n', names: ['OPERATIONS', 'TERMINAL ROOM'] }]);
-        lay.rooms[lay.rooms.length - 1].noConsole = true;
-        var pcx = buildComplex(pos, { floor: -24, rooms: lay.rooms, links: lay.links, entry: { room: 0, len: 30 } }, 'civil', 'OUTPOST');
-        var tr = lay.rooms[lay.rooms.length - 1];
+        var lay = campusLayout({ seed: 5003 + Math.round(Math.abs(pos.x * 7 + pos.z * 13)), gap: 70, heights: [40, 46, 52],
+          hub: { name: 'MAIN HALL', w: 150, d: 150, h: 54 }, cols: [110, 120, 150, 120, 110], rows: [110, 130, 150, 130, 120],
+          endName: 'TERMINAL ROOM',
+          map: ['##T##',
+                '#.#.#',
+                '##H##',
+                '##.##',
+                '.#E#.'],
+          names: ['RECORDS', 'OPERATIONS', 'SURVEY OFFICE', 'RADIO SHACK', 'QUARTERS A', 'QUARTERS B', 'LAB', 'MESS HALL',
+                  'WORKSHOP', 'MEDBAY', 'CLASSROOM', 'GENERATOR', 'PUMP HOUSE', 'STORES', 'LOCKERS', 'RECEPTION', 'CARGO SHED'] });
+        var pcx = buildComplex(pos, { floor: -24, rooms: lay.rooms, links: lay.links, entry: { room: lay.entry, len: 30 } }, 'civil', 'OUTPOST');
+        var tr = lay.rooms[lay.end];
         C(2.6, 3.2, 14, tr.x, -24 + 7, tr.z - 8, dark);
         out.lamp = B(6, 4, 0.8, tr.x, -24 + 14, tr.z - 5, cyan, false);
-        flick.push(B(14, 4, 1, 0, -24 + 34 + 10, 65 + 6 + 30 + 0.6, red, false));         // sign over the entrance
+        flick.push(B(14, 4, 1, pcx.door.x - pos.x, -24 + 34 + 10, pcx.door.z - pos.z + 0.6, red, false));   // sign over the entrance
         out.iLocal.set(tr.x, -24 + 12, tr.z + 2);
-        out.cx = pcx; cxRegister(pcx, 3, 1);
+        out.cx = pcx; pcx.goal = lay.end; cxRegister(pcx, 6, 2);
         out.R = pcx.R;
       } else if (kind === 'hangar') {
         // a gutted hull section: open at both ends, fly straight through
@@ -14484,7 +14654,14 @@
       var nOut = s.id === 0 ? 0 : s.sec >= 0.6 ? 1 : 2;
       for (var o = 0; o < nOut; o++) {
         var oa = la + (o ? -1 : 1) * (1.2 + r()), od = 700 + r() * 900;
-        var op = clearOfStation(new THREE.Vector3(Math.cos(oa) * od, (r() - 0.5) * 200, Math.sin(oa) * od), 60 * OUTPOST_SCALE + 300);
+        var op = new THREE.Vector3(Math.cos(oa) * od, (r() - 0.5) * 200, Math.sin(oa) * od);
+        for (var rel = 0; rel < 8; rel++) {                  // a campus needs room: push clear (deterministic, no rolls)
+          clearOfStation(op, OP_R + 200);
+          var keep = [[lo.pos, R + OP_R + 150]];
+          st.gates.forEach(function(gt) { keep.push([gt.pos, OP_R + 200]); });
+          lo.outposts.forEach(function(q) { keep.push([q.pos, OP_R * 2 + 200]); });
+          keep.forEach(function(kp) { var dd = op.distanceTo(kp[0]); if (dd < kp[1]) { if (dd < 1) op.x += 1; op.sub(kp[0]).setLength(kp[1]).add(kp[0]); } });
+        }
         var opm = outpost(op, r, 'SYNDICATE OUTPOST ' + (o + 1));
         lo.outposts.push({ kind: 'outpost', key: 'op' + o, name: 'SYNDICATE OUTPOST ' + (o + 1), pos: op, mesh: opm, cx: opm.userData.cx, woke: false });
       }
@@ -14957,7 +15134,7 @@
       });
       // The checkpoint sits on the way in, between the back gate and the sector
       var back = st.gates.filter(function(g) { return g.to < idx; })[0];
-      var sp = back ? back.pos.clone().multiplyScalar(0.62).add(tv.set(0, 60, 0)) : new THREE.Vector3(-1500, 20, 400);
+      var sp = back ? back.pos.clone().multiplyScalar(0.5).add(tv.set(0, 60, 0)) : new THREE.Vector3(-1100, 20, 300);
       st.station = { kind: 'station', name: S.cp, pos: sp, R: STN_R, mesh: buildStation(sp) };
       // The last sector ends at the Dreadnought, straight on past the Wall
       var fwd = back ? back.pos.clone().setY(0).normalize().negate() : new THREE.Vector3(1, 0, 0);
@@ -14987,13 +15164,14 @@
         do {
           var pa2 = (pi / 4 + r() * 0.2) * Math.PI * 2, pd = 900 + r() * 1100;
           pp = new THREE.Vector3(Math.cos(pa2) * pd, (r() - 0.5) * 260, Math.sin(pa2) * pd);
-          ok2 = pAvoid.every(function(a) { return pp.distanceTo(a[0]) > a[1]; }) && st.pois.every(function(q) { return pp.distanceTo(q.pos) > 950; });
-        } while (!ok2 && ++tries2 < 80);
+          var big = L.kind === 'outpost' ? OP_R : 0;             // the outpost is a whole campus
+          ok2 = pAvoid.every(function(a) { return pp.distanceTo(a[0]) > a[1] + big; }) && st.pois.every(function(q) { return pp.distanceTo(q.pos) > 950 + big + (q.type === 'outpost' ? OP_R : 0); });
+        } while (!ok2 && ++tries2 < 200);
         var built = buildPoi(L.kind, pp, r);
         var poi = { kind: 'poi', key: 'poi' + pi, i: pi, type: L.kind, lore: L, name: L.name, pos: pp, R: built.R, built: built,
                     iPos: built.iLocal.clone().add(pp), found: found.indexOf(pi) >= 0 };
         if (poi.found && built.lamp) built.lamp.material = glow(0x5dff9c);
-        if (built.cx) built.cx.name = L.name;
+        if (built.cx) { built.cx.name = L.name; if (poi.found) built.cx.goal = null; }
         st.pois.push(poi);
       });
 
@@ -15113,7 +15291,7 @@
       L.lines.forEach(function(t) { lines.push({ who: L.who, line: t, cls: 'log' }); });
       _acx.transmit(lines);
       if (q.found) { msg('REPLAYING LOG · ' + q.name); return; }
-      q.found = true;
+      q.found = true; if (q.built && q.built.cx) q.built.cx.goal = null;
       (jSave.found[st.sys.id] = jSave.found[st.sys.id] || []).push(q.i);
       var bonus = 600 + st.sys.id * 450;
       chips += bonus;
@@ -15661,9 +15839,16 @@
         // somewhere you fly into: warp to its entrance (round the side first if you're behind it)
         var ent = tcx.entry, edir = tcx.entryDir, ctr = tcx.center, relc = camera.position.clone().sub(ctr);
         next = { kind: 'bay', key: t.key, name: t.name, pos: ent.clone() };
-        if (relc.dot(edir) < (tcx.R || 200) * 0.5) {
-          var pp2 = relc.addScaledVector(edir, -relc.dot(edir)); if (pp2.lengthSq() < 1) pp2.set(1, 0, 0);
-          t = { kind: 'bay', key: t.key, name: t.name, pos: pp2.setLength((tcx.R || 200) + 300).add(ctr).addScaledVector(edir, (tcx.R || 200) * 0.6) };
+        if (segBlocked(camera.position, ent, 8) !== null) {       // something in the way: out round the side, then in
+          var cf = relc.dot(edir), pp2 = relc.clone().addScaledVector(edir, -cf).setY(0); if (pp2.lengthSq() < 1) pp2.set(edir.z, 0, -edir.x);
+          var half = tcx.box.max.clone().sub(tcx.box.min).multiplyScalar(0.5), ent2 = ent.clone().sub(ctr);
+          var side = Math.max(half.x, half.z) + 260, fwd = Math.max(ent2.dot(edir), half.z) + 160;
+          pp2.setLength(side);
+          var front = { kind: 'bay', key: t.key, name: t.name, pos: pp2.clone().add(ctr).addScaledVector(edir, fwd).setY(ent.y), next: next };
+          // behind it: out to the side first (same depth), then along the side to the front
+          var flank = { kind: 'bay', key: t.key, name: t.name, pos: pp2.clone().add(ctr).addScaledVector(edir, Math.min(cf, fwd)).setY(camera.position.y), next: front };
+          t = flank.pos.distanceTo(camera.position) > 220 && segBlocked(camera.position, front.pos, 8) !== null ? flank : front;
+          next = t.next; delete t.next;
         } else { t = next; next = null; }
         if (t.pos.distanceTo(camera.position) < 220) { if (!next) { msg('TOO CLOSE TO WARP'); return; } t = next; next = null; }
       } else if (t.inStation && st.station) {
@@ -15717,7 +15902,7 @@
       if (_chaseCam) { _chaseCam.fov = 68 + 22 * k; _chaseCam.updateProjectionMatrix(); }
       if (st.streaks) { st.streaks.visible = true; st.streaks.position.copy(camera.position); st.streaks.quaternion.copy(camera.quaternion); }
       if (d - step <= stop + 1) {
-        if (w.next) { st.warp = { target: w.next, phase: 'warp', t: 0, spool: 0, speed: w.speed }; return; }
+        if (w.next) { st.warp = { target: w.next, next: w.next.next || null, phase: 'warp', t: 0, spool: 0, speed: w.speed }; return; }
         st.warp = null; endWarpFx();
         msg('ARRIVED');
         // Ambushes get likelier the further from the law you are
@@ -16286,8 +16471,7 @@
     var ART_TASK = 3, ART_SHARE = 1, ART_VAULT = 10;          // Artifacts: solver, legion-mate nearby, a lore vault
     var tasks = {};
     function clearAt(p, rad) {
-      for (var i = 0; i < rocks.length; i++) { var k = rocks[i]; if (Math.hypot(p.x - k.x, p.y - k.y, p.z - k.z) < k.r + rad) return false; }
-      return true;
+      return !eachRock(p.x, p.y, p.z, rad, function() { return true; });
     }
     function addTask(z) {
       if (!st || CAMP || tasks[z.id]) return;
@@ -16960,19 +17144,20 @@
         if (st.warp) tickWarp(dt);
         tickCx(dt);
         // Asteroids, den rocks and the walls of enterable places are solid
-        for (var i = 0; i < rocks.length; i++) {
-          var k = rocks[i], dx = camera.position.x - k.x, dy = camera.position.y - k.y, dz = camera.position.z - k.z;
+        var cp0 = camera.position, i;
+        eachRock(cp0.x, cp0.y, cp0.z, 2.5, function(k) {
+          var dx = cp0.x - k.x, dy = cp0.y - k.y, dz = cp0.z - k.z;
           var rr = k.r + 2.5, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 >= rr * rr) continue;
-          if (k.box) { if (!boxPush(k, camera.position, 2.5, tv)) continue; }
+          if (d2 >= rr * rr) return;
+          if (k.box) { if (!boxPush(k, cp0, 2.5, tv)) return; }
           else {
             var d = Math.sqrt(d2) || 1;
-            camera.position.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr);
+            cp0.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr);
             tv.set(dx / d, dy / d, dz / d);
           }
           var into = flight.vel.dot(tv);
           if (into < 0) { flight.vel.addScaledVector(tv, -into * 1.3); if (into < -12) _acx.hurt(-into * 0.8 * ramMult); }
-        }
+        });
         // Backdrop rides with the camera
         for (i = 0; i < backdrop.length; i++) backdrop[i].obj.position.copy(backdrop[i].base).add(camera.position);
         // Moving parts
@@ -17050,26 +17235,24 @@
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
       _calm: function(ms) { calmUntil = ms ? performance.now() + ms : 0; },
       _pois: function() { return (st && st.pois || []).map(function(q) { return { key: q.key, type: q.type, name: q.name, pos: q.pos.toArray(), i: q.iPos.toArray(), R: q.R, found: q.found }; }); },
-      _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
+      _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { if (k.grp) return; var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
       // Asteroids, stations, gates and den rocks: solid to every ship, shot and missile
       mine: function(b) { return mineHit(b); },
       solidAt: function(p) {
-        for (var i = 0; i < rocks.length; i++) {
-          var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z;
-          if (dx * dx + dy * dy + dz * dz >= k.r * k.r) continue;
-          if (!k.box || (Math.abs(dx) < k.hx && Math.abs(dy) < k.hy && Math.abs(dz) < k.hz)) return true;
-        }
-        return false;
+        return eachRock(p.x, p.y, p.z, 0, function(k) {
+          var dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z;
+          return !k.box || (Math.abs(dx) < k.hx && Math.abs(dy) < k.hy && Math.abs(dz) < k.hz);
+        });
       },
       solidPush: function(p, r) {
         var hit = false;
-        for (var i = 0; i < rocks.length; i++) {
-          var k = rocks[i], dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z, rr = k.r + r, d2 = dx * dx + dy * dy + dz * dz;
-          if (d2 >= rr * rr) continue;
-          if (k.box) { if (boxPush(k, p, r, null)) hit = true; continue; }
+        eachRock(p.x, p.y, p.z, r, function(k) {
+          var dx = p.x - k.x, dy = p.y - k.y, dz = p.z - k.z, rr = k.r + r, d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 >= rr * rr) return;
+          if (k.box) { if (boxPush(k, p, r, null)) hit = true; return; }
           var d = Math.sqrt(d2) || 1;
           p.set(k.x + dx / d * rr, k.y + dy / d * rr, k.z + dz / d * rr); hit = true;
-        }
+        });
         return hit;
       },
       _spawnTest: function() { spawnEnemy(); enemies[enemies.length - 1].position.copy(camera.position).add(new THREE.Vector3(0, 0, -300)); },
@@ -17084,7 +17267,11 @@
                                 prompt: dom && dom.prompt.textContent, raceHud: E('ex-race').textContent }; },
       _answer: answerInvite,
       panelOpen: function() { return !!cxPanel; }, closePanel: function() { cxClosePanel(); },
-      _cx: function() { return cxList.map(function(cx) { return { name: cx.name, entry: cx.entry && cx.entry.toArray(), center: cx.center.toArray(), R: cx.R, rooms: cx.rooms.map(function(r) { return { name: r.name, c: r.c.toArray(), floor: r.floor, w: r.w, d: r.d, h: r.h }; }), tasks: cx.tasks.map(function(T) { return { kind: T.kind, game: T.game, pos: T.pos.toArray(), done: T.done, rings: T.rings && T.rings.map(function(r) { return r.position.toArray(); }) }; }) }; }); },
+      _seg: function(a, b) { return segBlocked(new THREE.Vector3().fromArray(a), new THREE.Vector3().fromArray(b), 8); },
+      _warpPlan: function() { var w = st.warp; if (!w) return null; var out = [], t = w.target; out.push([t.kind, t.name, t.pos.toArray().map(Math.round)]); var n = w.next; while (n) { out.push([n.kind, n.name, n.pos.toArray().map(Math.round)]); n = n.next; } return out; },
+      _route: function() { var c = cxAt(camera.position), w = c && cxRoute(c, camera.position); return { cx: c && c.name, room: c ? cxRoomAt(c, camera.position) : -1, way: w && { pos: w.pos.toArray(), to: w.to } }; },
+      _rockCount: function() { var n = 0; rocks.forEach(function(k) { n += k.grp ? k.grp.length : 1; }); return [rocks.length, n]; },
+      _cx: function() { return cxList.map(function(cx) { return { name: cx.name, entry: cx.entry && cx.entry.toArray(), center: cx.center.toArray(), R: cx.R, links: (cx.links || []).map(function(L) { return [L.a, L.b]; }), box: [cx.box.min.toArray(), cx.box.max.toArray()], goal: cx.goal, rooms: cx.rooms.map(function(r) { return { name: r.name, c: r.c.toArray(), floor: r.floor, w: r.w, d: r.d, h: r.h }; }), tasks: cx.tasks.map(function(T) { return { kind: T.kind, game: T.game, pos: T.pos.toArray(), done: T.done, rings: T.rings && T.rings.map(function(r) { return r.position.toArray(); }) }; }) }; }); },
       _scan: scan, _warp: warp, _nav: cycleNav, _act: interact, _undock: undock, _sell: sell,
       _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); },
       _goto: function(i) { enterSystem(i); gameState = 'playing'; dom.station.style.display = 'none'; },
