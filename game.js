@@ -12642,7 +12642,7 @@
         //  left stick steer · L3 YAW toggle · R3 S-ROLL toggle · R1 accelerate · L1 brake
         //  L2 / R2 left / right gun · ✕ boost (hold) · □ ability · ○ link fire · △ scan
         //  d-pad ▲▼ thrusters · ◀ nav (next destination; outside exploration: next target) · ▶ warp
-        //  right stick flick: ▲ missile · ▼ gate / dock · ◀ console · ▶ camera · Create HUD · Options pause
+        //  right stick: ▲ missile · ▼ (hold) high-G · ◀ console / dock / gate · ▶ camera · Create HUD · Options pause
         if (cur) focusEl(null);
         flight.padFly = false;
         var ex = gameMode === 'explore';
@@ -12674,12 +12674,13 @@
         if (down(14)) tap(ex ? 'KeyM' : 'Tab');                        // d-pad ◀: nav / next target
         if (down(15)) { if (ex) tap('KeyX'); }                         // d-pad ▶: warp
         // right stick: flick a direction (re-arms when it comes back to centre)
-        var rm = Math.max(Math.abs(rx), Math.abs(ry));
+        var rm = Math.max(Math.abs(rx), Math.abs(ry)), rDown = ry > 0.5 && ry >= Math.abs(rx);
+        hold('hg', 'KeyT', rDown);                                            // ▼ (hold): high-G turn
         if (rm < 0.3) rsArmed = true;
-        else if (rm > 0.65 && rsArmed) {
+        else if (rm > 0.65 && rsArmed && !rDown) {
           rsArmed = false;
-          if (Math.abs(ry) >= Math.abs(rx)) tap(ry < 0 ? 'KeyR' : 'KeyZ');     // ▲ missile · ▼ gate / dock
-          else if (rx < 0) tap('KeyZ');                                     // ◀ console
+          if (Math.abs(ry) >= Math.abs(rx)) tap('KeyR');                     // ▲ missile
+          else if (rx < 0) tap('KeyZ');                                     // ◀ console / dock / gate
           else tap('KeyV');                                                 // ▶ camera
         }
         var tutOn = gameMode === 'tutorial' && _tut.active();
@@ -13569,6 +13570,22 @@
       }
     }
     function cxRegister(cx, nPanel, nDiag) { if (!cx) return; cx.nPanel = nPanel; cx.nDiag = nDiag; cxSetup(cx, nPanel, nDiag); }
+    // Fail-safe: a task you're in the middle of (at its console, in the scan zone, partway
+    // through the rings in that room) blocks docking, so the dock button can't eat it
+    function cxBusy() {
+      var cp = camera.position, busy = null;
+      cxList.forEach(function(cx) {
+        if (busy || !insideCx(cx, cp)) return;
+        var ri = cxRoomAt(cx, cp);
+        cx.tasks.forEach(function(T) {
+          if (busy || T.done) return;
+          if (T.kind === 'panel' ? T.pos.distanceTo(cp) < 45
+            : T.kind === 'scan' ? (T.prog > 0.02 || Math.hypot(cp.x - T.pos.x, cp.z - T.pos.z) < 24)
+            : (T.step > 0 && T.room && T.room.i === ri)) busy = T;
+        });
+      });
+      return busy;
+    }
     function cxConsoleNear() {
       var best = null, bd = CX_REACH;
       cxList.forEach(function(cx) { cx.tasks.forEach(function(T) { if (T.done || T.kind !== 'panel') return; var d = T.pos.distanceTo(camera.position); if (d < bd) { bd = d; best = T; } }); });
@@ -15319,7 +15336,7 @@
       if (q0 && q0.iPos.distanceTo(camera.position) < POI_REACH) return K + '  ·  ' + (q0.found ? 'REPLAY LOG' : POI_KIND[q0.type].verb) + '  ·  ' + q0.name;
       if (duel) return 'DUEL  ·  LVL ' + duel.lvl + '  ·  ' + (levelCfg ? levelCfg.tierName : '');
       if (besideStation()) return st.station.name + '  ·  FLY IN THROUGH THE BAY TO DOCK';
-      if (nearStation()) return K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT';
+      if (nearStation()) { var bz = cxBusy(); return bz ? 'TASK IN PROGRESS  ·  ' + CX_GAMES[bz.game].toUpperCase() + '  ·  NO DOCKING' : K + '  ·  DOCK AT ' + st.station.name + '  ·  CHECKPOINT'; }
       var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
       if (g) return gateLocked(g) ? 'GATE LOCKED  ·  ' + huntersLeft() + ' HUNTERS LEFT IN SECTOR' : K + '  ·  JUMP TO ' + cl.sys[g.to].name;
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750)
@@ -15970,6 +15987,8 @@
     function interact() {
       if (!st || gameState !== 'playing' || st.warp) return;
       var ct = cxConsoleNear(); if (ct) { cxOpenPanel(ct); return; }
+      var bz = nearStation() && cxBusy();
+      if (bz) { msg('TASK IN PROGRESS  ·  ' + CX_GAMES[bz.game].toUpperCase() + '  ·  FINISH IT OR MOVE AWAY TO DOCK', 'kill'); return; }
       if (CAMP) { campInteract(); return; }
       if (nearStation()) { dock(); return; }
       for (var i = 0; i < st.gates.length; i++) {
@@ -16206,7 +16225,7 @@
       else if (cxPrompt()) p = cxPrompt();
       else if (CAMP) p = campPrompt();
       else if (st.hackShow) p = 'HACKING RELAY  ' + Math.round(st.hackShow.hack * 100) + '%  ·  HOLD POSITION';
-      else if (nearStation()) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase();
+      else if (nearStation()) { var bz = cxBusy(); p = bz ? 'TASK IN PROGRESS  ·  ' + CX_GAMES[bz.game].toUpperCase() + '  ·  NO DOCKING' : (hasTouchScreen ? 'ACT' : 'Z') + '  ·  DOCK AT ' + st.station.name.toUpperCase(); }
       else if (besideStation()) p = st.station.name.toUpperCase() + '  ·  FLY IN THROUGH THE BAY TO DOCK';
       else {
         var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
@@ -18501,7 +18520,7 @@
         show: ['touch-boost-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
-      { t: 'HIGH-G TURN', pad: 'The ring is behind you. Brake with {LB} for a tighter turn and come round through it.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
+      { t: 'HIGH-G TURN', pad: 'The ring is behind you. Hold the {RDOWN} while you turn for a much tighter high-G turn.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
         show: ['touch-hig-btn'], keys: 'T HIGH-G',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
