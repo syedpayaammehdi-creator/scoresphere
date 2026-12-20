@@ -4408,6 +4408,17 @@
 
   // Wire up training buttons
   document.getElementById('training-btn').addEventListener('click', openTraining);
+  // Arcade: a separate roguelike (js/arcade.js) with its own renderer; no progress in or out
+  document.getElementById('arcade-btn').addEventListener('click', function() {
+    if (gameState !== 'home' || !window.AegisArcade || !window.AegisArcade.start) return;
+    gameState = 'arcade';
+    homeEl.style.display = 'none';
+    try { document.exitPointerLock(); } catch (e) {}
+    window.AegisArcade.start({
+      muted: ssIsMuted,
+      onExit: function() { gameState = 'home'; homeEl.style.display = ''; clock.getDelta(); updateHomeInfo(); }
+    });
+  });
   // ── Challenge button listeners ────────────────────────────────────────────
   document.getElementById('challenge-btn').addEventListener('click', openChallenge);
   document.getElementById('ch-back-btn').addEventListener('click', function() {
@@ -12791,6 +12802,7 @@
     // timers (the 15 s respawn) use the real gap instead; a long stall (tab away) is ignored.
     _realDt = raw > 0.5 ? dt : raw;
     if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
+    if (gameState === 'arcade') return;   // the arcade runs its own renderer
     _frame(dt);
   }
   function _frame(dt) {
