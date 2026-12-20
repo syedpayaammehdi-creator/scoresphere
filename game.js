@@ -12494,7 +12494,7 @@
   var _pad = (function() {
     var INV_KEY = 'sa_pad_inv';
     var inv = (function() { try { return localStorage.getItem(INV_KEY) === '1'; } catch (e) { return false; } }());
-    var prev = [], held = {}, trig = [false, false], ownStick = false, ownRoll = false, ownThr = false, ownYaw = false, boostTog = false;
+    var prev = [], held = {}, trig = [false, false], ownStick = false, ownRoll = false, ownThr = false, ownYaw = false, boostTog = false, rsArmed = true;
     var active = false, cur = null, navT = 0, navDir = '', lastIdx = -1, toastEl = null;
     var DZ = 0.14;
     function key(code, down) {
@@ -12638,45 +12638,54 @@
       var flying = gameState === 'playing';
       var onFoot = flying && _l200.camera();
       if (flying && !onFoot) {
-        // Standard flight-game layout: left stick pitch + roll, bumpers yaw, triggers throttle
-        // (RT all the way = afterburner, both = high-G), A guns, B missile, X ability, Y target
+        // Layout (PlayStation names; Xbox uses the same positions):
+        //  left stick steer · L3 YAW toggle · R3 S-ROLL toggle · R1 accelerate · L1 brake
+        //  L2 / R2 left / right gun · ✕ boost (hold) · □ ability · ○ link fire · △ scan
+        //  d-pad ▲▼ thrusters · ◀ nav (next destination; outside exploration: next target) · ▶ warp
+        //  right stick flick: ▲ missile · ▼ gate / dock · ◀ console · ▶ camera · Create HUD · Options pause
         if (cur) focusEl(null);
-        flight.padFly = active;                                       // only while the pad is what you're flying with
+        flight.padFly = false;
         var ex = gameMode === 'explore';
-        var ry2 = inv ? -ly : ly, py = Math.sign(ry2) * Math.pow(Math.abs(ry2), 1.5);
-        if (ly) {
+        var m = Math.sqrt(lx * lx + ly * ly);
+        if (m > 0) {
+          var k = Math.pow(Math.min(1, m), 1.5) / m;
           if (!flight.touchStick) flight.touchStick = new THREE.Vector2();
-          flight.touchStick.set(0, py); ownStick = true;
+          flight.touchStick.set(lx * k, (inv ? -ly : ly) * k);
+          ownStick = true;
         } else if (ownStick) { ownStick = false; flight.touchStick = null; flight.stick.set(0, 0); }
-        if (lx) { flight.rollIn = -Math.sign(lx) * Math.pow(Math.abs(lx), 1.3); ownRoll = true; } else if (ownRoll) { flight.rollIn = 0; ownRoll = false; }
-        var yaw = (now[4] ? 1 : 0) - (now[5] ? 1 : 0);                 // LB / RB: rudder
-        if (yaw) { flight.yawIn = yaw; ownYaw = true; } else if (ownYaw) { flight.yawIn = 0; ownYaw = false; }
-        var lt = (B[6] && B[6].value) || (now[6] ? 1 : 0), rt = (B[7] && B[7].value) || (now[7] ? 1 : 0);
-        lt = lt < 0.08 ? 0 : lt; rt = rt < 0.08 ? 0 : rt;
-        var hiG = lt > 0.5 && rt > 0.5;                                  // both triggers: high-G turn
-        hold('hg', 'KeyT', hiG);
-        var thr = hiG ? 0 : rt - lt;
+        if (ownRoll) { ownRoll = false; flight.rollIn = 0; }
+        if (ownYaw) { ownYaw = false; flight.yawIn = 0; }
+        var thr = (now[5] ? 1 : 0) - (now[4] ? 1 : 0);                 // R1 accelerate · L1 brake
         if (thr) { flight.throttleIn = thr; ownThr = true; } else if (ownThr) { flight.throttleIn = 0; ownThr = false; }
-        var burn = !hiG && rt > 0.95 && flight.boostFuel > 0.01;      // RT all the way: afterburner
-        if (burn) { flight.boost = true; boostTog = true; } else if (boostTog) { flight.boost = false; boostTog = false; }
-        // A: both guns
-        var gun = now[0];
-        for (var t = 0; t < 2; t++) {
-          if (gun && !trig[t]) { trig[t] = true; _pullTrigger(t); }
-          else if (!gun && trig[t]) { trig[t] = false; _releaseTrigger(t); }
+        for (var t = 0; t < 2; t++) {                                   // L2 / R2: left / right gun
+          var on = now[6 + t];
+          if (on && !trig[t]) { trig[t] = true; _pullTrigger(t); }
+          else if (!on && trig[t]) { trig[t] = false; _releaseTrigger(t); }
         }
-        if (down(0) && !ex) tap('Space');                             // ...and answers in-flight action prompts
+        var burn = now[0] && flight.boostFuel > 0.01;                   // ✕ / A (hold): afterburner
+        if (burn) { flight.boost = true; boostTog = true; } else if (boostTog) { flight.boost = false; boostTog = false; }
         var invite = ex && visible('exi-yes');
-        if (down(1)) tap(invite ? 'KeyN' : 'KeyR');                 // B: missile (race invite: decline)
-        if (down(2)) tap('KeyG');                                    // X: ship ability
-        if (down(3)) tap(invite ? 'KeyY' : 'Tab');                  // Y: next target (race invite: accept)
-        if (down(10)) { if (ex) tap('KeyX'); else _toggleSuperRoll(); }   // L3: super roll · exploration: warp
-        if (down(11)) tap('KeyV');                                   // R3: cockpit / chase camera
-        hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad up / down: vertical thrusters
-        if (down(14)) tap('Space');                                  // d-pad left: scan / action
-        if (down(15)) tap('KeyZ');                                   // d-pad right: dock / gate / console / terminal
-        if (down(8) || down(17)) { if (gameMode === 'tutorial' && _tut.active()) _tut.toggleText(); else tap(ex ? 'KeyM' : 'KeyH'); }   // View / touchpad: next destination / HUD (flight school: instructions)
-        if (down(9)) tap('Escape');                                  // Menu / Options: pause
+        if (down(2)) tap('KeyG');                                       // □ / X: ability
+        if (down(1)) tap(invite ? 'KeyN' : 'KeyL');                    // ○ / B: link fire (race invite: decline)
+        if (down(3)) tap(invite ? 'KeyY' : 'Space');                  // △ / Y: scan · action prompts (race invite: accept)
+        if (down(10)) _toggleYaw();                                     // L3: YAW
+        if (down(11)) _toggleSuperRoll();                               // R3: S-ROLL
+        hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad ▲▼: thrusters
+        if (down(14)) tap(ex ? 'KeyM' : 'Tab');                        // d-pad ◀: nav / next target
+        if (down(15)) { if (ex) tap('KeyX'); }                         // d-pad ▶: warp
+        // right stick: flick a direction (re-arms when it comes back to centre)
+        var rm = Math.max(Math.abs(rx), Math.abs(ry));
+        if (rm < 0.3) rsArmed = true;
+        else if (rm > 0.65 && rsArmed) {
+          rsArmed = false;
+          if (Math.abs(ry) >= Math.abs(rx)) tap(ry < 0 ? 'KeyR' : 'KeyZ');     // ▲ missile · ▼ gate / dock
+          else if (rx < 0) tap('KeyZ');                                     // ◀ console
+          else tap('KeyV');                                                 // ▶ camera
+        }
+        var tutOn = gameMode === 'tutorial' && _tut.active();
+        if (down(8)) { if (tutOn) _tut.toggleText(); else tap('KeyH'); }        // Create / View: HUD mode (flight school: instructions)
+        if (down(17)) { if (tutOn) _tut.toggleText(); else tap('KeyH'); }       // touchpad: same
+        if (down(9)) tap('Escape');                                     // Options / Menu: pause
       } else if (onFoot) {
         if (cur) focusEl(null);
         flight.padFly = false;
@@ -18453,55 +18462,56 @@
 
     function K(k) { return '<kbd>' + k + '</kbd>'; }
     // Controller wording: {LB}, {RT} … become this pad's button names (Xbox or PlayStation)
-    var PADW = { LSTICK: 'left stick', RSTICK: 'right stick', DUP: '▲', DDOWN: '▼', DLEFT: '◀', DRIGHT: '▶' };
+    var PADW = { LSTICK: 'left stick', RSTICK: 'right stick', DUP: 'D-pad ▲', DDOWN: 'D-pad ▼', DLEFT: 'D-pad ◀', DRIGHT: 'D-pad ▶',
+                 RUP: 'right stick ▲', RDOWN: 'right stick ▼', RLEFT: 'right stick ◀', RRIGHT: 'right stick ▶' };
     function padText(t) { return t.replace(/\{(\w+)\}/g, function(_, n) { return K(PADW[n] || _pad.label(n)); }); }
     var mode = '';
     function inputMode() { return _pad.inUse() ? 'pad:' + _pad.brand() : touch ? 'touch' : 'pc'; }
     function stepText(s) { return mode.indexOf('pad') === 0 ? padText(s.pad) : mode === 'touch' ? s.tc : s.pc; }
     // Each step: title, how-to (PC / touch), set-up, and a check that returns true when done
     var STEPS = [
-      { t: 'THROTTLE UP', pad: 'Hold {RT} to throttle up. Go to full throttle.', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
+      { t: 'THROTTLE UP', pad: 'Hold {RB} to accelerate. Go to full throttle.', pc: 'Press ' + K('W') + ' or scroll the ' + K('mouse wheel') + ' up to go to full throttle.',
         tc: 'Slide the throttle on the left edge all the way up.',
         show: ['touch-throttle-btn'], keys: 'W/S THROTTLE',
         check: function() { return flight.throttle > 0.95; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'STEER', pad: 'The {LSTICK} flies the ship: up and down pitch the nose, sideways rolls. To turn, roll into a bank and pull back. Fly through the rings.', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
+      { t: 'STEER', pad: 'Steer with the {LSTICK}. It\'s a rate stick: let go and the nose stops turning. Fly through the rings.', pc: 'Move the ' + K('mouse') + ' to steer. The cursor stays where you leave it, so bring it back to the middle to fly straight. Fly through the rings.',
         tc: 'Drag on the left half of the screen to steer. Fly through the rings.',
         keys: 'MOUSE STEER',
         setup: function() { makeRings(3, 95, 24); }, check: ringsDone },
-      { t: 'THROTTLE DOWN', pad: 'Now hold {LT} to drop below 30% throttle. Slower means tighter turns.', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
+      { t: 'THROTTLE DOWN', pad: 'Now hold {LB} to brake below 30% throttle. Slower means tighter turns.', pc: 'Now ' + K('S') + ' or scroll down to drop below 30% throttle. Slower means tighter turns.',
         tc: 'Now slide it back down below 30%. Slower means tighter turns.',
         check: function() { return flight.throttle < 0.3; }, prog: function() { return Math.round(flight.throttle * 100) + '%'; } },
-      { t: 'ROLL', pad: 'Hold the {LSTICK} left or right to roll. Do one full roll. Click {L3} (press the left stick in) to toggle SUPER ROLL for much faster rolls.', pc: 'Press ' + K('D') + ' for SUPER ROLL: sideways mouse then spins the ship around its nose, fast. Do one full roll, then ' + K('D') + ' again to turn it off.',
+      { t: 'ROLL', pad: 'Click {R3} (press the right stick in) for SUPER ROLL: sideways on the {LSTICK} then spins the ship around its nose, fast. Do one full roll, then {R3} again to turn it off.', pc: 'Press ' + K('D') + ' for SUPER ROLL: sideways mouse then spins the ship around its nose, fast. Do one full roll, then ' + K('D') + ' again to turn it off.',
         tc: 'Steer hard to one side and keep going to roll the ship over. Do one full roll. S-ROLL (by the throttle) makes sideways steering spin the ship around its nose, fast.',
         show: ['touch-sroll-btn'], keys: 'D SUPER ROLL',
         check: function(dt) { acc += Math.abs(flight.ang.z) * dt; return acc > Math.PI * 1.8; },
         prog: function() { return Math.min(100, Math.round(acc / (Math.PI * 1.8) * 100)) + '%'; } },
-      { t: 'YAW', pad: 'Hold {LB} or {RB} to swing the nose left or right without rolling. Good for small aim corrections.', pc: 'Press ' + K('A') + ' for YAW, then move the ' + K('mouse') + ' sideways: the nose swings left or right with the wings held level. Good for small aim corrections. ' + K('A') + ' again turns it off.',
+      { t: 'YAW', pad: 'Click {L3} (press the left stick in) for YAW, then push the {LSTICK} sideways: the nose swings left or right with the wings held level. Good for small aim corrections. {L3} again turns it off.', pc: 'Press ' + K('A') + ' for YAW, then move the ' + K('mouse') + ' sideways: the nose swings left or right with the wings held level. Good for small aim corrections. ' + K('A') + ' again turns it off.',
         tc: 'Tap YAW above the stick, then steer sideways: the nose swings without rolling. Good for small aim corrections.',
         show: ['touch-yaw-btn'], keys: 'A YAW',
-        check: function(dt) { if (mode.indexOf('pad') === 0 ? flight.yawIn : (Math.abs(flight.stick.x) > 0.3 && flight.yawMode)) acc += dt; return acc > 1.2; },
+        check: function(dt) { if (Math.abs(flight.stick.x) > 0.3 && flight.yawMode) acc += dt; return acc > 1.2; },
         prog: function() { return Math.min(100, Math.round(acc / 1.2 * 100)) + '%'; } },
       { t: 'VERTICAL THRUSTERS', pad: 'Hold {DUP} on the D-pad to thrust straight up and {DDOWN} to thrust straight down, without pitching the nose. Try both.', pc: 'Hold ' + K('F') + ' to thrust straight up and ' + K('C') + ' to thrust straight down, without pitching the nose. Great for dodging and lining up shots. Try both.',
         tc: 'Hold UP or DN (beside the throttle) to thrust straight up or down without pitching the nose. Great for dodging and lining up shots. Try both.',
         show: ['touch-up-btn', 'touch-dn-btn'], keys: 'F/C UP/DOWN',
         check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
         prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
-      { t: 'AFTERBURNER', pad: 'Pull {RT} all the way in to light the afterburner. It runs on fuel that refills when you ease off. Burn through the rings.', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
+      { t: 'AFTERBURNER', pad: 'Hold {A} for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
         show: ['touch-boost-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
-      { t: 'HIGH-G TURN', pad: 'The ring is behind you. Squeeze {LT} and {RT} together while you pull back for a much tighter high-G turn.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
+      { t: 'HIGH-G TURN', pad: 'The ring is behind you. Brake with {LB} for a tighter turn and come round through it.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',
         tc: 'The ring is behind you. Hold HI-G while you turn for a much tighter turn.',
         show: ['touch-hig-btn'], keys: 'T HIGH-G',
         setup: function() { makeRings(1, -110, 0); }, check: ringsDone },
-      { t: 'GUNS', pad: 'Hold {A} to fire both guns. Destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on.', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
+      { t: 'GUNS', pad: 'Each gun has its own trigger: {LT} fires the left gun, {RT} the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge. ({B} toggles LINK so either trigger fires both.)', pc: 'Each gun has its own trigger: ' + K('Left click') + ' fires the left gun, ' + K('Right click') + ' the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge and overheat if you hold on. (Press ' + K('L') + ' any time to link them so either button fires both.)',
         tc: 'Each gun has its own trigger: L FIRE shoots the left gun, R FIRE the right. Use both to destroy the 3 target drones. Fire in bursts: the guns share one heat gauge. (Tap LINK any time so either button fires both.)',
         show: ['touch-lfire-btn', 'touch-fire-btn', 'touch-link-btn'], keys: 'L/R CLICK GUNS · L LINK',
         setup: function() { makeDummies(3, 140); },
         check: function() { if (_trig[0]) flag = true; if (_trig[1]) flag2 = true; return flag && flag2 && dummiesDone(); },
         prog: function() { return dummyProg() + ' · LEFT ' + (flag ? '✓' : '–') + ' RIGHT ' + (flag2 ? '✓' : '–'); } },
-      { t: 'MISSILES', pad: 'Press {Y} to pick a target and keep it in front of you until it says LOCK. Then {B} to fire a missile. Finish it off.', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
+      { t: 'MISSILES', pad: 'Press {DLEFT} to pick a target and keep it in front of you until it says LOCK. Then flick the {RUP} to fire a missile. Finish it off.', pc: 'Press ' + K('Tab') + ' to pick a target and keep it in front of you until it says LOCK. Then ' + K('R') + ' to fire a missile. Finish it off.',
         tc: 'Tap TGT to pick the drone and keep it in front of you until it says LOCK, then tap MSL to fire. Finish it off.',
         show: ['touch-tgt-btn', 'touch-msl-btn'], keys: 'TAB TARGET · R MISSILE',
         setup: function() { makeDummies(1, 260); mslSeen = false; },
@@ -18510,7 +18520,7 @@
         tc: 'Tap ABILITY for your ship ability. Yours depends on your core: right now it is a shield.',
         show: ['touch-ability-btn'], keys: 'G ABILITY',
         check: function() { return _abT > 0 || _abCd > 0; } },
-      { t: 'CAMERA', pad: 'Click {R3} (press the right stick in) to switch between the cockpit and the chase camera. Use whichever you like.', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
+      { t: 'CAMERA', pad: 'Flick the {RRIGHT} to switch between the cockpit and the chase camera. Use whichever you like.', pc: 'Press ' + K('V') + ' to switch between the cockpit and the chase camera. Use whichever you like.',
         tc: 'Tap CAM to switch between the cockpit and the chase camera. Use whichever you like.',
         show: ['touch-cam-btn'], keys: 'V CAMERA',
         setup: function() { camStart = camView; }, check: function() { return camView !== camStart; } }
