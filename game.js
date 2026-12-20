@@ -11179,6 +11179,7 @@
     try { document.exitPointerLock(); } catch(e) {}
 
     if (campaignBestLevel < CAMPAIGN_MAX) { campaignBestLevel = CAMPAIGN_MAX; saveProgress(); }
+    _explore.resetJourney();                                 // roguelike: beating the game starts the next run from Day 1
     // Campaign reward: the ARMAGEDDON core
     var newUnlocks = [];
     if (!ownedParts.armageddon) { ownedParts.armageddon = 1; newUnlocks.push('ARMAGEDDON core'); }
@@ -11249,6 +11250,8 @@
     gameState='paused'; pauseEl.style.display='flex';
     _releaseTriggers();
     document.getElementById('leave-campaign-btn').style.display = gameMode === 'campaign' ? '' : 'none';
+    var un = gameMode === 'explore' && _explore.unbanked(), pw = document.getElementById('pause-warn');
+    if (pw) { pw.textContent = un ? 'QUIT NOW AND YOU LOSE EVERYTHING SINCE YOUR LAST DOCK. ' + _explore.lostLine(un).replace('Lost since your last dock: ', '').toUpperCase() : ''; pw.style.display = un ? '' : 'none'; }
     document.getElementById('home-btn').style.display = gameMode === 'tutorial' ? 'none' : '';   // flight school can't be skipped
     try { document.exitPointerLock(); } catch(e) {}
   }
@@ -13474,7 +13477,7 @@
       };
     }
     function persist() {
-      if (CAMP) { persistJ(); return; }
+      if (CAMP) return;                                    // story saves only via jBank (dock / sector clear)
       save.t = Date.now();
       try { localStorage.setItem(saveKey(), JSON.stringify(save)); } catch (e) {}
       _cloud.push('explore');
@@ -13557,13 +13560,13 @@
       if (T.done) return;
       T.done = true; cxDrop(T);
       var cx = T.cx, ex = !CAMP, v = Math.round(ex ? 90 * mult() : 60);
-      chips += v; if (ex) { save.earned = (save.earned || 0) + v; persist(); } saveProgress(); refreshHUD();
+      chips += v; if (ex) { save.earned = (save.earned || 0) + v; persist(); } else jEarn(v, 0); saveProgress(); refreshHUD();
       _sfxLockOn(); _buzz(30);
       msg('TASK COMPLETE  ·  ' + CX_GAMES[T.game].toUpperCase() + '  ·  +' + v + ' ✦', 'hit');
       if (cx.tasks.every(function(q) { return q.done; })) {
         cx.allDone = true;
         var a = ex ? ART_TASK : 1, b = Math.round(ex ? 300 * mult() : 150);
-        chips += b; if (ex) { save.earned += b; persist(); } saveProgress(); gainArtifacts(a);
+        chips += b; if (ex) { save.earned += b; persist(); } else jEarn(b, a); saveProgress(); gainArtifacts(a);
         setTimeout(function() { msg('ALL TASKS DONE  ·  ' + cx.name + '  ·  +' + b + ' ✦  +' + a + ' ' + ART_SYM, 'kill'); }, 900);
         var sys0 = st && st.sys;
         setTimeout(function() { if (st && st.sys === sys0 && cxList.indexOf(cx) >= 0) cxSetup(cx, cx.nPanel, cx.nDiag); }, 240000);   // fresh work in a few minutes
@@ -14929,7 +14932,7 @@
     // around the sector, and a gate on to the next sector that opens once
     // they're all down. Beacons can be taken in any order; the fights run in
     // story order, so lore and difficulty stay the same as the old level list.
-    var CAMP = false, jSave = null, duel = null, brief = null;
+    var CAMP = false, jSave = null, duel = null, brief = null, quitLoss = null;
     var J_SECT = [
       { name: 'KEPLER REACH', day: 'DAY 1', tier: 'CORSAIRS', a: 1, b: 25, cp: 'KEPLER STATION', lm: 'docks', star: 0xfff2d8, planet: 0x3a6ea5, x: 8, y: 64,
         intro: "Kepler Station, the capital's last working dock. Mira keeps the lights on here. Corsairs own the lanes out of the capital, each one waiting at a beacon. Clear them all and the gate to the colonies opens." },
@@ -15153,6 +15156,39 @@
       return { beat: beat, cleared: cleared, found: foundL };
     }
     function persistJ() { if (jSave) try { localStorage.setItem(jKey(), JSON.stringify(jSave)); } catch (e) {} }
+    // ── Roguelike story: a sector only saves when you dock or clear it. Die or quit and
+    // everything since the last save is gone, including the chips / artifacts it paid
+    // (kept on a ledger in storage, so closing the tab forfeits them too on the next start).
+    function pendKey() { return jKey() + '_pend'; }
+    function jPend() { try { var d = JSON.parse(localStorage.getItem(pendKey()) || 'null'); return d && typeof d === 'object' ? { chips: d.chips | 0, art: d.art | 0 } : { chips: 0, art: 0 }; } catch (e) { return { chips: 0, art: 0 }; } }
+    function jEarn(c, a) { var p = jPend(); p.chips += c | 0; p.art += a | 0; try { localStorage.setItem(pendKey(), JSON.stringify(p)); } catch (e) {} }
+    function jBank() { persistJ(); try { localStorage.removeItem(pendKey()); } catch (e) {} }
+    function jUnbanked() {
+      if (!jSave) return null;
+      var b = loadJ(), p = jPend(), hunters = Math.max(0, jSave.beat - b.beat), logs = 0;
+      Object.keys(jSave.found).forEach(function(k) { logs += Math.max(0, (jSave.found[k] || []).length - ((b.found[k] || []).length)); });
+      return (hunters || logs || p.chips || p.art) ? { hunters: hunters, logs: logs, chips: p.chips, art: p.art } : null;
+    }
+    // Throw away everything since the last save; returns what was lost (or null)
+    function jForfeit() {
+      var lost = jUnbanked(), p = jPend();
+      if (p.chips || p.art) {
+        chips = Math.max(0, chips - p.chips); artifacts = Math.max(0, artifacts - p.art);
+        saveProgress(); if (typeof _artUi === 'function') _artUi();
+      }
+      try { localStorage.removeItem(pendKey()); } catch (e) {}
+      jSave = loadJ();
+      return lost;
+    }
+    function lostLine(l) {
+      if (!l) return '';
+      var bits = [];
+      if (l.hunters) bits.push(l.hunters + ' hunter' + (l.hunters > 1 ? 's' : ''));
+      if (l.logs) bits.push(l.logs + ' log' + (l.logs > 1 ? 's' : ''));
+      if (l.chips) bits.push('✦ ' + l.chips.toLocaleString());
+      if (l.art) bits.push(l.art + ' ' + ART_SYM);
+      return 'Lost since your last dock: ' + bits.join(', ') + '.';
+    }
     function sectorOf(lvl) { for (var i = 0; i < J_SECT.length; i++) if (lvl <= J_SECT[i].b) return i; return J_SECT.length - 1; }
     function nextLvl() { return Math.min(jSave.beat + 1, CAMPAIGN_MAX); }
     function jSector() { return sectorOf(Math.min(jSave.beat + 1, CAMPAIGN_MAX - 1)); }
@@ -15275,7 +15311,6 @@
       tm.lookAt(camera.position, tv2.set(0, camera.position.y, 0), upV);
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
 
-      persistJ();
       updateHudStatic();
       _acx.radio('MIRA', S.name.charAt(0) + S.name.slice(1).toLowerCase() + '. ' + (huntersLeft() ? huntersLeft() + ' hunters on the scope.' : 'Sector is clear.') + ' Checkpoint is ' + S.cp.charAt(0) + S.cp.slice(1).toLowerCase() + '.');
     }
@@ -15365,11 +15400,11 @@
       q.found = true; if (q.built && q.built.cx) q.built.cx.goal = null;
       (jSave.found[st.sys.id] = jSave.found[st.sys.id] || []).push(q.i);
       var bonus = 600 + st.sys.id * 450;
-      chips += bonus;
+      chips += bonus; jEarn(bonus, 0);
       missileAmmo = MAX_MISSILES; _acx.restock(); if (typeof refreshMissileHUD === 'function') refreshMissileHUD();
       hp = Math.min(maxHp, hp + Math.round(maxHp * 0.25));
       if (q.built.lamp) q.built.lamp.material = glow(0x5dff9c);
-      saveProgress(); persistJ(); refreshHUD(); navCache = null;
+      saveProgress(); refreshHUD(); navCache = null;
       _sfxLockOn();
       msg('LOG RECOVERED  ·  +✦ ' + bonus.toLocaleString() + '  ·  HULL PATCHED  ·  MISSILES RESTOCKED', 'kill');
     }
@@ -15517,8 +15552,8 @@
       jSave.beat = Math.max(jSave.beat, d.lvl);
       (jSave.cleared[st.sys.id] = jSave.cleared[st.sys.id] || []).push(d.h.i);
       if (d.lvl > campaignBestLevel) campaignBestLevel = d.lvl;
-      chips += bonus;
-      saveProgress(); persistJ();
+      chips += bonus; jEarn(bonus, 0);
+      saveProgress();
       levelCfg = null;
       _sfxLevelComplete();
       msg('LVL ' + d.lvl + ' — ' + tier + ' DOWN  ·  +✦ ' + bonus.toLocaleString(), 'kill');
@@ -15530,6 +15565,8 @@
       if (st.navSel === d.h.key) st.navSel = null;
       var left = huntersLeft();
       if (!left) {
+        jBank();                                              // a cleared sector stays cleared
+        setTimeout(function() { msg('SECTOR CLEARED  ·  PROGRESS SAVED', 'kill'); }, 1600);
         var nx = cl.sys[st.sys.id + 1];
         _acx.radio('MIRA', nx ? 'That\'s the last of them. Gate to ' + nx.name.toLowerCase() + ' is open. Dock at ' + S.cp.toLowerCase() + ' first if you need it.'
                               : 'The Wall is down. The Dreadnought is all that\'s left.');
@@ -16022,7 +16059,7 @@
       _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
       hp = maxHp;
-      if (CAMP) { _acx.reset(true); missileAmmo = MAX_MISSILES; refreshMissileHUD(); saveProgress(); }
+      if (CAMP) { var had = !!jUnbanked(); jBank(); _acx.reset(true); missileAmmo = MAX_MISSILES; refreshMissileHUD(); saveProgress(); if (had && !note) note = 'Progress saved.'; }
       refreshHUD();
       dom.note.textContent = note || '';
       dom.note.style.display = note ? '' : 'none';
@@ -17154,7 +17191,8 @@
         CAMP = !!(opts && opts.camp); duel = null; brief = null;
         pvp = { on: false, offAt: 0, local: false }; badgeKey = '';
         save = loadSave();
-        if (CAMP) jSave = loadJ();
+        if (CAMP) { jSave = loadJ(); quitLoss = jForfeit(); }
+        if (CAMP && quitLoss) { var ql = lostLine(quitLoss); setTimeout(function() { msg('LAST RUN ENDED WITHOUT DOCKING  ·  ' + ql.replace('Lost since your last dock: ', 'LOST: ').toUpperCase(), 'kill'); }, 2500); }
         cl = CAMP ? journeyCluster() : loreCluster();
         dom.station.classList.toggle('camp', CAMP); document.body.classList.toggle('journey', CAMP);
         if (save.sys >= cl.sys.length) save.sys = 0;
@@ -17183,6 +17221,7 @@
       },
       leave: function() {
         if (!st) return;
+        if (CAMP) jForfeit();                                 // quitting mid-sector: unsaved progress is gone
         cxHide(); cxClosePanel(true);
         netLeave();
         persist();
@@ -17264,10 +17303,11 @@
           endDuel(false);
           enemies.forEach(function(e) { disposeGroup(e); scene.remove(e); }); enemies = [];
           eBullets.forEach(function(b) { scene.remove(b.mesh); }); eBullets = [];
-          var back = st.sys.id;
+          var lost = jForfeit();                              // back to the last save
+          var back = Math.min(st.sys.id, jSector());
           campaignLevel = nextLvl(); maxHp = _modeMaxHp(); hp = maxHp;
           enterSystem(back);
-          dock('Ship destroyed. The recovery tug dragged you back to ' + st.station.name.charAt(0) + st.station.name.slice(1).toLowerCase() + '. The hunter is still out there.');
+          dock('Ship destroyed. The recovery tug dragged you back to ' + st.station.name.charAt(0) + st.station.name.slice(1).toLowerCase() + '. ' + (lost ? lostLine(lost) : 'The hunter is still out there.'));
           return;
         }
         if (net.on && _net.isReady()) _net.send({ type: 'ex_died' });
@@ -17302,10 +17342,13 @@
       engage: function() { return engage(); },
       backOff: function() { backOff(); },
       journeyInfo: function() { var j = jSave || loadJ(); var i = sectorOf(Math.min(j.beat + 1, CAMPAIGN_MAX - 1)); return { beat: j.beat, sector: J_SECT[i].name, day: J_SECT[i].day }; },
-      resetJourney: function() { jSave = { beat: 0, cleared: {}, found: {} }; persistJ(); },
+      resetJourney: function() { jSave = { beat: 0, cleared: {}, found: {} }; persistJ(); try { localStorage.removeItem(pendKey()); } catch (e) {} },
+      unbanked: function() { return CAMP && st ? jUnbanked() : null; },
+      lostLine: function(l) { return lostLine(l); },
       // test hooks
       _jstate: function() { return st && CAMP && { obj: st.obj && { key: st.obj.key, text: st.obj.text }, lead: dom.lead.className, sector: st.sys.id, beat: jSave.beat, duel: duel && { lvl: duel.lvl, hp: duel.e.userData.hp }, brief: !!brief, left: huntersLeft(), navSel: st.navSel, gameState: gameState,
         hunters: st.hunters.filter(function(h) { return !h.done; }).map(function(h) { return { key: h.key, pos: h.pos.toArray() }; }), station: st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray(), locked: gateLocked(g) }; }), dread: st.dread && st.dread.pos.toArray() }; },
+      _winHunter: function(reward) { var h = st.hunters.filter(function(x) { return !x.done; })[0]; if (!h) return false; levelCfg = { reward: reward || 0, tierName: 'TEST' }; duel = { h: h, lvl: nextLvl(), e: null, backup: [] }; endDuel(true); return true; },
       _calm: function(ms) { calmUntil = ms ? performance.now() + ms : 0; },
       _pois: function() { return (st && st.pois || []).map(function(q) { return { key: q.key, type: q.type, name: q.name, pos: q.pos.toArray(), i: q.iPos.toArray(), R: q.R, found: q.found }; }); },
       _nearRock: function() { var b = null, bd = 1e12; rocks.forEach(function(k) { if (k.grp) return; var d = camera.position.distanceToSquared(tv.set(k.x, k.y, k.z)); if (d < bd) { bd = d; b = k; } }); return b && [b.x, b.y, b.z, b.r]; },
