@@ -258,7 +258,7 @@
       wep:{ style:'plasma-mega',  rate:0.60,  dmg:70,  spd:24,  col:0x77ff55, heat:30, area:8, grow:0.9 } },
     { id:'chainsaw', name:'ARCLIGHT', size:'H', cost:26000, rarity:'legendary',
       desc:'A continuous arc discharge. Shreds anything within 100 m, a peashooter out to 200 m, nothing past that.',
-      wep:{ style:'zap',          rate:0.06,  dmg:45,  spd:0,   col:0xff4466, heat:2.2, cone:28, range:200, jagged:true,
+      wep:{ style:'zap',          rate:0.06,  dmg:45,  spd:0,   col:0xff4466, heat:4.4, cone:28, range:200, jagged:true,
             killRange:100, farMult:0.08, coneMid:10, coneFar:4 } },
     { id:'magma',    name:'MAGMA', size:'H', cost:23000, rarity:'epic',
       desc:'Twin globs of molten slag. Splashes, then burns for 3 seconds.',
