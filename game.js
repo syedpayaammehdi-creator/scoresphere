@@ -257,8 +257,9 @@
       desc:'A slow singularity shell that gathers mass as it flies. The longer it travels, the harder it hits.',
       wep:{ style:'plasma-mega',  rate:0.60,  dmg:70,  spd:24,  col:0x77ff55, heat:30, area:8, grow:0.9 } },
     { id:'chainsaw', name:'ARCLIGHT', size:'H', cost:26000, rarity:'legendary',
-      desc:'A 45-metre continuous arc discharge. Devastating damage, but only up close.',
-      wep:{ style:'zap',          rate:0.06,  dmg:21,  spd:0,   col:0xff4466, heat:5.0, cone:28, range:45, jagged:true } },
+      desc:'A continuous arc discharge. Shreds anything within 100 m, a peashooter out to 200 m, nothing past that.',
+      wep:{ style:'zap',          rate:0.06,  dmg:45,  spd:0,   col:0xff4466, heat:2.2, cone:28, range:200, jagged:true,
+            killRange:100, farMult:0.08, coneMid:10, coneFar:4 } },
     { id:'magma',    name:'MAGMA', size:'H', cost:23000, rarity:'epic',
       desc:'Twin globs of molten slag. Splashes, then burns for 3 seconds.',
       wep:{ style:'plasma-heavy', rate:0.20,  dmg:33,  spd:85,  col:0xff7711, heat:14, area:3.5, burn:1.0 } },
@@ -388,8 +389,11 @@
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
       (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1);
-    return (STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0);
+    // short-range guns (ARCLIGHT) only land full damage inside killRange: scored at 40%
+    // so their up-close damage can be terrifying without lifting build power / campaign scaling
+    return ((STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0)) * (w.killRange ? RANGE_SCORE : 1);
   }
+  var RANGE_SCORE = 0.4;
   function weaponHeatPerSec(w) {
     if (!w.heat) return 0;
     if (w.style === 'beam' || w.style === 'beam-twin' || w.style === 'apex-beam') return w.heat * 2.5;
@@ -4518,7 +4522,7 @@
     if (w.seek)        t.push('SEEKING');
     if (w.rear)        t.push('AFT FIRE');
     if (w.rainbow)     t.push('SPECTRAL');
-    if (w.style === 'zap') t.push('INSTANT HIT · ' + w.range + 'M');
+    if (w.style === 'zap') t.push(w.killRange ? 'INSTANT HIT · ' + w.killRange + 'M (WEAK TO ' + w.range + 'M)' : 'INSTANT HIT · ' + w.range + 'M');
     if (!w.heat)       t.push('NO HEAT');
     return t;
   }
@@ -4544,7 +4548,7 @@
     } else {
       var w = {}; for (var k in p.wep) w[k] = p.wep[k];
       w.dmg = w.dmg * m;
-      rows.push('DPS <b>' + _fmt(weaponBurst(w)) + '</b> · HEAT <b>' + weaponHeatPerSec(w).toFixed(0) + '/s</b> · MASS <b>+' + WEAPON_MASS[p.size].toFixed(2) + '</b>');
+      rows.push((w.killRange ? 'DPS ≤' + w.killRange + 'M <b>' + _fmt(weaponBurst(w) / RANGE_SCORE) + '</b>' : 'DPS <b>' + _fmt(weaponBurst(w)) + '</b>') + ' · HEAT <b>' + weaponHeatPerSec(w).toFixed(0) + '/s</b> · MASS <b>+' + WEAPON_MASS[p.size].toFixed(2) + '</b>');
       var tags = _weaponTags(p.wep);
       if (isSpecialWeapon(p)) tags.unshift('SPECIAL');
       if (tags.length) rows.push('<span class="ws-tags">' + tags.join(' · ') + '</span>');
@@ -8238,6 +8242,8 @@
       var L = _wxV.length();
       if (L > wep.range || L < 0.1) continue;
       var c = _wxV.dot(_fwd) / L;
+      // ARCLIGHT: the wide arc only grabs what's close; further out you have to aim
+      if (wep.coneMid && c < Math.cos((L <= 45 ? wep.cone : L <= (wep.killRange || 100) ? wep.coneMid : wep.coneFar) * Math.PI / 180)) continue;
       if (c > bestC) { bestC = c; best = enemies[k]; }
     }
     var col = wep.rainbow ? _RAINBOW[Math.floor(Math.random() * _RAINBOW.length)] : wep.col;
@@ -8251,6 +8257,7 @@
     _muzzleFlash(col, 3, 12, 40);
     if (!best) return;
     var dmg = wep.dmg * _dmgScale();
+    if (wep.killRange && best.position.distanceTo(o) > wep.killRange) dmg *= wep.farMult;   // past 100 m: a peashooter
     if (_chActive && _chMods.playerDmgMult) dmg *= _chMods.playerDmgMult;
     if (wep.crit && Math.random() * 100 < wep.crit) dmg *= (wep.critMult || 2);
     best.userData.hp -= dmg; flashShield(best);
