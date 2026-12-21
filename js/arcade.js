@@ -373,13 +373,16 @@
     window.addEventListener('keyup', function (e) { if (!A.active) return; e.stopPropagation(); keys[e.code] = false; }, true);
     window.addEventListener('mousedown', function (e) {
       if (!A.active) return; e.stopPropagation();
-      if (e.button === 2) { mouse.fire = true; mouse.freshR = true; }
-      if (e.button === 0) mouse.click = hudXY(e);
+      // left OR right click fires (trackpads can't easily hold a right click);
+      // outside of play a left click is a menu click
+      if (e.button === 2) { mouse.fireR = true; mouse.freshR = true; }
+      if (e.button === 0) { mouse.click = hudXY(e); if (S && S.mode === 'play') mouse.fireL = true; }
+      mouse.fire = mouse.fireL || mouse.fireR;
     }, true);
-    window.addEventListener('mouseup', function (e) { if (!A.active) return; e.stopPropagation(); if (e.button === 2) mouse.fire = false; }, true);
+    window.addEventListener('mouseup', function (e) { if (!A.active) return; e.stopPropagation(); if (e.button === 2) mouse.fireR = false; if (e.button === 0) mouse.fireL = false; mouse.fire = mouse.fireL || mouse.fireR; }, true);
     window.addEventListener('mousemove', function (e) { if (!A.active) return; var p = hudXY(e); mouse.x = p.x; mouse.y = p.y; }, true);
     window.addEventListener('contextmenu', function (e) { if (A.active) { e.preventDefault(); e.stopPropagation(); } }, true);
-    window.addEventListener('blur', function () { if (A.active) { keys = {}; mouse.fire = false; if (S && S.mode === 'play') S.mode = 'pause', S.sel = 0; } });
+    window.addEventListener('blur', function () { if (A.active) { keys = {}; mouse.fire = mouse.fireL = mouse.fireR = false; if (S && S.mode === 'play') S.mode = 'pause', S.sel = 0; } });
   }
   function hudXY(e) { return { x: e.clientX / window.innerWidth * W, y: e.clientY / window.innerHeight * H }; }
   function buildTouch() {
@@ -1000,7 +1003,7 @@
       F.frame ^= 1; invaders.forEach(function (v) { v.mesh.geometry = typeGeo(v.type, F.frame); });
     }
     invaders.forEach(function (v) { slotPos(v, v.p); v.mesh.position.copy(v.p); });
-    if (just.Space || just.Enter || mouse.freshR || (mouse.click && mouse.click.y > H * 0.5)) newRun();
+    if (just.Space || just.Enter || mouse.freshR || mouse.click) newRun();
   }
   function tickCards(dt) {
     S.cardDelay -= dt;
@@ -1143,19 +1146,19 @@
     text('BEST  ' + Math.max(best(), S.score), W / 2, H / 2 - 6, C.y, 1, 'c');
     text((win ? 'ALL 5 SECTORS' : 'SECTOR ' + S.sector + ' WAVE ' + Math.min(S.wave, 4) + (S.wave === 5 ? ' BOSS' : '')) + '  ' + clock(S.time), W / 2, H / 2 + 6, C.d, 1, 'c');
     text('KILLS ' + S.kills, W / 2, H / 2 + 18, C.d, 1, 'c');
-    if (S.overT > 1.2) { text('SPACE / RIGHT CLICK: NEW RUN', W / 2, H / 2 + 36, C.w, 1, 'c'); text('ESC: BACK TO MENU', W / 2, H / 2 + 48, C.d, 1, 'c'); }
+    if (S.overT > 1.2) { text('SPACE / CLICK: NEW RUN', W / 2, H / 2 + 36, C.w, 1, 'c'); text('ESC: BACK TO MENU', W / 2, H / 2 + 48, C.d, 1, 'c'); }
   }
   function drawTitle() {
     var y = Math.round(H * 0.14);
     hud.fillStyle = 'rgba(5,3,14,0.72)'; hud.fillRect(Math.round(W / 2 - 150), y - 10, 300, 196);
     text('ARCADE', W / 2, y, C.g, 4, 'c');
     text('AEGIS OPS  -  SWARM RUN', W / 2, y + 34, C.y, 1, 'c');
-    var rows = [['W / S', 'PITCH' + (settings.invert ? ' (INVERTED)' : '')], ['A / D', 'TURN'], ['Q / E', 'BANK'], ['RIGHT CLICK', 'FIRE BOTH GUNS'], ['SPACE', 'SHIELD'], ['ESC', 'PAUSE']];
+    var rows = [['W / S', 'PITCH' + (settings.invert ? ' (INVERTED)' : '')], ['A / D', 'TURN'], ['Q / E', 'BANK'], ['LEFT / RIGHT CLICK', 'FIRE BOTH GUNS'], ['SPACE', 'SHIELD'], ['ESC', 'PAUSE']];
     rows.forEach(function (r, i) { text(r[0], W / 2 - 8, y + 54 + i * 11, C.c, 1, 'r'); text(r[1], W / 2 + 8, y + 54 + i * 11, C.w); });
     text('5 SECTORS  5 BOSSES  ABOUT 30 MINUTES', W / 2, y + 126, C.d, 1, 'c');
     text('STANDARD SHIP. UPGRADES ARE FOUND IN THE RUN.', W / 2, y + 137, C.d, 1, 'c');
     text('NOTHING CARRIES OVER.', W / 2, y + 148, C.d, 1, 'c');
-    if (Math.sin(S.t * 5) > -0.3) text('SPACE / RIGHT CLICK TO LAUNCH', W / 2, y + 170, C.y, 1, 'c');
+    if (Math.sin(S.t * 5) > -0.3) text('SPACE / CLICK TO LAUNCH', W / 2, y + 170, C.y, 1, 'c');
     text('HI ' + pad6(best()) + '    ESC: BACK', W / 2, H - 14, C.d, 1, 'c');
   }
 
@@ -1185,7 +1188,7 @@
     opts = o || {};
     if (!built) build();
     resize();
-    keys = {}; just = {}; mouse.fire = false;
+    keys = {}; just = {}; mouse.fire = mouse.fireL = mouse.fireR = false;
     S = { mode: 'title', t: 0 }; U = {}; CARDS.concat(RARES).forEach(function (c) { U[c.id] = 0; });
     P = { pos: new T.Vector3(0, 0, 40), q: new T.Quaternion(), av: new T.Vector3(), hull: 100, heat: 0, abT: 0, abCd: 0, muz: 0 };
     if (PB) { PB.list.length = 0; EB.list.length = 0; debris.list.length = 0; }
@@ -1201,7 +1204,7 @@
     A.active = false; cancelAnimationFrame(raf);
     root.style.display = 'none';
     clearEnemies();
-    keys = {}; mouse.fire = false;
+    keys = {}; mouse.fire = mouse.fireL = mouse.fireR = false;
     if (ac && ac.state === 'running') ac.suspend();
     if (opts.onExit) opts.onExit();
   };
