@@ -13,9 +13,9 @@
   if (!T) return;
 
   // ── World layout ──────────────────────────────────────────────────────────
-  var BX = 125, BY = 70, BZMIN = -170, BZMAX = 60;  // the player's box
+  var BX = 125, BY = 70, BZMAX = 60, PZ = 40;  // the tunnel's open cross-section; the ship sits at z = PZ
   var XLIM = 118;                                    // formation edge limit
-  var FORM_Z0 = -560, BREACH_Z = 60, ADV = 18, STEP = 3.2;
+  var FORM_Z0 = -400, BREACH_Z = 60, ADV = 18, STEP = 3.2;
   var SX = 22, SY = 18, VOX = 1.6;
   var SPEED = 24, HEAT_COOL = 25;
   var GL_H = 270;
@@ -290,7 +290,7 @@
 
     // bolt pools
     PB = pool(220, new T.BoxGeometry(0.55, 0.55, 5.5), 0xffee66);
-    EB = pool(420, new T.BoxGeometry(1.9, 1.9, 3.2), 0xff44ee);
+    EB = pool(420, new T.BoxGeometry(1.4, 1.4, 2.6), 0xff44ee);
     debris = pool(700, new T.BoxGeometry(1, 1, 1), 0xffffff, true);
     beams = [];
 
@@ -318,37 +318,43 @@
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
   }
   function rnd(a, b) { return a + Math.random() * (b - a); }
+  // An endless asteroid tunnel: three segments that scroll past as you fly and
+  // wrap round to the far end. Your ship never really moves forward; the tunnel does.
+  var SEG = 600, segs = [], scrollV = 0;
   function buildRocks() {
-    var list = [];
-    function add(x, y, z, s) { list.push([x, y, z, s]); }
-    var i;
-    for (i = 0; i < 520; i++) {   // side walls
-      var sd = Math.random() < 0.5 ? -1 : 1, s = rnd(6, 22);
-      add(sd * rnd(BX + 16 + s, BX + 110), rnd(-150, 150), rnd(-1050, 170), s);
+    var c = new T.Color(), geo = new T.IcosahedronGeometry(1, 0), mat = new T.MeshLambertMaterial({ color: 0xffffff });
+    var dmat = new T.PointsMaterial({ color: 0x9a90b8, size: 1, sizeAttenuation: false });
+    for (var k = 0; k < 3; k++) {
+      var list = [], i;
+      for (i = 0; i < 230; i++) {   // side walls
+        var sd = Math.random() < 0.5 ? -1 : 1, sz = rnd(6, 22);
+        list.push([sd * rnd(BX + 14 + sz, BX + 100), rnd(-150, 150), rnd(-SEG, 0), sz]);
+      }
+      for (i = 0; i < 190; i++) {   // floor + ceiling
+        var sd2 = Math.random() < 0.5 ? -1 : 1, s2 = rnd(6, 22);
+        list.push([rnd(-BX - 100, BX + 100), sd2 * rnd(BY + 12 + s2, BY + 90), rnd(-SEG, 0), s2]);
+      }
+      var m = new T.InstancedMesh(geo, mat, list.length);
+      list.forEach(function (r, n) {
+        Q1.setFromEuler(E1.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)));
+        M1.compose(V1.set(r[0], r[1], r[2]), Q1, V2.set(r[3] * rnd(0.7, 1.3), r[3] * rnd(0.6, 1.1), r[3] * rnd(0.7, 1.3)));
+        m.setMatrixAt(n, M1);
+        var g = rnd(0.32, 0.55); c.setRGB(g * 1.05, g * 0.92, g * 0.86); m.setColorAt(n, c);
+      });
+      var dust = [];   // specks of grit inside the tunnel so you can feel the speed
+      for (i = 0; i < 160; i++) dust.push(rnd(-BX, BX), rnd(-BY, BY), rnd(-SEG, 0));
+      var dg = new T.BufferGeometry(); dg.setAttribute('position', new T.Float32BufferAttribute(dust, 3));
+      var grp = new T.Group(); grp.add(m); grp.add(new T.Points(dg, dmat));
+      grp.position.z = 250 - k * SEG;
+      scene.add(grp); segs.push(grp);
     }
-    for (i = 0; i < 420; i++) {   // floor + ceiling
-      var sd2 = Math.random() < 0.5 ? -1 : 1, s2 = rnd(6, 22);
-      add(rnd(-BX - 100, BX + 100), sd2 * rnd(BY + 14 + s2, BY + 95), rnd(-1050, 170), s2);
-    }
-    for (i = 0; i < 160; i++) {   // the wall behind you
-      var s3 = rnd(7, 20);
-      add(rnd(-BX - 20, BX + 20), rnd(-BY - 20, BY + 20), rnd(BZMAX + 16 + s3, BZMAX + 90), s3);
-    }
-    for (i = 0; i < 110; i++) {   // the gate ring that marks how far forward you can go
-      var t = i / 110 * 4, x, y;
-      if (t < 1) { x = -BX + t * 2 * BX; y = BY; } else if (t < 2) { x = BX; y = BY - (t - 1) * 2 * BY; }
-      else if (t < 3) { x = BX - (t - 2) * 2 * BX; y = -BY; } else { x = -BX; y = -BY + (t - 3) * 2 * BY; }
-      add(x + rnd(-5, 5), y + rnd(-5, 5), BZMIN - 12 + rnd(-4, 4), rnd(3, 7));
-    }
-    var m = new T.InstancedMesh(new T.IcosahedronGeometry(1, 0), new T.MeshLambertMaterial({ color: 0xffffff }), list.length);
-    var c = new T.Color();
-    list.forEach(function (r, k) {
-      Q1.setFromEuler(E1.set(rnd(0, 6), rnd(0, 6), rnd(0, 6)));
-      M1.compose(V1.set(r[0], r[1], r[2]), Q1, V2.set(r[3] * rnd(0.7, 1.3), r[3] * rnd(0.6, 1.1), r[3] * rnd(0.7, 1.3)));
-      m.setMatrixAt(k, M1);
-      var g = rnd(0.32, 0.55); c.setRGB(g * 1.05, g * 0.92, g * 0.86); m.setColorAt(k, c);
+  }
+  function scrollTunnel(dz) {
+    segs.forEach(function (g) {
+      g.position.z += dz;
+      if (g.position.z - SEG > 250) g.position.z -= 3 * SEG;
+      else if (g.position.z < 250 - 2 * SEG) g.position.z += 3 * SEG;
     });
-    scene.add(m);
   }
   function resize() {
     if (!built) return;
@@ -475,7 +481,7 @@
     if (s >= 5) types[2] = 'gunner';
     return { cols: cols, rows: rows, types: types, fire: 0.42 * (1 + 0.3 * (s - 1)) * (1 + 0.12 * (w - 1)),
              iv: 0.62 - 0.03 * s - 0.02 * w, dive: s >= 2 ? Math.max(2.2, 7.5 - s - w * 0.4) : 0, bolt: 62 + 9 * s + 3 * w,
-             hp: (1 + 0.55 * (s - 1)) * (1 + 0.06 * (w - 1)) };
+             hp: 0.75 * (1 + 0.55 * (s - 1)) * (1 + 0.06 * (w - 1)) };
   }
   function startWave() {
     clearEnemies();
@@ -504,14 +510,14 @@
   // ── Bosses ────────────────────────────────────────────────────────────────
   function bossMat(def) { return new T.MeshLambertMaterial({ vertexColors: true, emissive: 0x000000 }); }
   function startBoss(n) {
-    var def = BOSSES[n - 1];
+    var def = BOSSES[n - 1], bossHp = Math.round(def.hp * 0.78);
     var geo = voxGeo(def.rows, { '#': def.col, 'o': def.acc }, 2.3, 3);
     boss = { def: def, n: n, t: 0, parts: [], fireT: 2.5, fanT: 3, ringT: 5, spawnT: 6, beamT: 7, phase: 1, dead: 0, cx: 0, cy: 6, cz: -320 };
     var cnt = def.twin ? 2 : 1;
     for (var i = 0; i < cnt; i++) {
       var mesh = new T.Mesh(geo, bossMat(def));
       scene.add(mesh);
-      boss.parts.push({ mesh: mesh, core: true, hp: def.hp, max: def.hp, rad: def.rows[0].length * 2.3 * 0.46, flash: 0, id: i, p: mesh.position, fireT: 1 + i * 1.1 });
+      boss.parts.push({ mesh: mesh, core: true, hp: bossHp, max: bossHp, rad: def.rows[0].length * 2.3 * 0.46, flash: 0, id: i, p: mesh.position, fireT: 1 + i * 1.1 });
     }
     if (def.plates) addPlates(def.plates, n === 5);
     banner('WARNING  ' + def.name);
@@ -573,11 +579,11 @@
     if (b.n === 2) {
       cores.forEach(function (p) {
         var a = b.t * 0.5 + p.id * Math.PI;
-        p.mesh.position.set(Math.cos(a) * 62, 6 + Math.sin(a * 1.7) * 22, -270 + Math.sin(a) * 30);
+        p.mesh.position.set(Math.cos(a) * 62, 6 + Math.sin(a * 1.7) * 22, -190 + Math.sin(a) * 25);
       });
     } else {
       var mv = b.n === 5 ? [70, 26, 0.28] : b.n === 3 ? [40, 10, 0.25] : [62, 16, 0.33];
-      b.cx = Math.sin(b.t * mv[2]) * mv[0]; b.cy = 6 + Math.sin(b.t * mv[2] * 1.6) * mv[1]; b.cz = b.n === 5 ? -290 + Math.sin(b.t * 0.2) * 30 : -275;
+      b.cx = Math.sin(b.t * mv[2]) * mv[0]; b.cy = 6 + Math.sin(b.t * mv[2] * 1.6) * mv[1]; b.cz = b.n === 5 ? -215 + Math.sin(b.t * 0.2) * 25 : -200;
       cores.forEach(function (p) { p.mesh.position.set(b.cx, b.cy, b.cz); });
     }
     cores.forEach(function (p) { p.mesh.lookAt(P.pos.x * 0.2, P.pos.y * 0.2 + p.mesh.position.y * 0.8, P.pos.z); });
@@ -670,12 +676,14 @@
     Q1.setFromEuler(E1.set(P.av.x * dt, P.av.y * dt, P.av.z * dt, 'XYZ'));
     P.q.multiply(Q1).normalize();
     var fwd = V1.copy(ZF).applyQuaternion(P.q);
-    P.pos.addScaledVector(fwd, SPEED * dt);
+    // sideways / up-down motion is real; forward motion scrolls the tunnel instead,
+    // so the swarm keeps its distance however far you fly
+    P.pos.x += fwd.x * SPEED * dt; P.pos.y += fwd.y * SPEED * dt; P.pos.z = PZ;
+    scrollTunnel(-fwd.z * SPEED * dt);
     var lim = false;
     if (P.pos.x > BX) { P.pos.x = BX; lim = true; } if (P.pos.x < -BX) { P.pos.x = -BX; lim = true; }
     if (P.pos.y > BY) { P.pos.y = BY; lim = true; } if (P.pos.y < -BY) { P.pos.y = -BY; lim = true; }
-    if (P.pos.z > BZMAX) { P.pos.z = BZMAX; lim = true; } if (P.pos.z < BZMIN) { P.pos.z = BZMIN; lim = true; }
-    if (lim) S.limitT = 0.5;
+    if (lim && S.limitT <= 0) { S.limitT = 0.35; S.shake = Math.max(S.shake, 0.12); snd('sawtooth', 90, 50, 0.12, 0.05); }   // scraping the tunnel wall
     // heat + guns
     P.heat = Math.max(0, P.heat - HEAT_COOL * s.cool * dt);
     if (P.over && P.heat <= 0) { P.over = false; snd('triangle', 300, 600, 0.2, 0.12); }
@@ -775,7 +783,7 @@
       var e = EB.list[i]; if (!e) continue;   // dying clears the list mid-loop
       var l2 = e.v.length() * dt;
       e.life -= dt; e.rx = (e.rx || 0) + dt * 9; e.ry = (e.ry || 0) + dt * 7;
-      if (segSphere(e.p, e.d, l2, P.pos, 2.4) >= 0) { hurt(e.dmg); spark(e.p, 0xff44ee, 4); EB.list.splice(i, 1); continue; }
+      if (segSphere(e.p, e.d, l2, P.pos, 3.4) >= 0) { hurt(e.dmg); spark(e.p, 0xff44ee, 4); EB.list.splice(i, 1); continue; }
       e.p.addScaledVector(e.v, dt);
       if (e.life <= 0 || e.p.z > BZMAX + 60) EB.list.splice(i, 1);
     }
@@ -890,7 +898,7 @@
       if (S.ufoT <= 0 && !ufo) {
         var g = geoCache.ufo || (geoCache.ufo = voxGeo(UFO_ROWS, { '#': 0xff3344, 'o': 0xffffff }, 1.8, 2));
         var m = new T.Mesh(g, matVox), sd = Math.random() < 0.5 ? -1 : 1;
-        m.position.set(-sd * (BX + 30), BY - 6, Math.max(F.z - 30, -620)); scene.add(m);
+        m.position.set(-sd * (BX + 30), BY - 6, Math.max(F.z - 30, -450)); scene.add(m);
         ufo = { mesh: m, dir: sd, hp: 4 * (1 + 0.5 * (S.sector - 1)) };
         S.ufoT = rnd(28, 42);
       }
@@ -906,7 +914,7 @@
     S.breachT = 2; msg('BREACH!  -1 LIFE', 2.2); boom(0.7, 1);
     S.lives--;
     if (S.lives < 0) { S.mode = 'over'; S.overT = 0; saveBest(); return; }
-    F.z = FORM_Z0 + 120; F.iv0 *= 1.05;
+    F.z = FORM_Z0 + 80; F.iv0 *= 1.05;
   }
 
   // ── Flow: waves, cards, bosses ────────────────────────────────────────────
@@ -995,6 +1003,7 @@
   function tickTitle(dt) {
     S.t = (S.t || 0) + dt;
     cam.position.set(Math.sin(S.t * 0.15) * 30, 4 + Math.sin(S.t * 0.2) * 8, 40);
+    scrollTunnel(dt * 18);
     cam.quaternion.setFromEuler(E1.set(0.02, Math.sin(S.t * 0.15) * 0.15, Math.sin(S.t * 0.1) * 0.05));
     F.t -= dt;
     if (F.t <= 0) {
@@ -1085,7 +1094,6 @@
     var tp = tgt ? tgt.position : (F && invaders.length ? V2.set(F.x, F.y, F.z) : null);
     if (tp) pointer(tp);
     if (S.mode !== 'play') S.bannerT = S.msgT = S.limitT = 0;
-    if (S.limitT > 0) text('FIELD LIMIT - ASTEROIDS', W / 2, cy + 22, Math.sin(S.time * 14) > 0 ? C.o : C.y, 1, 'c');
     if (S.bannerT > 0) text(S.banner, W / 2, H * 0.3, C.y, 2, 'c');
     if (S.msgT > 0) text(S.msg, W / 2, H * 0.3 + 22, C.r, 1, 'c');
     if (S.mode === 'card') drawCards();
@@ -1221,7 +1229,8 @@
     key: function (code, down) { if (down && !keys[code]) just[code] = true; keys[code] = !!down; },
     fire: function (on) { mouse.fire = !!on; if (on) mouse.freshR = true; },
     god: function (on) { A._god = !!on; },
-    face: function () { P.pos.set(0, 0, 0); P.q.identity(); P.av.set(0, 0, 0); },
+    shootMe: function (off) { var from = new T.Vector3(P.pos.x + off, P.pos.y, P.pos.z - 120); eShot(from, new T.Vector3(0, 0, 90), 10); },
+    face: function () { P.pos.set(0, 0, PZ); P.q.identity(); P.av.set(0, 0, 0); },
     goto: function (sec, wave) { S.sector = sec; S.wave = wave; S.mode = 'play'; S.cards = null; startWave(); },
     killWave: function () { invaders.forEach(function (v) { v.hp = 0; }); if (boss) boss.parts.forEach(function (p) { if (p.core) p.hp = 0; }); },
     pick: function (i) { if (S.cards) takeCard(S.cards[i || 0]); },
