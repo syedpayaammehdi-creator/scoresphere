@@ -4417,6 +4417,7 @@
     try { document.exitPointerLock(); } catch (e) {}
     window.AegisArcade.start({
       muted: ssIsMuted,
+      user: function() { return _currentUser || ''; },
       onExit: function() { gameState = 'home'; homeEl.style.display = ''; clock.getDelta(); updateHomeInfo(); }
     });
   });
