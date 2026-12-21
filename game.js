@@ -2236,6 +2236,7 @@
     // Which playlist fits right now (null = silence)
     function want() {
       if (!enabled()) return null;
+      if (gameState === 'arcade') return null;                // the arcade has no music: fade out
       if (gameState === 'home' || gameState === 'menu') return 'menu';
       if (!INGAME[gameState]) return list;                    // other screens: keep what's on
       if (gameMode === 'campaign' && campaignLevel === CAMPAIGN_MAX) return 'boss';
