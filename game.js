@@ -288,8 +288,8 @@
       desc:'Hold fire for a continuous beam that cuts through every enemy in line.',
       wep:{ style:'beam',         rate:0.22,  dmg:360, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
     { id:'railgun', name:'ECLIPSE', size:'H', cost:30000, rarity:'legendary',
-      desc:'Slow, devastating piercing shot. Chance to crit and to stun.',
-      wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:650, col:0x88aaff, heat:70, crit:35, stun:0.25 } },
+      desc:'A hypersonic rail slug that pierces. Every hit stuns: the ship is brought to a dead stop, engines and guns locked for 2 s. 60% of hits deal double damage, 20% triple.',
+      wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:2600, col:0x88aaff, heat:70, critTable:[0.6, 0.2], stun:1, stunDur:2, lifeMult:0.25 } },
     { id:'seeker',  name:'SEEKER',   size:'H', cost:32000, rarity:'legendary',
       desc:'Homing beam that locks on and curves onto its target.',
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
@@ -384,7 +384,7 @@
       // are deliberately outside the score, so equipping it doesn't make the campaign tougher)
       case 'plasma-orb':  return w.dmg * 0.66;
     }
-    var crit = 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
+    var crit = w.critTable ? 1 + w.critTable[0] + 2 * w.critTable[1] : 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
@@ -4519,8 +4519,10 @@
     if (w.homing)      t.push('HOMING');
     if (w.pierce)      t.push('PIERCE');
     if (w.area > 0)    t.push('SPLASH');
+    if (w.critTable)   t.push(Math.round(w.critTable[0] * 100) + '% 2X · ' + Math.round(w.critTable[1] * 100) + '% 3X');
     if (w.crit)        t.push(w.crit + '% CRIT');
-    if (w.stun)        t.push(Math.round(w.stun * 100) + '% STUN');
+    if (w.stun >= 1)   t.push('STUN ' + (w.stunDur || 3) + 'S');
+    else if (w.stun)   t.push(Math.round(w.stun * 100) + '% STUN');
     if (w.useCharges || w.style === 'venom-burst') t.push('3 CHARGES');
     if (w.style === 'missile') t.push('5 SALVOS');
     if (w.style === 'beam' || w.style === 'apex-beam') t.push('BEAM');
@@ -8209,7 +8211,7 @@
         m.position.copy(b.mesh.position); m.quaternion.setFromUnitVectors(_yUp, d2); m.scale.copy(b.mesh.scale);
         scene.add(m);
         pBullets.push({ mesh: m, dir: d2, life: b.life + 0.2, spd: b.spd, dmg: b.dmg * 0.55, pierce: false, pierced: 0, area: b.area,
-          col: b.col, crit: b.crit, stun: b.stun, critMult: b.critMult, homing: false, target: null, slow: b.slow, burn: b.burn, chain: b.chain,
+          col: b.col, crit: b.crit, stun: b.stun, critMult: b.critMult, critTable: b.critTable, stunDur: b.stunDur, homing: false, target: null, slow: b.slow, burn: b.burn, chain: b.chain,
           isPlasma: b.isPlasma, isShard: true, trailTimer: 0, split: b.split - 1, splitT: 0.25, wx: b.split > 1, wSide: null });
       }
       _flashAt(b.col, 2, 20, b.mesh.position, 60);
@@ -8287,10 +8289,10 @@
     var m = new THREE.Mesh(geo, _getMat(col));
     m.quaternion.setFromUnitVectors(_yUp, dir.clone().normalize());
     m.position.copy(startPos);
-    m.scale.y = Math.max(1.4, spd / 22); // speed-stretch: fast bullets = long glowing streaks
+    m.scale.y = Math.min(42, Math.max(1.4, spd / 22)); // speed-stretch: fast bullets = long glowing streaks (capped for hypersonic slugs)
     scene.add(m);
     pBullets.push({ mesh:m, dir:dir.clone().normalize(), life:life, spd:spd, dmg:actualDmg,
-      pierce:pierce, pierced:0, area:area, col:col, crit:wep.crit||0, stun:wep.stun||0,
+      pierce:pierce, pierced:0, area:area, col:col, crit:wep.crit||0, stun:wep.stun||0, critTable:wep.critTable||null, stunDur:wep.stunDur||0,
       critMult:wep.critMult||2, homing:false, target:null,
       slow:wep.slow||0, burn:wep.burn||0, chain:wep.chain||0,
       isPlasma:isPlasma||false, trailTimer:0 });
@@ -8690,7 +8692,7 @@
 
   // ── ECLIPSE: single massive railgun bolt — dramatic double-flash ──────────
   function _fireRailgunHeavy() {
-    _spawnBolt(_geoCache.railHvy, wep.col, camera.position.clone().addScaledVector(_fwd, 6.0), _fwd, wep.spd, wep.dmg, BULLET_LIFE * 2.0, true, 0);
+    _spawnBolt(_geoCache.railHvy, wep.col, camera.position.clone().addScaledVector(_fwd, 6.0), _fwd, wep.spd, wep.dmg, BULLET_LIFE * 2.0 * (wep.lifeMult || 1), true, 0);
     _muzzleFlash(wep.col, 18, 45, 80);
     _secondFlash(wep.col, 10, 28, 40, 70, _fwd.clone(), camera.position.clone(), 8);
   }
@@ -12064,8 +12066,11 @@
         var hitDist;
         if (enemies[j].userData.hitBoxes) {
           // The Aegis: test its hull (and halfway back along the step, so fast rounds can't skip through)
-          _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen * 0.5);
-          hitDist = (_bossHit(enemies[j], b.mesh.position, b.isMissile ? 2 : 0.5) || _bossHit(enemies[j], _sweptPrev, 0.5)) ? 0 : Infinity;
+          hitDist = _bossHit(enemies[j], b.mesh.position, b.isMissile ? 2 : 0.5) ? 0 : Infinity;
+          for (var _sn = Math.max(1, Math.ceil(_bStepLen / 6)), _si = 1; _si <= _sn && hitDist; _si++) {
+            _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen * _si / _sn);
+            if (_bossHit(enemies[j], _sweptPrev, 0.5)) hitDist = 0;
+          }
         } else if (_bStepLen > hitR) {
           _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen);
           var t = _sweptPrev.x === b.mesh.position.x && _sweptPrev.y === b.mesh.position.y && _sweptPrev.z === b.mesh.position.z ? 0
@@ -12085,10 +12090,12 @@
 
         var hitEnemy = enemies[j];
         var dmg = b.dmg * _dmgScale();
-        if (b.crit && Math.random() * 100 < b.crit) dmg *= (b.critMult || 2);
+        if (b.critTable) { var _cr = Math.random(); dmg *= _cr < b.critTable[1] ? 3 : _cr < b.critTable[1] + b.critTable[0] ? 2 : 1; }
+        else if (b.crit && Math.random() * 100 < b.crit) dmg *= (b.critMult || 2);
         if (b.stun && Math.random() < b.stun && !hitEnemy.userData.isBoss) {
           hitEnemy.userData.stunned    = true;
-          hitEnemy.userData.stunTimer  = 3.0;
+          hitEnemy.userData.stunTimer  = Math.max(hitEnemy.userData.stunTimer || 0, b.stunDur || 3.0);
+          if (hitEnemy.userData.vel) hitEnemy.userData.vel.set(0, 0, 0);   // dead stop
         }
         hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
@@ -19107,6 +19114,8 @@
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     foePlace: function(i, loc) { var e = enemies[i]; if (!e) return false; e.position.copy(camera.position).add(new THREE.Vector3().fromArray(loc).applyQuaternion(camera.quaternion)); return true; },
+    undummy: function() { enemies.forEach(function(e) { e.userData.dummy = false; }); },
+    stunOf: function(i) { var e = enemies[i || 0]; return e ? [!!e.userData.stunned, +(e.userData.stunTimer || 0).toFixed(2)] : null; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },
     hurtAllies: function(f) { allies.forEach(function(a) { a.userData.hp = a.userData.maxHp * f; }); },
     // test-only: 5-DOF / split-trigger / build state
