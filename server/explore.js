@@ -54,6 +54,18 @@ const PVP_COMBAT_MS = 15000;      // ...and can't finish within this long of a h
 const HIT_RANGE = 1500;           // m: farther than any gun reaches
 const HIT_MAX = 400;              // most damage one hit report can carry
 const DPS_MAX = 900;              // most damage one shooter can deal per second
+
+// ECLIPSE stuns pilots in PvP. The shooter's client only asks; the server checks the
+// shooter really carries ECLIPSE and that the target isn't still stun-immune, so nobody
+// can be locked in place shot after shot.
+const PLAYER_STUN = 1.5;          // seconds a hit pilot is held
+const STUN_IMMUNE = 2.5;          // seconds after a stun ends before the next one can land
+function stunFor(build, target, t) {
+  if (!build || !Array.isArray(build.weapons) || build.weapons.indexOf('railgun') < 0) return 0;
+  if (t < (target.stunFree || 0)) return 0;
+  target.stunFree = t + (PLAYER_STUN + STUN_IMMUNE) * 1000;
+  return PLAYER_STUN;
+}
 const KILL_PRIZE = 400;
 const KILL_GAP_MS = 5 * 60000;    // the same victim pays a killer once per 5 min
 const PZ_ACTIVE = 3;
@@ -332,7 +344,8 @@ function createExplore(deps) {
     m.dps.n += d;
     m.pvp.lastHit = o.pvp.lastHit = t;
     o.lastBy = { nid: m.nid, at: t };
-    o.out({ type: 'ex_hurt', from: m.nid, dmg: round(d, 1) });
+    const stun = msg.stun ? stunFor(m.build, o, t) : 0;
+    o.out(stun ? { type: 'ex_hurt', from: m.nid, dmg: round(d, 1), stun: stun } : { type: 'ex_hurt', from: m.nid, dmg: round(d, 1) });
     return true;
   }
   // a pilot's ship was destroyed; `by` is who they say did it (checked against the last hit)
@@ -409,5 +422,5 @@ function createExplore(deps) {
            lobbySize: function (sys, inst) { const L = lobbies.get(sys + ':' + (inst || 0)); return L ? L.members.size : 0; } };
 }
 
-module.exports = { createExplore, SNAP_HZ, LOBBY_MAX, RINGS, RING_R, PRIZE, PRIZE_GAP_MS, COUNTDOWN_MS, CHALLENGE_RANGE,
+module.exports = { PLAYER_STUN, STUN_IMMUNE, createExplore, SNAP_HZ, LOBBY_MAX, RINGS, RING_R, PRIZE, PRIZE_GAP_MS, COUNTDOWN_MS, CHALLENGE_RANGE,
   LEGIONS, PVP_MIN, PVP_OFF_MS, PVP_COMBAT_MS, KILL_PRIZE, PZ_ACTIVE, PZ_PRIZE, PZ_SOLVE_R, PZ_SHARE_R, PZ_MIN_MS };

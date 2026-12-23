@@ -290,3 +290,22 @@ test('war: needs PVP_MIN declared pilots; ends when one stands down; head-count 
   assert.strictEqual(s.last('p', 'ex_war').live, false);
   assert.strictEqual(s.ex.hit('p', { to: nids.q, dmg: 10 }), false);
 });
+
+test('pvp: an ECLIPSE hit stuns a pilot once, then they are immune for a while', function () {
+  const s = setup();
+  s.inbox.a = []; s.inbox.b = []; s.inbox.c = [];
+  const rail = { hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', nose: 'nosecone', weapons: ['railgun', 'railgun'] };
+  const nb = s.ex.join({ id: 'b', user: 'b', name: 'B', sys: 0, legion: 1, out: function (m) { s.inbox.b.push(m); } });
+  s.ex.join({ id: 'a', user: 'a', name: 'A', sys: 0, legion: 0, build: rail, out: function (m) { s.inbox.a.push(m); } });
+  s.ex.join({ id: 'c', user: 'c', name: 'C', sys: 0, legion: 0, out: function (m) { s.inbox.c.push(m); } });
+  ['a', 'b', 'c'].forEach(function (id, i) { s.at(id, [i * 50, 0, 0]); s.ex.setPvp(id, true); });
+  fill(s);
+  assert.strictEqual(s.ex.hit('c', { to: nb, dmg: 20, stun: 1 }), true);    // c carries no ECLIPSE:
+  assert.strictEqual(s.last('b', 'ex_hurt').stun, undefined);                // damage, but no stun
+  s.ex.hit('a', { to: nb, dmg: 20, stun: 1 });
+  assert.strictEqual(s.last('b', 'ex_hurt').stun, X.PLAYER_STUN);
+  s.clock.add(1100); s.ex.hit('a', { to: nb, dmg: 20, stun: 1 });
+  assert.strictEqual(s.last('b', 'ex_hurt').stun, undefined);
+  s.clock.add((X.PLAYER_STUN + X.STUN_IMMUNE) * 1000); s.ex.hit('a', { to: nb, dmg: 20, stun: 1 });
+  assert.strictEqual(s.last('b', 'ex_hurt').stun, X.PLAYER_STUN);
+});

@@ -3204,7 +3204,7 @@
   }
 
   function useAbility() {
-    if (!ability || gameState !== 'playing' || playerRespawning || _abCd > 0) return;
+    if (!ability || gameState !== 'playing' || playerRespawning || _abCd > 0 || _pStunT > 0) return;
     _abCd = abilityCd || ability.cd;
     _abT  = ability.dur;
     switch (ability.id) {
@@ -5662,7 +5662,7 @@
       useAbility();
     }, { passive: false });
     function tap(id, fn) { document.getElementById(id).addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false }); }
-    tap('touch-msl-btn', function() { _acx.fire(); _buzz(25); });
+    tap('touch-msl-btn', function() { if (_pStunT > 0) return; _acx.fire(); _buzz(25); });
     tap('touch-tgt-btn', function() { _acx.cycleTarget(); });
     tap('touch-cam-btn', function() { if (gameState === 'playing') toggleCamView(); });
     tap('touch-hud-btn', function() { if (gameState === 'playing') _toggleHud(); });
@@ -11460,7 +11460,7 @@
     if (_l200.camera()) { if (e.code === 'KeyA') flight.rollIn = 1; if (e.code === 'KeyD') flight.rollIn = -1; }
     else if (!e.repeat && gameState === 'playing') { if (e.code === 'KeyA') _toggleYaw(); if (e.code === 'KeyD') _toggleSuperRoll(); }
     if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') flight.boost = true;
-    if (e.code === 'KeyR' && !e.repeat) _acx.fire();
+    if (e.code === 'KeyR' && !e.repeat && !(_pStunT > 0)) _acx.fire();
     if (e.code === 'KeyG' && !e.repeat) useAbility();
     if (e.code === 'KeyL' && !e.repeat) _toggleLinkFire();
     if (e.code === 'Tab') { if (gameState === 'playing') e.preventDefault(); if (!e.repeat) _acx.cycleTarget(); }
@@ -11603,7 +11603,17 @@
   var _aiQa = new THREE.Quaternion();   // scratch for eased AI turning
   var _flFwd = new THREE.Vector3(), _flRight = new THREE.Vector3(), _flUp = new THREE.Vector3(), _flLat = new THREE.Vector3();
 
+  // Stunned by an enemy pilot's ECLIPSE (online PvP): dead stop, no steering, guns,
+  // missiles or ability until it wears off. The server rules on who can be stunned when.
+  var _pStunT = 0;
+  function _playerStun(s) {
+    if (gameState !== 'playing' || playerRespawning || !(s > 0)) return;
+    _pStunT = Math.min(3, s); curThrust = 0;
+    flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.throttle = 0; _releaseTriggers();
+    _acx.callout('STUNNED', 'miss');
+  }
   function _resetFlight() {
+    _pStunT = 0;
     flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.stick.set(0, 0);
     flight.throttle = 0; flight.gLoad = 1; curThrust = 0; flight.boostFuel = 1;
     flight.heaveIn = flight.heaveKey = flight.heaveTouch = 0;
@@ -11812,7 +11822,10 @@
     if (_l200.takeover()) { _l200.tick(dt, _mdx); return; }   // level 200 cutscenes and the fist fight
 
     if (!playerRespawning) {
-    if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
+    if (_pStunT > 0) {                    // stunned: held dead still, controls locked
+      _pStunT -= dt; curThrust = 0;
+      flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.throttle = 0; _releaseTriggers();
+    } else if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
     if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'tutorial') { _tut.tick(dt); if (gameState !== 'playing') return; }
 
@@ -12099,6 +12112,7 @@
           hitEnemy.userData.stunTimer  = Math.max(hitEnemy.userData.stunTimer || 0, b.stunDur || 3.0);
           if (hitEnemy.userData.vel) hitEnemy.userData.vel.set(0, 0, 0);   // dead stop
         }
+        if (b.stun >= 1 && hitEnemy.userData.isRemote) hitEnemy.userData.pendStun = 1;   // an enemy pilot: the server decides
         hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
@@ -16564,7 +16578,7 @@
       el.style.display = '';
     }
     function canFight(s) { return pvp.on && war.live && s.pvp && !sameLegion(myLegion, s.legion); }
-    var hitAcc = {}, hitT = 0;
+    var hitAcc = {}, stunAcc = {}, hitT = 0;
     function pvpBullets(dt) {
       if (!pvp.on || !net.on || racing()) return;
       var foes = livePeers().filter(canFight);
@@ -16579,6 +16593,7 @@
           pp.copy(bm.position);
           if (hitF < 0) continue;
           hitAcc[foes[hitF].nid] = (hitAcc[foes[hitF].nid] || 0) + (pb.dmg || 10);
+          if (pb.stun >= 1) stunAcc[foes[hitF].nid] = 1;
           explode(bm.position, 0xff6a3a, 5);
           if (!pb.pierce) { scene.remove(bm); pBullets.splice(b, 1); }
         }
@@ -16586,8 +16601,10 @@
       if ((hitT -= dt) > 0) return;
       hitT = 0.1;
       Object.keys(hitAcc).forEach(function(nid) {
-        if (_net.isReady()) _net.send({ type: 'ex_hit', to: +nid, dmg: Math.round(hitAcc[nid] * 10) / 10 });
-        delete hitAcc[nid];
+        var _xm = { type: 'ex_hit', to: +nid, dmg: Math.round(hitAcc[nid] * 10) / 10 };
+        if (stunAcc[nid]) _xm.stun = 1;
+        if (_net.isReady()) _net.send(_xm);
+        delete hitAcc[nid]; delete stunAcc[nid];
       });
     }
     var segV = new THREE.Vector3(), segW = new THREE.Vector3();
@@ -16601,6 +16618,7 @@
       hp -= _takeDmg(m.dmg);
       _sfxHit(); showDamage(); refreshHUD();
       if (hp <= 0) { hp = 0; triggerGameOver(); }
+      else if (m.stun) _playerStun(m.stun);
     }
 
     // ── Shared tasks: the server keeps a few out in every system. The first pilot
@@ -17609,6 +17627,7 @@
           hp -= _takeDmg(m.dmg);
           _sfxHit(); showDamage(); refreshHUD();
           if (hp <= 0) { hp = 0; startPlayerRespawn(); }
+          else if (m.stun) _playerStun(m.stun);
         }
         else if (m.type === 'pvp_kill') {
           var who = function(n) { var s = ships[n]; return s ? s.name : 'A pilot'; };
@@ -17634,7 +17653,9 @@
           for (var i = 0; i < enemies.length; i++) {
             var ud = enemies[i].userData;
             if (!ud.isRemote || ud.hp >= ud.reportedHp - 0.01) continue;
-            send({ type: 'pvp_hit', to: ud.nid, dmg: Math.round((ud.reportedHp - Math.max(0, ud.hp)) * 10) / 10 });
+            var _hm = { type: 'pvp_hit', to: ud.nid, dmg: Math.round((ud.reportedHp - Math.max(0, ud.hp)) * 10) / 10 };
+            if (ud.pendStun) { _hm.stun = 1; ud.pendStun = 0; }
+            send(_hm);
             ud.reportedHp = ud.hp;
           }
         }
@@ -19116,6 +19137,7 @@
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     foePlace: function(i, loc) { var e = enemies[i]; if (!e) return false; e.position.copy(camera.position).add(new THREE.Vector3().fromArray(loc).applyQuaternion(camera.quaternion)); return true; },
+    pStun: function(t) { _playerStun(t); return _pStunT; },
     undummy: function() { enemies.forEach(function(e) { e.userData.dummy = false; }); },
     stunOf: function(i) { var e = enemies[i || 0]; return e ? [!!e.userData.stunned, +(e.userData.stunTimer || 0).toFixed(2)] : null; },
     freeze: function(hpEach) { enemies.forEach(function(e) { if (e.userData.isRemote || e.userData.isBoss) return; e.userData.dummy = true; e.userData.hp = e.userData.maxHp = hpEach || 5000; }); },

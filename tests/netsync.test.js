@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert');
-const { createSync, MAX_HIT_DMG, MAX_HITS_PER_SEC, KILL_CREDIT_MS } = require('../server/netsync.js');
+const { createSync, MAX_HIT_DMG, MAX_HITS_PER_SEC, KILL_CREDIT_MS, PLAYER_STUN, STUN_IMMUNE } = require('../server/netsync.js');
 
 function clock() { let t = 1e12; return { now: () => t, add: ms => { t += ms; } }; }
 function member(id, team, inbox) { return { id: id, name: id, team: team, out: m => inbox.push(m) }; }
@@ -94,4 +94,24 @@ test('leaving updates the roster; the last one out removes the group', () => {
   sync.leave('alice'); sync.leave('cara');
   assert.strictEqual(sync.size('m1'), 0);
   assert.strictEqual(sync.inGroup('alice'), false);
+});
+
+test('ECLIPSE stun: only a real ECLIPSE carrier can stun, and never back-to-back', () => {
+  const c = clock(), sync = createSync({ now: c.now }), box = { a: [], b: [], d: [] };
+  const rail = { build: { hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', nose: 'nosecone', weapons: ['railgun', 'twin'] } };
+  sync.join('m1', Object.assign(member('alice', 'a', box.a), { look: rail }));
+  const nb = sync.join('m1', member('bob', 'b', box.b));
+  sync.join('m1', member('dave', 'a', box.d));             // no look: can't stun
+  sync.state('alice', st([0, 0, 0])); sync.state('bob', st([50, 0, 0])); sync.state('dave', st([5, 0, 0]));
+  const hurt = () => box.b.filter(m => m.type === 'pvp_hurt').pop();
+  sync.hit('dave', { to: nb, dmg: 10, stun: 1 });
+  assert.strictEqual(hurt().stun, undefined);              // claims a stun without ECLIPSE: damage only
+  sync.hit('alice', { to: nb, dmg: 10, stun: 1 });
+  assert.strictEqual(hurt().stun, PLAYER_STUN);
+  c.add(1000); sync.hit('alice', { to: nb, dmg: 10, stun: 1 });
+  assert.strictEqual(hurt().stun, undefined);              // still stunned / immune
+  c.add((PLAYER_STUN + STUN_IMMUNE) * 1000); sync.hit('alice', { to: nb, dmg: 10, stun: 1 });
+  assert.strictEqual(hurt().stun, PLAYER_STUN);            // immunity over
+  c.add(10000); sync.hit('alice', { to: nb, dmg: 10 });
+  assert.strictEqual(hurt().stun, undefined);              // a normal hit never stuns
 });

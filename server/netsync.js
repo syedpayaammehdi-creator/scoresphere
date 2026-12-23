@@ -23,6 +23,18 @@ const MAX_HITS_PER_SEC = 25;
 const HIT_RANGE = 800;
 const KILL_CREDIT_MS = 8000;
 
+// ECLIPSE stuns pilots in PvP. The shooter's client only asks; the server checks the
+// shooter really carries ECLIPSE and that the target isn't still stun-immune, so nobody
+// can be locked in place shot after shot.
+const PLAYER_STUN = 1.5;          // seconds a hit pilot is held
+const STUN_IMMUNE = 2.5;          // seconds after a stun ends before the next one can land
+function stunFor(build, target, t) {
+  if (!build || !Array.isArray(build.weapons) || build.weapons.indexOf('railgun') < 0) return 0;
+  if (t < (target.stunFree || 0)) return 0;
+  target.stunFree = t + (PLAYER_STUN + STUN_IMMUNE) * 1000;
+  return PLAYER_STUN;
+}
+
 function finite(a, n) {
   if (!Array.isArray(a) || a.length !== n) return false;
   for (let i = 0; i < n; i++) if (typeof a[i] !== 'number' || !isFinite(a[i])) return false;
@@ -120,7 +132,8 @@ function createSync(deps) {
     const dmg = Math.max(0, Math.min(MAX_HIT_DMG, +msg.dmg || 0));
     if (!dmg) return 0;
     target.lastHitBy = { nid: shooter.nid, at: t };
-    target.out({ type: 'pvp_hurt', from: shooter.nid, dmg: round(dmg, 1) });
+    const stun = msg.stun ? stunFor(shooter.look && shooter.look.build, target, t) : 0;
+    target.out(stun ? { type: 'pvp_hurt', from: shooter.nid, dmg: round(dmg, 1), stun: stun } : { type: 'pvp_hurt', from: shooter.nid, dmg: round(dmg, 1) });
     return dmg;
   }
 
@@ -155,4 +168,4 @@ function createSync(deps) {
            size: function (groupId) { const g = groups.get(groupId); return g ? g.members.size : 0; } };
 }
 
-module.exports = { createSync, SNAP_HZ, MAX_SPEED, MAX_HIT_DMG, MAX_HITS_PER_SEC, HIT_RANGE, KILL_CREDIT_MS };
+module.exports = { PLAYER_STUN, STUN_IMMUNE, createSync, SNAP_HZ, MAX_SPEED, MAX_HIT_DMG, MAX_HITS_PER_SEC, HIT_RANGE, KILL_CREDIT_MS };
