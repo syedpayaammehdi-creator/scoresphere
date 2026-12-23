@@ -289,7 +289,7 @@
       wep:{ style:'beam',         rate:0.22,  dmg:360, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
     { id:'railgun', name:'ECLIPSE', size:'H', cost:30000, rarity:'legendary',
       desc:'A hypersonic rail slug that pierces. Every hit stuns: the ship is brought to a dead stop, engines and guns locked for 2 s. 60% of hits deal double damage, 20% triple.',
-      wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:2600, col:0x88aaff, heat:70, critTable:[0.6, 0.2], stun:1, stunDur:2, lifeMult:0.25 } },
+      wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:2600, col:0x88aaff, heat:70, critTable:[0.6, 0.2], critScore:1.35, stun:1, stunDur:2, lifeMult:0.25 } },
     { id:'seeker',  name:'SEEKER',   size:'H', cost:32000, rarity:'legendary',
       desc:'Homing beam that locks on and curves onto its target.',
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
@@ -384,7 +384,9 @@
       // are deliberately outside the score, so equipping it doesn't make the campaign tougher)
       case 'plasma-orb':  return w.dmg * 0.66;
     }
-    var crit = w.critTable ? 1 + w.critTable[0] + 2 * w.critTable[1] : 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
+    // ECLIPSE's crit table is a deliberate damage boost: it's scored like the old 35% crit
+    // (critScore), so its base hit stays 341 and build power / campaign scaling don't drop it back
+    var crit = w.critScore ? w.critScore : w.critTable ? 1 + w.critTable[0] + 2 * w.critTable[1] : 1 + (w.crit || 0) / 100 * ((w.critMult || 2) - 1);
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
