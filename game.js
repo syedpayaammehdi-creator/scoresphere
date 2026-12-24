@@ -2038,7 +2038,7 @@
       m.visible = true; m.userData._free = false;
       return m;
     }
-    m = new THREE.Mesh(geo, mat); m.userData._pool = true;
+    m = new THREE.Mesh(geo, mat); m.userData._pool = true; m.userData._mat = mat;
     return m;
   }
   function _freeMesh(m) {
@@ -2047,6 +2047,7 @@
     var u = m.userData;
     if (!u._pool || u._free) return;
     u._free = true;
+    if (u._mat) m.material = u._mat;        // planet tracers swap material in flight: file it under the original
     var byG = _mPool[m.geometry.id] || (_mPool[m.geometry.id] = {}), l = byG[m.material.id] || (byG[m.material.id] = []);
     if (l.length < 300) l.push(m);
   }
@@ -5184,6 +5185,58 @@
   }
 
   // ── 5v5 Team Battle ────────────────────────────────────────────────────────
+  // Shader warm-up. three.js compiles a shader the first time a kind of
+  // material is drawn, which stalls that frame: the first explosion, the first
+  // plasma orb, the first pilot in a prestige wrap. While the match loads, draw
+  // one of every kind into this scene (same lights and fog the fight uses) so
+  // every shader is ready before the first shot. The warm materials are kept,
+  // so a shader is never thrown away when the last ship using it dies.
+  var _warmKeep = null, _warmTex = null;
+  function _prewarm() {
+    if (!renderer || !scene) return;
+    try {
+      if (!_warmKeep) {
+        var cv = document.createElement('canvas'); cv.width = cv.height = 4;
+        _warmTex = new THREE.CanvasTexture(cv);
+        var add = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false };
+        _warmKeep = [
+          _getMat(0xffffff), _getEMat(0xffffff), _getPlasmaMat(0xffffff), _glow(0xffffff),
+          new THREE.MeshBasicMaterial(add),
+          new THREE.MeshBasicMaterial(Object.assign({ side: THREE.DoubleSide }, add)),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 }),
+          new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5, side: THREE.DoubleSide, depthWrite: false }),
+          _decalMat(_warmTex),
+          new THREE.MeshStandardMaterial({ map: _warmTex, roughness: 0.5, metalness: 0.3 }),
+          new THREE.MeshStandardMaterial({ map: _warmTex, envMap: _studioEnv(), roughness: 0.3, metalness: 0.8 }),
+          new THREE.MeshStandardMaterial({ map: _warmTex, emissiveMap: _warmTex, emissive: 0xffffff, envMap: _studioEnv(), roughness: 0.3, metalness: 0.8 }),
+          new THREE.MeshStandardMaterial({ envMap: _studioEnv(), roughness: 0.3, metalness: 0.8 }),
+          new THREE.MeshStandardMaterial({ emissive: 0x222222, emissiveIntensity: 0.6 }),
+          new THREE.MeshStandardMaterial({ transparent: true, opacity: 0.5 }),
+          // planet tracers (_plTracer): solid and translucent copies
+          new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, depthWrite: false }),
+          new THREE.MeshBasicMaterial({ toneMapped: false, fog: false, depthWrite: false, transparent: true, opacity: 0.9 }),
+        ];
+        Object.keys(WRAP_SCENE).forEach(function(id) { if (PRESTIGE_WRAPS[id]) _warmKeep.push(_wrapMat(id)); });
+      }
+      var g = new THREE.Group(), geo = _geoCache.cannon;
+      _warmKeep.forEach(function(m) { var o = new THREE.Mesh(geo, m); o.frustumCulled = false; g.add(o); });
+      if (!_warmKeep.line) _warmKeep.line = new THREE.LineBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+      var ln = new THREE.Line(geo, _warmKeep.line);
+      ln.frustumCulled = false; g.add(ln);
+      g.position.copy(camera.position).add(_tempV.set(0, 0, -6).applyQuaternion(camera.quaternion));
+      scene.add(g);
+      // compile for the target the fight really draws into (the bloom
+      // composer's buffer), then draw one real frame so nothing differs
+      var rc = _renderCam(), prevRT = renderer.getRenderTarget();
+      if (composer) renderer.setRenderTarget(composer.renderTarget1);
+      renderer.compile(scene, rc);
+      renderer.setRenderTarget(prevRT);
+      if (_renderPass) _renderPass.camera = rc;
+      if (composer) composer.render(); else renderer.render(scene, rc);
+      scene.remove(g);
+    } catch (e) { console.warn('shader warm-up skipped', e); }
+  }
+
   function startTeamBattle() {
     gameMode = 'team'; wave = 5;
     homeEl.style.display    = 'none'; goEl.style.display  = 'none';
@@ -5225,6 +5278,7 @@
     teamMatchHudEl.style.display = 'flex';
     updateTeamMatchHUD();
     refreshAllyHUD();
+    _prewarm();
     gameState = 'playing';
     refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
     showTouchControls();
@@ -6052,29 +6106,6 @@
   }
 
   // ── Init Three.js ──────────────────────────────────────────────────────────
-  // Adaptive resolution: if frames run long for a couple of seconds, render
-  // fewer pixels (down to 0.6x); when there's headroom again, step back up.
-  // Steps are rare and small because resizing the render targets costs a frame.
-  var _gfx = { max: 1, pr: 1, acc: 0, n: 0, cool: 3 };
-  function _gfxTick(rawDt) {
-    if (!renderer || rawDt <= 0 || rawDt > 0.25) return;        // tab switches and loads aren't the GPU
-    _gfx.cool -= rawDt; _gfx.acc += rawDt; _gfx.n++;
-    if (_gfx.acc < 1.5) return;
-    var avg = _gfx.acc / _gfx.n; _gfx.acc = 0; _gfx.n = 0;
-    if (_gfx.cool > 0) return;
-    var next = _gfx.pr;
-    if (avg > 1 / 45) next = Math.max(0.6, _gfx.pr - 0.15);
-    else if (avg < 1 / 75) next = Math.min(_gfx.max, _gfx.pr + 0.1);
-    if (Math.abs(next - _gfx.pr) < 0.01) return;
-    _gfx.pr = next; _gfx.cool = 4;
-    _applyPixelRatio();
-  }
-  function _applyPixelRatio() {
-    renderer.setPixelRatio(_gfx.pr);
-    if (composer) composer.setPixelRatio(_gfx.pr);
-    if (fxaaPass) fxaaPass.material.uniforms['resolution'].value.set(1 / (window.innerWidth * _gfx.pr), 1 / (window.innerHeight * _gfx.pr));
-  }
-
   function initThree() {
     scene  = new THREE.Scene();
     scene.background = new THREE.Color(0x000008);
@@ -6090,9 +6121,7 @@
     var _post = typeof THREE.EffectComposer === 'function' && typeof THREE.UnrealBloomPass === 'function';
     renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('canvas'), antialias: !_post, powerPreference: 'high-performance' });
     renderer.setSize(window.innerWidth, window.innerHeight);
-    _gfx.max = Math.min(window.devicePixelRatio || 1, hasTouchScreen ? 1.25 : 1.5);   // FXAA covers the rest
-    _gfx.pr = _gfx.max;
-    renderer.setPixelRatio(_gfx.pr);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, hasTouchScreen ? 1.5 : 2));  // phones: keep frame rate up
     renderer.toneMapping    = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.76;
     renderer.outputEncoding = THREE.sRGBEncoding;
@@ -6788,9 +6817,13 @@
   var _paintTex = {};
   function _canvasTex(key, w, h, draw) {
     if (_paintTex[key]) return _paintTex[key];
-    var c = document.createElement('canvas'); c.width = w; c.height = h;
-    draw(c.getContext('2d'), w, h);
-    var t = new THREE.CanvasTexture(c); t.anisotropy = 4; t._canvas = c;
+    // Drawn once at 2x and reused by every ship that wears it: sharp up close,
+    // and no ship ever repaints a texture someone else already made
+    var K = 2, c = document.createElement('canvas'); c.width = w * K; c.height = h * K;
+    var cx = c.getContext('2d'); cx.scale(K, K);
+    draw(cx, w, h);
+    var t = new THREE.CanvasTexture(c); t._canvas = c;
+    t.anisotropy = renderer ? renderer.capabilities.getMaxAnisotropy() : 8;
     return (_paintTex[key] = t);
   }
   function _poly(x, pts) { x.beginPath(); x.moveTo(pts[0][0], pts[0][1]); for (var i = 1; i < pts.length; i++) x.lineTo(pts[i][0], pts[i][1]); x.closePath(); }
@@ -9819,6 +9852,7 @@
       }(levelCfg.style, levelCfg.gun));
     }
 
+    _prewarm();
     gameState = 'playing';
     refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
     showTouchControls();
@@ -13073,7 +13107,6 @@
     _realDt = raw > 0.5 ? dt : raw;
     if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
     if (gameState === 'arcade') return;   // the arcade runs its own renderer
-    _gfxTick(raw);
     _frame(dt);
   }
   function _frame(dt) {
@@ -16414,6 +16447,7 @@
       tm.lookAt(camera.position, tv2.copy(camera.position).add(tv.set(0, 0, 1)), upV);
       camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
       flight.throttle = 0.5;
+      _prewarm();
       gameState = 'playing'; showTouchControls();
       if (!hasTouchScreen) { try { document.body.requestPointerLock(); } catch (e) {} }
     }
@@ -19461,6 +19495,14 @@
         if (a !== b) bad++;
       }
       return { n: n, cols: L.length, hits: hits, mismatch: bad };
+    },
+    buildCost: function(n) {
+      var t0 = performance.now(), i;
+      for (i = 0; i < n; i++) disposeGroup(buildShipFromBuild(_randomAllyBuild(), 0x55ddff).group);
+      var t1 = performance.now();
+      for (i = 0; i < n; i++) disposeGroup(buildEnemyShip(i % 2 ? 'striker' : 'interceptor', 0xff3a1a, 1).group);
+      var t2 = performance.now();
+      return { allyMs: +((t1 - t0) / n).toFixed(2), enemyMs: +((t2 - t1) / n).toFixed(2) };
     },
     rinfo: function() {
       var n = 0, vis = 0, lights = 0, mats = {}, types = {};
