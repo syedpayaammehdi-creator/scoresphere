@@ -18200,6 +18200,10 @@
       // ── Pitch ladder + horizon, rotated by bank ─────────────────────────
       // (cockpit view only; the chase view keeps the screen clear like Ace Combat)
       var chase = _isChase();
+      // No-crosshair challenges (Phantom Hunt and co.): no aiming aids at all,
+      // not just the old DOM crosshair: gun cross, flight path marker, stick
+      // cursor and lead pipper all go
+      var noAim = !!(_chActive && _chMods.noCrosshair);
       var pitch = Math.asin(Math.max(-1, Math.min(1, fwd.y)));
       var bank = Math.atan2(right.y, up.y);
       var pxPerRad = (H / 2) / Math.tan(camera.fov * Math.PI / 360);
@@ -18247,6 +18251,7 @@
         var aimP = toScreen(v.copy(camera.position).addScaledVector(fwd, 300));
         if (aimP) { cx = aimP.x; cy = aimP.y; }
       }
+      if (!noAim) {
       ctx.strokeStyle = overheated ? RED : GREEN;
       var g = 10 * s;
       line(cx - 3 * g, cy, cx - g, cy); line(cx - g, cy, cx - g / 2, cy + g / 2); line(cx - g / 2, cy + g / 2, cx, cy);
@@ -18256,10 +18261,11 @@
       ctx.strokeStyle = heat > 80 || overheated ? RED : heat > 55 ? AMBER : GREEN_DIM;
       ctx.beginPath(); ctx.arc(cx, cy, 34 * s, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.min(1, heat / 100)); ctx.stroke();
       ctx.lineWidth = Math.max(1, 1.6 * s);
+      }
       cx = hudCx; cy = hudCy;
 
       // ── Flight path marker: where momentum is carrying the ship ─────────
-      if (flight.vel.lengthSq() > 1 && !chase) {
+      if (flight.vel.lengthSq() > 1 && !chase && !noAim) {
         var fp = toScreen(v.copy(camera.position).addScaledVector(flight.vel, 40));
         if (fp) {
           ctx.strokeStyle = GREEN; var r = 7 * s;
@@ -18269,7 +18275,7 @@
       }
 
       // ── Stick cursor (desktop virtual joystick position) ───────────────
-      if (!flight.touchStick && !hasTouchScreen) {
+      if (!flight.touchStick && !hasTouchScreen && !noAim) {
         ctx.strokeStyle = GREEN_DIM;
         ctx.globalAlpha = 0.35; ctx.beginPath(); ctx.arc(cx, cy, 110 * s, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = 1;
         var sx = cx + flight.stick.x * 110 * s, sy = cy + flight.stick.y * 110 * s;
@@ -18463,7 +18469,7 @@
         // Lead pipper: aim here so projectiles (fired along the nose) meet the target
         var ps = wep && wep.spd > 0 && !wep.homing ? wep.spd : 0;
         var tv = estVel.get(tgt);
-        if (ps && tv) {
+        if (ps && tv && !noAim) {
           var tHit = dist / ps;
           for (var it = 0; it < 2; it++) {            // refine once for the target's motion
             v.copy(tgt.position).addScaledVector(tv, tHit).addScaledVector(flight.vel, -tHit);
