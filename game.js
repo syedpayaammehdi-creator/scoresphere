@@ -11514,6 +11514,14 @@
     if (gameMode === 'tutorial') _tut.cleanup();
     if (gameMode === 'explore') _explore.leave();
     if (gameState !== 'levelcomplete') _ranked.forfeit();
+    // Quitting a daily challenge mid-run used to leave it switched on, so its
+    // modifiers (heat x3, no aim aids, enemy damage...) followed you into the
+    // next mode. Leaving to the menu always ends it.
+    if (_chActive) {
+      _chActive = false; _chFailed = false; _chData = null;
+      _chMods = { heatMult: 1, coolingMult: 1, playerDmgMult: 1 };
+      var _chHud = document.getElementById('challenge-hud'); if (_chHud) _chHud.style.display = 'none';
+    }
     allyHudEl.style.display      = 'none';
     teamMatchHudEl.style.display = 'none';
     playerRespOverlay.style.display = 'none'; _killCam.stop();
@@ -19376,6 +19384,9 @@
 
   // Read-only state probe for automated tests; only exists if a test opts in before load
   if (window.__SA_DEBUG) window.__SA = {
+    chStart: function() { startChallenge(); return { active: _chActive, noCross: !!_chMods.noCrosshair, id: _chData && _chData.id }; },
+    chState: function() { return { active: _chActive, heatMult: _chMods.heatMult }; },
+    home: function() { goHome(); return gameState; },
     std: function() {
       var S = _acx.state;
       return { ammo: S.ammo, pylon: S.pylon.slice(), hasTarget: !!S.target, locked: S.locked, msls: S.msls.length,
