@@ -8347,13 +8347,156 @@
   }
 
   // ── Kill helper ────────────────────────────────────────────────────────────
-  function killEnemy(idx) {
+  // ── Downed ships: end its misery ───────────────────────────────────────────
+  // Every mode but the arcade: an AI enemy that runs out of hull doesn't blow up
+  // at once. It goes down -- engines cut, panels torn open, fires and sparks --
+  // and drifts, tumbling. One more hit from anyone finishes it in a big blast
+  // that throws its parts everywhere; left alone it shuts down and breaks up by
+  // itself after DOWN_T seconds. The kill (score, chips, objectives) lands then.
+  var DOWN_T = 7, DOWN_GRACE = 0.35;         // grace: the rest of the volley that downed it doesn't finish it too
+  var _wreck = (function() {
+    var downed = [], chunks = [];
+    var shardGeo = new THREE.TetrahedronGeometry(1, 0), plateGeo = new THREE.BoxGeometry(1, 0.12, 0.7), barGeo = new THREE.BoxGeometry(0.28, 0.28, 1.4);
+    shardGeo._shared = plateGeo._shared = barGeo._shared = true;
+    var emberMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, blending: THREE.AdditiveBlending, depthWrite: false });
+    emberMat._shared = true;
+    var box = new THREE.Box3(), sz = new THREE.Vector3(), tv = new THREE.Vector3();
+    function charMat() { return _std(0x18191b, 0.95, 0.25); }
+    function hullMat(ud) { return _std(ud.col || 0x8a9099, 0.6, 0.45); }
+
+    function canDown(e) {
+      var ud = e.userData;
+      return gameMode !== 'arcade' && !ud.isBoss && !ud.isRemote && !ud.downed && gameState === 'playing';
+    }
+    function rnd(a) { return (Math.random() - 0.5) * 2 * a; }
+    // One flying piece of the ship
+    function chunk(pos, ud, r, power, life) {
+      var geos = [shardGeo, plateGeo, barGeo], g = geos[Math.floor(Math.random() * 3)];
+      var m = _poolMesh(g, Math.random() < 0.6 ? hullMat(ud) : charMat());
+      var k = r * (0.12 + Math.random() * 0.2);
+      m.scale.set(k * (0.6 + Math.random()), k * (0.6 + Math.random()), k * (0.6 + Math.random()));
+      m.position.copy(pos).add(tv.set(rnd(r * 0.4), rnd(r * 0.3), rnd(r * 0.4)));
+      m.rotation.set(rnd(3), rnd(3), rnd(3));
+      scene.add(m);
+      var v = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(power * (0.4 + Math.random() * 0.8));
+      if (ud.dvel) v.add(ud.dvel);
+      chunks.push({ m: m, v: v, s: new THREE.Vector3(rnd(6), rnd(6), rnd(6)), t: life * (0.7 + Math.random() * 0.6), k: m.scale.clone(), fire: Math.random() < 0.5 ? 0 : -1 });
+    }
+    function down(e) {
+      var ud = e.userData;
+      ud.downed = true; ud.downT = DOWN_T; ud.grace = DOWN_GRACE; ud.hp = 0.5;
+      ud.venomTimer = 0; ud.slowTimer = 0; ud.stunned = false; ud.stunTimer = 0;
+      ud.dvel = (ud.vel ? ud.vel.clone() : new THREE.Vector3()).multiplyScalar(0.55);
+      ud.dspin = new THREE.Vector3(rnd(0.9), rnd(0.4), rnd(1.3));
+      ud.smokeT = 0; ud.sparkT = 0.2; ud.shedT = 1;
+      box.setFromObject(e); box.getSize(sz);
+      var r = ud.wreckR = Math.max(2, Math.min(14, sz.length() * 0.4));
+      var ls = 1 / (e.scale.x || 1), lr = r * ls;
+      if (ud.eng) ud.eng.visible = false;                  // engines dead
+      if (ud.shield) ud.shield.visible = false;
+      // Torn-open modules: charred shards, bent plates and glowing burns stuck on the hull
+      ud.dfx = [];
+      for (var i = 0; i < 9; i++) {
+        var kind = i < 4 ? 0 : i < 7 ? 1 : 2;
+        var m = new THREE.Mesh(kind === 0 ? shardGeo : kind === 1 ? plateGeo : shardGeo, kind === 0 ? charMat() : kind === 1 ? hullMat(ud) : emberMat);
+        var side = i % 2 ? 1 : -1;
+        m.position.set(side * lr * (0.15 + Math.random() * 0.45), rnd(lr * 0.12), rnd(lr * 0.45));
+        var k = lr * (kind === 2 ? 0.05 + Math.random() * 0.04 : 0.1 + Math.random() * 0.12);
+        m.scale.set(k * (kind === 1 ? 2.2 : 1), k, k * (kind === 1 ? 1.4 : 1));
+        m.rotation.set(rnd(1.4), rnd(3), side * (0.5 + Math.random() * 0.9));
+        e.add(m); ud.dfx.push(m);
+      }
+      // the hit that downed it: a burst and a couple of pieces blown off
+      explode(e.position, 0xff6a20, 26);
+      for (var c = 0; c < 4; c++) chunk(e.position, ud, r, 14, 2.5);
+      _sfxExplosion(false);
+      _acx.callout('DOWN', 'hit');
+      downed.push(e);
+    }
+    // Shot while down: the big one
+    function blast(e) {
+      var ud = e.userData, r = ud.wreckR || 4, p = e.position;
+      explode(p, 0xff5500, 70);
+      explode(tv.copy(p).add(new THREE.Vector3(rnd(r * 0.5), rnd(r * 0.3), rnd(r * 0.5))), 0xffdd88, 40);
+      explode(tv.copy(p).add(new THREE.Vector3(rnd(r * 0.5), rnd(r * 0.3), rnd(r * 0.5))), 0xff8a2a, 34);
+      _pulseFx(p, r * 5, 0xffaa55, 0.6);
+      var n = hasTouchScreen ? 12 : 20;
+      for (var i = 0; i < n; i++) chunk(p, ud, r, 34, 4);
+    }
+    // Left alone: it breaks up and falls apart
+    function breakUp(e) {
+      var ud = e.userData, r = ud.wreckR || 4;
+      explode(e.position, 0xff6a20, 30);
+      for (var i = 0; i < (hasTouchScreen ? 7 : 11); i++) chunk(e.position, ud, r, 10, 3.5);
+    }
+    function forget(e) { var i = downed.indexOf(e); if (i >= 0) downed.splice(i, 1); }
+
+    function tick(dt) {
+      var grav = _planet ? 9 : 1.5;
+      for (var i = downed.length - 1; i >= 0; i--) {
+        // (wrecks sink slowly: they stay up for the whole DOWN_T, then settle on the ground)
+        var e = downed[i], ud = e.userData, k = enemies.indexOf(e);
+        if (k < 0 || !e.parent) { downed.splice(i, 1); continue; }
+        if (ud.grace > 0) ud.grace -= dt;
+        ud.downT -= dt;
+        ud.dvel.multiplyScalar(Math.exp(-0.3 * dt)); ud.dvel.y = Math.max(-5, ud.dvel.y - 2 * dt);
+        tv.copy(e.position).addScaledVector(ud.dvel, dt);
+        if (_solidAt(tv)) { ud.dvel.set(0, 0, 0); ud.dspin.multiplyScalar(Math.exp(-3 * dt)); }   // came to rest on rock
+        else e.position.copy(tv);
+        e.rotation.x += ud.dspin.x * dt; e.rotation.y += ud.dspin.y * dt; e.rotation.z += ud.dspin.z * dt;
+        var r = ud.wreckR;
+        // smoke and fire trail
+        if ((ud.smokeT -= dt) <= 0) {
+          ud.smokeT = hasTouchScreen ? 0.09 : 0.05;
+          var pm = _getPoolMesh(Math.random() < 0.35 ? 0xff7a2a : 0x6a6f75, r * (0.12 + Math.random() * 0.1));
+          pm.position.copy(e.position).add(tv.set(rnd(r * 0.3), rnd(r * 0.2), rnd(r * 0.3)));
+          scene.add(pm);
+          _particle(pm, rnd(1.5), 1.5 + Math.random() * 2, rnd(1.5), 1.1, 1.1, true);
+        }
+        // shorting electrics
+        if ((ud.sparkT -= dt) <= 0) {
+          ud.sparkT = 0.25 + Math.random() * 0.55;
+          explode(tv.copy(e.position).add(new THREE.Vector3(rnd(r * 0.5), rnd(r * 0.2), rnd(r * 0.5))), Math.random() < 0.5 ? 0x9fd8ff : 0xffcc66, 6);
+        }
+        // burns flicker; near the end it starts shedding pieces
+        for (var f = 0; f < ud.dfx.length; f++) if (ud.dfx[f].material === emberMat) ud.dfx[f].visible = Math.random() > 0.25;
+        if (ud.downT < 2.5 && (ud.shedT -= dt) <= 0) { ud.shedT = 0.35 + Math.random() * 0.3; chunk(e.position, ud, r, 6, 3); }
+        if (ud.downT <= 0) { ud.grace = 0; ud.hp = 0; killEnemy(k, 'expired'); }
+      }
+      for (var j = chunks.length - 1; j >= 0; j--) {
+        var c = chunks[j];
+        c.t -= dt;
+        if (c.t <= 0) { _freeMesh(c.m); chunks.splice(j, 1); continue; }
+        c.v.multiplyScalar(Math.exp(-0.5 * dt)); c.v.y -= grav * dt;
+        c.m.position.addScaledVector(c.v, dt);
+        c.m.rotation.x += c.s.x * dt; c.m.rotation.y += c.s.y * dt; c.m.rotation.z += c.s.z * dt;
+        if (c.t < 0.6) c.m.scale.copy(c.k).multiplyScalar(c.t / 0.6);
+        if (c.fire >= 0 && (c.fire -= dt) <= 0) {             // some pieces trail fire
+          c.fire = 0.08;
+          var fm = _getPoolMesh(0xff7a2a, c.k.x * 0.8);
+          fm.position.copy(c.m.position); scene.add(fm);
+          _particle(fm, 0, 0.5, 0, 0.5, 0.5, true);
+        }
+      }
+    }
+    function clear() {
+      chunks.forEach(function(c) { _freeMesh(c.m); });
+      chunks = []; downed = [];
+    }
+    return { canDown: canDown, down: down, blast: blast, breakUp: breakUp, forget: forget, tick: tick, clear: clear,
+             state: function() { return { downed: downed.length, chunks: chunks.length }; } };
+  }());
+
+  function killEnemy(idx, how) {
     var e = enemies[idx];
     if (!e) return;
     if (e.userData.isRemote) return;      // players die on their own client; the server tells us who got the kill
     // The Aegis doesn't just explode: it goes down and waits for the finisher
     if (e.userData.isBoss && gameMode === 'campaign') { if (e.userData.dread) _l200.dreadDown(e); else _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
+    // A ship out of hull goes down first; the next hit (after a short grace) finishes it
+    if (_wreck.canDown(e)) { _wreck.down(e); return false; }
+    if (e.userData.downed && e.userData.grace > 0 && how !== 'expired') { e.userData.hp = 0.5; return false; }
 
     // Clear missile lock if this was the tracked target
     if (lockTarget === e) {
@@ -8362,7 +8505,8 @@
 
     _acx.onKill(e, wasBoss);
     _sfxExplosion(wasBoss);
-    explode(e.position, wasBoss ? 0xff8800 : 0xff5500, wasBoss ? 100 : 48);
+    if (e.userData.downed) { if (how === 'expired') _wreck.breakUp(e); else _wreck.blast(e); _wreck.forget(e); }
+    else explode(e.position, wasBoss ? 0xff8800 : 0xff5500, wasBoss ? 100 : 48);
     disposeGroup(e);
     scene.remove(e);
     enemies.splice(idx, 1);
@@ -8383,7 +8527,7 @@
       kills++;
       saveProgress();
       setTimeout(triggerVictory, 3000);
-      return;
+      return true;
     }
 
     score += 100 * wave;
@@ -8403,6 +8547,7 @@
       levelChipsEarned += CHIPS_PER_KILL;
       saveProgress();
     }
+    return true;
   }
 
   function flashShield(e) {
@@ -12323,7 +12468,7 @@
           for (var k = enemies.length-1; k >= 0; k--) {
             if (enemies[k] !== hitEnemy && splashPos.distanceTo(enemies[k].position) < b.area) {
               enemies[k].userData.hp -= Math.floor(dmg * 0.5 * _markMul(enemies[k]));
-              if (enemies[k].userData.hp <= 0) { killEnemy(k); if (k <= j) j--; }
+              if (enemies[k].userData.hp <= 0) { if (killEnemy(k) && k <= j) j--; }
             }
           }
         }
@@ -12422,6 +12567,7 @@
       if (e.userData.isBoss) { updateBoss(e, dt); continue; }
 
       var ud = e.userData;
+      if (ud.downed) continue;                                   // a wreck: moved by _wreck.tick
       if (ud.dummy) { e.rotation.y += dt * 0.6; continue; }      // flight-school target drone: sits still, never shoots
 
       // Stun: freeze movement and firing for stunTimer seconds
@@ -12507,7 +12653,7 @@
         ud.hp -= ud.venomDps * dt;
         var vp = 0.4 + 0.6 * Math.abs(Math.sin(performance.now() * 0.012));
         if (ud.eng) ud.eng.material.color.setRGB(vp * 0.1, vp, vp * 0.2);
-        if (ud.hp <= 0) { killEnemy(i); i--; continue; }
+        if (ud.hp <= 0) { if (killEnemy(i)) i--; continue; }
       }
 
       // Missiles only when the pilot is actually pointed at you
@@ -12669,6 +12815,7 @@
 
     // ── Enemy / Boss AI ────────────────────────────────────────────────────
     _updEnemies(dt);
+    _wreck.tick(dt);
 
     _collideShips(dt);
 
@@ -13484,6 +13631,7 @@
       if (!keepStory) _voice.stop();
       var story = keepStory ? (radioCur && radioCur.tx && !radioCur.live ? [radioCur] : []).concat(radioQ.filter(function(m) { return m.tx && !m.live; })) : [];
       st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
+      if (typeof _wreck !== 'undefined') _wreck.clear();
       st.msls = []; st.eMsls = []; st.ammo = capacity(); st.pylon = [0, 0];
       st.target = null; st.lockT = 0; st.locked = false; st.alert = false; st.lowHpSaid = false;
       radioQ = story; radioT = 0; radioCur = null; radioEl.className = ''; callEl.className = ''; callT = 0;
@@ -19492,6 +19640,10 @@
     foeHp: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? e.userData.hp : null; },
     fitR: function() { return levelCfg && levelCfg.fitR; },
     killNear: function() { var bi = -1, bd = 1e9; for (var i = 0; i < enemies.length; i++) { if (enemies[i].userData.isBoss) continue; var d = enemies[i].position.distanceTo(camera.position); if (d < bd) { bd = d; bi = i; } } if (bi >= 0) killEnemy(bi); return bi; },
+    wreck: function() { return _wreck.state(); },
+    killI: function(i) { return killEnemy(i); },
+    downedOf: function() { return enemies.map(function(e) { return !!e.userData.downed; }); },
+    kills: function() { return { kills: kills, team: typeof teamPlayerKills !== 'undefined' ? teamPlayerKills : null }; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
