@@ -25,6 +25,12 @@
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
 
+  // Everything hits this much softer than the numbers the weapons were tuned
+  // with (guns, missiles, abilities, enemies, bosses): longer, more tactical
+  // fights. Ship power divides it back out, so matchmaking and campaign scaling
+  // don't move.
+  var DPS_SCALE = 0.75;
+
   // Cores are the power plant: an ability plus an OUTPUT rating. High output
   // runs the guns harder (heat builds slower, cools faster) but the ability
   // recharges slower; low output is the reverse. Strong, fight-swinging
@@ -269,9 +275,6 @@
     { id:'thunder',  name:'THUNDERCLAP',  size:'H', cost:29000, rarity:'legendary',
       desc:'A lightning slug that pierces, chains to three enemies and can stun.',
       wep:{ style:'railgun-heavy',rate:0.80,  dmg:200, spd:520, col:0x99bbff, heat:70, chain:3, stun:0.3 } },
-    { id:'swarm',   name:'SWARM', size:'H', cost:24000, rarity:'epic',
-      desc:'Replaces your standard missiles. The missile button fires a three-missile homing salvo; two salvos ready at once, 36 missiles in all.',
-      wep:{ style:'missile', homing:true, count:3, rate:0.4, dmg:100, spd:88, col:0xff4488, heat:0, lockTime:0.9 } },
     { id:'venom',   name:'VENOM',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
       wep:{ style:'venom-burst',  rate:0.5,   dmg:140, dot:22, spd:0, col:0x44ff44, heat:0, area:18 } },
@@ -297,6 +300,29 @@
       desc:'Three charges of a plasma orb that tears a wide path through everything it passes, then detonates on the first ship it touches.',
       // damage is a share of the target's hull (ORB_*); dmg only rates it for build power
       wep:{ style:'plasma-orb', useCharges:true, rate:0.3, dmg:1000, spd:65, col:0x9900ff, heat:0, area:40 } },   // was dmg 3000 (Dec 2026: too much), before that 160 exotic
+  ];
+
+  // Missiles (kind 'missile'): the MISSILE button (R / MSL), one launcher per
+  // ship in its own slot. A hit takes a share of the target's hull (frac, x part
+  // level x DPS_SCALE); bosses take bossFrac of theirs instead. count: missiles
+  // per pull, ammo: carried, reload: seconds per rail (two rails). spdMax/accel/
+  // turn shape the flight; stun (s), area (m splash at 40%) are extras.
+  var MISSILES = [
+    { id:'stdmsl', name:'STANDARD', cost:0,     rarity:'common',
+      desc:'An all-round homing missile. Four hits bring down a fighter.',
+      msl:{ count:1, ammo:32, reload:3.2, frac:0.35, bossFrac:0.015, spdMax:95,  accel:60, turn:2.2, col:0xdde6ee, scale:1.8 } },
+    { id:'dart',   name:'DART',     cost:6000,  rarity:'common',
+      desc:'A light, very fast missile that turns tight. Hard to shake off, small warhead, quick reload.',
+      msl:{ count:1, ammo:40, reload:2.2, frac:0.22, bossFrac:0.010, spdMax:135, accel:95, turn:3.1, col:0x9ff0ff, scale:1.4 } },
+    { id:'hammer', name:'HAMMER',   cost:10000, rarity:'rare', mass:0.04,
+      desc:'A heavy warhead that splashes everything near the target. Slow, turns wide, long reload.',
+      msl:{ count:1, ammo:16, reload:5.0, frac:0.55, bossFrac:0.024, spdMax:78,  accel:42, turn:1.5, area:22, col:0xffaa44, scale:2.4 } },
+    { id:'swarm',  name:'SWARM',    cost:24000, rarity:'epic', mass:0.03,
+      desc:'Fires a three-missile homing salvo with every pull. 36 missiles in all.',
+      msl:{ count:3, ammo:36, reload:3.2, frac:0.17, bossFrac:0.007, spdMax:92,  accel:60, turn:2.0, col:0xff4488, scale:1.5 } },
+    { id:'shock',  name:'SHOCK',    cost:14000, rarity:'legendary', mass:0.02,
+      desc:'An EMP warhead. Lighter hit, but it locks the target\'s engines and guns for 2 seconds.',
+      msl:{ count:1, ammo:20, reload:4.0, frac:0.24, bossFrac:0.010, spdMax:100, accel:62, turn:2.3, stun:2, col:0x88aaff, scale:1.8 } },
   ];
 
   var ABILITIES = {
@@ -335,8 +361,9 @@
   WEAPONS.forEach(function(p) { p.kind = 'weapon'; PART_BY_ID[p.id] = p; });
   HULLS.forEach(function(p)   { p.kind = 'hull';   PART_BY_ID[p.id] = p; });
   NOSES.forEach(function(p)   { p.kind = 'nose';   PART_BY_ID[p.id] = p; });
+  MISSILES.forEach(function(p) { p.kind = 'missile'; PART_BY_ID[p.id] = p; });
 
-  var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', nose:'nosecone', weapons:['twin','twin'] };
+  var STARTER_BUILD = { hull:'frame', core:'vanguard', wings:'sparrow', engine:'ion', nose:'nosecone', missile:'stdmsl', weapons:['twin','twin'] };
   // Part progression: four ranks, each with five chip upgrades (pips). Reach 5 pips,
   // then rank up with Artifacts (earned from exploration puzzles); the pips start
   // over at the next rank. A part's level is one number, its step 1..MAX_PART_LEVEL:
@@ -367,7 +394,7 @@
   // Singularity: shares of the target's hull, like missiles. A direct hit (pass +
   // ~0.5s of burn + contact blast) takes about 45%; the splash takes 20% around it.
   // Bosses take a sliver of each (ORB_BOSS), as they do from missiles.
-  var ORB_PASS = 0.10, ORB_BURN = 0.15, ORB_BLAST = 0.28, ORB_SPLASH = 0.20, ORB_SPLASH_R = 45, ORB_TOUCH_R = 9, ORB_BOSS = 0.05;
+  var ORB_PASS = 0.10 * DPS_SCALE, ORB_BURN = 0.15 * DPS_SCALE, ORB_BLAST = 0.28 * DPS_SCALE, ORB_SPLASH = 0.20 * DPS_SCALE, ORB_SPLASH_R = 45, ORB_TOUCH_R = 9, ORB_BOSS = 0.05;
   function _orbHull(e) { var ud = e.userData; return (ud.isRemote ? 270 : (ud.maxHp || ud.hp || 100)) * (ud.isBoss ? ORB_BOSS : 1); }
   // Single-target damage per second while the trigger is held (no heat limit)
   function weaponBurst(w) {
@@ -435,7 +462,9 @@
     if (!core || core.kind !== 'core' || !wings || wings.kind !== 'wings' || !eng || eng.kind !== 'engine' ||
         !hull || hull.kind !== 'hull' || !nose || nose.kind !== 'nose') return null;
     if (!b.weapons || b.weapons.length !== 2) return null;
-    var mounts = [], primary = -1, mass = hull.mass + (nose.mass || 0);
+    var mp = PART_BY_ID[b.missile || 'stdmsl'];                   // builds from before the missile slot get the standard one
+    if (!mp || mp.kind !== 'missile') return null;
+    var mounts = [], primary = -1, mass = hull.mass + (nose.mass || 0) + (mp.mass || 0);
     for (var i = 0; i < 2; i++) {
       var wdef = PART_BY_ID[b.weapons[i]];
       if (!wdef || wdef.kind !== 'weapon') return null;
@@ -469,13 +498,18 @@
     var evade   = eng.evade + (hull.evade || 0);
     var ehp = hp / (1 - evade), mob = 0.5 * (speed + agility);
     var ab = ABILITIES[core.ability];
+    var msl = {}; for (var mk in mp.msl) msl[mk] = mp.msl[mk];
+    var mm = partMult(lvlOf(mp.id));
+    msl.frac = Math.round(msl.frac * mm * DPS_SCALE * 1000) / 1000;
+    msl.bossFrac = Math.round(msl.bossFrac * mm * DPS_SCALE * 10000) / 10000;
+    msl.id = mp.id; msl.name = mp.name;
     return {
-      mounts: mounts, primary: primary,
+      mounts: mounts, primary: primary, missile: msl,
       ram: Math.round(nose.ram / partMult(lvlOf(nose.id)) * 100) / 100,
       hp: Math.round(hp), cool: core.output, output: core.output, speed: speed, agility: agility, heave: heave, mass: mass, evade: evade,
       ability: core.ability, abilityCd: ab ? Math.round(ab.cd * core.output * core.output / partMult(lvlOf(core.id)) * 10) / 10 : 0,
       burst: Math.round(burst), sustained: Math.round(sustained), ehp: Math.round(ehp),
-      power: Math.round((Math.sqrt(burst * sustained) + ehp) * (0.5 + 0.5 * mob))
+      power: Math.round((Math.sqrt(burst * sustained) / DPS_SCALE + ehp) * (0.5 + 0.5 * mob))
     };
   }
   // Rarity is power. Every weapon is scaled so its long-run damage hits a target
@@ -504,12 +538,12 @@
       var sus = Math.sqrt(weaponBurst(w0) * weaponSoloSustain(w0));
       if (!(sus > 0)) return;
       var f = Math.max(0.75, Math.min(1.45, SIZE_SCORE[p.size] * (RARITY_POWER[p.rarity] || 1) / sus));
-      w.dmg = Math.round(w.dmg * f * 10) / 10;
-      if (w.dot) w.dot = Math.round(w.dot * f * 10) / 10;
+      w.dmg = Math.round(w.dmg * f * DPS_SCALE * 10) / 10;
+      if (w.dot) w.dot = Math.round(w.dot * f * DPS_SCALE * 10) / 10;
     });
     HULLS.concat(WINGS, ENGINES, NOSES).forEach(function(p) { p.hp = Math.round(p.hp * (RARITY_HULL[p.rarity] || 1)); });
     // Buying gets steeper with rarity: a full legendary set is weeks of play, not days
-    CORES.concat(WINGS, ENGINES, HULLS, WEAPONS, NOSES).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
+    CORES.concat(WINGS, ENGINES, HULLS, WEAPONS, NOSES, MISSILES).forEach(function(p) { if (p.cost) p.cost = Math.round(p.cost * (RARITY_COST[p.rarity] || 1) / 500) * 500; });
   }());
 
   // ── Sprays: premium cosmetics. Looks only: nothing here touches stats. ──
@@ -1712,8 +1746,8 @@
   function _buildForServer() {
     if (!build) return null;
     var lv = {};
-    [build.hull || 'frame', build.core, build.wings, build.engine].concat(build.weapons || []).forEach(function(id) { if (id) lv[id] = _partLevel(id); });
-    return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, nose: build.nose || 'nosecone', weapons: (build.weapons || []).slice(0, 2), levels: lv };
+    [build.hull || 'frame', build.core, build.wings, build.engine, build.nose || 'nosecone', build.missile || 'stdmsl'].concat(build.weapons || []).forEach(function(id) { if (id) lv[id] = _partLevel(id); });
+    return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, nose: build.nose || 'nosecone', missile: build.missile || 'stdmsl', weapons: (build.weapons || []).slice(0, 2), levels: lv };
   }
   // Ship power, 0 at the starter build up to ~1 for a maxed legendary ship
   // Called every frame by the AI (via _teamTier), so cache it for a second
@@ -2589,7 +2623,7 @@
 
   function _starterParts() {
     var o = {};
-    [STARTER_BUILD.hull, STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine, STARTER_BUILD.nose].concat(STARTER_BUILD.weapons)
+    [STARTER_BUILD.hull, STARTER_BUILD.core, STARTER_BUILD.wings, STARTER_BUILD.engine, STARTER_BUILD.nose, STARTER_BUILD.missile].concat(STARTER_BUILD.weapons)
       .forEach(function(id) { o[id] = 1; });
     return o;
   }
@@ -2600,9 +2634,10 @@
     var w = (Array.isArray(b.weapons) ? b.weapons : []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
     while (w.length < 2) w.push('twin');
     return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
-             engine: ok(b.engine, 'engine') ? b.engine : S.engine, nose: ok(b.nose, 'nose') ? b.nose : S.nose, weapons: w };
+             engine: ok(b.engine, 'engine') ? b.engine : S.engine, nose: ok(b.nose, 'nose') ? b.nose : S.nose,
+             missile: ok(b.missile, 'missile') ? b.missile : S.missile, weapons: w };
   }
-  function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, nose:b.nose || 'nosecone', weapons:(b.weapons || []).slice() }; }
+  function _copyBuild(b) { return { hull:b.hull || 'frame', core:b.core, wings:b.wings, engine:b.engine, nose:b.nose || 'nosecone', missile:b.missile || 'stdmsl', weapons:(b.weapons || []).slice() }; }
 
   // Only keep parts the player owns; fall back to the starter build. Older saves
   // had 1-3 size-locked hardpoints and no hull: keep the first two owned guns
@@ -2612,6 +2647,9 @@
     var out = _copyBuild(b);
     if (!PART_BY_ID[out.hull] || PART_BY_ID[out.hull].kind !== 'hull' || !ownedParts[out.hull]) out.hull = 'frame';
     if (!PART_BY_ID[out.nose] || PART_BY_ID[out.nose].kind !== 'nose' || !ownedParts[out.nose]) out.nose = 'nosecone';
+    // SWARM used to be a heavy gun that took over the missile button: it moves to the missile slot
+    if ((b.weapons || []).indexOf('swarm') >= 0 && !b.missile && ownedParts.swarm) out.missile = 'swarm';
+    if (!PART_BY_ID[out.missile] || PART_BY_ID[out.missile].kind !== 'missile' || !ownedParts[out.missile]) out.missile = 'stdmsl';
     var guns = [], special = false;
     (b.weapons || []).forEach(function(id) {
       var p = PART_BY_ID[id];
@@ -2728,6 +2766,7 @@
     buildMaxHp   = cb.hp;
     maxHp        = buildMaxHp;
     mounts       = cb.mounts;
+    mslDef       = cb.missile;
     primaryMount = cb.primary;
     wep          = mounts[primaryMount].w;
     speedMult    = cb.speed;
@@ -2881,7 +2920,7 @@
   function _hullDmg(e, frac) {
     var ud = e.userData;
     var base = ud.isRemote ? 270 : (ud.maxHp || ud.hp || 100);
-    var d = base * frac * (ud.isBoss ? 0.1 : 1);
+    var d = base * frac * (ud.isBoss ? 0.1 : 1) * DPS_SCALE;
     ud.hp -= d; flashShield(e);
     if (ud.hp <= 0) _pendingKills.push(e);
     return d;
@@ -3122,7 +3161,7 @@
         pm.position.copy(camera.position).addScaledVector(dir, 3);
         pm.quaternion.setFromUnitVectors(_yUp, dir); pm.scale.y = 5;
         scene.add(pm);
-        pBullets.push({ mesh: pm, dir: dir, life: 3, spd: 130, dmg: Math.max(12, (eb.dmg || 15) * 1.5),
+        pBullets.push({ mesh: pm, dir: dir, life: 3, spd: 130, dmg: Math.max(9, (eb.dmg || 15) * 1.5 * DPS_SCALE),
           pierce: false, pierced: 0, area: 0, col: 0x66e0ff, crit: 0, stun: 0, critMult: 2, homing: false, target: null,
           slow: 0, burn: 0, chain: 0, isPlasma: false, trailTimer: 0 });
       }
@@ -3281,7 +3320,7 @@
         if (d > 80) continue;
         if (!e.userData.isBoss && !e.userData.isRemote && d > 4)
           e.position.addScaledVector(_abV2.subVectors(_vortex.pos, e.position).normalize(), (12 + 30 * (1 - d / 80)) * dt);
-        e.userData.hp -= (e.userData.isRemote ? 270 : e.userData.maxHp || 100) * 0.06 * dt * (e.userData.isBoss ? 0.1 : 1);
+        e.userData.hp -= (e.userData.isRemote ? 270 : e.userData.maxHp || 100) * 0.06 * dt * (e.userData.isBoss ? 0.1 : 1) * DPS_SCALE;
         if (e.userData.hp <= 0) _pendingKills.push(e);
       }
       if (_vortex.t <= 0) { _pulseFx(_vortex.pos, 30, 0xb066ff, 0.5); scene.remove(_vortex.g); _vortex = null; }
@@ -4694,6 +4733,16 @@
     } else if (p.kind === 'nose') {
       rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · AGILITY <b>' + _pct(p.agility) + '</b>' + (p.mass ? ' · MASS <b>+' + p.mass.toFixed(2) + '</b>' : ''));
       rows.push('CRASH DAMAGE <b>' + _pct(p.ram / m) + '</b>');
+    } else if (p.kind === 'missile') {
+      var ms = p.msl;
+      rows.push('HIT <b>' + Math.round(ms.frac * m * DPS_SCALE * 100) + '% HULL</b>' + (ms.count > 1 ? ' × ' + ms.count : '') +
+        ' · AMMO <b>' + ms.ammo + '</b> · RELOAD <b>' + ms.reload + 's</b>' + (p.mass ? ' · MASS <b>+' + p.mass.toFixed(2) + '</b>' : ''));
+      rows.push('SPEED <b>' + ms.spdMax + ' m/s</b> · TURN <b>' + _pct(ms.turn / 2.2) + '</b>');
+      var mt = ['HOMING'];
+      if (ms.count > 1) mt.push(ms.count + '-MISSILE SALVO');
+      if (ms.area) mt.push('SPLASH ' + ms.area + 'M');
+      if (ms.stun) mt.push('STUN ' + ms.stun + 'S');
+      rows.push('<span class="ws-tags">' + mt.join(' · ') + '</span>');
     } else if (p.kind === 'engine') {
       rows.push('HP <b>+' + _fmt(p.hp * m) + '</b> · SPEED <b>' + _pct(p.speed) + '</b>');
       rows.push('HEAVE <b>' + _pct(p.heave) + '</b> · EVASION <b>' + _pct(p.evade) + '</b>');
@@ -4718,7 +4767,7 @@
     return compileBuild(b, _partLevel) ? b : null;
   }
 
-  var KIND_LABEL = { hull:'HULL', core:'CORE', wings:'WINGS', engine:'THRUSTERS', nose:'NOSE' };
+  var KIND_LABEL = { hull:'HULL', core:'CORE', wings:'WINGS', engine:'THRUSTERS', nose:'NOSE', missile:'MISSILES' };
   function _renderSchematic() {
     function node(kind, id) {
       var p = PART_BY_ID[id], sel = _wsSel.kind === kind ? ' ws-sel' : '';
@@ -4743,6 +4792,7 @@
       node('engine', build.engine) +
       node('nose', build.nose || 'nosecone') +
       '<div class="ws-slots">' + slots + '</div>' +
+      node('missile', build.missile || 'stdmsl') +
       '<button class="ws-node ws-paint' + (_wsSel.kind === 'paint' ? ' ws-sel' : '') + '" data-sel="paint">' +
         '<span class="ws-node-lbl">PAINT</span><span class="ws-node-name">' + _liveryName() + '</span><span class="ws-node-lv">' + (cosmeticKeys(skin).length ? SPR_SYM : 'FREE') + '</span></button>';
   }
@@ -4765,7 +4815,7 @@
       '<div class="ws-stat"><span>CORE OUTPUT</span><b>' + _pct(c.output) + '</b></div>' +
       '<div class="ws-stat"><span>CRASH DAMAGE</span><b>' + _pct(c.ram) + '</b></div>' +
       '<div class="ws-ability">' + ab.icon + ' <b>' + ab.name + '</b> [' + (hasTouchScreen ? 'ABILITY' : 'G') + ']<br><span>' + ab.desc + ' ' + c.abilityCd + 's cooldown.</span></div>' +
-      '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, missiles, charges) per ship. Core output: higher runs the guns cooler, lower recharges the ability faster.</div>';
+      '<div class="ws-note">Each gun has its own trigger. Bigger guns hit harder but add mass, and mass makes the whole ship slower and less agile. One special weapon (beam, charges) per ship. Missiles have their own slot. Core output: higher runs the guns cooler, lower recharges the ability faster.</div>';
   }
 
   function _renderList() {
@@ -4778,6 +4828,7 @@
     else if (kind === 'wings') list = WINGS;
     else if (kind === 'engine') list = ENGINES;
     else if (kind === 'nose') list = NOSES;
+    else if (kind === 'missile') list = MISSILES;
     else {
       size = _wsSel.size || PART_BY_ID[build.weapons[_wsSel.slot]].size;
       list = WEAPONS.filter(function(w) { return w.size === size; });
@@ -4787,6 +4838,7 @@
     var titles = { core:'CORES — power output and ability', hull:'HULLS — hull HP and mass',
                    wings:'WINGS — agility and armour', engine:'THRUSTERS — speed, heave and evasion',
                    nose:'NOSES — armour, agility and crash protection',
+                   missile:'MISSILES — the missile button (' + (hasTouchScreen ? 'MSL' : 'R') + '), with Tab to pick a target',
                    weapon:'WEAPONS — ' + SLOT_NAMES[_wsSel.slot] + ' (' + (hasTouchScreen ? (_wsSel.slot ? 'R FIRE' : 'L FIRE') : (_wsSel.slot ? 'RIGHT CLICK' : 'LEFT CLICK')) + ')' };
     if (kind === 'weapon') {
       html += '<div class="ws-size-tabs">' + ['L','M','H'].map(function(sz) {
@@ -5714,7 +5766,7 @@
     m.quaternion.setFromUnitVectors(_yUp, dir);
     m.position.copy(ally.position).addScaledVector(dir, 1.5);
     scene.add(m);
-    allyBullets.push({ mesh: m, dir: dir, life: 2.0, spd: 75, dmg: 8 });
+    allyBullets.push({ mesh: m, dir: dir, life: 2.0, spd: 75, dmg: 8 * DPS_SCALE });
   }
 
   function updateAllies(dt) {
@@ -8266,7 +8318,7 @@
     if (along > 0 && along < boss.userData.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
       if (off < boss.userData.beamR + 2.2) {
-        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * dt);
+        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * DPS_SCALE * dt);
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
       }
@@ -9371,12 +9423,10 @@
     _noLockT = t; _acx.callout('NO LOCK', 'miss');
   }
 
-  // A missile hardpoint (Swarm) replaces the standard missiles: see _acx
+  // The launcher in the ship's MISSILE slot (compiled by applyBuild): see _acx
   var _swarmHintT = 0;
-  function _swarmMount() {
-    for (var i = 0; i < mounts.length; i++) if (mounts[i].w.style === 'missile') return mounts[i];
-    return null;
-  }
+  var mslDef = null;
+  function _mslDef() { return mslDef || compileBuild(STARTER_BUILD).missile; }
 
 
 
@@ -12329,8 +12379,8 @@
         var _ev = evadeChance + (_abActive('afterburner') ? 0.30 : 0);
         if (_ev > 0 && Math.random() < _ev) { b.dodged = true; continue; }
         _killCam.hit(b.src, 'gun');
-        hp -= _takeDmg(b.dmg || 15);
-        if (gameMode === 'training') _trainingOnHit(b.dmg || 15);
+        hp -= _takeDmg((b.dmg || 15) * DPS_SCALE);
+        if (gameMode === 'training') _trainingOnHit((b.dmg || 15) * DPS_SCALE);
         if (_chActive && _chMods.instantDeath) hp = 0;
         _sfxHit();
         showDamage();
@@ -12346,7 +12396,7 @@
       if (!eBHit && _alliesOn()) {
         for (var ai = allies.length-1; ai >= 0; ai--) {
           if (b.mesh.position.distanceTo(allies[ai].position) < 2.5) {
-            allies[ai].userData.hp -= (b.dmg || 15);
+            allies[ai].userData.hp -= (b.dmg || 15) * DPS_SCALE;
             flashAlly(allies[ai]);
             refreshAllyHUD();
             if (allies[ai].userData.hp <= 0) killAlly(ai);
@@ -13426,10 +13476,9 @@
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
-    // Missiles carried: a missile hardpoint holds SWARM_AMMO (12 salvos of 3)
-    var SWARM_AMMO = 36;
+    // Missiles carried: set by the launcher in the MISSILE slot
     var MSL_WARN_R = 1500;           // a tracking missile inside this sets off the warning
-    function capacity() { return _swarmMount() ? SWARM_AMMO : STDM.ammo; }
+    function capacity() { return _chActive && _chMods.noMissiles ? 0 : _mslDef().ammo; }
 
     function reset(keepStory) {
       if (!keepStory) _voice.stop();
@@ -13471,22 +13520,21 @@
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
       var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
       if (p < 0) return;                                     // both pylons reloading
-      // A missile hardpoint swaps the standard missile for its salvo, on the same
-      // two rails: two salvos ready, then each rail reloads
-      var sw = _swarmMount(), salvo = sw ? Math.min(sw.w.count || 3, st.ammo) : 1;
-      st.pylon[p] = STDM.reload; st.side = 1 - p; st.ammo -= salvo;
+      // Two rails: two shots (or salvos) ready, then each rail reloads
+      var D = _mslDef(), salvo = Math.min(D.count || 1, st.ammo);
+      st.pylon[p] = D.reload; st.side = 1 - p; st.ammo -= salvo;
       fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       rt.set(1, 0, 0).applyQuaternion(camera.quaternion);
       var up = tv.set(0, 1, 0).applyQuaternion(camera.quaternion).clone();
       for (var k = 0; k < salvo; k++) {
         var spread = salvo > 1 ? (k / (salvo - 1) - 0.5) : 0;
-        var mesh = createMissileMesh(sw ? sw.w.col : 0xdde6ee); mesh.scale.setScalar(sw ? 1.5 : 1.8);
+        var mesh = createMissileMesh(D.col); mesh.scale.setScalar(D.scale || 1.8);
         mesh.position.copy(camera.position).addScaledVector(rt, (p ? 1.6 : -1.6) + spread * 1.2).addScaledVector(up, -0.9);
         var dir = fwd.clone().applyAxisAngle(up, -spread * 0.16).normalize();
         mesh.quaternion.setFromUnitVectors(_yUp, dir);
         scene.add(mesh);
         st.msls.push({ mesh: mesh, dir: dir, spd: STDM.spd0 + Math.max(0, curThrust), life: STDM.life,
-                       target: st.locked ? st.target : null, smoke: 0, swarm: sw ? sw.w.dmg / 100 : 0 });
+                       target: st.locked ? st.target : null, smoke: 0, D: D });
       }
       _sfxMissile();
       if (Math.random() < 0.25) radio('YOU', pick(['Fox two!', 'Fox two, fox two!', 'Missile away!']));
@@ -13541,7 +13589,7 @@
       mesh.quaternion.setFromUnitVectors(_yUp, dir);
       scene.add(mesh);
       st.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, src: e,
-                      dmg: Math.round((ud.fireDmg || 15) * 2.2) });
+                      dmg: Math.round((ud.fireDmg || 15) * 2.2 * DPS_SCALE) });
       if (st.eMsls.length === 1) radio('OVERWATCH', pick(['Missile, missile! Break!', 'Missile launch — break hard!', 'They fired on you, evade!']), true);
     }
 
@@ -13580,11 +13628,12 @@
       // Player missiles
       for (var i = st.msls.length - 1; i >= 0; i--) {
         var m = st.msls[i];
-        m.life -= dt; m.spd = Math.min(STDM.spdMax, m.spd + STDM.accel * dt);
+        var MD = m.D || _mslDef();
+        m.life -= dt; m.spd = Math.min(MD.spdMax || STDM.spdMax, m.spd + (MD.accel || STDM.accel) * dt);
         var tg = m.target && m.target.parent && enemies.indexOf(m.target) >= 0 ? m.target : null;
         if (m.target && !tg) m.target = null;                         // target died elsewhere: fly on
         if (tg) {
-          var off = steer(m, tg.position, STDM.turn, dt);
+          var off = steer(m, tg.position, MD.turn || STDM.turn, dt);
           if (off > STDM.loseAngle && m.mesh.position.distanceTo(tg.position) > 8) { m.target = null; m.missed = true; }
         }
         m.mesh.position.addScaledVector(m.dir, m.spd * dt);
@@ -13601,15 +13650,27 @@
         }
         if (hit) {
           var ud = hit.userData;
-          // A hit takes a share of the target's hull: 35% (three to kill) for a
-          // standard missile, 40% x part level for each Swarm missile; bosses far less
-          var frac = m.swarm ? 0.40 * m.swarm : 0.35, bossFrac = m.swarm ? 0.010 * m.swarm : 0.015;
-          // (the hull share already scales with the target, so the level damage bonus
-          // doesn't apply on top: it made one missile a kill from level ~10 up)
-          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * bossFrac * _dmgScale() : Math.max(40, (ud.maxHp || 100) * frac) * (_abActive('overdrive') ? 1.35 : 1);
+          // A hit takes a share of the target's hull (MD.frac, already x part level
+          // x DPS_SCALE); bosses far less. The hull share already scales with the
+          // target, so the sector damage bonus doesn't apply on top (it made one
+          // missile a kill from level ~10 up).
+          var od = _abActive('overdrive') ? 1.35 : 1;
+          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * MD.bossFrac * _dmgScale() : Math.max(30, (ud.maxHp || 100) * MD.frac) * od;
           ud.hp -= dmg * _markMul(hit);
           flashShield(hit);
-          explode(m.mesh.position, 0xffa040, 40);
+          if (MD.stun) _stun(hit, MD.stun);
+          if (MD.area) {                                           // splash: 40% to everything else close by
+            for (var sj = 0; sj < enemies.length; sj++) {
+              var se = enemies[sj];
+              if (se === hit || se.position.distanceTo(m.mesh.position) > MD.area) continue;
+              var su = se.userData;
+              su.hp -= (su.isBoss ? (su.maxHp || BOSS_HP) * MD.bossFrac * 0.4 * _dmgScale() : (su.maxHp || 100) * MD.frac * 0.4 * od) * _markMul(se);
+              flashShield(se);
+              if (su.hp <= 0) _pendingKills.push(se);
+            }
+            _pulseFx(m.mesh.position, MD.area, 0xffaa44, 0.4);
+          }
+          explode(m.mesh.position, MD.stun ? 0x88aaff : 0xffa040, MD.area ? 60 : 40);
           scene.remove(m.mesh); st.msls.splice(i, 1);
           if (ud.hp <= 0) { var k = enemies.indexOf(hit); if (k >= 0) killEnemy(k); }
           else callout('HIT', 'hit');
@@ -18387,7 +18448,7 @@
       for (var pi = 0; pi < 2; pi++) {
         var ready = S.pylon[pi] <= 0 && S.ammo > pi;
         ctx.strokeStyle = GREEN; ctx.strokeRect(mx + pi * 16 * s, my + 8 * s, 10 * s, 20 * s);
-        var fill = S.ammo > pi ? 1 - S.pylon[pi] / STDM.reload : 0;
+        var fill = S.ammo > pi ? 1 - S.pylon[pi] / _mslDef().reload : 0;
         ctx.fillStyle = ready ? GREEN : GREEN_DIM;
         ctx.fillRect(mx + pi * 16 * s, my + 8 * s + 20 * s * (1 - fill), 10 * s, 20 * s * fill);
       }

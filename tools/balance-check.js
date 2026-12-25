@@ -49,7 +49,7 @@ const starter = P.compileBuild(SB);
 console.log(`\nstarter build power ${starter.power} (burst ${starter.burst}, sustained ${starter.sustained}, hp ${starter.hp})`);
 const maxed = P.compileBuild(SB, () => P.MAX_PART_LEVEL);
 console.log(`same build fully upgraded: ${maxed.power} (${(maxed.power / starter.power).toFixed(2)}x)`);
-const bad = P.compileBuild({ hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', weapons: ['ionlance', 'swarm'] });
+const bad = P.compileBuild({ hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', weapons: ['ionlance', 'venom'] });
 console.log(`two special weapons rejected: ${bad === null}`);
 
 // Progression cost: buying every legendary, and taking one part to rank 4

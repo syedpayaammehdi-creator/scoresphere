@@ -22,7 +22,7 @@ function cleanBuild(b) {
   if (!b || typeof b !== 'object') return null;
   const id = function (s) { return typeof s === 'string' && ID.test(s) ? s : null; };
   const w = Array.isArray(b.weapons) ? b.weapons.slice(0, 2).map(id) : [];
-  return { hull: id(b.hull), core: id(b.core), wings: id(b.wings), engine: id(b.engine), nose: id(b.nose), weapons: w };
+  return { hull: id(b.hull), core: id(b.core), wings: id(b.wings), engine: id(b.engine), nose: id(b.nose), missile: id(b.missile), weapons: w };
 }
 
 // What a match roster carries per pilot
