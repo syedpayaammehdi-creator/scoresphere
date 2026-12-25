@@ -38,7 +38,7 @@ const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, '.data');
 const store = createStore({ dataDir: DATA_DIR,
   upstashUrl: process.env.UPSTASH_REDIS_REST_URL, upstashToken: process.env.UPSTASH_REDIS_REST_TOKEN });
 
-// Browsers may only open game sockets from these pages: the itch.io player,
+// Browsers may only open game sockets from these pages: the itch.io player, Newgrounds,
 // local development, and anything listed in ALLOWED_ORIGINS (comma-separated).
 // Non-browser clients send no Origin and are still subject to auth + moderation.
 const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(function (o) { return o.trim(); }).filter(Boolean);
@@ -47,7 +47,9 @@ function originAllowed(origin) {
   let host;
   try { host = new URL(origin).hostname; } catch (e) { return false; }
   return host === 'localhost' || host === '127.0.0.1' || /(^|\.)itch\.zone$/.test(host) || /(^|\.)itch\.io$/.test(host) ||
-         /(^|\.)hwcdn\.net$/.test(host) || EXTRA_ORIGINS.indexOf(origin) !== -1;
+         /(^|\.)hwcdn\.net$/.test(host) ||
+         /(^|\.)newgrounds\.com$/.test(host) || /(^|\.)ungrounded\.net$/.test(host) ||   // Newgrounds page + its game iframe host
+         EXTRA_ORIGINS.indexOf(origin) !== -1;
 }
 
 // Admin API token: ADMIN_TOKEN in production (then the admin API is reachable
