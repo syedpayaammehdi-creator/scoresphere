@@ -620,14 +620,15 @@
   var CAMPAIGN_MAX = 200;
 
   var TIER_DATA = [
-    { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600 },
-    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, hp:0.55, backup:2 },   // were far too spongy; radio for 2 wingmen when critical
-    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc, backup:2 },
-    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff, backup:2 },
-    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff, backup:3 },
-    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff, backup:3 },
-    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044, backup:3 },
-    { maxLvl:199, name:'OMEGA ELITE',    col:0xddaa00, emit:0x443300, fireCol:0xffee00, backup:3 },
+    // kind: the sector's ship type (SECTOR_KINDS). backup: wingmen radioed in when the duel goes badly
+    { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600, kind:'mixed' },
+    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, kind:'striker',  backup:2 },
+    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc, kind:'agile',    backup:2 },
+    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff, kind:'armoured', backup:2 },
+    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff, kind:'agile',    backup:3 },
+    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff, kind:'striker',  backup:3 },
+    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044, kind:'armoured', backup:3 },
+    { maxLvl:199, name:'OMEGA ELITE',    col:0xddaa00, emit:0x443300, fireCol:0xffee00, kind:'elite',    backup:3 },
   ];
 
   function getTier(lvl) {
@@ -677,10 +678,49 @@
     { id: 'rockets', name: 'ROCKETS',     spd: 0.7, dmg: 2.0, int: 2.2, homing: 0.012, scale: 2.6, col: 0xff8a3a, burst: 0.5 },
     { id: 'burst',   name: 'BURST LASER', spd: 1.5, dmg: 0.8, int: 0.55, burst: 1.6, col: 0xff4aa0 },
   ];
+  // ── Each sector flies one kind of ship ─────────────────────────────────────
+  // Hull, firepower and speed are set per SECTOR (TIER_DATA), not per fight:
+  // AGILE sectors are fast, slippery and fragile, ARMOURED ones are bullet
+  // sponges that never break off, STRIKERS hit very hard from range but fold
+  // quickly. Each fight's pilot style and gun are picked from what suits its
+  // sector, and `ai` is folded into the style the AI flies by (_ai: evade/react/
+  // turn/aim multiply; noBreak / noRetreat / aggr set).
+  var SECTOR_KINDS = {
+    mixed:   { name: 'MIXED',    hp: 1.00, dmg: 1.00, spd: 1.00, fireInt: 1.00, ai: {},
+               styles: ['brawler', 'sniper', 'raider', 'ace', 'stalker', 'tank'], guns: ['twin', 'gatling', 'scatter', 'rail', 'plasma', 'rockets', 'burst'] },
+    agile:   { name: 'AGILE',    hp: 0.60, dmg: 0.90, spd: 1.30, fireInt: 0.90, ai: { evade: 1.8, react: 0.7, turn: 1.35, retreatAggr: 0.7 },
+               styles: ['ace', 'raider', 'stalker'], guns: ['twin', 'gatling', 'burst', 'scatter'] },
+    armoured:{ name: 'ARMOURED', hp: 1.55, dmg: 0.85, spd: 0.82, fireInt: 1.00, ai: { evade: 0.35, turn: 0.85, noBreak: true, noRetreat: true, aggr: 0.9 },
+               styles: ['tank', 'brawler'], guns: ['gatling', 'scatter', 'plasma', 'twin'] },
+    striker: { name: 'STRIKER',  hp: 0.78, dmg: 1.45, spd: 1.00, fireInt: 1.10, ai: { aim: 0.7, evade: 0.9 },
+               styles: ['sniper', 'raider', 'brawler'], guns: ['rail', 'plasma', 'rockets', 'burst'] },
+    elite:   { name: 'ELITE',    hp: 1.15, dmg: 1.15, spd: 1.10, fireInt: 0.95, ai: { evade: 1.3, react: 0.85, turn: 1.15 },
+               styles: ['ace', 'sniper', 'stalker', 'brawler', 'tank', 'raider'], guns: ['rail', 'plasma', 'rockets', 'burst', 'gatling', 'scatter'] },
+  };
+  var KIND_TALK = { MIXED: '', AGILE: ' Light and fast: it won\'t take many hits, if you can land them.', ARMOURED: ' Heavy armour: it will soak a lot and it won\'t run.',
+                    STRIKER: ' Big guns, thin skin: don\'t sit in its sights.', ELITE: ' The best they have.' };
+  function _sectorKind(lvl) { return SECTOR_KINDS[getTier(lvl).kind] || SECTOR_KINDS.mixed; }
+  var _STYLE_BY_ID = {}, _GUN_BY_ID = {};
+  FIGHT_STYLES.forEach(function(s) { _STYLE_BY_ID[s.id] = s; });
+  FIGHT_GUNS.forEach(function(g) { _GUN_BY_ID[g.id] = g; });
+  var _fidCache = {};
   function _fightId(lvl) {
-    var k = lvl - 1;
-    return { style: FIGHT_STYLES[(k + 2 * Math.floor(k / 6)) % FIGHT_STYLES.length],
-             gun: FIGHT_GUNS[(k * 3 + Math.floor(k / 7)) % FIGHT_GUNS.length] };
+    if (_fidCache[lvl]) return _fidCache[lvl];
+    var K = _sectorKind(lvl), k = lvl - 1, n = K.styles.length, m = K.guns.length;
+    var si = (k + Math.floor(k / n)) % n, gi = (k * 3 + Math.floor(k / 7)) % m;
+    // never the same pilot or gun two fights running (also across a sector change)
+    var prev = lvl > 1 ? _fightId(lvl - 1) : null;
+    if (prev && _STYLE_BY_ID[K.styles[si]] === prev.base) si = (si + 1) % n;
+    if (prev && _GUN_BY_ID[K.guns[gi]] === prev.gun) gi = (gi + 1) % m;
+    var base = _STYLE_BY_ID[K.styles[si]], st = { kind: K.name };
+    for (var key in base) st[key] = base[key];
+    var a = K.ai;
+    ['evade', 'react', 'turn', 'aim'].forEach(function(f) { if (a[f]) st[f] = (st[f] || 1) * a[f]; });
+    if (a.noBreak) st.noBreak = true;
+    if (a.noRetreat) st.noRetreat = true;
+    if (a.retreatAggr) st.retreatAggr = a.retreatAggr;
+    if (a.aggr != null) st.aggr = Math.max(st.aggr || 0, a.aggr);
+    return (_fidCache[lvl] = { style: st, base: base, gun: _GUN_BY_ID[K.guns[gi]], kind: K });
   }
 
   function getLevelConfig(lvl) {
@@ -688,7 +728,6 @@
     var t, hp, speed, fireInt, fireDmg, fireSpd, fireSpread, reward;
     if (lvl <= 99) {
       t          = (lvl - 1) / 98;
-      hp         = Math.floor(650 + lvl * 25 + lvl * lvl * 1.2);
       speed      = 7 + t * 20;
       fireInt    = Math.max(0.38, 2.6 - t * 2.22);
       fireDmg    = Math.floor(14 + t * 46);
@@ -697,7 +736,6 @@
       reward     = 600 + lvl * 110;
     } else {
       t          = (lvl - 99) / 100;  // 0 at lvl 100, 1 at lvl 199
-      hp         = Math.floor(15000 + t * 55000);   // 15k → 70k (sized for balanced builds)
       speed      = 18 + t * 10;                     // 18 → 28
       fireInt    = Math.max(0.45, 0.80 - t * 0.35); // 0.80 → 0.45
       fireDmg    = Math.floor(62 + t * 68);          // 62 → 130
@@ -708,16 +746,21 @@
     // Dec 2026: the campaign was too easy. Tougher, faster-firing, more
     // accurate enemies across the board
     // Dec 2026: hunters were made thicker (x2.1), pulled back to x1.5, then settled at x1.8
-    hp = Math.round(hp * 1.8); fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
-    hp = Math.round(hp * (tier.hp || 1));
-    var fid = _fightId(lvl);
-    hp = Math.round(hp * (fid.style.hp || 1)); speed *= fid.style.spd || 1;
+    fireDmg = Math.round(fireDmg * 1.3); fireInt *= 0.82; fireSpread *= 0.75; speed *= 1.1;
+    // Hull keeps pace with your damage (8% a level, see _dmgScale) plus 60% over
+    // the whole campaign, so a fight takes about as long at level 150 as at 15.
+    // (It used to grow ~100x against your ~17x: every ship got spongier.)
+    hp = 1000 * (1 + 0.08 * (lvl - 1)) * (1 + 0.6 * (lvl - 1) / 198);
+    var fid = _fightId(lvl), K = fid.kind;
+    hp = Math.round(hp * K.hp * Math.sqrt(fid.style.hp || 1));   // a juggernaut in an armoured sector doesn't stack the full 1.6 on top
+    fireDmg = Math.round(fireDmg * K.dmg); fireInt *= K.fireInt;
+    speed *= K.spd * (fid.style.spd || 1);
     return {
       style: fid.style, gun: fid.gun,
       count: 1, hp: hp, speed: speed, fireInt: fireInt,
       fireDmg: fireDmg, fireSpd: fireSpd, fireSpread: fireSpread,
       reward: reward, col: tier.col, emit: tier.emit,
-      fireCol: tier.fireCol, tierName: tier.name,
+      fireCol: tier.fireCol, tierName: tier.name, kind: K.name,
     };
   }
 
@@ -5324,7 +5367,7 @@
     spawnQ = 5; spawnCd = 0.4; spawnInt = 0.5;
     _pvp.begin();            // online: real players take their slots; AI fills the rest
     var _tier = _teamTier();
-    showWaveMsg(_map.name + '  ·  ' + (_map.biome.title || '') + '  ·  TIER ' + _tier);
+    showWaveMsg(_map.name + (_map.biome.title ? '  ·  ' + _map.biome.title : ''));
     if (_map.biome.brief) setTimeout(function() { if (gameMode === 'team' && _planet) _acx.radio('OVERWATCH', _map.biome.brief); }, 2600);
     allyHudEl.style.display = 'flex';
     teamMatchHudEl.style.display = 'flex';
@@ -6142,7 +6185,7 @@
     if (!foe) { foe = document.createElement('div'); foe.id = 'lore-foe'; var ch = document.getElementById('lore-chapter'); ch.parentNode.insertBefore(foe, ch.nextSibling); }
     if (lvl < CAMPAIGN_MAX) {
       var fid = _fightId(lvl);
-      foe.innerHTML = 'OPPONENT: <b>' + fid.style.name + '</b> · ' + fid.style.desc + ' · <b>' + fid.gun.name + '</b>';
+      foe.innerHTML = 'OPPONENT: <b>' + fid.kind.name + ' ' + fid.style.name + '</b> · ' + fid.style.desc + ' · <b>' + fid.gun.name + '</b>';
       foe.style.display = '';
     } else foe.style.display = 'none';
     document.getElementById('lore-title').textContent     = lore.title;
@@ -9637,7 +9680,7 @@
         evadeCd: 0, jink: new THREE.Vector3(), jinkT: 0, extDir: new THREE.Vector3(), err: new THREE.Vector3(),
         retreated: false, name: ud.voiceName || CALLSIGNS[Math.floor(Math.random() * CALLSIGNS.length)]
       };
-      if (st) { if (st.aggr != null) made.aggr = st.aggr; if (st.react) made.react *= st.react; if (st.id === 'tank') made.turn *= 0.8; if (st.id === 'ace') made.turn *= 1.15; }
+      if (st) { if (st.aggr != null) made.aggr = st.aggr; if (st.react) made.react *= st.react; if (st.id === 'tank') made.turn *= 0.8; if (st.id === 'ace') made.turn *= 1.15; if (st.turn) made.turn *= st.turn; }
       return made;
     }
     function chatter(ai, lines) {
@@ -9679,7 +9722,8 @@
       ai.chased = onSix ? ai.chased + dt : Math.max(0, ai.chased - dt * 2);
       // Break turn: hard into the attacker, slowing to make them overshoot;
       // if they hang on, reverse the turn (scissors)
-      if (o.threat && ai.state !== 'break' && ai.state !== 'evade' && ai.chased >= ai.react * 0.8 && !o.missile) {
+      // (armoured ships don't break: they soak it and keep shooting)
+      if (o.threat && !st.noBreak && ai.state !== 'break' && ai.state !== 'evade' && ai.chased >= ai.react * 0.8 && !o.missile) {
         tD.crossVectors(ai.fwd, UP); if (tD.lengthSq() < 1e-6) tD.set(1, 0, 0);
         tD.normalize();
         ai.side = tD.dot(o.threat.fwd) > 0 ? -1 : 1;          // turn across the attacker's nose, not with it
@@ -9690,7 +9734,7 @@
       var danger = ((hit || sighted) && !onSix) || o.missile;
       ai.alarm = danger ? ai.alarm + dt : 0;
       if (ai.state !== 'evade' && ai.state !== 'break' && ai.evadeCd <= 0 && ai.alarm >= ai.react &&
-          (o.missile || Math.random() < (0.28 + ai.skill * 0.47) * (st.evade || 1))) {
+          (o.missile || (!st.noBreak && Math.random() < (0.28 + ai.skill * 0.47) * (st.evade || 1)))) {
         ai.evadeCd = (3.0 + (1 - ai.skill) * 2.4) / (st.evade || 1);
         if (!o.missile && o.threat) {
           // Guns on it: break across the shooter's nose (missiles still get random jinks)
@@ -9703,7 +9747,7 @@
         }
         chatter(ai, BREAK_LINES);
       }
-      if (!ai.retreated && !onSix && ud.maxHp && ud.hp / ud.maxHp < 0.25 && ai.aggr < 0.45 && ai.state === 'attack') {
+      if (!ai.retreated && !st.noRetreat && !onSix && ud.maxHp && ud.hp / ud.maxHp < 0.25 && ai.aggr < (st.retreatAggr || 0.45) && ai.state === 'attack') {
         ai.retreated = true; setState(ai, 'retreat', 3 + Math.random() * 2.5);
         chatter(ai, HURT_LINES);
       }
@@ -10041,8 +10085,8 @@
       (function(st, gn) {
         setTimeout(function() {
           if (gameState !== 'playing' || gameMode !== 'campaign' || campaignLevel !== lvl) return;
-          _acx.callout(st.name + ' · ' + gn.name, 'kill');
-          _acx.radio('OVERWATCH', 'Bandit profile: ' + st.name.toLowerCase() + ', ' + st.desc + '. Packing ' + gn.name.toLowerCase() + '.', true);
+          _acx.callout(st.kind + ' ' + st.name + ' · ' + gn.name, 'kill');
+          _acx.radio('OVERWATCH', 'Bandit profile: ' + st.name.toLowerCase() + ', ' + st.desc + '. Packing ' + gn.name.toLowerCase() + '.' + (KIND_TALK[st.kind] || ''), true);
         }, 1500);
       }(levelCfg.style, levelCfg.gun));
     }
@@ -11520,7 +11564,7 @@
     }
     function guardCfg() {
       var c = getLevelConfig(196), fit = _shipFit();
-      c.hp = Math.round(c.hp * 0.55 * fit.hp); c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
+      c.hp = Math.round(c.hp * 0.9 * fit.hp);    // (x0.55 of the old, much spongier curve) c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
       c.col = 0xaa1a10; c.emit = 0x330000; c.fireCol = 0xff4a1a; c.tierName = 'SYNDICATE GUARD';
       return c;
     }
