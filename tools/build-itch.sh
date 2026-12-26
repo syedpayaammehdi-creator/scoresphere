@@ -29,11 +29,10 @@ fs.writeFileSync(f, out);
 EOF
 node --check "$STAGE/game.js"
 cp -R "$ROOT/lib" "$ROOT/fonts" "$ROOT/sounds" "$ROOT/js" "$STAGE/"
-# Soundtrack: Punch Deck, CC BY 4.0 (audio is kept out of git; the game runs fine without it)
-cp "$ROOT/MUSIC-CREDITS.md" "$STAGE/"
-if ls "$ROOT"/music/*.m4a "$ROOT"/music/*.mp3 >/dev/null 2>&1; then
+# Soundtrack: original, rendered by tools/make-music.js (audio is kept out of git; the game runs fine without it)
+if ls "$ROOT"/music/*.m4a >/dev/null 2>&1; then
   mkdir -p "$STAGE/music"
-  for f in "$ROOT"/music/*.m4a "$ROOT"/music/*.mp3; do [ -f "$f" ] && cp "$f" "$STAGE/music/"; done
+  for f in "$ROOT"/music/*.m4a; do [ -f "$f" ] && cp "$f" "$STAGE/music/"; done
 else
   echo "note: no music/ audio found -- building without music" >&2
 fi

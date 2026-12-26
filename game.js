@@ -2380,29 +2380,31 @@
     return { say: say, stop: stop, key: key, log: function() { return log.slice(); }, available: function() { return ok; } };
   })();
 
-  // ── Music: Punch Deck (CC BY 4.0, credited on screen) ─────────────────────
-  // All tracks by Punch Deck, licensed under Creative Commons Attribution 4.0
-  // (https://creativecommons.org/licenses/by/4.0/), which allows commercial use
-  // with credit. Each track's credit + source link shows in the now-playing box.
-  // Playlists follow what you're doing: menus, exploring, dogfights, level 200.
-  // Switching fades out, swaps, fades back in.
+  // ── Music: the original soundtrack ─────────────────────────────────────────
+  // Every track is original, composed and rendered by tools/make-music.js
+  // (dubstep for the game, chiptune for the arcade) into plain AAC files, so
+  // playing it costs nothing but a normal <audio> element.
+  // Playlists follow what you're doing: menus, exploring, dogfights, level 200,
+  // the arcade. Switching fades out, swaps, fades back in.
   // Browsers only allow audio after a click/tap/key, so it starts on the first one.
-  var MUSIC_ARTIST = { name: 'Punch Deck', youtube: 'https://www.youtube.com/c/PunchDeck', bandcamp: 'https://punchdeck.bandcamp.com' };
-  var MUSIC_LICENSE = { name: 'CC BY 4.0', url: 'https://creativecommons.org/licenses/by/4.0/' };
-  // [file, title, playlists, source]
+  var MUSIC_ARTIST = { name: 'Original Soundtrack' };
+  // [file, title, playlists]  (keep in sync with tools/make-music.js)
   var MUSIC_TRACKS = [
-    ['pattern-recognition.m4a', 'Pattern Recognition', ['menu', 'fight'],    'https://punchdeck.bandcamp.com/track/pattern-recognition'],
-    ['maximalism.mp3',          'Maximalism',          ['menu', 'explore'], 'https://punchdeck.bandcamp.com/track/maximalism'],
-    ['blue-hour.m4a',           'Blue Hour',           ['explore'],         'https://punchdeck.bandcamp.com/track/blue-hour'],
-    ['flash-point.m4a',         'Flash Point',         ['fight'],           'https://punchdeck.bandcamp.com/track/flash-point'],
-    ['redline.mp3',             'Redline',             ['fight', 'boss'],   'https://punchdeck.bandcamp.com/track/redline'],
+    ['aegis-ops-theme.m4a', 'Aegis Ops (Main Theme)', ['menu']],
+    ['halvard-reach.m4a',   'Halvard Reach',          ['menu', 'explore']],
+    ['kepler-drift.m4a',    'Kepler Drift',           ['explore']],
+    ['breach-point.m4a',    'Breach Point',           ['fight']],
+    ['gunline.m4a',         'Gunline',                ['fight']],
+    ['dreadnought.m4a',     'Dreadnought',            ['boss', 'fight']],
+    ['insert-coin.m4a',     'Insert Coin',            ['arcade']],
+    ['pixel-barrage.m4a',   'Pixel Barrage',          ['arcade']],
   ];
   var _music = (function() {
     var VOL = 0.38, VOL_GAME = 0.28;
     var LISTS = {};
     // each playlist is the tracks tagged with its role; an empty one plays everything
     function buildLists() {
-      ['menu', 'explore', 'boss', 'fight'].forEach(function(r) {
+      ['menu', 'explore', 'boss', 'fight', 'arcade'].forEach(function(r) {
         var L = [];
         MUSIC_TRACKS.forEach(function(t, i) { if ((t[2] || []).indexOf(r) >= 0) L.push(i); });
         LISTS[r] = L.length ? L : MUSIC_TRACKS.map(function(t, i) { return i; });
@@ -2418,7 +2420,7 @@
     // Which playlist fits right now (null = silence)
     function want() {
       if (!enabled()) return null;
-      if (gameState === 'arcade') return null;                // the arcade has no music: fade out
+      if (gameState === 'arcade') return 'arcade';            // the arcade plays the chiptune tracks
       if (gameState === 'home' || gameState === 'menu') return 'menu';
       if (!INGAME[gameState]) return list;                    // other screens: keep what's on
       if (gameMode === 'campaign' && campaignLevel === CAMPAIGN_MAX) return 'boss';
@@ -2457,11 +2459,10 @@
       var t = cur();
       nowEl.textContent = t && !musicOff() && !ssIsMuted() ? '\u266a ' + t[1] + ' \u2014 ' + MUSIC_ARTIST.name : '';
     }
-    // The now-playing box: track, artist and the full licence credit with links
+    // The now-playing box: track title
     function fillBox(t) {
       if (!box || !t) return;
       box.querySelector('.np-title').textContent = t[1];
-      var src = box.querySelector('.np-src'); src.href = t[3]; src.textContent = '\u201c' + t[1] + '\u201d';
     }
     // On touch screens during a match it's a slim, untouchable banner at the top,
     // clear of the sticks and fire buttons; the full box with links is on the menus
@@ -2485,9 +2486,7 @@
       box.querySelector('.np-x').addEventListener('click', function(e) { e.stopPropagation(); hideBox(); });
       box.addEventListener('mouseenter', function() { if (box.classList.contains('show')) boxT = Infinity; });
       var all = box.querySelector('.np-all');
-      all.innerHTML = MUSIC_TRACKS.map(function(t) {
-        return '<li><a href="' + t[3] + '" target="_blank" rel="noopener noreferrer">\u201c' + t[1] + '\u201d</a> by ' + MUSIC_ARTIST.name + '</li>';
-      }).join('');
+      if (all) all.innerHTML = MUSIC_TRACKS.map(function(t) { return '<li>\u201c' + t[1] + '\u201d</li>'; }).join('');
     }
     if (nowEl) nowEl.addEventListener('click', function() { if (box && box.classList.contains('show') && boxT === Infinity) hideBox(); else showBox(0); });
     function refreshBtn() { if (btn) btn.textContent = musicOff() ? 'Music: off' : 'Music: on'; label(); }
