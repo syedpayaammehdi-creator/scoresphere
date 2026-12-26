@@ -2396,6 +2396,7 @@
     ['breach-point.m4a',    'Breach Point',           ['fight']],
     ['gunline.m4a',         'Gunline',                ['fight']],
     ['dreadnought.m4a',     'Dreadnought',            ['boss', 'fight']],
+    ['iron-bastion.m4a',    'Iron Bastion',           ['boss', 'fight']],
     ['insert-coin.m4a',     'Insert Coin',            ['arcade']],
     ['pixel-barrage.m4a',   'Pixel Barrage',          ['arcade']],
   ];
