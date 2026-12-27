@@ -622,12 +622,12 @@
   var TIER_DATA = [
     // kind: the sector's ship type (SECTOR_KINDS). backup: wingmen radioed in when the duel goes badly
     { maxLvl:25,  name:'CORSAIR',        col:0xcc1111, emit:0x440000, fireCol:0xff6600, kind:'mixed' },
-    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, kind:'striker',  backup:2 },
-    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc, kind:'agile',    backup:2 },
-    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff, kind:'armoured', backup:2 },
-    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff, kind:'agile',    backup:3 },
-    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff, kind:'striker',  backup:3 },
-    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044, kind:'armoured', backup:3 },
+    { maxLvl:50,  name:'MARAUDER',       col:0xcc6600, emit:0x441800, fireCol:0xffaa00, kind:'armoured', backup:2 },
+    { maxLvl:75,  name:'ELITE HUNTER',   col:0x880088, emit:0x220022, fireCol:0xcc00cc, kind:'hunter',   backup:2 },
+    { maxLvl:99,  name:'APEX HUNTER',    col:0x0077cc, emit:0x001833, fireCol:0x00ccff, kind:'ace',      backup:2 },
+    { maxLvl:124, name:'SHADOW BLADE',   col:0x111133, emit:0x000022, fireCol:0x6600ff, kind:'blade',    backup:3 },
+    { maxLvl:149, name:'PHANTOM ELITE',  col:0xaaaaaa, emit:0x333333, fireCol:0xffffff, kind:'agile',    backup:3 },
+    { maxLvl:174, name:'VOID REAPER',    col:0x000000, emit:0x110000, fireCol:0xff0044, kind:'colossus', backup:3 },
     { maxLvl:199, name:'OMEGA ELITE',    col:0xddaa00, emit:0x443300, fireCol:0xffee00, kind:'elite',    backup:3 },
   ];
 
@@ -678,27 +678,40 @@
     { id: 'rockets', name: 'ROCKETS',     spd: 0.7, dmg: 2.0, int: 2.2, homing: 0.012, scale: 2.6, col: 0xff8a3a, burst: 0.5 },
     { id: 'burst',   name: 'BURST LASER', spd: 1.5, dmg: 0.8, int: 0.55, burst: 1.6, col: 0xff4aa0 },
   ];
-  // ── Each sector flies one kind of ship ─────────────────────────────────────
-  // Hull, firepower and speed are set per SECTOR (TIER_DATA), not per fight:
-  // AGILE sectors are fast, slippery and fragile, ARMOURED ones are bullet
-  // sponges that never break off, STRIKERS hit very hard from range but fold
-  // quickly. Each fight's pilot style and gun are picked from what suits its
-  // sector, and `ai` is folded into the style the AI flies by (_ai: evade/react/
-  // turn/aim multiply; noBreak / noRetreat / aggr set).
+  // ── Each sector flies one kind of ship, as the lore describes it ──────────
+  // Hull, firepower, speed and SIZE are set per SECTOR (TIER_DATA), not per
+  // fight: Corsairs are middling at everything; Marauders are bigger, slower
+  // and armoured ("they don't dodge, they soak"); Elite Hunters are patient
+  // and test you; Apex Hunters are the Syndicate's aces; Shadow Blades are
+  // small unmanned flankers; Phantom Elites are agile; Void Reapers are huge,
+  // ancient and nearly unkillable; Omegas waste no shot. Each fight's pilot
+  // style and gun are picked from what suits its sector, and `ai` is folded
+  // into the style the AI flies by (_ai: evade/react/turn/aim multiply;
+  // noBreak / noRetreat / aggr set). size scales the model and its hitbox.
   var SECTOR_KINDS = {
-    mixed:   { name: 'MIXED',    hp: 1.00, dmg: 1.00, spd: 1.00, fireInt: 1.00, ai: {},
+    mixed:   { name: 'MIXED',    hp: 1.00, dmg: 1.00, spd: 1.00, fireInt: 1.00, size: 1.0, ai: {},
                styles: ['brawler', 'sniper', 'raider', 'ace', 'stalker', 'tank'], guns: ['twin', 'gatling', 'scatter', 'rail', 'plasma', 'rockets', 'burst'] },
-    agile:   { name: 'AGILE',    hp: 0.60, dmg: 0.90, spd: 1.30, fireInt: 0.90, ai: { evade: 1.8, react: 0.7, turn: 1.35, retreatAggr: 0.7 },
-               styles: ['ace', 'raider', 'stalker'], guns: ['twin', 'gatling', 'burst', 'scatter'] },
-    armoured:{ name: 'ARMOURED', hp: 1.55, dmg: 0.85, spd: 0.82, fireInt: 1.00, ai: { evade: 0.35, turn: 0.85, noBreak: true, noRetreat: true, aggr: 0.9 },
+    armoured:{ name: 'ARMOURED', hp: 1.60, dmg: 0.85, spd: 0.80, fireInt: 1.00, size: 1.3, ai: { evade: 0.35, turn: 0.85, noBreak: true, noRetreat: true, aggr: 0.9 },
                styles: ['tank', 'brawler'], guns: ['gatling', 'scatter', 'plasma', 'twin'] },
-    striker: { name: 'STRIKER',  hp: 0.78, dmg: 1.45, spd: 1.00, fireInt: 1.10, ai: { aim: 0.7, evade: 0.9 },
+    hunter:  { name: 'HUNTER',   hp: 0.95, dmg: 1.05, spd: 1.05, fireInt: 1.00, size: 1.0, ai: { evade: 1.2, react: 0.85, aim: 0.85 },
+               styles: ['sniper', 'stalker', 'ace'], guns: ['rail', 'burst', 'twin', 'rockets'] },
+    ace:     { name: 'ACE',      hp: 1.00, dmg: 1.15, spd: 1.12, fireInt: 0.95, size: 1.0, ai: { evade: 1.6, react: 0.75, turn: 1.25, aim: 0.85 },
+               styles: ['ace', 'stalker', 'brawler', 'sniper'], guns: ['burst', 'rail', 'gatling', 'plasma'] },
+    blade:   { name: 'BLADE',    hp: 0.65, dmg: 1.00, spd: 1.30, fireInt: 0.90, size: 0.8, ai: { evade: 1.5, react: 0.75, turn: 1.4, retreatAggr: 0.7 },
+               styles: ['stalker', 'raider'], guns: ['twin', 'gatling', 'burst'] },
+    agile:   { name: 'AGILE',    hp: 0.60, dmg: 0.90, spd: 1.30, fireInt: 0.90, size: 1.0, ai: { evade: 1.8, react: 0.7, turn: 1.35, retreatAggr: 0.7 },
+               styles: ['ace', 'raider', 'stalker'], guns: ['twin', 'gatling', 'burst', 'scatter'] },
+    colossus:{ name: 'COLOSSUS', hp: 2.30, dmg: 1.25, spd: 0.62, fireInt: 1.15, size: 2.6, ai: { evade: 0.15, turn: 0.6, noBreak: true, noRetreat: true, aggr: 0.85 },
+               styles: ['tank', 'sniper'], guns: ['plasma', 'rail', 'rockets', 'gatling'] },
+    striker: { name: 'STRIKER',  hp: 0.78, dmg: 1.45, spd: 1.00, fireInt: 1.10, size: 1.0, ai: { aim: 0.7, evade: 0.9 },
                styles: ['sniper', 'raider', 'brawler'], guns: ['rail', 'plasma', 'rockets', 'burst'] },
-    elite:   { name: 'ELITE',    hp: 1.15, dmg: 1.15, spd: 1.10, fireInt: 0.95, ai: { evade: 1.3, react: 0.85, turn: 1.15 },
+    elite:   { name: 'ELITE',    hp: 1.15, dmg: 1.20, spd: 1.10, fireInt: 0.95, size: 1.0, ai: { evade: 1.3, react: 0.85, turn: 1.15, aim: 0.75 },
                styles: ['ace', 'sniper', 'stalker', 'brawler', 'tank', 'raider'], guns: ['rail', 'plasma', 'rockets', 'burst', 'gatling', 'scatter'] },
   };
-  var KIND_TALK = { MIXED: '', AGILE: ' Light and fast: it won\'t take many hits, if you can land them.', ARMOURED: ' Heavy armour: it will soak a lot and it won\'t run.',
-                    STRIKER: ' Big guns, thin skin: don\'t sit in its sights.', ELITE: ' The best they have.' };
+  var KIND_TALK = { MIXED: '', AGILE: ' Light and fast: it won\'t take many hits, if you can land them.', ARMOURED: ' Big and heavily armoured: it will soak a lot and it won\'t run.',
+                    HUNTER: ' A patient one: it will test you before it commits.', ACE: ' One of their aces: quick, sharp, hard to pin down.',
+                    BLADE: ' Small, fast and unmanned: it comes from your blind spot.', COLOSSUS: ' It\'s enormous. Its armour was built for wars nobody remembers. Hit it and keep hitting it.',
+                    STRIKER: ' Big guns, thin skin: don\'t sit in its sights.', ELITE: ' The best they have. Every shot it takes means something.' };
   function _sectorKind(lvl) { return SECTOR_KINDS[getTier(lvl).kind] || SECTOR_KINDS.mixed; }
   var _STYLE_BY_ID = {}, _GUN_BY_ID = {};
   FIGHT_STYLES.forEach(function(s) { _STYLE_BY_ID[s.id] = s; });
@@ -760,7 +773,7 @@
       count: 1, hp: hp, speed: speed, fireInt: fireInt,
       fireDmg: fireDmg, fireSpd: fireSpd, fireSpread: fireSpread,
       reward: reward, col: tier.col, emit: tier.emit,
-      fireCol: tier.fireCol, tierName: tier.name, kind: K.name,
+      fireCol: tier.fireCol, tierName: tier.name, kind: K.name, size: K.size || 1,
     };
   }
 
@@ -2516,7 +2529,7 @@
     refreshBtn();
     setInterval(tick, 100);
     return { label: label, state: function() { return { unlocked: unlocked, playing: !!el && !el.paused, src: el && el.src, vol: vol, fails: fails, list: list, pending: pending, track: pos >= 0 && order.length ? MUSIC_TRACKS[order[pos]][1] : null, box: !!box && box.classList.contains('show') }; },
-             skip: function() { if (el) next(); } };
+             skip: function() { if (el) next(); }, element: function() { return el; } };
   }());
 
   // ── Main menu: one selected entry (hover or arrow keys), description below ──
@@ -7902,13 +7915,14 @@
     var engCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
     var shipType;
     if (_role) shipType = (_role.role === 'SNIPER' || _role.role === 'SKIRMISH') ? 'interceptor' : 'striker';
-    else if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|VOID/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
+    else if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|PHANTOM/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
     else shipType = Math.random() < 0.5 ? 'interceptor' : 'striker';
-    var model = buildEnemyShip(shipType, engCol, _role && _role.role === 'TANK' ? 1.25 : 1);
+    var _eSize = (!_role && levelCfg && levelCfg.size) || 1;   // campaign sectors: Marauders bigger, Void Reapers huge, Blades small
+    var model = buildEnemyShip(shipType, engCol, (_role && _role.role === 'TANK' ? 1.25 : 1) * _eSize);
     g.add(model.group);
     var eng = model.eng;
 
-    var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
+    var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2 * _eSize, 12, 10),
       new THREE.MeshBasicMaterial({ color: eCol, transparent: true, opacity: 0 }));
     g.add(shield);
 
@@ -7938,7 +7952,7 @@
     var _fid = (_campFight() && levelCfg && levelCfg.style) ? levelCfg : null;
     g.userData = {
       style: _fid ? _fid.style : null, gun: _fid ? _fid.gun : null,
-      role: _role ? _role.role : null, shipType: shipType,
+      role: _role ? _role.role : null, shipType: shipType, size: _eSize,
       hp: eHp, maxHp: eHp, state: 'approach',
       strafeDir: randVec(), strafeT: 1.5 + Math.random() * 2,
       fireCd: 1 + Math.random() * 1.5, fireInt: eFireI,
@@ -9394,7 +9408,7 @@
         if (e.userData.hp <= 0) { killEnemy(j); j = Math.min(j, enemies.length - 1); }
         continue;
       }
-      var eR = 2.5 + beamR;
+      var eR = 2.5 * (e.userData.size || 1) + beamR;
       if (perpSq > eR * eR) continue;
       e.userData.hp -= dmgPerTick * _dmgScale();
       flashShield(e);
@@ -9798,7 +9812,7 @@
           tD.crossVectors(toT, UP); if (tD.lengthSq() > 1e-6) ai.extDir.addScaledVector(tD.normalize(), (Math.random() < 0.5 ? -1 : 1) * 0.7);
           ai.extDir.normalize();
           setState(ai, 'extend', 2.2 + Math.random() * 1.2);
-        } else if (closing && dist < (st.close || 24 + (1 - ai.aggr) * 22) * 0.5) {
+        } else if (closing && dist < (st.close || 24 + (1 - ai.aggr) * 22) * 0.5 * Math.max(1, ud.size || 1)) {
           // Only break off to avoid a collision; otherwise keep turning and fighting
           ai.extDir.copy(ai.fwd).addScaledVector(UP, (Math.random() - 0.5) * 0.6);
           ai.extDir.x += (Math.random() - 0.5) * 0.8; ai.extDir.z += (Math.random() - 0.5) * 0.8;
@@ -12444,7 +12458,7 @@
       var bHit = false;
       var _bStepLen = b.spd * dt; // distance bullet travelled this frame
       for (var j = enemies.length-1; j >= 0; j--) {
-        var hitR = b.hitR || (b.isMissile ? 4.5 : 2.4);
+        var hitR = (b.hitR || (b.isMissile ? 4.5 : 2.4)) * (enemies[j].userData.size || 1);
         if (b.lastBounce === enemies[j] && b.bounceT > 0) continue;
         // Swept-sphere: for fast bullets reconstruct prev position and test
         // closest point on the travel segment to avoid tunnelling
@@ -12748,6 +12762,18 @@
     if (bossRef && bossRef.userData.hitBoxes && _bossPushOut(bossRef, camera.position, 3)) {
       flight.vel.multiplyScalar(0.3);                     // scraping the hull
       if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25 * ramMult); }
+    }
+    // Huge ships (Void Reapers) are solid: you scrape off their hull instead of flying through
+    for (var _hs = 0; _hs < enemies.length; _hs++) {
+      var _he = enemies[_hs], _hz = _he.userData.size || 1;
+      if (_hz < 1.5 || _he.userData.hitBoxes || _he.userData.downed) continue;
+      _tempV.subVectors(camera.position, _he.position);
+      var _hd = _tempV.length(), _hrr = 3.6 * _hz;
+      if (_hd < _hrr && _hd > 0.01) {
+        _tempV.multiplyScalar(1 / _hd); camera.position.addScaledVector(_tempV, _hrr - _hd);
+        var _hin = flight.vel.dot(_tempV); if (_hin < 0) flight.vel.addScaledVector(_tempV, -_hin * 1.3);
+        if (_crashCd <= 0 && !playerRespawning) { _crashCd = 0.6; _acx.hurt(20 * ramMult); }
+      }
     }
     _crashCd -= dt;
     var _gunDt = _abActive('overclock') ? dt * 1.6 : dt;     // Overclock: guns cycle 60% faster
@@ -13347,6 +13373,166 @@
       Array.prototype.forEach.call(document.querySelectorAll('.pad-inv'), function(o) { o.checked = cb.checked; });
     });
   });
+  // ── Match replay: the game records itself ─────────────────────────────────
+  // Every match (not the arcade or flight school) is recorded from the game's
+  // own canvas: right after each frame renders it is copied into a small
+  // (<=720p) canvas the browser encodes, in hardware where it can (MP4/H.264,
+  // else WebM), with the game's sound effects and music mixed in. Much lighter
+  // than an outside screen recorder, and paused while the game is paused.
+  // When the match ends, REPLAY READY offers to save it: the share sheet on a
+  // phone (Save Video -> Photos, or Google Drive / Files) or a download on a
+  // computer. Long sessions keep their last two 8-minute parts. Off: sa_replay=0.
+  var _replay = (function() {
+    var REC_ON = { playing: 1, finisher: 1, jumping: 1 }, HOLD = { paused: 1, docked: 1, briefing: 1 };
+    var SEG_MS = 8 * 60 * 1000, mobile = hasTouchScreen;
+    var FPS = mobile ? 30 : 60, MAXW = 1280, MAXH = 720, BPS = mobile ? 2500000 : 5000000;
+    var cv = null, cx = null, track = null, rec = null, segT0 = 0, segs = [], ready = [], lastCopy = 0;
+    var audioDest = null, musicHooked = null, failed = false, label = '', mime = null, chip = null, modal = null, url = null;
+    function enabled() { try { return localStorage.getItem('sa_replay') !== '0'; } catch (e) { return true; } }
+    function setEnabled(on) { try { localStorage.setItem('sa_replay', on ? '1' : '0'); } catch (e) {} }
+    function supported() { return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream; }
+    function pickMime() {
+      var L = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      for (var i = 0; i < L.length; i++) { try { if (MediaRecorder.isTypeSupported(L[i])) return L[i]; } catch (e) {} }
+      return '';
+    }
+    // The game's sound: the sfx master bus, plus the music element (routed through
+    // the same audio context once, so it can be tapped)
+    function audioTracks() {
+      try {
+        var ac = _getAC();
+        if (!audioDest) { audioDest = ac.createMediaStreamDestination(); _masterGain.connect(audioDest); }
+        var el = _music.element();
+        if (el && musicHooked !== el) { var ms = ac.createMediaElementSource(el); ms.connect(ac.destination); ms.connect(audioDest); musicHooked = el; }
+        return audioDest.stream.getAudioTracks();
+      } catch (e) { return audioDest ? audioDest.stream.getAudioTracks() : []; }
+    }
+    function describe() {
+      var d = new Date(), p = function(n) { return (n < 10 ? '0' : '') + n; };
+      var what = gameMode === 'campaign' ? 'campaign-L' + campaignLevel : gameMode === 'team' ? '5v5' : gameMode || 'match';
+      return 'aegis-ops-' + what + '-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
+    }
+    function startSeg() {
+      if (!supported()) { failed = true; return; }
+      if (mime === null) mime = pickMime();
+      var src = renderer.domElement, sw = src.width || 1280, sh = src.height || 720;
+      var k = Math.min(1, MAXW / sw, MAXH / sh);
+      if (!cv) { cv = document.createElement('canvas'); cx = cv.getContext('2d', { alpha: false }); }
+      cv.width = Math.max(2, Math.round(sw * k / 2) * 2); cv.height = Math.max(2, Math.round(sh * k / 2) * 2);
+      var stream = cv.captureStream(0); track = stream.getVideoTracks()[0];
+      if (!track || !track.requestFrame) { stream = cv.captureStream(FPS); track = stream.getVideoTracks()[0]; }
+      audioTracks().forEach(function(t) { stream.addTrack(t); });
+      var chunks = [], r, vtrack = track, name = label;
+      try { r = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: BPS, audioBitsPerSecond: 128000 }); }
+      catch (e) { try { r = new MediaRecorder(stream); } catch (e2) { failed = true; return; } }
+      r.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
+      r.onstop = function() {
+        try { vtrack.stop(); } catch (e) {}
+        if (chunks.length) { segs.push({ blob: new Blob(chunks, { type: (r.mimeType || mime || 'video/webm').split(';')[0] }), name: name, ms: performance.now() - r._t0 - (r._paused || 0) }); if (segs.length > 2) segs.shift(); }
+        if (r._final) { ready = segs; segs = []; refreshChip(); }
+      };
+      r._t0 = performance.now(); r._paused = 0;
+      try { r.start(1000); } catch (e) { failed = true; return; }
+      rec = r; segT0 = performance.now();
+    }
+    function stopSeg(final) {
+      if (!rec) return;
+      var r = rec; rec = null; r._final = final;
+      try { if (r.state !== 'inactive') r.stop(); else if (r.onstop) r.onstop(); } catch (e) {}
+    }
+    // Called right after every rendered frame (the drawing buffer is still valid)
+    function frame() {
+      if (!rec || rec.state !== 'recording') return;
+      var now = performance.now();
+      if (now - lastCopy < 1000 / FPS - 3) return;
+      lastCopy = now;
+      try {
+        cx.drawImage(renderer.domElement, 0, 0, cv.width, cv.height);
+        cx.font = '600 ' + Math.round(cv.height * 0.028) + 'px "Barlow Condensed", sans-serif';
+        cx.fillStyle = 'rgba(255,255,255,0.55)'; cx.textAlign = 'right';
+        cx.fillText('AEGIS OPS: 3169', cv.width - cv.height * 0.03, cv.height * 0.96);
+        if (track.requestFrame) track.requestFrame();
+      } catch (e) {}
+    }
+    var pausedAt = 0;
+    function tick() {
+      var st = gameState, on = enabled() && !failed && st !== 'arcade' && gameMode !== 'tutorial';
+      if (rec) {
+        if (!on || (!REC_ON[st] && !HOLD[st])) { stopSeg(true); return; }
+        if (HOLD[st]) { if (rec.state === 'recording') { try { rec.pause(); pausedAt = performance.now(); } catch (e) {} } }
+        else if (rec.state === 'paused') { try { rec.resume(); rec._paused += performance.now() - pausedAt; } catch (e) {} }
+        if (rec.state === 'recording' && performance.now() - segT0 - rec._paused > SEG_MS) { stopSeg(false); startSeg(); }
+      } else if (on && REC_ON[st]) {
+        ready = []; segs = []; closeModal(); refreshChip();
+        label = describe(); startSeg();
+      }
+      if (chip) { var show = ready.length > 0 && !REC_ON[st] && st !== 'arcade'; if (show !== chip._show) { chip._show = show; chip.style.display = show ? '' : 'none'; } }
+    }
+    // ── Save UI ──
+    function ext(b) { return /mp4/.test(b.type) ? '.mp4' : '.webm'; }
+    function files() { return ready.map(function(s, i) { return new File([s.blob], s.name + (ready.length > 1 ? '-part' + (i + 1) : '') + ext(s.blob), { type: s.blob.type }); }); }
+    function refreshChip() {
+      if (!chip) {
+        chip = document.createElement('button'); chip.id = 'replay-chip'; chip.className = 'btn'; chip.type = 'button';
+        chip.textContent = '\u25B6 REPLAY READY'; chip.style.display = 'none'; chip._show = false;
+        chip.addEventListener('click', openModal); document.body.appendChild(chip);
+      }
+      chip._show = null;
+    }
+    function closeModal() { if (modal) modal.style.display = 'none'; if (url) { try { URL.revokeObjectURL(url); } catch (e) {} url = null; } var v = modal && modal.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }
+    function openModal() {
+      if (!ready.length) return;
+      if (!modal) {
+        modal = document.createElement('div'); modal.id = 'replay-modal';
+        modal.innerHTML = '<div class="rp-card"><div class="rp-head">MATCH REPLAY</div><video playsinline controls></video>' +
+          '<div class="rp-info"></div><div class="rp-how"></div><div class="rp-btns">' +
+          '<button class="btn" type="button" data-a="share">SAVE / SHARE</button><button class="btn" type="button" data-a="dl">DOWNLOAD</button>' +
+          '<button class="btn btn-red" type="button" data-a="del">DELETE</button><button class="btn" type="button" data-a="x">CLOSE</button></div></div>';
+        document.body.appendChild(modal);
+        modal.addEventListener('click', function(e) {
+          var b = e.target.closest('[data-a]'); if (!b) { if (e.target === modal) closeModal(); return; }
+          var a = b.getAttribute('data-a');
+          if (a === 'x') closeModal();
+          else if (a === 'del') { ready = []; closeModal(); refreshChip(); }
+          else if (a === 'dl') download();
+          else if (a === 'share') share();
+        });
+      }
+      var last = ready[ready.length - 1], mb = ready.reduce(function(s, r) { return s + r.blob.size; }, 0) / 1048576;
+      var secs = Math.round(ready.reduce(function(s, r) { return s + r.ms; }, 0) / 1000);
+      modal.querySelector('.rp-info').textContent = (ready.length > 1 ? ready.length + ' parts · ' : '') + Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2) + ' · ' + mb.toFixed(1) + ' MB · ' + (/mp4/.test(last.blob.type) ? 'MP4' : 'WebM');
+      var canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: files() })); } catch (e) {}
+      modal.querySelector('[data-a="share"]').style.display = canShare ? '' : 'none';
+      modal.querySelector('.rp-how').textContent = canShare
+        ? 'SAVE / SHARE opens your share sheet: pick Save Video for Photos, or Google Drive / Files to upload it.'
+        : 'DOWNLOAD saves the video file. Drag it into Google Photos or Drive (photos.google.com, drive.google.com) to upload it.' + (/webm/.test(last.blob.type) ? ' (This browser records WebM; Google Photos and Drive both take it.)' : '');
+      var v = modal.querySelector('video'); url = URL.createObjectURL(last.blob); v.src = url;
+      modal.style.display = 'flex';
+      try { document.exitPointerLock(); } catch (e) {}
+    }
+    function download() {
+      files().forEach(function(f, i) {
+        setTimeout(function() {
+          var a = document.createElement('a'), u = URL.createObjectURL(f);
+          a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(function() { URL.revokeObjectURL(u); }, 60000);
+        }, i * 600);
+      });
+    }
+    function share() {
+      var f = files();
+      navigator.share({ files: f, title: 'Aegis Ops: 3169 replay' }).catch(function(e) { if (e && e.name !== 'AbortError') download(); });
+    }
+    return { tick: tick, frame: frame, enabled: enabled, setEnabled: setEnabled, open: openModal,
+             state: function() { return { rec: rec ? rec.state : null, mime: mime, segs: segs.length, ready: ready.map(function(s) { return { size: s.blob.size, type: s.blob.type, ms: Math.round(s.ms), name: s.name }; }), failed: failed, w: cv && cv.width, h: cv && cv.height }; } };
+  }());
+  Array.prototype.forEach.call(document.querySelectorAll('.replay-tog'), function(cb) {
+    cb.checked = _replay.enabled();
+    cb.addEventListener('change', function() {
+      _replay.setEnabled(cb.checked);
+      Array.prototype.forEach.call(document.querySelectorAll('.replay-tog'), function(o) { o.checked = cb.checked; });
+    });
+  });
   var _realDt = 0;
   function animate() {
     requestAnimationFrame(animate);
@@ -13359,6 +13545,7 @@
     _frame(dt);
   }
   function _frame(dt) {
+    _replay.tick();
     _pad.poll(dt);
     _tickFlashes(dt);
     _shFlashTick(dt);
@@ -13374,6 +13561,7 @@
     if (_planet) _planet.built.update(dt, rc.position, _planetT);
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
+    _replay.frame();
     _jetHud.draw(dt);
   }
 
@@ -13838,7 +14026,7 @@
         }
         var hit = null;
         for (var j = 0; j < enemies.length; j++) {
-          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3) : m.mesh.position.distanceTo(enemies[j].position) < 5) { hit = enemies[j]; break; }
+          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3) : m.mesh.position.distanceTo(enemies[j].position) < 5 * (enemies[j].userData.size || 1)) { hit = enemies[j]; break; }
         }
         if (hit) {
           var ud = hit.userData;
@@ -19735,6 +19923,8 @@
     enemyFire: function(i) { var e = enemies[i || 0]; if (!e) return false; fireEnemyBullet(e, 40, 60, 0xff3300, 0, camera.position.clone()); return eBullets.length; },
     music: function() { return _music.state(); },
     musicSkip: function() { _music.skip(); },
+    enemySize: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? e.userData.size || 1 : null; },
+    lookAtFoe: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); if (!e) return; var d = e.position.clone().sub(camera.position).normalize(); camera.position.copy(e.position).addScaledVector(d, -40 * (e.userData.size || 1)); camera.lookAt(e.position); e.userData.fireCd = 99; },
     enemyXYZ: function(i) { var e = enemies[i || 0]; return e ? e.position.toArray() : null; },
     shipR: function(i) { var e = enemies[i || 0]; return e ? _shipR(e) : null; },
     placeEnemy: function(i, x, y, z) { var e = enemies[i || 0]; if (!e) return false; e.position.set(x, y, z); return true; },
@@ -19747,6 +19937,8 @@
     padCands: function() { return _pad.cands(); },
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
+    replay: function() { return _replay.state(); },
+    replayOpen: function() { _replay.open(); },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     foePlace: function(i, loc) { var e = enemies[i]; if (!e) return false; e.position.copy(camera.position).add(new THREE.Vector3().fromArray(loc).applyQuaternion(camera.quaternion)); return true; },

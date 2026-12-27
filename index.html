@@ -566,6 +566,16 @@
       font:13px/1 'Barlow Condensed', sans-serif; letter-spacing:3px; color:#ffd166; padding:9px 16px;
       background:rgba(8,10,14,0.85); border:1px solid #ffd16655; transition:opacity .25s, transform .25s; }
     #pad-toast.show { opacity:1; transform:translate(-50%,0); }
+    /* ── Match replay: the REPLAY READY chip and the save sheet ── */
+    #replay-chip { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 65; padding: 8px 18px; font-size: 14px; width: auto; }
+    #replay-modal { position: fixed; inset: 0; z-index: 90; display: none; align-items: center; justify-content: center; background: rgba(4,6,9,0.78); }
+    #replay-modal .rp-card { background: #0d1117; border: 1px solid #2a3340; padding: 18px; width: min(720px, 94vw); max-height: 94vh; overflow: auto; display: flex; flex-direction: column; gap: 10px; }
+    #replay-modal .rp-head { font: 700 20px 'Barlow Condensed', sans-serif; letter-spacing: 0.12em; color: var(--accent, #f0a83a); }
+    #replay-modal video { width: 100%; max-height: 52vh; background: #000; }
+    #replay-modal .rp-info { font: 600 14px 'Barlow Condensed', sans-serif; color: #cfd6df; }
+    #replay-modal .rp-how { font: 400 14px 'Barlow', sans-serif; color: #9aa6b2; line-height: 1.4; }
+    #replay-modal .rp-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    #replay-modal .rp-btns .btn { margin: 0; }
     .pad-inv-row input { width:18px; height:18px; accent-color: var(--accent, #f0a83a); }
     /* HUD readouts move clear of the touch controls (offsets set in game.js, in --ui units) */
     body.touch #hud-score, body.touch #hud-chips { right: var(--tc-hud-r, 80px); }
@@ -1800,6 +1810,8 @@
       </table>
       <label class="sens-row pad-inv-row" for="padinv-menu"><span>INVERT CONTROLLER Y (PUSH UP = NOSE UP)</span>
       <input type="checkbox" class="pad-inv" id="padinv-menu"></label>
+      <label class="sens-row pad-inv-row" for="replay-menu"><span>RECORD MATCH REPLAYS (SAVE THEM TO PHOTOS / DRIVE)</span>
+      <input type="checkbox" class="replay-tog" id="replay-menu"></label>
       <label class="sens-row hint-desk-block" for="sens-menu"><span>MOUSE / TRACKPAD SENSITIVITY</span>
       <input type="range" class="sens-slider" id="sens-menu" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
       <label class="sens-row hint-touch-block" for="tcsize-menu"><span>CONTROL SIZE</span>
@@ -1899,6 +1911,8 @@
       <input type="range" class="sens-slider" id="sens-pause" min="0.3" max="3" step="0.05" value="1"><b class="sens-val">1.00×</b></label>
     <label class="sens-row pad-inv-row" for="padinv-pause"><span>INVERT CONTROLLER Y</span>
       <input type="checkbox" class="pad-inv" id="padinv-pause"></label>
+    <label class="sens-row pad-inv-row" for="replay-pause"><span>RECORD MATCH REPLAYS</span>
+      <input type="checkbox" class="replay-tog" id="replay-pause"></label>
     <label class="sens-row hint-touch-block" for="tcsize-pause"><span>CONTROL SIZE</span>
       <input type="range" class="tcsize-slider sens-slider" id="tcsize-pause" min="0.6" max="1.3" step="0.05" value="1"><b class="sens-val">100%</b></label>
     <button class="btn btn-yellow" id="leave-campaign-btn" style="display:none">LEAVE CAMPAIGN</button>
