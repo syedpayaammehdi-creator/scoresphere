@@ -4143,26 +4143,38 @@
   function _trRing(pos, nrm, r) {
     if (!_trRingGeo) {
       _trRingGeo = new THREE.TorusGeometry(1, 0.08, 8, 40);
-      _trRingMats = [new THREE.MeshBasicMaterial({ color: 0xffb347 }), new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.35 })];
+      _trRingMats = [new THREE.MeshBasicMaterial({ color: 0xffb347 }), new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.35 }),
+                     new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.22, depthWrite: false })];
     }
-    var m = new THREE.Mesh(_trRingGeo, _trRingMats[0]);
+    var m = new THREE.Mesh(_trRingGeo, _trRingMats[arguments[3] || 0]);
     m.scale.setScalar(r); m.position.copy(pos); m.lookAt(_trV.copy(pos).add(nrm));
     scene.add(m); _trS.meshes.push(m);
     return { m: m, n: nrm.clone(), r: r };
   }
-  function _trNextRing() {
-    var S = _trS, p = S.L.p;
-    _trBasis();
-    var dir = _trF.clone(), ang = (p.ang || 20) * Math.PI / 180;
-    if (p.horiz) { _trQ.setFromAxisAngle(_trU, (Math.random() < 0.5 ? -1 : 1) * ang * (0.6 + Math.random() * 0.4)); dir.applyQuaternion(_trQ); }
+  // Ring courses are one path: the gate to fly through is bright, the gate after
+  // it shows faintly so you can see where the path goes. Fly through and the
+  // gate vanishes, the preview lights up and a new faint one forms beyond it.
+  function _trDropRing(R) { if (!R) return; if (R.m.parent) R.m.parent.remove(R.m); var k = _trS.meshes.indexOf(R.m); if (k >= 0) _trS.meshes.splice(k, 1); }
+  function _trRingFrom(pos0, F, mat) {
+    var p = _trS.L.p, ang = (p.ang || 20) * Math.PI / 180, dir = F.clone();
+    var R = new THREE.Vector3().crossVectors(F, _yUp); if (R.lengthSq() < 1e-4) R.set(1, 0, 0); R.normalize();
+    var U = new THREE.Vector3().crossVectors(R, F).normalize();
+    if (p.horiz) { _trQ.setFromAxisAngle(U, (Math.random() < 0.5 ? -1 : 1) * ang * (0.6 + Math.random() * 0.4)); dir.applyQuaternion(_trQ); }
     else {
       var roll = Math.random() * Math.PI * 2;                         // any side: you have to roll to it, then pull
-      _trV.copy(_trR).multiplyScalar(Math.cos(roll)).addScaledVector(_trU, Math.sin(roll)).normalize();
+      _trV.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(U, Math.sin(roll)).normalize();
       _trQ.setFromAxisAngle(_trV, ang * (0.75 + Math.random() * 0.25)); dir.applyQuaternion(_trQ);
     }
-    var pos = camera.position.clone().addScaledVector(dir, p.dist || 150);
-    if (pos.length() > ARENA_R - 140) { dir.lerp(_trV.copy(camera.position).negate().normalize(), 0.7).normalize(); pos = camera.position.clone().addScaledVector(dir, p.dist || 150); }
-    S.ring = _trRing(pos, dir, p.r || 9);
+    var pos = pos0.clone().addScaledVector(dir, p.dist || 150);
+    if (pos.length() > ARENA_R - 140) { dir.lerp(_trV.copy(pos0).negate().normalize(), 0.7).normalize(); pos = pos0.clone().addScaledVector(dir, p.dist || 150); }
+    return _trRing(pos, dir, p.r || 9, mat);
+  }
+  function _trNextRing(restart) {
+    var S = _trS, p = S.L.p;
+    if (restart) { _trDropRing(S.ring); _trDropRing(S.ringNext); S.ring = S.ringNext = null; }
+    if (S.ringNext) { S.ring = S.ringNext; S.ring.m.material = _trRingMats[0]; S.ringNext = null; }
+    else { _trBasis(); S.ring = _trRingFrom(camera.position, _trF, 0); }
+    if (S.rings + 1 < p.n) S.ringNext = _trRingFrom(S.ring.m.position, S.ring.n, 2);
   }
   function _trLaser(S, from, predict) {
     if (!_trBeamGeo) _trBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
@@ -4249,9 +4261,10 @@
     enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
     enemies = []; pBullets = []; eBullets = []; particles = []; bossRef = null;
     spawnQ = 0; spawnCd = 0; spawnInt = 3;
+    if (_trS) _trS.meshes.forEach(function(m) { if (m.parent) m.parent.remove(m); });
     _trS = { L: L, cfg: cfg, t: 0, kills: 0, shots: 0, hitsShot: 0, dmg: 0, strikes: 0, chain: 0, chainBest: 0, lastKill: -99, abUses: 0, abPrev: 0,
              rolls: 0, rollAcc: 0, heaveT: 0, maxHeat: 0, targets: [], meshes: [], lasers: [], msls: 0, mslNext: 1.5, mslHit: 0, spawned: 0,
-             ring: null, rings: 0, prev: camera.position.clone(), inT: 0, gateOk: true, gateWhy: '', jinkM: 0, vPhase: 'wait', vT: 0, vCount: 0, vHit: false, vShield: false,
+             ring: null, ringNext: null, rings: 0, prev: camera.position.clone(), inT: 0, gateOk: true, gateWhy: '', jinkM: 0, vPhase: 'wait', vT: 0, vCount: 0, vHit: false, vShield: false,
              laserNext: 1.5, done: false, endT: 0 };
     _trSetup(_trS);
     homeEl.style.display = 'none';
@@ -4393,14 +4406,14 @@
           if (a1 < 0 && b1 >= 0) {
             _trV.copy(camera.position).sub(R2.m.position).addScaledVector(R2.n, -b1);
             if (_trV.length() < R2.r + 0.5) {
-              S.rings++; R2.m.material = _trRingMats[1]; _flashAt(0x5dff9c, 3, 40, R2.m.position, 200);
+              S.rings++; _flashAt(0x5dff9c, 3, 40, R2.m.position, 200); _trDropRing(R2);
               try { _play('confirm', 0.6); } catch (e2) {}
-              if (S.rings >= p.n) { _trWin(S); break; }
+              if (S.rings >= p.n) { _trDropRing(S.ringNext); S.ring = S.ringNext = null; _trWin(S); break; }
               _trNextRing();
             }
           }
           // missed it and flew on: a fresh gate ahead (costs time only)
-          if (R2 === S.ring && camera.position.distanceTo(R2.m.position) > (p.dist || 150) * 2.2) { scene.remove(R2.m); _trNextRing(); }
+          if (R2 === S.ring && camera.position.distanceTo(R2.m.position) > (p.dist || 150) * 2.2) _trNextRing(true);
         }
         break;
       case 'rolls': if (S.rolls >= p.n) _trWin(S); break;
@@ -5216,17 +5229,11 @@
   }
 
   function _exitChallenge() {
-    _chActive = false; _chFailed = false; _chData = null; _chMods = {};
-    gameMode = 'survival';
+    _chActive = false; _chFailed = false; _chData = null; _chMods = { heatMult: 1, coolingMult: 1, playerDmgMult: 1 };
     document.getElementById('challenge-hud').style.display   = 'none';
     document.getElementById('challenge-result').style.display = 'none';
-    crosshair.style.display = 'block';
-    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) {
-      var m = o.mesh||o; if (m.parent) m.parent.remove(m);
-    });
-    enemies=[]; pBullets=[]; eBullets=[]; particles=[];
-    homeEl.style.display = 'flex';
-    gameState = 'menu';
+    goHome();                // the same full reset as quitting: touch controls, HUD, world
+    gameMode = 'survival';
   }
 
   // Wire up training buttons
@@ -12444,6 +12451,9 @@
   function goHome() {
     _toggleHud(false);
     _l200.cleanup();
+    // Leaving any match resets the world: training gates and targets, enemies,
+    // shots, missiles and debris all go, so nothing follows you into the next mode
+    if (_trS || gameMode === 'training') _exitTrainingLesson();
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'tutorial') _tut.cleanup();
     if (gameMode === 'explore') _explore.leave();
@@ -12464,6 +12474,11 @@
     _clearTeamMap();
     allies.concat(allyBullets).forEach(function(o){ var m=o.mesh||o; if(m.parent) m.parent.remove(m); });
     allies=[]; allyBullets=[];
+    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
+    enemies = []; pBullets = []; eBullets = []; particles = [];
+    try { _acx.reset(); } catch (e) {}
+    _releaseTriggers();
+    ['training-hud', 'training-result', 'challenge-result'].forEach(function(id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; });
     homeEl.style.display     = ''; goEl.style.display        = 'none';
     pauseEl.style.display    = 'none'; hudEl.style.display    = 'none';
     crosshair.style.display  = 'none'; lvlcompEl.style.display = 'none';
@@ -20611,6 +20626,8 @@
     chStart: function() { startChallenge(); return { active: _chActive, noCross: !!_chMods.noCrosshair, id: _chData && _chData.id }; },
     chState: function() { return { active: _chActive, heatMult: _chMods.heatMult }; },
     home: function() { goHome(); return gameState; },
+    sceneTraverse: function(fn) { scene.traverse(fn); },
+    camAt: function(x, y, z) { camera.position.set(x, y, z); flight.vel.set(0, 0, 0); },
     std: function() {
       var S = _acx.state;
       return { ammo: S.ammo, pylon: S.pylon.slice(), hasTarget: !!S.target, locked: S.locked, msls: S.msls.length,
