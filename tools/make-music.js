@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
 // Keep in sync with MUSIC_TRACKS in game.js (file, title, playlists)
 // Each track has its own palette: bass voice (drop 1 / drop 2), drum groove, rock feel, key and tempo
 const TRACKS = [
-  { id: 'aegis-ops-theme', spec: { kind: 'dub',  mood: 'menu',    intro: 'piano', bass: 'reese',  bass2: 'wobble', groove: 'half',  seed: 3169, key: 41, bpm: 140 } },
+  { id: 'aegis-ops-theme', spec: { kind: 'dub',  mood: 'menu',    style: 'space', seed: 3169, key: 42, bpm: 140 } },
   { id: 'halvard-reach',   spec: { kind: 'rock', mood: 'menu',    intro: 'organ', feel: 'gothic', seed: 512,  key: 38, bpm: 150 } },
   { id: 'kepler-drift',    spec: { kind: 'dub',  mood: 'explore', intro: 'drone', bass: 'growl',  bass2: 'reese',  groove: 'break', seed: 21,   key: 45, bpm: 138 } },
   { id: 'breach-point',    spec: { kind: 'dub',  mood: 'fight',   intro: 'cold',  bass: 'laser',  bass2: 'growl',  groove: 'four',  seed: 77,   key: 43, bpm: 150 } },

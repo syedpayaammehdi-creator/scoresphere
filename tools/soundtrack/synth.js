@@ -80,6 +80,7 @@
     var scale = mood === 'boss' ? PHRYG : MINOR, root = spec.key || 41;
     var PROGS = [[0, 5, 3, 4], [0, 5, 2, 6], [0, 3, 5, 4], [0, 6, 5, 4], [0, 5, 6, 4], [0, 0, 5, 1]];
     var prog = PROGS[Math.floor(R() * PROGS.length)];
+    if (spec.style === 'space') prog = [0, 5, 2, 6];       // i - VI - III - VII: the wide, hopeful-sad space progression
     // Song form, in bars
     var form = soft
       ? [['intro', 8], ['build', 4], ['drop', 16], ['break', 8], ['build', 4], ['drop', 16], ['outro', 8]]
@@ -92,7 +93,7 @@
     // Each track's own sound: its bass voice (and a second one for drop 2) and its drum groove
     var BASS = spec.bass || 'wobble', BASS2 = spec.bass2 || BASS, GROOVE = spec.groove || 'half';
     var drumBus = ctx.createGain(); drumBus.gain.value = 0.9; drumBus.connect(mix.master);
-    var DRIVE = driveCurve(soft ? 7 : mood === 'menu' ? 14 : mood === 'boss' ? 48 : 32);
+    var DRIVE = driveCurve(soft ? 5 : mood === 'menu' ? 10 : mood === 'boss' ? 30 : 20);
     // Sub bus: every sub note through one shared saturator and low-pass, so the
     // sub has harmonics you can hear on phone speakers, not just feel
     var subBus = ctx.createGain(); subBus.gain.value = 1;
@@ -204,10 +205,11 @@
       [[480, 7], [1150, 8], [2500, 10]].forEach(function (fm, i) {
         var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = fm[1]; bp.frequency.value = fm[0];
         var fl = ctx.createGain(); fl.gain.value = fm[0] * (i === 2 ? 0.4 : 0.8); l.connect(fl); fl.connect(bp.frequency);
-        var bg = ctx.createGain(); bg.gain.value = i === 2 ? 0.55 : 1.2; sh.connect(bp); bp.connect(bg); bg.connect(out);
+        var bg = ctx.createGain(); bg.gain.value = i === 2 ? 0.3 : 0.85; sh.connect(bp); bp.connect(bg); bg.connect(out);
       });
-      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240; sh.connect(lp); lp.connect(out);   // keep the body under the vowels
-      var g = ctx.createGain(); env(g, t, 0.004, 1.6 * (vol || 1), Math.max(0, d - 0.03), 0.03);
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240; var lpg = ctx.createGain(); lpg.gain.value = 1.3;
+      sh.connect(lp); lp.connect(lpg); lpg.connect(out);                                                   // keep the body under the vowels
+      var g = ctx.createGain(); env(g, t, 0.004, 1.2 * (vol || 1), Math.max(0, d - 0.03), 0.03);
       mg.connect(sh); out.connect(g); g.connect(bassBus);
       [car, car2, mod, l, sq].forEach(function (o) { o.start(t); o.stop(t + d + 0.05); });
     }
@@ -222,8 +224,8 @@
     }
     function bassVoice(kind, t, d, m, div, shape, open, layer) {
       if (layer && d >= st16 * 2) {                              // stack a second bass on the long notes
-        if (kind === 'growl') reese(t, d, m, (open || 1) * 1.3, 0.55);
-        else growl(t, d, m, (div || 2) * (kind === 'reese' ? 2 : 1), 0.5);
+        if (kind === 'growl') reese(t, d, m, (open || 1) * 1.2, 0.4);
+        else growl(t, d, m, (div || 2) * (kind === 'reese' ? 2 : 1), 0.32);
       }
       if (kind === 'reese') reese(t, d, m, open);
       else if (kind === 'growl') growl(t, d, m, div);
@@ -462,6 +464,126 @@
       }
     }
 
+    // ── SPACE style: melodic, atmospheric dubstep. Supersaw chords breathing with
+    // the kick, a singing lead with glide and echo, plucked arps in a ping-pong
+    // delay, a smooth reese and a deep sub. No growls.
+    if (spec.style === 'space') return renderSpace();
+    function renderSpace() {
+      var dly = ctx.createGain(); dly.gain.value = 1;
+      var dl = ctx.createDelay(1), dr = ctx.createDelay(1); dl.delayTime.value = beat * 0.75; dr.delayTime.value = beat * 1.5;
+      var fb = ctx.createGain(); fb.gain.value = 0.38;
+      var dlp = ctx.createBiquadFilter(); dlp.type = 'lowpass'; dlp.frequency.value = 3800;
+      var pl = ctx.createStereoPanner(); pl.pan.value = -0.7; var pr = ctx.createStereoPanner(); pr.pan.value = 0.7;
+      dly.connect(dlp); dlp.connect(dl); dl.connect(pl); dl.connect(dr); dr.connect(pr); dr.connect(fb); fb.connect(dlp);
+      var dOut = ctx.createGain(); dOut.gain.value = 0.55; pl.connect(dOut); pr.connect(dOut); dOut.connect(mix.pump);
+      function supersaw(t, d, notes, v, cut, att) {
+        notes.forEach(function (m, i) {
+          var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 0.7; f.frequency.value = cut || 2600;
+          var g = ctx.createGain(); env(g, t, att || 0.02, 0.022 * (v || 1), Math.max(0, d - (att || 0.02) - 0.2), 0.6);
+          var p = ctx.createStereoPanner(); p.pan.value = (i - (notes.length - 1) / 2) * 0.35;
+          [-26, -11, 0, 11, 26].forEach(function (dt, j) {
+            var o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m); o.detune.value = dt + (j % 2 ? 3 : -3);
+            o.connect(f); o.start(t); o.stop(t + d + 0.7);
+          });
+          f.connect(g); g.connect(p); p.connect(mix.pump);
+        });
+      }
+      function sLead(t, d, m, v, from, oct) {
+        var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 1.2;
+        f.frequency.setValueAtTime(1800, t); f.frequency.linearRampToValueAtTime(4200, t + 0.08); f.frequency.exponentialRampToValueAtTime(2400, t + Math.max(0.1, d));
+        var g = ctx.createGain(); env(g, t, 0.012, 0.055 * (v || 1), Math.max(0, d - 0.06), 0.35);
+        var lfo = ctx.createOscillator(); lfo.frequency.value = 5.6; var lg = ctx.createGain();
+        lg.gain.setValueAtTime(0, t); lg.gain.linearRampToValueAtTime(d > beat ? mtof(m) * 0.008 : 0, t + Math.min(0.5, d));
+        lfo.connect(lg); lfo.start(t); lfo.stop(t + d + 0.5);
+        [[0, -10, 'sawtooth'], [0, 10, 'sawtooth'], [12, 0, 'square']].forEach(function (vv) {
+          var o = ctx.createOscillator(); o.type = vv[2]; o.detune.value = vv[1];
+          var f0 = mtof((from != null ? from : m) + vv[0]); o.frequency.setValueAtTime(f0, t);
+          if (from != null && from !== m) o.frequency.exponentialRampToValueAtTime(mtof(m + vv[0]), t + 0.07);
+          lg.connect(o.frequency);
+          var og = ctx.createGain(); og.gain.value = vv[0] ? 0.25 : 1; o.connect(og); og.connect(f);
+          o.start(t); o.stop(t + d + 0.5);
+        });
+        f.connect(g); g.connect(mix.pump); var sg = ctx.createGain(); sg.gain.value = 0.45; g.connect(sg); sg.connect(dly);
+      }
+      function pluck(t, m, v, pan) {
+        var o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.value = mtof(m);
+        var o2 = ctx.createOscillator(); o2.type = 'square'; o2.frequency.value = mtof(m); o2.detune.value = 7;
+        var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 3;
+        f.frequency.setValueAtTime(5200, t); f.frequency.exponentialRampToValueAtTime(500, t + 0.22);
+        var g = ctx.createGain(); env(g, t, 0.002, 0.05 * (v || 1), 0, 0.3);
+        var p = ctx.createStereoPanner(); p.pan.value = pan || 0;
+        o.connect(f); o2.connect(f); f.connect(g); g.connect(p); p.connect(mix.pump); p.connect(dly);
+        o.start(t); o.stop(t + 0.4); o2.start(t); o2.stop(t + 0.4);
+      }
+      function melody(T, ph, oct, v) {            // the hook, every note, gliding between them
+        var prev = null;
+        ph.forEach(function (n) { var m = root + 24 + oct + deg(scale, n.d); sLead(T + n.s * st16, n.len * st16 * 0.92, m, v, prev); prev = m; });
+      }
+      function arp(T, chord, rate, v, open) {      // up-down arpeggio over the chord, two octaves
+        var seq = [chord[0], chord[1], chord[2], chord[0] + 12, chord[2], chord[1]];
+        var n = rate || 8;
+        for (var q = 0; q < n; q++) pluck(T + q * bar / n, seq[q % seq.length] + 12, (q % 4 === 0 ? 1 : 0.7) * (v || 1) * (open || 1), q % 2 ? 0.45 : -0.45);
+      }
+      var t = 0.2, dropN = 0, ph2;
+      form.forEach(function (sec) {
+        var name = sec[0], n = sec[1];
+        for (var b = 0; b < n; b++) {
+          var ch = prog[b % 4], rootM = root + deg(scale, ch), chord = chordOf(scale, ch).map(function (x) { return root + 24 + x; });
+          var T = t + b * bar, last = b === n - 1, ph = (b >> 1) % 2 ? hook2 : hook, phStart = b % 2 === 0;
+          if (name === 'intro') {
+            supersaw(T, bar, chord, 0.55 + 0.45 * b / n, 500 + 1400 * b / n, 0.9);
+            if (b >= 2) arp(T, chord, 8, 0.45 + 0.5 * b / n);
+            if (b >= 4 && phStart) ph.forEach(function (nn) { if (nn.s % 2 === 0) keys(T + nn.s * st16, root + 12 + deg(scale, nn.d), 0.7, nn.s % 4 ? 0.3 : -0.3); });
+            if (b >= n / 2) { sub(T, bar * 0.98, rootM - 12, 0.12 + 0.2 * (b - n / 2) / (n / 2)); choir(T, bar, [chord[0] - 12, chord[2] - 12], 0.3); }
+            if (b === n - 1) riser(T, bar);
+          } else if (name === 'build') {
+            var pr = b / n;
+            supersaw(T, bar, chord, 0.8, 900 + 2600 * pr, 0.05);
+            arp(T, chord, pr < 0.5 ? 8 : 16, 0.8, 1);
+            if (phStart) melody(T, ph, 0, 0.55 + 0.35 * pr);
+            var rate = pr < 0.5 ? 4 : pr < 0.75 ? 8 : 16; if (last) rate = 32;
+            for (var k = 0; k < rate; k++) { var tt = T + k * bar / rate; if (last && tt > T + bar * 0.875) break; snare(tt, 0.3 + 0.55 * (b + k / rate) / n, 1800 + 2600 * (b + k / rate) / n); }
+            if (pr >= 0.5) for (var kb = 0; kb < 4; kb++) if (!(last && kb === 3)) kick(T + kb * beat, false);
+            if (b === 0) riser(T, n * bar - beat);
+            sub(T, bar * 0.98, rootM - 12, 0.45);
+            if (b >= n - 2) choir(T, bar, [chord[0], chord[2]], 0.45);
+          } else if (name === 'drop') {
+            if (b === 0) { impact(T); dive(T, bar * 0.9, rootM); }
+            supersaw(T, bar, chord.concat([chord[0] + 12]), 1.05, 3400, 0.01);
+            supersaw(T, bar, [chord[0] - 12], 0.8, 1400, 0.01);
+            if (phStart) melody(T, ph, dropN ? 12 : 0, dropN ? 0.85 : 1);
+            if (dropN && phStart) ph.forEach(function (nn) { if (nn.s % 4 === 0) pluck(T + nn.s * st16, root + 24 + deg(scale, nn.d), 0.9, 0); });
+            arp(T, chord, 16, 0.5, 1);
+            // smooth reese: long notes on the root, a fifth lift on the 4th bar; a soft wobble fill now and then
+            if (b % 4 === 3) { reese(T, bar * 0.5, rootM, 1.1, 0.6); wobble(T + bar * 0.5, bar * 0.48, rootM + (b % 8 === 7 ? 7 : 0), 3, 'sine', 0.75, 0.55); }
+            else reese(T, bar * 0.97, rootM, 0.9, 0.62);
+            sub(T, bar * 0.97, rootM - 12, 1.1);
+            kick(T, b % 8 === 0); kick(T + 10 * st16, false); if (b % 2) kick(T + 7 * st16, false);
+            snare(T + 8 * st16, 1.05);
+            for (var h = 0; h < 16; h++) if (h % 2 === 0 || h === 15) hat(T + h * st16, h === 6 || h === 14, h % 4 === 0 ? 0.8 : 0.5, ((h * 7) % 5 - 2) * 0.15);
+            if (b % 4 === 3) { snare(T + 13 * st16, 0.45); snare(T + 14 * st16, 0.6); snare(T + 15 * st16, 0.8); }
+            if (b % 8 === 0) crash(T);
+            if (b % 8 === 4) strings(T, bar * 4, [chord[0] - 12, chord[2] - 12], 0.7);
+            if (last) dropN++;
+          } else {                                    // break / outro
+            var fade = name === 'outro' ? 1 - b / n : 1;
+            supersaw(T, bar, chord, 0.6 * fade, 800, 0.8);
+            var ap = [chord[0] - 12, chord[2] - 12, chord[1], chord[2] - 12];
+            for (var s2 = 0; s2 < 4; s2++) keys(T + s2 * beat, ap[s2], (s2 === 0 ? 0.9 : 0.55) * fade, s2 % 2 ? 0.25 : -0.25);
+            if (name === 'break') {
+              strings(T, bar, [chord[0] - 24, chord[2] - 24], 0.8);
+              if (phStart) ph.forEach(function (nn) { keys(T + nn.s * st16, root + 24 + deg(scale, nn.d), 0.75, 0); });
+              if (b >= n / 2) { arp(T, chord, 8, 0.5); choir(T, bar, [chord[0] - 12, chord[2] - 12], 0.4); }
+              if (b % 4 === 0) kick(T, false);
+            } else arp(T, chord, 8, 0.5 * fade);
+            sub(T, bar * 0.98, rootM - 12, name === 'outro' ? 0.45 * fade : 0.6);
+          }
+        }
+        t += n * bar;
+      });
+      return ctx.startRendering();
+    }
+
     // ── arrangement ──
     var t = 0.2, dropN = 0;
     form.forEach(function (sec) {
@@ -508,7 +630,7 @@
             var st = T + sg[0] * st16, d = sg[1] * st16;
             if (fill && sg[0] >= 12) { yoi(st, d, rootM + sg[3]); return; }
             if (sg[5]) yoi(st, d, rootM + sg[3]);
-            else bassVoice(dropN ? BASS2 : BASS, st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1, !soft || dropN > 0);
+            else bassVoice(dropN ? BASS2 : BASS, st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1, heavy && dropN > 0);
             sub(st, d, rootM - 12);
           });
           dropDrums(T, b, fill);
