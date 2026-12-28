@@ -9230,10 +9230,11 @@
     if (e.userData.isBoss && gameMode === 'campaign') { if (e.userData.dread) _l200.dreadDown(e); else _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
     // A ship out of hull goes down first; the next hit (after a short grace) finishes it
-    if (_wreck.canDown(e)) { _wreck.down(e); return false; }
+    if (_wreck.canDown(e)) { _wreck.down(e); _juice.down(e); return false; }
     if (e.userData.downed && e.userData.grace > 0 && how !== 'expired') { e.userData.hp = 0.5; return false; }
 
     _trailer.kill(e);
+    _juice.kill(e, wasBoss);
     // Clear missile lock if this was the tracked target
     if (lockTarget === e) {
       lockTarget = null; lockTimer = 0; lockAcquired = false;
@@ -9476,6 +9477,7 @@
     if (wep.crit && Math.random() * 100 < wep.crit) dmg *= (wep.critMult || 2);
     best.userData.hp -= dmg; flashShield(best);
     if (gameMode === 'training') _trainingOnShotHit();
+    _juice.hit();
     if (Math.random() < 0.3) explode(best.position, col, 6);
     if (best.userData.hp <= 0) _pendingKills.push(best);
   }
@@ -13182,6 +13184,7 @@
         hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
+        _juice.hit();
         flashShield(hitEnemy);
 
         if (!hitEnemy.userData.isBoss) {
@@ -14282,6 +14285,105 @@
              trailerState: function() { return { has: !!trailerSeg, size: trailerSeg ? trailerSeg.blob.size : 0, type: trailerSeg ? trailerSeg.blob.type : '', busy: !!job, view: view }; },
              state: function() { return { rec: rec ? rec.state : null, mime: mime, segs: segs.length, ready: ready.map(function(s) { return { size: s.blob.size, type: s.blob.type, ms: Math.round(s.ms), name: s.name }; }), failed: failed, w: cv && cv.width, h: cv && cv.height }; } };
   }());
+  // ── Combat feel ("juice"): the things that make a kill land ───────────────
+  // Speed streaks that stretch with your velocity, a few frames of hit-stop
+  // when a ship blows up, the lock-on tones (a quickening seeker beep, then a
+  // solid tone once locked), floating DESTROYED tags on the HUD at the kill,
+  // and a hit marker on the crosshair for every round that connects.
+  var _juice = (function() {
+    var N = 140, geo = null, pos = null, mesh = null, P = [], hitStop = 0, tags = [], hitT = 0, clock = 0;
+    var _v = new THREE.Vector3(), _f = new THREE.Vector3();
+    function build() {
+      geo = new THREE.BufferGeometry(); pos = new Float32Array(N * 6);
+      geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      mesh = new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ color: 0xbfd8ff, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false }));
+      mesh.frustumCulled = false; mesh.renderOrder = 3; scene.add(mesh);
+      for (var i = 0; i < N; i++) P.push(new THREE.Vector3(1e9, 0, 0));
+    }
+    function respawn(p, ahead) {
+      var r = 18 + Math.random() * 60;
+      p.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(r);
+      if (ahead && _f.lengthSq() > 0) p.addScaledVector(_f, 40 + Math.random() * 50);
+      p.add(camera.position);
+    }
+    // ── lock-on tones ──
+    var tone = null, beepT = 0;
+    function beep(f, d, vol) {
+      try {
+        var ac = _getAC(), t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'square'; o.frequency.value = f;
+        g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004); g.gain.setValueAtTime(vol, t + d - 0.01); g.gain.linearRampToValueAtTime(0, t + d);
+        o.connect(g); g.connect(_masterGain); o.start(t); o.stop(t + d + 0.02);
+      } catch (e) {}
+    }
+    function toneOn(on) {
+      if (on === !!tone) return;
+      try {
+        var ac = _getAC();
+        if (on) {
+          var o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain();
+          o.type = 'square'; o.frequency.value = 1320; o2.type = 'sine'; o2.frequency.value = 2640;
+          g.gain.setValueAtTime(0, ac.currentTime); g.gain.linearRampToValueAtTime(0.03, ac.currentTime + 0.03);
+          o.connect(g); o2.connect(g); g.connect(_masterGain); o.start(); o2.start();
+          tone = { o: o, o2: o2, g: g };
+        } else {
+          var T = tone; tone = null;
+          T.g.gain.setTargetAtTime(0, ac.currentTime, 0.02);
+          setTimeout(function() { try { T.o.stop(); T.o2.stop(); } catch (e) {} }, 150);
+        }
+      } catch (e) { tone = null; }
+    }
+    function tick(dt) {
+      var live = gameState === 'playing' && gameMode !== 'arcade';
+      if (live) clock += dt; else if (gameState === 'home') clock = 0;
+      // lock tones
+      var S = _acx.state;
+      if (live && !playerRespawning && S.target && S.target.parent && S.locked) toneOn(true);
+      else {
+        toneOn(false);
+        if (live && !playerRespawning && S.target && S.target.parent && S.lockT > 0) {
+          beepT -= dt;
+          if (beepT <= 0) { var fr = Math.min(1, S.lockT / STDM.lockTime); beep(880 + 220 * fr, 0.035, 0.022); beepT = 0.24 - 0.16 * fr; }
+        } else beepT = 0;
+      }
+      // tags + hit marker age
+      for (var i = tags.length - 1; i >= 0; i--) { tags[i].t += dt; if (tags[i].t > 1.8) tags.splice(i, 1); }
+      if (hitT > 0) hitT -= dt;
+      // speed streaks
+      if (!mesh) { if (!scene) return; build(); }
+      var spd = flight.vel.length(), show = live && !_isShowcase();
+      mesh.visible = show;
+      if (!show) return;
+      var k = Math.max(0, Math.min(1, (spd - 4) / 14)) * (flight.boosting ? 1.4 : 1);      // speeds run ~5-30 (the HUD shows x10)
+      mesh.material.opacity = 0.34 * Math.min(1, k);
+      _f.copy(flight.vel).normalize();
+      var len = 0.18 + 0.16 * Math.min(1.4, k);
+      for (var j = 0; j < N; j++) {
+        var p = P[j];
+        if (p.distanceToSquared(camera.position) > 110 * 110) respawn(p, true);
+        _v.copy(p).addScaledVector(flight.vel, -len);
+        pos[j * 6] = p.x; pos[j * 6 + 1] = p.y; pos[j * 6 + 2] = p.z;
+        pos[j * 6 + 3] = _v.x; pos[j * 6 + 4] = _v.y; pos[j * 6 + 5] = _v.z;
+      }
+      geo.attributes.position.needsUpdate = true;
+    }
+    // A kill: a beat of hit-stop (solo modes only), a shake that scales with how close it was
+    function kill(e, boss) {
+      var d = camera.position.distanceTo(e.position);
+      tags.push({ p: e.position.clone(), t: 0, txt: boss ? 'TARGET DESTROYED' : 'DESTROYED', col: '#ff4d5e' });
+      shakeAmount = Math.max(shakeAmount, (boss ? 2.2 : 0.4) + 1.1 * Math.max(0, 1 - d / 220));
+      if (gameMode === 'campaign' || gameMode === 'training' || _chActive) hitStop = boss ? 0.22 : 0.08;     // solo modes only: never desync a shared match
+    }
+    function down(e) {
+      tags.push({ p: e.position.clone(), t: 0, txt: 'HIT · GOING DOWN', col: '#ffb347' });
+      shakeAmount = Math.max(shakeAmount, 0.3);
+    }
+    function hit() { hitT = 0.14; }
+    function scale(dt) { if (hitStop > 0) { hitStop -= dt; return dt * 0.22; } return dt; }
+    return { tick: tick, kill: kill, down: down, hit: hit, scale: scale, tags: function() { return tags; }, hitT: function() { return hitT; }, clock: function() { return clock; },
+             state: function() { return { tone: !!tone, tags: tags.length, hitStop: hitStop, streaks: mesh ? mesh.material.opacity : -1, clock: clock }; } };
+  }());
+
   // ── Trailer: a cinematic cut of the match ────────────────────────────────
   // While a match records, a light timeline is kept (15 samples a second: your
   // ship, every ship around you, kills and gunfire). MAKE TRAILER replays it in
@@ -14690,6 +14792,7 @@
     _frame(dt);
   }
   function _frame(dt) {
+    dt = _juice.scale(dt);                 // hit-stop: a beat of slow time when something blows up
     _replay.tick();
     if (_replay.isRec()) _trailer.step(dt);
     _pad.poll(dt);
@@ -14697,6 +14800,7 @@
     _shFlashTick(dt);
     _finisher.tick(dt);
     update(dt);
+    _juice.tick(dt);
     if (gameMode === 'team') _pvp.tick(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
@@ -20057,6 +20161,10 @@
           ctx.strokeStyle = (tgt === lockTarget && lockAcquired) ? RED : AMBER;
           ctx.beginPath(); ctx.moveTo(ts.x, ts.y - bs); ctx.lineTo(ts.x + bs, ts.y); ctx.lineTo(ts.x, ts.y + bs); ctx.lineTo(ts.x - bs, ts.y); ctx.closePath(); ctx.stroke();
           text(Math.round(dist * 10) + ' M', ts.x + bs + 6 * s, ts.y - bs + 8 * s, 'left', 10, AMBER);
+          var tud = tgt.userData, tnm = tud.name || (tud.isBoss ? 'FLAGSHIP' : (levelCfg && (levelCfg.kind || levelCfg.tierName)) || 'BANDIT');
+          var tsty = tud.style && (tud.style.name || tud.style.id);
+          text(String(tnm).toUpperCase() + (tsty ? ' · ' + String(tsty).toUpperCase() : ''), ts.x, ts.y - bs - 8 * s, 'center', 10, AMBER);
+          text('TGT', ts.x - bs - 6 * s, ts.y - bs + 8 * s, 'right', 10, AMBER);
           if (tgt.userData.maxHp) {
             var frac = Math.max(0, tgt.userData.hp / tgt.userData.maxHp);
             ctx.fillStyle = AMBER; ctx.fillRect(ts.x - bs, ts.y + bs + 5 * s, 2 * bs * frac, 3 * s);
@@ -20079,7 +20187,93 @@
           }
         }
       }
+      drawDense(s, dt, tgt, hudCx, hudCy, noAim, chase);
       ctx.shadowBlur = 0;
+    }
+    // ── The dense layer: kill tags, hit marker, off-screen target arrow, radar
+    // scope, damage / mission clock / weapons blocks. Information, never aim help.
+    function fmtR(d) { return d >= 100 ? (d / 100).toFixed(1) + ' KM' : Math.round(d * 10) + ' M'; }
+    function drawDense(s, dt, tgt, cx, cy, noAim, chase) {
+      var S = _acx.state;
+      ctx.shadowColor = 'rgba(93,255,156,0.6)';
+      // floating kill tags at the wreck: an X and DESTROYED, rising and fading
+      _juice.tags().forEach(function(tg) {
+        var p2 = toScreen(tg.p); if (!p2) return;
+        var a = tg.t < 1.2 ? 1 : 1 - (tg.t - 1.2) / 0.6, xs = (9 + tg.t * 7) * s;
+        ctx.globalAlpha = Math.max(0, a); ctx.strokeStyle = tg.col; ctx.lineWidth = Math.max(2, 2.2 * s);
+        line(p2.x - xs, p2.y - xs, p2.x + xs, p2.y + xs); line(p2.x - xs, p2.y + xs, p2.x + xs, p2.y - xs);
+        text(tg.txt, p2.x, p2.y - xs - 8 * s - tg.t * 14 * s, 'center', 14, tg.col);
+        ctx.globalAlpha = 1; ctx.lineWidth = Math.max(1, 1.6 * s);
+      });
+      // hit marker: four ticks round the crosshair when a round connects
+      var hk = _juice.hitT() / 0.14;
+      if (hk > 0 && !noAim) {
+        var hg = (8 + 6 * (1 - hk)) * s;
+        ctx.strokeStyle = 'rgba(255,255,255,' + hk.toFixed(2) + ')'; ctx.lineWidth = Math.max(2, 2 * s);
+        [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(function(c) { line(cx + c[0] * hg, cy + c[1] * hg, cx + c[0] * (hg + 6 * s), cy + c[1] * (hg + 6 * s)); });
+        ctx.lineWidth = Math.max(1, 1.6 * s);
+      }
+      // the current target off screen: an arrow round the crosshair pointing at it
+      if (tgt && tgt.parent && !playerRespawning) {
+        v.subVectors(tgt.position, camera.position);
+        var vl = v.length() || 1; _projV.copy(tgt.position).project(_renderCam());
+        if (_projV.z > 1 || Math.abs(_projV.x) > 0.95 || Math.abs(_projV.y) > 0.92) {
+          var ta = Math.atan2(-v.dot(up), v.dot(right));
+          if (v.dot(fwd) < 0 && Math.abs(v.dot(up)) < 0.15 * vl) ta = Math.PI / 2;
+          var tr = 112 * s, tx = cx + Math.cos(ta) * tr, ty = cy + Math.sin(ta) * tr;
+          ctx.fillStyle = AMBER; ctx.beginPath();
+          ctx.moveTo(tx + Math.cos(ta) * 13 * s, ty + Math.sin(ta) * 13 * s);
+          ctx.lineTo(tx + Math.cos(ta + 2.5) * 9 * s, ty + Math.sin(ta + 2.5) * 9 * s);
+          ctx.lineTo(tx + Math.cos(ta - 2.5) * 9 * s, ty + Math.sin(ta - 2.5) * 9 * s); ctx.fill();
+          text('TGT ' + fmtR(vl), cx + Math.cos(ta) * (tr + 30 * s), cy + Math.sin(ta) * (tr + 24 * s), 'center', 10, AMBER);
+        }
+      }
+      // ── radar scope (top left, under the kill count): heading-up, enemies, allies, missiles ──
+      // (third-person view only: in the cockpit the TACTICAL panel is the radar)
+      if (chase) drawRadar();
+      function drawRadar() {
+      var rR = 56 * s, rx = 30 * s + rR, ry = 78 * s + rR, RNG = 700, sweep = (performance.now() / 1000 * 2.2) % (Math.PI * 2);
+      ctx.fillStyle = 'rgba(0,20,10,0.35)'; ctx.beginPath(); ctx.arc(rx, ry, rR, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = GREEN_DIM; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(rx, ry, rR, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(rx, ry, rR * 0.5, 0, Math.PI * 2); ctx.stroke();
+      line(rx - rR, ry, rx + rR, ry); line(rx, ry - rR, rx, ry + rR);
+      ctx.strokeStyle = 'rgba(93,255,156,0.5)'; line(rx, ry, rx + Math.cos(sweep) * rR, ry + Math.sin(sweep) * rR);
+      ctx.fillStyle = GREEN; ctx.beginPath(); ctx.moveTo(rx, ry - 5 * s); ctx.lineTo(rx + 4 * s, ry + 4 * s); ctx.lineTo(rx - 4 * s, ry + 4 * s); ctx.fill();
+      function blip(p, col, kind) {
+        v.subVectors(p, camera.position);
+        var bx = v.dot(right), bz = v.dot(fwd), d = Math.sqrt(bx * bx + bz * bz) || 0.001, k = Math.min(1, d / RNG) * rR / d;
+        var px = rx + bx * k, py = ry - bz * k, el = v.dot(up);
+        ctx.fillStyle = col; ctx.strokeStyle = col;
+        if (kind === 'msl') { ctx.fillRect(px - 1.5 * s, py - 1.5 * s, 3 * s, 3 * s); return; }
+        var z = (kind === 'tgt' ? 5 : 3.5) * s;
+        ctx.beginPath(); ctx.moveTo(px, py - z); ctx.lineTo(px + z, py + z * 0.8); ctx.lineTo(px - z, py + z * 0.8); ctx.fill();
+        if (kind === 'tgt') ctx.strokeRect(px - z - 3 * s, py - z - 3 * s, 2 * z + 6 * s, 2 * z + 6 * s);
+        if (el > 25) line(px - 3 * s, py - z - 3 * s, px + 3 * s, py - z - 3 * s); else if (el < -25) line(px - 3 * s, py + z + 3 * s, px + 3 * s, py + z + 3 * s);
+      }
+      for (var ai = 0; ai < allies.length; ai++) if (allies[ai].parent) blip(allies[ai].position, '#4fd1ff', 'ally');
+      for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
+      if ((performance.now() / 160 | 0) % 2) S.eMsls.forEach(function(em) { if (em.tracking) blip(em.mesh.position, '#ffffff', 'msl'); });
+      text('RDR ' + (RNG / 100).toFixed(0) + ' KM', rx + rR + 6 * s, ry + rR - 2 * s, 'left', 9, GREEN_DIM);
+      text('HDG ' + ('00' + Math.round(((Math.atan2(-fwd.x, -fwd.z) * 180 / Math.PI) + 360) % 360)).slice(-3), rx + rR + 6 * s, ry + rR - 14 * s, 'left', 9, GREEN_DIM);
+      }
+      // ── data blocks ──
+      var mx = cx + 250 * s, my = cy + 150 * s;
+      var dmgP = maxHp ? Math.round(Math.max(0, 1 - hp / maxHp) * 100) : 0;
+      text('DMG', mx, my + 94 * s, 'left', 10, GREEN_DIM);
+      text(dmgP + '%', mx + 30 * s, my + 95 * s, 'left', 16, dmgP >= 70 ? RED : dmgP >= 40 ? AMBER : GREEN);
+      var guns = (build && build.weapons ? build.weapons : []).map(function(id) { return PART_BY_ID[id] ? PART_BY_ID[id].name : id; });
+      text('GUN  ' + (guns[0] === guns[1] ? guns[0] + ' x2' : guns.join(' / ')), mx, my + 46 * s, 'left', 10, overheated ? RED : GREEN);
+      if (ability) {
+        var abOn = _abActive(ability.id), abR = abilityCd ? Math.max(0, 1 - _abCd / abilityCd) : 1;
+        text('SP   ' + ability.name + '  ' + (abOn ? 'ACTIVE' : _abCd > 0 ? Math.round(abR * 100) + '%' : 'READY'), mx, my + 60 * s, 'left', 10, abOn ? AMBER : _abCd > 0 ? GREEN_DIM : GREEN);
+      }
+      text((S.locked ? 'MSL LOCK' : S.lockT > 0 ? 'MSL SEEK' : 'MSL ARM') + '  ·  RDR ACT  ·  IFF', mx, my + 74 * s, 'left', 9, S.locked ? RED : GREEN_DIM);
+      // mission clock + target count, left
+      var ck = _juice.clock(), lx = cx - 262 * s, ly = cy + 160 * s;
+      text('TIME ' + Math.floor(ck / 60) + ':' + ('0' + Math.floor(ck % 60)).slice(-2), lx, ly + 2 * s, 'right', 13, GREEN);
+      var foes = 0; for (var fi = 0; fi < enemies.length; fi++) if (!enemies[fi].userData.downed) foes++;
+      text('TGT ' + foes + (allies.length ? '  ·  ALLY ' + allies.length : ''), lx, ly + 17 * s, 'right', 10, GREEN_DIM);
     }
     return { draw: draw };
   }());
@@ -21088,6 +21282,7 @@
     trailer: function() { return { tl: _trailer.state(), rp: _replay.trailerState(), plan: (function() { var p = _trailer.plan(); return p && { len: +p.len.toFixed(1), shots: p.shots.map(function(s) { return s.type + (s.caption ? ':' + s.caption : ''); }) }; }()) }; },
     makeTrailer: function() { _replay.makeTrailer(); },
     hudSnap: function() { return _replay.hudSnap(); },
+    juice: function() { return _juice.state(); },
     trStart: function(i) { _trIdx = i; _trUnitOpen = TR_LESSONS[i].u; startTrainingLesson(); },
     trExit: function() { document.getElementById('training-result').style.display = 'none'; _exitTrainingLesson(); },
     trLessons: function() { return TR_LESSONS.map(function(l) { return { u: l.u, t: l.title, k: l.kind, d: l.drill, tech: l.tech, obj: _trObjective(l), b: !!l.p.build }; }); },
