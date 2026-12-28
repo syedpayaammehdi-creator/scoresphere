@@ -14054,162 +14054,6 @@
       Array.prototype.forEach.call(document.querySelectorAll('.pad-inv'), function(o) { o.checked = cb.checked; });
     });
   });
-  // ── Match replay: the game records itself ─────────────────────────────────
-  // Every match (not the arcade or flight school) is recorded from the game's
-  // own canvas: right after each frame renders it is copied into a small
-  // (<=720p) canvas the browser encodes, in hardware where it can (MP4/H.264,
-  // else WebM), with the game's sound effects and music mixed in. Much lighter
-  // than an outside screen recorder, and paused while the game is paused.
-  // When the match ends, REPLAY READY offers to save it: the share sheet on a
-  // phone (Save Video -> Photos, or Google Drive / Files) or a download on a
-  // computer. Long sessions keep their last two 8-minute parts. Off: sa_replay=0.
-  var _replay = (function() {
-    var REC_ON = { playing: 1, finisher: 1, jumping: 1 }, HOLD = { paused: 1, docked: 1, briefing: 1 };
-    var SEG_MS = 8 * 60 * 1000, mobile = hasTouchScreen;
-    var FPS = mobile ? 30 : 60, MAXW = 1280, MAXH = 720, BPS = mobile ? 2500000 : 5000000;
-    var cv = null, cx = null, track = null, rec = null, segT0 = 0, segs = [], ready = [], lastCopy = 0;
-    var audioDest = null, musicHooked = null, failed = false, label = '', mime = null, chip = null, modal = null, url = null;
-    function enabled() { try { return localStorage.getItem('sa_replay') !== '0'; } catch (e) { return true; } }
-    function setEnabled(on) { try { localStorage.setItem('sa_replay', on ? '1' : '0'); } catch (e) {} }
-    function supported() { return typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && !!HTMLCanvasElement.prototype.captureStream; }
-    function pickMime() {
-      var L = ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
-      for (var i = 0; i < L.length; i++) { try { if (MediaRecorder.isTypeSupported(L[i])) return L[i]; } catch (e) {} }
-      return '';
-    }
-    // The game's sound: the sfx master bus, plus the music element (routed through
-    // the same audio context once, so it can be tapped)
-    function audioTracks() {
-      try {
-        var ac = _getAC();
-        if (!audioDest) { audioDest = ac.createMediaStreamDestination(); _masterGain.connect(audioDest); }
-        var el = _music.element();
-        if (el && musicHooked !== el) { var ms = ac.createMediaElementSource(el); ms.connect(ac.destination); ms.connect(audioDest); musicHooked = el; }
-        return audioDest.stream.getAudioTracks();
-      } catch (e) { return audioDest ? audioDest.stream.getAudioTracks() : []; }
-    }
-    function describe() {
-      var d = new Date(), p = function(n) { return (n < 10 ? '0' : '') + n; };
-      var what = gameMode === 'campaign' ? 'campaign-L' + campaignLevel : gameMode === 'team' ? '5v5' : gameMode || 'match';
-      return 'aegis-ops-' + what + '-' + d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + '-' + p(d.getHours()) + p(d.getMinutes());
-    }
-    function startSeg() {
-      if (!supported()) { failed = true; return; }
-      if (mime === null) mime = pickMime();
-      var src = renderer.domElement, sw = src.width || 1280, sh = src.height || 720;
-      var k = Math.min(1, MAXW / sw, MAXH / sh);
-      if (!cv) { cv = document.createElement('canvas'); cx = cv.getContext('2d', { alpha: false }); }
-      cv.width = Math.max(2, Math.round(sw * k / 2) * 2); cv.height = Math.max(2, Math.round(sh * k / 2) * 2);
-      var stream = cv.captureStream(0); track = stream.getVideoTracks()[0];
-      if (!track || !track.requestFrame) { stream = cv.captureStream(FPS); track = stream.getVideoTracks()[0]; }
-      audioTracks().forEach(function(t) { stream.addTrack(t); });
-      var chunks = [], r, vtrack = track, name = label;
-      try { r = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: BPS, audioBitsPerSecond: 128000 }); }
-      catch (e) { try { r = new MediaRecorder(stream); } catch (e2) { failed = true; return; } }
-      r.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
-      r.onstop = function() {
-        try { vtrack.stop(); } catch (e) {}
-        if (chunks.length) { segs.push({ blob: new Blob(chunks, { type: (r.mimeType || mime || 'video/webm').split(';')[0] }), name: name, ms: performance.now() - r._t0 - (r._paused || 0) }); if (segs.length > 2) segs.shift(); }
-        if (r._final) { ready = segs; segs = []; refreshChip(); }
-      };
-      r._t0 = performance.now(); r._paused = 0;
-      try { r.start(1000); } catch (e) { failed = true; return; }
-      rec = r; segT0 = performance.now();
-    }
-    function stopSeg(final) {
-      if (!rec) return;
-      var r = rec; rec = null; r._final = final;
-      try { if (r.state !== 'inactive') r.stop(); else if (r.onstop) r.onstop(); } catch (e) {}
-    }
-    // Called right after every rendered frame (the drawing buffer is still valid)
-    function frame() {
-      if (!rec || rec.state !== 'recording') return;
-      var now = performance.now();
-      if (now - lastCopy < 1000 / FPS - 3) return;
-      lastCopy = now;
-      try {
-        cx.drawImage(renderer.domElement, 0, 0, cv.width, cv.height);
-        cx.font = '600 ' + Math.round(cv.height * 0.028) + 'px "Barlow Condensed", sans-serif';
-        cx.fillStyle = 'rgba(255,255,255,0.55)'; cx.textAlign = 'right';
-        cx.fillText('AEGIS OPS: 3169', cv.width - cv.height * 0.03, cv.height * 0.96);
-        if (track.requestFrame) track.requestFrame();
-      } catch (e) {}
-    }
-    var pausedAt = 0;
-    function isRec() { return !!rec && rec.state === 'recording'; }
-    function tick() {
-      var st = gameState, on = enabled() && !failed && st !== 'arcade' && gameMode !== 'tutorial';
-      if (rec) {
-        if (!on || (!REC_ON[st] && !HOLD[st])) { stopSeg(true); return; }
-        if (HOLD[st]) { if (rec.state === 'recording') { try { rec.pause(); pausedAt = performance.now(); } catch (e) {} } }
-        else if (rec.state === 'paused') { try { rec.resume(); rec._paused += performance.now() - pausedAt; } catch (e) {} }
-        if (rec.state === 'recording' && performance.now() - segT0 - rec._paused > SEG_MS) { stopSeg(false); startSeg(); }
-      } else if (on && REC_ON[st]) {
-        ready = []; segs = []; closeModal(); refreshChip();
-        label = describe(); startSeg();
-      }
-      if (chip) { var show = ready.length > 0 && !REC_ON[st] && st !== 'arcade'; if (show !== chip._show) { chip._show = show; chip.style.display = show ? '' : 'none'; } }
-    }
-    // ── Save UI ──
-    function ext(b) { return /mp4/.test(b.type) ? '.mp4' : '.webm'; }
-    function cur() { return ready; }
-    function files() { return cur().map(function(s, i) { return new File([s.blob], s.name + (ready.length > 1 ? '-part' + (i + 1) : '') + ext(s.blob), { type: s.blob.type }); }); }
-    function refreshChip() {
-      if (!chip) {
-        chip = document.createElement('button'); chip.id = 'replay-chip'; chip.className = 'btn'; chip.type = 'button';
-        chip.textContent = '\u25B6 REPLAY READY'; chip.style.display = 'none'; chip._show = false;
-        chip.addEventListener('click', openModal); document.body.appendChild(chip);
-      }
-      chip._show = null;
-    }
-    function closeModal() { if (modal) modal.style.display = 'none'; if (url) { try { URL.revokeObjectURL(url); } catch (e) {} url = null; } var v = modal && modal.querySelector('video'); if (v) { v.pause(); v.removeAttribute('src'); v.load(); } }
-    function openModal() {
-      if (!ready.length) return;
-      if (!modal) {
-        modal = document.createElement('div'); modal.id = 'replay-modal';
-        modal.innerHTML = '<div class="rp-card"><div class="rp-head">MATCH REPLAY</div><video playsinline controls></video>' +
-          '<div class="rp-info"></div><div class="rp-how"></div><div class="rp-btns">' +
-          '<button class="btn" type="button" data-a="share">SAVE / SHARE</button><button class="btn" type="button" data-a="dl">DOWNLOAD</button>' +
-          '<button class="btn btn-red" type="button" data-a="del">DELETE</button><button class="btn" type="button" data-a="x">CLOSE</button></div></div>';
-        document.body.appendChild(modal);
-        modal.addEventListener('click', function(e) {
-          var b = e.target.closest('[data-a]'); if (!b) { if (e.target === modal) closeModal(); return; }
-          var a = b.getAttribute('data-a');
-          if (a === 'x') closeModal();
-          else if (a === 'del') { ready = []; closeModal(); refreshChip(); }
-          else if (a === 'dl') download();
-          else if (a === 'share') share();
-        });
-      }
-      var list = cur(), last = list[list.length - 1], mb = list.reduce(function(s, r) { return s + r.blob.size; }, 0) / 1048576;
-      var secs = Math.round(list.reduce(function(s, r) { return s + r.ms; }, 0) / 1000);
-      modal.querySelector('.rp-btns').style.display = '';
-      modal.querySelector('.rp-info').textContent = (list.length > 1 ? list.length + ' parts · ' : '') + Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2) + ' · ' + mb.toFixed(1) + ' MB · ' + (/mp4/.test(last.blob.type) ? 'MP4' : 'WebM');
-      var canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: files() })); } catch (e) {}
-      modal.querySelector('[data-a="share"]').style.display = canShare ? '' : 'none';
-      modal.querySelector('.rp-how').textContent = canShare
-        ? 'SAVE / SHARE opens your share sheet: pick Save Video for Photos, or Google Drive / Files to upload it.'
-        : 'DOWNLOAD saves the video file. Drag it into Google Photos or Drive (photos.google.com, drive.google.com) to upload it.' + (/webm/.test(last.blob.type) ? ' (This browser records WebM; Google Photos and Drive both take it.)' : '');
-      var v = modal.querySelector('video'); url = URL.createObjectURL(last.blob); v.src = url;
-      modal.style.display = 'flex';
-      try { document.exitPointerLock(); } catch (e) {}
-    }
-    function download() {
-      files().forEach(function(f, i) {
-        setTimeout(function() {
-          var a = document.createElement('a'), u = URL.createObjectURL(f);
-          a.href = u; a.download = f.name; document.body.appendChild(a); a.click(); a.remove();
-          setTimeout(function() { URL.revokeObjectURL(u); }, 60000);
-        }, i * 600);
-      });
-    }
-    function share() {
-      var f = files();
-      navigator.share({ files: f, title: 'Aegis Ops: 3169 replay' }).catch(function(e) { if (e && e.name !== 'AbortError') download(); });
-    }
-    return { tick: tick, frame: frame, enabled: enabled, setEnabled: setEnabled, open: openModal, isRec: isRec,
-             state: function() { return { rec: rec ? rec.state : null, mime: mime, segs: segs.length, ready: ready.map(function(s) { return { size: s.blob.size, type: s.blob.type, ms: Math.round(s.ms), name: s.name }; }), failed: failed, w: cv && cv.width, h: cv && cv.height }; } };
-  }());
   // ── Combat feel ("juice"): the things that make a kill land ───────────────
   // Speed streaks that stretch with your velocity, a few frames of hit-stop
   // when a ship blows up, the lock-on tones (a quickening seeker beep, then a
@@ -14310,30 +14154,7 @@
   }());
 
 
-  Array.prototype.forEach.call(document.querySelectorAll('.replay-tog'), function(cb) {
-    cb.checked = _replay.enabled();
-    cb.addEventListener('change', function() {
-      _replay.setEnabled(cb.checked);
-      Array.prototype.forEach.call(document.querySelectorAll('.replay-tog'), function(o) { o.checked = cb.checked; });
-    });
-  });
   var _realDt = 0;
-  // Touch devices: if a match can't hold ~50 fps for two seconds straight (a hot
-  // or throttled iPad), drop the costliest effects: bloom first, then the FXAA
-  // pass. Resolution stays. Only ever steps down during a match (stepping back up
-  // would flicker); every new match starts at full quality.
-  var _gov = { lvl: 0, acc: 0, n: 0, slow: 0 };
-  function _govSet(l) { _gov.lvl = l; if (bloomPass) bloomPass.enabled = l < 1; if (fxaaPass) fxaaPass.enabled = l < 2; }
-  function _govTick(raw) {
-    if (!hasTouchScreen || !composer) return;
-    if (gameState !== 'playing') { if (gameState !== 'paused' && _gov.lvl) _govSet(0); _gov.acc = _gov.n = _gov.slow = 0; return; }
-    if (raw > 0.25) return;                         // a one-off stall, not the frame rate
-    _gov.acc += raw; _gov.n++;
-    if (_gov.acc < 1) return;
-    var avg = _gov.acc / _gov.n; _gov.acc = _gov.n = 0;
-    _gov.slow = avg > 0.0195 ? _gov.slow + 1 : 0;
-    if (_gov.slow >= 2 && _gov.lvl < 2) { _govSet(_gov.lvl + 1); _gov.slow = 0; }
-  }
   function animate() {
     requestAnimationFrame(animate);
     var raw = clock.getDelta(), dt = Math.min(raw, 0.05);
@@ -14342,12 +14163,10 @@
     _realDt = raw > 0.5 ? dt : raw;
     if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
     if (gameState === 'arcade') return;   // the arcade runs its own renderer
-    _govTick(raw);
     _frame(dt);
   }
   function _frame(dt) {
     dt = _juice.scale(dt);                 // hit-stop: a beat of slow time when something blows up
-    _replay.tick();
     _pad.poll(dt);
     _tickFlashes(dt);
     _shFlashTick(dt);
@@ -14364,7 +14183,6 @@
     if (_planet) _planet.built.update(dt, rc.position, _planetT);
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
-    _replay.frame();
     _jetHud.draw(dt);
   }
 
@@ -20902,7 +20720,6 @@
     padCands: function() { return _pad.cands(); },
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
-    replay: function() { return _replay.state(); },
     juice: function() { return _juice.state(); },
     trStart: function(i) { _trIdx = i; _trUnitOpen = TR_LESSONS[i].u; startTrainingLesson(); },
     trExit: function() { document.getElementById('training-result').style.display = 'none'; _exitTrainingLesson(); },
@@ -20913,7 +20730,6 @@
     trRing: function() { var r = _trS && _trS.ring; return r ? { p: r.m.position.toArray(), n: r.n.toArray() } : null; },
     trCam: function(x, y, z) { camera.position.set(x, y, z); },
     trUnlockAll: function() { for (var i = 0; i < TR_LESSONS.length; i++) _tr2[i] = 1; },
-    replayOpen: function() { _replay.open(); },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
     foePlace: function(i, loc) { var e = enemies[i]; if (!e) return false; e.position.copy(camera.position).add(new THREE.Vector3().fromArray(loc).applyQuaternion(camera.quaternion)); return true; },
@@ -20945,7 +20761,6 @@
       var t2 = performance.now();
       return { allyMs: +((t1 - t0) / n).toFixed(2), enemyMs: +((t2 - t1) / n).toFixed(2) };
     },
-    gov: function(l) { if (l != null) _govSet(l); return { lvl: _gov.lvl, bloom: bloomPass ? bloomPass.enabled : null, fxaa: fxaaPass ? fxaaPass.enabled : null, touch: hasTouchScreen }; },
     rinfo: function() {
       var n = 0, vis = 0, lights = 0, mats = {}, types = {};
       scene.traverse(function(o) { n++; if (o.visible) vis++; if (o.isLight) lights++; if (o.material) mats[o.material.uuid] = 1; var t = o.type; types[t] = (types[t] || 0) + 1; });
