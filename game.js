@@ -14390,7 +14390,7 @@
       if (panel) return panel;
       panel = document.createElement('div'); panel.id = 'killcam';
       panel.innerHTML = '<div id="kc-tag">KILL CAM</div><div id="kc-by">KILLED BY</div><div id="kc-name"></div>' +
-        '<div id="kc-build"></div><div id="kc-tip"><span>HOW TO BEAT THIS</span><p></p></div>';
+        '<div id="kc-build"></div>';
       playerRespOverlay.appendChild(panel);
       return panel;
     }
@@ -14419,23 +14419,6 @@
       }
       return d;
     }
-    // One tip, picked from how the fight actually ended
-    function tipFor(c) {
-      if (c.cause === 'crash') return 'You hit the ground. Keep an eye on altitude in low fights — climb out of a turn instead of diving through it.';
-      if (c.cause === 'missile') return 'A missile got you. Don\'t turn early: hold course until it is close, then pull hard across its path so it overshoots — or boost straight away until its motor burns out.';
-      if (c.behind) return 'They sat on your six. When you hear the tail warning, break hard across their nose — don\'t fly straight. Make them overshoot, then turn in behind them.';
-      if (c.overheated) return 'Your guns were overheated when you died. Fire in short bursts and let the heat bar drop — a locked-out gun can\'t win a duel.';
-      if (c.abReady) return 'Your ' + c.abReady + ' was ready and never used. Pop your ability (G) when a fight turns against you, not after.';
-      if (c.power && c.mine && c.power > c.mine * 1.15) return 'Their build out-powered yours (' + c.power + ' vs ' + c.mine + '). Upgrade parts in the Hangar, or pick fights alongside your wingmen.';
-      if (c.dist > 260) return 'Picked off from ' + Math.round(c.dist) + ' m. Don\'t fly straight lines at range — jink, use cover, and close the distance fast.';
-      if (c.role === 'SNIPER') return 'Snipers hit hard but turn slowly. Close in fast and stay inside their turn.';
-      if (c.role === 'TANK') return 'Tanks soak damage. Hit and extend — don\'t trade shots head-on with them.';
-      var gen = ['Lead your target: aim where they will be, not where they are.',
-                   'Stay near your wingmen — a 1v2 is a fight you lose.',
-                   'Keep your speed up. Slow ships are easy to track.',
-                   'Disengage when your hull is low — retreat, then come back in.'];
-      return gen[Math.floor(Math.random() * gen.length)];
-    }
     return {
       hit: function(src, kind) { last = { src: src || null, kind: kind, t: performance.now() }; },
       on: function() { return on && !!cam && !!k; },
@@ -14450,15 +14433,12 @@
         var behind = false;
         if (k) { _toK.subVectors(k.position, camera.position).normalize(); behind = _pF.dot(_toK) < -0.45; }
         info = describe(k, recent ? recent.kind : 'crash', dist);
-        var c = { cause: recent ? recent.kind : 'crash', behind: behind, overheated: overheated || heat > 85,
-                  abReady: ability && _abCd <= 0 ? ability.name : null, power: info.power, mine: info.mine,
-                  dist: dist, role: k && k.userData.role };
+        var c = { cause: recent ? recent.kind : 'crash' };
         var p = el();
         p.querySelector('#kc-by').textContent = recent ? (recent.kind === 'missile' ? 'MISSILE FROM' : 'KILLED BY') : 'SHIP DESTROYED';
         p.querySelector('#kc-name').textContent = k ? info.name : '';
         p.querySelector('#kc-build').innerHTML = k ? info.build : '';
         p.querySelector('#kc-tag').style.display = k ? '' : 'none';
-        p.querySelector('#kc-tip p').textContent = tipFor(c);
         p.style.display = '';
         playerRespOverlay.classList.add('kc');
         on = true; frozen = false;
@@ -14467,7 +14447,7 @@
           this.tick(0, true);
           document.body.classList.add('killcam');
         }
-        info.cause = c.cause; info.behind = behind; info.tip = p.querySelector('#kc-tip p').textContent;
+        info.cause = c.cause; info.behind = behind;
       },
       tick: function(dt, snap) {
         if (!on || !k || !cam) return;
@@ -14492,7 +14472,7 @@
         playerRespOverlay.classList.remove('kc');
         document.body.classList.remove('killcam');
       },
-      state: function() { return { on: on, cam: !!(on && cam && k), killer: info && info.name, build: info && info.build, cause: info && info.cause, tip: info && info.tip, frozen: frozen }; }
+      state: function() { return { on: on, cam: !!(on && cam && k), killer: info && info.name, build: info && info.build, cause: info && info.cause, frozen: frozen }; }
     };
   })();
 
