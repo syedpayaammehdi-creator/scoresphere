@@ -181,7 +181,8 @@
 
     /* ── Training Hub ── */
     #training-screen { background: radial-gradient(ellipse at center, rgba(0,8,22,0.97) 0%, rgba(0,0,0,0.99) 100%); display:none; flex-direction:column; overflow:hidden; }
-    .training-header { display:flex; align-items:center; justify-content:space-between; padding:18px 32px 10px; flex-shrink:0; }
+    .training-header { display:flex; align-items:center; justify-content:space-between; gap:28px; flex-wrap:wrap; padding:18px 32px 10px; flex-shrink:0; }
+    .training-title  { white-space:nowrap; padding-right:12px; }
     .training-title  { font-size:32px; color:#00ddff; letter-spacing:10px; text-shadow:0 0 24px #00aaff; }
     .training-prog   { font-size:13px; color:#ffffff55; letter-spacing:3px; }
     .training-body   { flex:1; overflow-y:auto; padding:0 24px 24px; }
@@ -195,6 +196,19 @@
     .course-card:hover:not(.locked) { border-color:#00ddff; background:rgba(0,40,80,0.8); transform:scale(1.03); box-shadow:0 0 18px rgba(0,200,255,0.3); }
     .course-card.locked  { opacity:0.35; cursor:default; filter:grayscale(0.6); }
     .course-card.done    { border-color:rgba(0,255,136,0.5); }
+    .training-grid.tr-units { grid-template-columns:repeat(3,1fr); }
+    @media (max-width:720px) { .training-grid.tr-units { grid-template-columns:repeat(2,1fr); } }
+    .tr-unit-desc { font-size:11px; color:#9fb4c8; line-height:1.4; margin:6px 0; letter-spacing:0.5px; }
+    .tr-kind { font-size:9px; letter-spacing:2px; padding:2px 6px; border:1px solid #2f4a63; color:#7fb6e0; margin-left:auto; margin-right:10px; white-space:nowrap; }
+    .tr-kind.prac { border-color:#6a4a20; color:#f0a83a; }
+    .tr-tech { font-size:13px; letter-spacing:3px; color:#ffd700; font-style:normal; margin-bottom:6px; }
+    .tr-why { font-style:normal; color:#d8e2ec; font-size:12px; line-height:1.6; margin-bottom:10px; }
+    .tr-tabs { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:8px; }
+    .tr-tab { font:600 10px 'Barlow Condensed', sans-serif; letter-spacing:2px; padding:5px 10px; background:transparent; color:#9fb4c8; border:1px solid #2f4a63; cursor:pointer; }
+    .tr-tab.on { color:#00ddff; border-color:#00ddff; background:rgba(0,60,100,0.4); }
+    .tr-how { font-style:normal; color:#ffe9a8; font-size:12px; line-height:1.7; }
+    .tr-how kbd, .tr-why kbd { font:600 11px 'Barlow Condensed', sans-serif; padding:1px 5px; border:1px solid #6b7c8c; border-radius:3px; color:#fff; background:#1a222b; }
+    .tr-build { font-style:normal; margin-top:10px; font-size:10px; letter-spacing:1px; color:#7fb6e0; line-height:1.5; }
     .course-icon   { font-size:22px; margin-bottom:5px; }
     .course-name   { font-size:9px; color:#aaddff; letter-spacing:2px; margin-bottom:6px; }
     .course-stars  { font-size:11px; color:#ffd700; letter-spacing:1px; }
@@ -1739,7 +1753,7 @@
       <button class="menu-item" id="campaign-btn"  data-desc="One week, 200 missions. Break the Syndicate and find the warship that killed your brother.">Campaign</button>
       <button class="menu-item" id="challenge-btn" data-desc="One fixed loadout and one set of rules, the same for every pilot today.">Daily Challenge</button>
       <button class="menu-item" id="arcade-btn"    data-desc="A pixel-art roguelike: wave after wave of marching invaders and five bosses, about 30 minutes a run. Standard ship, upgrades found as you play; nothing carries over.">Arcade</button>
-      <button class="menu-item" id="training-btn"  data-desc="500 short drills, from basic flight to missile evasion.">Training</button>
+      <button class="menu-item" id="training-btn"  data-desc="The academy: 200 lessons in six units, Trainee to Grandmaster. Minigames and live fights, with tips for mouse, controller and touch.">Training</button>
       <div class="menu-group">Multiplayer</div>
       <button class="menu-item" id="team-btn"      data-desc="Five-a-side squadron battle, against AI or online.">Team Battle 5v5</button>
       <button class="menu-item" id="ranked-btn"    data-desc="Matchmade 5v5. Win to climb from Rookie to Rifter.">Ranked</button>
@@ -1976,7 +1990,7 @@
   <div id="training-screen" class="screen">
     <div class="training-header">
       <div class="training-title">◎ TRAINING</div>
-      <div class="training-prog" id="tr-total-prog">0 / 500 LESSONS COMPLETE</div>
+      <div class="training-prog" id="tr-total-prog">0 / 200 LESSONS COMPLETE</div>
     </div>
     <div class="training-body" id="tr-course-grid"></div>
     <div style="padding:12px 24px 20px;flex-shrink:0;">

@@ -2743,6 +2743,7 @@
     _skillRating      = typeof d.skillRating === 'number'       ? d.skillRating       : 50;
     campaignBestLevel = typeof d.campaignBestLevel === 'number' ? d.campaignBestLevel : 0;
     _trainingProgress = Array.isArray(d.trainingProgress)       ? d.trainingProgress  : [];
+    _tr2 = Array.isArray(d.training2) ? d.training2.slice(0, TR_LESSONS.length).map(function(x) { return x ? 1 : 0; }) : [];
     ownedParts = _starterParts();
     if (d.ownedParts && typeof d.ownedParts === 'object') {
       Object.keys(d.ownedParts).forEach(function(id) {
@@ -2763,7 +2764,7 @@
       localStorage.setItem(_saveKey(), JSON.stringify({
         chips: chips, artifacts: artifacts, sprays: sprays, unlocks: unlocks, ownedParts: ownedParts, partsV: PARTS_V, build: build, skin: skin,
         skillRating: _skillRating,
-        campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress,
+        campaignBestLevel: campaignBestLevel, trainingProgress: _trainingProgress, training2: _tr2,
         t: keepT !== undefined ? keepT : Date.now(),
       }));
     } catch(e) {}
@@ -3496,260 +3497,1047 @@
   // ── TRAINING MODE ─────────────────────────────────────────────────────────
   // ══════════════════════════════════════════════════════════════════════════
 
-  var TRAINING_CHAPTERS = [
-    { name:'FUNDAMENTALS',  courses:[0,1,2,3,4]   },
-    { name:'ACCURACY',      courses:[5,6,7,8,9]   },
-    { name:'HEAT CONTROL',  courses:[10,11,12,13,14] },
-    { name:'EVASION',       courses:[15,16,17,18,19] },
-    { name:'KILL CHAINS',   courses:[20,21,22,23,24] },
-    { name:'SHIP MASTERY',  courses:[25,26,27,28,29] },
-    { name:'ADV EVASION',   courses:[30,31,32,33,34] },
-    { name:'MULTI-TARGET',  courses:[35,36,37,38,39] },
-    { name:'SPEED',         courses:[40,41,42,43,44] },
-    { name:'ELITE',         courses:[45,46,47,48,49] },
+  // ══ TRAINING ACADEMY ══════════════════════════════════════════════════════
+  // 200 lessons in six units, Trainee to Grandmaster. MINIGAMES are set drills
+  // (target galleries, crossing drones, tracking, ring courses, rolls, chases,
+  // missile breaks, bullet and laser hells, ability timing); PRACTICALS are
+  // fights against AI pilots with a condition to meet. Each lesson teaches one
+  // technique and says how to do it on keyboard & mouse, controller and touch.
+  // Lessons unlock in order. Progress: `training2` in the save (1 = passed).
+  var TR_UNITS = [
+    { name: 'TRAINEE',     icon: 'I',   desc: 'Leading targets, aim drills, ability timing and boost discipline.' },
+    { name: 'NOVICE',      icon: 'II',  desc: 'YAW, S-ROLL and breaking missile locks.' },
+    { name: 'PILOT',       icon: 'III', desc: 'Sharper YAW, S-ROLL and aim, and the manoeuvres and tactics that win fights.' },
+    { name: 'ACE',         icon: 'IV',  desc: 'Aim while flying fast and unpredictably. Dodge lasers and bullets.' },
+    { name: 'MASTER',      icon: 'V',   desc: 'Cores, weapons, wings, thrusters, hulls and noses, and kill chaining.' },
+    { name: 'GRANDMASTER', icon: 'VI',  desc: 'The whole catalog. Flawless aim, dodging and manoeuvres. Winning outnumbered, 1v4 and worse.' },
   ];
-
-  var TRAINING_COURSES = [
-    // Fundamentals
-    { name:'FIRST CONTACT',   icon:'◎', theme:'kill',     desc:'Aim and eliminate basic targets.' },
-    { name:'SHARPSHOOTER',    icon:'✦', theme:'accuracy', desc:'Develop precise aim and trigger control.' },
-    { name:'HEAT BASICS',     icon:'▲', theme:'heat',     desc:'Manage your weapon\'s heat system.' },
-    { name:'STAY ALIVE',      icon:'◇', theme:'nodamage', desc:'Prioritise survival over aggression.' },
-    { name:'CLEAN SWEEP',     icon:'◈', theme:'kill',     desc:'Eliminate threats efficiently.' },
-    // Accuracy
-    { name:'POINT BLANK',     icon:'◉', theme:'accuracy', desc:'Master close-range engagements.' },
-    { name:'LONG RANGE',      icon:'⊕', theme:'accuracy', desc:'Land shots on distant moving targets.' },
-    { name:'MOVING SHOT',     icon:'↗', theme:'accuracy', desc:'Maintain accuracy while in motion.' },
-    { name:'RAPID FIRE',      icon:'≋', theme:'accuracy', desc:'Switch targets and fire quickly.' },
-    { name:'DEAD EYE',        icon:'⊙', theme:'accuracy', desc:'Accuracy under pressure.' },
-    // Heat Control
-    { name:'COOL HAND',       icon:'❄', theme:'heat',     desc:'Fire without overheating.' },
-    { name:'BURST FIRE',      icon:'↯', theme:'heat',     desc:'Controlled burst techniques.' },
-    { name:'RECOVERY',        icon:'⟳', theme:'heat',     desc:'Recover quickly from overheat.' },
-    { name:'SUSTAINED FIRE',  icon:'∞', theme:'heat',     desc:'Maintain continuous fire efficiently.' },
-    { name:'HEAT MASTER',     icon:'★', theme:'heat',     desc:'Combine accuracy and heat management.' },
-    // Evasion
-    { name:'SIDESTEP',        icon:'↔', theme:'nodamage', desc:'Learn basic dodging fundamentals.' },
-    { name:'KEEP MOVING',     icon:'⟿', theme:'nodamage', desc:'Stay mobile to avoid incoming fire.' },
-    { name:'COUNTER STRIKE',  icon:'↺', theme:'nodamage', desc:'Dodge then immediately counter-attack.' },
-    { name:'WEAVE & FIRE',    icon:'∿', theme:'nodamage', desc:'Attack while maintaining evasive movement.' },
-    { name:'GHOST MODE',      icon:'◌', theme:'nodamage', desc:'Take zero damage through full engagement.' },
-    // Kill Chains
-    { name:'FIRST BLOOD',     icon:'▸', theme:'streak',   desc:'Chain kills without breaking momentum.' },
-    { name:'DOUBLE TAP',      icon:'▸▸',theme:'streak',   desc:'Eliminate pairs in rapid succession.' },
-    { name:'TRIPLE THREAT',   icon:'▶', theme:'streak',   desc:'Three kills without stopping.' },
-    { name:'KILLSTREAK',      icon:'⚡', theme:'streak',   desc:'Maintain a kill streak under fire.' },
-    { name:'RAMPAGE',         icon:'☄', theme:'streak',   desc:'Extended kill chain with no breaks.' },
-    // Ship Mastery
-    { name:'HEAVY CLASS',     icon:'⬡', theme:'kill',     desc:'Master slow but powerful heavy weapons.' },
-    { name:'RAPID CLASS',     icon:'⬡', theme:'accuracy', desc:'Rapid-fire ships demand constant accuracy.' },
-    { name:'HUNTER CLASS',    icon:'⬡', theme:'kill',     desc:'Homing weapons demand proper positioning.' },
-    { name:'BEAM CLASS',      icon:'⬡', theme:'heat',     desc:'Sustained beam and heat discipline.' },
-    { name:'ELITE CLASS',     icon:'⬡', theme:'streak',   desc:'Legendary ships in peak conditions.' },
-    // Advanced Evasion
-    { name:'BULLET DANCE',    icon:'◊', theme:'nodamage', desc:'Weave through dense enemy fire.' },
-    { name:'ZERO TOLERANCE',  icon:'○', theme:'nodamage', desc:'Perfect evasion across multiple waves.' },
-    { name:'CROSSFIRE',       icon:'✕', theme:'nodamage', desc:'Survive overlapping fields of fire.' },
-    { name:'ORBIT',           icon:'⊛', theme:'nodamage', desc:'Circle strafing technique.' },
-    { name:'UNTOUCHABLE',     icon:'◯', theme:'nodamage', desc:'Survive overwhelming force unscathed.' },
-    // Multi-Target
-    { name:'PRIORITY',        icon:'◈', theme:'kill',     desc:'Eliminate priority targets first.' },
-    { name:'CROWD CONTROL',   icon:'⊞', theme:'kill',     desc:'Manage large numbers of threats.' },
-    { name:'SUPPRESSION',     icon:'▣', theme:'kill',     desc:'Keep enemy numbers under control.' },
-    { name:'BATTLE RHYTHM',   icon:'≈', theme:'accuracy', desc:'Accuracy while juggling targets.' },
-    { name:'OMEGA DRILL',     icon:'Ω', theme:'streak',   desc:'Advanced multi-target chain combat.' },
-    // Speed
-    { name:'QUICK DRAW',      icon:'▶', theme:'kill',     desc:'First kill as fast as possible.' },
-    { name:'TIME ATTACK',     icon:'◷', theme:'kill',     desc:'Kill many targets quickly.' },
-    { name:'BLITZ',           icon:'⚡', theme:'kill',     desc:'Clear entire waves at maximum speed.' },
-    { name:'SPRINT',          icon:'↠', theme:'streak',   desc:'High kill rate sustained over time.' },
-    { name:'VELOCITY',        icon:'⟹', theme:'accuracy', desc:'Maximum accuracy at maximum speed.' },
-    // Elite
-    { name:'IRON WILL',       icon:'⬥', theme:'nodamage', desc:'Near-perfect survival vs elite enemies.' },
-    { name:'LETHAL FORCE',    icon:'⬦', theme:'kill',     desc:'Maximum kill efficiency vs hardened targets.' },
-    { name:'ENDURANCE',       icon:'⬧', theme:'kill',     desc:'Sustained combat against relentless enemies.' },
-    { name:'PERFECT FORM',    icon:'◆', theme:'accuracy', desc:'Elite accuracy under maximum pressure.' },
-    { name:'GRANDMASTER',     icon:'★', theme:'streak',   desc:'The ultimate test. All skills. No mercy.' },
+  // Loadouts flown by the catalog lessons (one heavy/special gun at most, like the hangar)
+  var TR_CATALOG = [
+    { core: 'tempest', weapons: ['railgun', 'gatling'], wings: 'trident', engine: 'pulse', hull: 'phantom', nose: 'lance', missile: 'shock' },
+    { core: 'chrono', weapons: ['ionlance', 'hyper'], wings: 'hydra', engine: 'scout', hull: 'composite', nose: 'canard', missile: 'swarm' },
+    { core: 'vortex', weapons: ['singularity', 'stream'], wings: 'warlord', engine: 'titan', hull: 'bulwark', nose: 'ironclad', missile: 'hammer' },
+    { core: 'magnetar', weapons: ['nova', 'railpair'], wings: 'kestrel', engine: 'vector', hull: 'armoured', nose: 'shark', missile: 'dart' },
+    { core: 'hive', weapons: ['seeker', 'arcrepeater'], wings: 'bastion', engine: 'pulse', hull: 'phantom', nose: 'radome', missile: 'shock' },
+    { core: 'martyr', weapons: ['revoker', 'fractal'], wings: 'trident', engine: 'scout', hull: 'skiff', nose: 'spire', missile: 'swarm' },
+    { core: 'armageddon', weapons: ['celestial', 'needle'], wings: 'lancer', engine: 'pulse', hull: 'armoured', nose: 'ironclad', missile: 'hammer' },
   ];
+  var TR_LESSONS = (function() {
+    var L = [], u = 0, M = 'mini', P = 'prac';
+    function a(title, kind, drill, p, tech) { L.push({ u: u, title: title, kind: kind, drill: drill, p: p || {}, tech: tech }); }
+    function cat(i) { return TR_CATALOG[i % TR_CATALOG.length]; }
+    // ── I · TRAINEE (30) ──
+    u = 0;
+    a('TARGET PRACTICE I',    M, 'gallery', { n: 3, dist: 90,  spread: 12, hp: 60 }, 'aim');
+    a('TARGET PRACTICE II',   M, 'gallery', { n: 5, dist: 130, spread: 22, hp: 80, time: 40 }, 'aim');
+    a('TARGET PRACTICE III',  M, 'gallery', { n: 6, dist: 200, spread: 30, hp: 100, time: 40 }, 'aim');
+    a('TARGET SWEEP',         M, 'gallery', { n: 8, dist: 160, spread: 60, hp: 80, time: 45 }, 'aim');
+    a('LEAD THE TARGET I',    M, 'cross',   { n: 3, dist: 120, spd: 8 }, 'lead');
+    a('LEAD THE TARGET II',   M, 'cross',   { n: 4, dist: 140, spd: 14 }, 'lead');
+    a('LEAD THE TARGET III',  M, 'cross',   { n: 5, dist: 160, spd: 20, time: 60 }, 'lead');
+    a('CLIMBERS',             M, 'cross',   { n: 5, dist: 150, spd: 18, vert: true, time: 60 }, 'lead');
+    a('ORBITERS',             M, 'cross',   { n: 6, dist: 170, spd: 24, orbit: true, time: 75 }, 'lead');
+    a('STAY ON TARGET I',     M, 'track',   { hits: 20, acc: 40, dist: 110, spd: 12, time: 60 }, 'track');
+    a('STAY ON TARGET II',    M, 'track',   { hits: 30, acc: 45, dist: 130, spd: 18, time: 60 }, 'track');
+    a('STAY ON TARGET III',   M, 'track',   { hits: 40, acc: 50, dist: 150, spd: 24, time: 70 }, 'track');
+    a('SHIELD TIMING I',      M, 'volley',  { n: 2, gap: 6 }, 'ability');
+    a('SHIELD TIMING II',     M, 'volley',  { n: 3, gap: 5.5 }, 'ability');
+    a('SHIELD TIMING III',    M, 'volley',  { n: 4, gap: 4.5 }, 'ability');
+    a('BOOST DISCIPLINE I',   M, 'rings',   { n: 4, dist: 150, ang: 20, time: 40, fuel: true }, 'boost');
+    a('BOOST DISCIPLINE II',  M, 'rings',   { n: 5, dist: 220, ang: 15, time: 45, fuel: true }, 'boost');
+    a('BOOST DISCIPLINE III', M, 'rings',   { n: 6, dist: 260, ang: 25, time: 55, fuel: true }, 'boost');
+    a('RUN IT DOWN I',        M, 'chase',   { dur: 15, range: 140, spd: 31, time: 40, fuel: true }, 'chase');
+    a('RUN IT DOWN II',       M, 'chase',   { dur: 25, range: 120, spd: 33, time: 55, fuel: true }, 'chase');
+    a('BURN AND TURN',        M, 'rings',   { n: 6, dist: 200, ang: 35, time: 50, fuel: true }, 'boost');
+    a('FIRST DUEL',           P, 'duel',    { n: 1, diff: 0.15, hp: 600 }, 'duel');
+    a('HOT GUNS',             P, 'duel',    { n: 2, diff: 0.2, hp: 600, heat: 90 }, 'heat');
+    a('LEAD IN A DOGFIGHT',   P, 'duel',    { n: 2, diff: 0.22, hp: 700, acc: 30 }, 'lead');
+    a('SHIELD UP',            P, 'duel',    { n: 2, diff: 0.25, hp: 700, abUses: 2, fastAb: true }, 'ability');
+    a('BOOST OUT, COME BACK', P, 'duel',    { n: 2, diff: 0.25, hp: 700, maxDmg: 0.6 }, 'boost');
+    a('LEAD MASTERY',         M, 'cross',   { n: 6, dist: 200, spd: 30, time: 60 }, 'lead');
+    a('DISCIPLINE',           P, 'duel',    { n: 3, diff: 0.28, hp: 700, heat: 80 }, 'heat');
+    a('TWO AT ONCE',          P, 'duel',    { n: 3, simul: 2, diff: 0.3, hp: 650 }, 'duel');
+    a('TRAINEE EXAM',         P, 'duel',    { n: 2, simul: 2, diff: 0.35, hp: 800, maxDmg: 0.5, exam: true }, 'exam');
+    // ── II · NOVICE (30) ──
+    u = 1;
+    a('YAW I: SMALL CORRECTIONS', M, 'track', { hits: 20, acc: 40, dist: 100, spd: 8, yaw: true, time: 60 }, 'yaw');
+    a('YAW II: SLIDERS',      M, 'cross',   { n: 4, dist: 130, spd: 12, yaw: true }, 'yaw');
+    a('YAW GATES',            M, 'rings',   { n: 5, dist: 140, ang: 8, horiz: true, time: 40, r: 7 }, 'yaw');
+    a('YAW III',              M, 'track',   { hits: 30, acc: 45, dist: 120, spd: 14, yaw: true, time: 60 }, 'yaw');
+    a('YAW IV',               M, 'cross',   { n: 5, dist: 150, spd: 18, yaw: true, time: 60 }, 'yaw');
+    a('YAW SLALOM',           M, 'rings',   { n: 6, dist: 120, ang: 10, horiz: true, time: 35, r: 7 }, 'yaw');
+    a('S-ROLL I: SPIN',       M, 'rolls',   { n: 3, time: 30 }, 'sroll');
+    a('S-ROLL II: ROLL AND PULL', M, 'rings', { n: 4, dist: 140, ang: 60, time: 50 }, 'srollturn');
+    a('S-ROLL III',           M, 'rings',   { n: 5, dist: 140, ang: 75, time: 55 }, 'srollturn');
+    a('S-ROLL IV: HARD GATES', M, 'rings',  { n: 6, dist: 120, ang: 90, time: 60 }, 'srollturn');
+    a('S-ROLL V: SPIN CONTROL', M, 'rolls', { n: 6, time: 25 }, 'sroll');
+    a('S-ROLL VI: AGAINST THE CLOCK', M, 'rings', { n: 6, dist: 110, ang: 80, time: 45 }, 'srollturn');
+    a('MISSILE BREAK I',      M, 'msl',     { n: 1, from: 'front' }, 'mbreak');
+    a('MISSILE BREAK II',     M, 'msl',     { n: 2, gap: 6, from: 'side' }, 'mbreak');
+    a('BREAK FROM BEHIND',    M, 'msl',     { n: 3, gap: 5, from: 'behind' }, 'mbreak');
+    a('MISSILE BREAK IV',     M, 'msl',     { n: 3, gap: 4, from: 'any' }, 'mbreak');
+    a('DOUBLE TROUBLE',       M, 'msl',     { n: 4, simul: 2, gap: 6 }, 'mbreakMulti');
+    a('SALVO',                M, 'msl',     { n: 6, simul: 2, gap: 5 }, 'mbreakMulti');
+    a('BREAK AND SHOOT',      M, 'msl',     { n: 3, gap: 6, targets: 3 }, 'mbreakFight');
+    a('BREAK, BOOST, SHOOT',  M, 'msl',     { n: 4, gap: 5, targets: 4 }, 'mbreakFight');
+    a('MISSILE DUEL I',       P, 'duel',    { n: 1, diff: 0.3, msl: 6 }, 'mbreakFight');
+    a('MISSILE DUEL II',      P, 'duel',    { n: 2, diff: 0.32, msl: 7 }, 'mbreakFight');
+    a('YAW FINISH',           P, 'duel',    { n: 1, diff: 0.32, yaw: true }, 'yaw');
+    a('PRECISION DUEL',       P, 'duel',    { n: 2, diff: 0.34, acc: 32 }, 'aim');
+    a('ROLL INTO THE FIGHT',  P, 'duel',    { n: 2, diff: 0.35, rolls: 2 }, 'srollturn');
+    a('INCOMING FIRE',        M, 'hell',    { turrets: 2, fi: 1.6, spd: 55, dmg: 8, dur: 20, hitsOk: 3 }, 'bullets');
+    a('CLEAN BREAKS',         M, 'msl',     { n: 4, gap: 4, from: 'any', hitsOk: 0 }, 'mbreak');
+    a('CROSSFIRE DUEL',       P, 'duel',    { n: 2, simul: 2, diff: 0.36, msl: 8 }, 'mbreakFight');
+    a('HOLD THE LINE',        P, 'duel',    { n: 3, simul: 2, diff: 0.38 }, 'duel');
+    a('NOVICE EXAM',          P, 'duel',    { n: 2, simul: 2, diff: 0.4, msl: 7, maxDmg: 0.5, exam: true }, 'exam');
+    // ── III · PILOT (35) ──
+    u = 2;
+    a('YAW AT RANGE',         M, 'track',   { hits: 40, acc: 50, dist: 170, spd: 22, yaw: true, time: 70 }, 'yaw');
+    a('YAW SNAP SHOTS',       M, 'cross',   { n: 6, dist: 150, spd: 24, yaw: true, time: 60 }, 'yaw');
+    a('YAW SLALOM II',        M, 'rings',   { n: 8, dist: 130, ang: 12, horiz: true, time: 45, r: 7 }, 'yaw');
+    a('S-ROLL REVERSALS',     M, 'rings',   { n: 8, dist: 120, ang: 85, time: 60 }, 'srollturn');
+    a('S-ROLL CIRCUIT',       M, 'rings',   { n: 10, dist: 110, ang: 70, time: 70 }, 'srollturn');
+    a('TRACKING IV',          M, 'track',   { hits: 50, acc: 55, dist: 140, spd: 26, time: 70 }, 'track');
+    a('LEAD AT SPEED',        M, 'cross',   { n: 8, dist: 170, spd: 32, orbit: true, time: 75 }, 'lead');
+    a('QUICK HANDS',          M, 'gallery', { n: 10, dist: 220, spread: 80, hp: 60, time: 40 }, 'aim');
+    a('KEEP YOUR ENERGY',     P, 'duel',    { n: 2, diff: 0.4, minSpd: 24 }, 'energy');
+    a('VERTICAL DODGE',       M, 'hell',    { turrets: 3, fi: 1.4, spd: 60, dmg: 8, dur: 25, hitsOk: 3, heave: 5 }, 'vertical');
+    a('BREAK TURN',           P, 'duel',    { n: 1, diff: 0.42, style: 'stalker', behind: true, maxDmg: 0.5 }, 'breakturn');
+    a('HEAD-ON PASS',         P, 'duel',    { n: 1, diff: 0.42, style: 'brawler', headon: true }, 'headon');
+    a('SCISSORS',             P, 'duel',    { n: 1, diff: 0.45, style: 'ace', behind: true }, 'scissors');
+    a('CLOSE THE GAP',        P, 'duel',    { n: 1, diff: 0.45, style: 'sniper', gun: 'rail' }, 'vsSniper');
+    a('DON\'T BRAWL A BRAWLER', P, 'duel',  { n: 1, diff: 0.45, style: 'brawler', gun: 'scatter' }, 'vsBrawler');
+    a('HIT AND RUN',          P, 'duel',    { n: 1, diff: 0.45, style: 'raider' }, 'vsRaider');
+    a('OUTFLY AN ACE',        P, 'duel',    { n: 1, diff: 0.48, style: 'ace' }, 'vsAce');
+    a('WATCH YOUR SIX',       P, 'duel',    { n: 1, diff: 0.48, style: 'stalker' }, 'vsStalker');
+    a('JUGGERNAUT',           P, 'duel',    { n: 1, diff: 0.45, style: 'tank', hp: 1600 }, 'vsTank');
+    a('TWO SNIPERS',          P, 'duel',    { n: 2, simul: 2, diff: 0.48, style: 'sniper' }, 'vsSniper');
+    a('RAIDERS',              P, 'duel',    { n: 2, simul: 2, diff: 0.5, style: 'raider' }, 'vsRaider');
+    a('PRECISION ACE',        P, 'duel',    { n: 1, diff: 0.5, style: 'ace', acc: 35 }, 'vsAce');
+    a('BREAK UNDER PRESSURE', M, 'msl',     { n: 6, simul: 2, gap: 4, targets: 3 }, 'mbreakFight');
+    a('MISSILE HELL',         P, 'duel',    { n: 2, diff: 0.5, msl: 5 }, 'mbreakFight');
+    a('HEAT AND HUNT',        P, 'duel',    { n: 2, diff: 0.5, heat: 75 }, 'heat');
+    a('TIME ATTACK',          P, 'duel',    { n: 3, diff: 0.5, time: 90 }, 'duel');
+    a('ENERGY FIGHT',         P, 'duel',    { n: 2, simul: 2, diff: 0.5, minSpd: 26 }, 'energy');
+    a('TWO ON YOUR SIX',      P, 'duel',    { n: 2, simul: 2, diff: 0.5, style: 'stalker' }, 'vsStalker');
+    a('MIXED THREATS',        P, 'duel',    { n: 3, simul: 2, diff: 0.5, style: ['ace', 'brawler', 'sniper'] }, 'tactics');
+    a('PURSUIT',              M, 'chase',   { dur: 30, range: 100, spd: 36, time: 60, fuel: true }, 'chase');
+    a('BURN CIRCUIT',         M, 'rings',   { n: 8, dist: 150, ang: 50, time: 55, fuel: true }, 'boost');
+    a('THREE\'S A CROWD',     P, 'duel',    { n: 3, simul: 3, diff: 0.48, maxDmg: 0.7 }, 'outnumbered');
+    a('CLEAN KILLS',          P, 'duel',    { n: 2, simul: 2, diff: 0.5, acc: 40 }, 'aim');
+    a('FULL SPECTRUM',        P, 'duel',    { n: 3, simul: 2, diff: 0.52, msl: 8 }, 'tactics');
+    a('PILOT EXAM',           P, 'duel',    { n: 3, simul: 3, diff: 0.55, maxDmg: 0.6, exam: true }, 'exam');
+    // ── IV · ACE (35) ──
+    u = 3;
+    a('AIM AT SPEED I',       M, 'cross',   { n: 5, dist: 150, spd: 20, minSpd: 30 }, 'jink');
+    a('AIM AT SPEED II',      M, 'cross',   { n: 6, dist: 160, spd: 26, minSpd: 32, jink: 0.35 }, 'jink');
+    a('JINK AND TRACK',       M, 'track',   { hits: 40, acc: 45, dist: 140, spd: 20, minSpd: 30, jink: 0.35, time: 80 }, 'jink');
+    a('BULLET DANCE I',       M, 'hell',    { turrets: 2, fi: 1.3, spd: 60, dmg: 8, dur: 25, hitsOk: 4 }, 'bullets');
+    a('BULLET DANCE II',      M, 'hell',    { turrets: 3, fi: 1.1, spd: 65, dmg: 8, dur: 25, hitsOk: 4, lead: true }, 'bullets');
+    a('BULLET DANCE III',     M, 'hell',    { turrets: 4, fi: 1.0, spd: 70, dmg: 8, dur: 30, hitsOk: 4, lead: true }, 'bullets');
+    a('LASER DODGE I',        M, 'hell',    { lasers: 1, li: 3.5, dur: 25, hitsOk: 2 }, 'lasers');
+    a('LASER DODGE II',       M, 'hell',    { lasers: 2, li: 3.2, dur: 30, hitsOk: 2 }, 'lasers');
+    a('LASER DODGE III',      M, 'hell',    { lasers: 3, li: 3.0, dur: 30, hitsOk: 2, predict: true }, 'lasers');
+    a('CROSSFIRE',            M, 'hell',    { turrets: 2, fi: 1.3, spd: 62, dmg: 8, lasers: 1, li: 3.4, dur: 30, hitsOk: 4 }, 'hell');
+    a('TURRET RUN I',         M, 'hell',    { turrets: 3, fi: 1.4, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 5, minSpd: 26 }, 'jink');
+    a('TURRET RUN II',        M, 'hell',    { turrets: 4, fi: 1.3, spd: 62, dmg: 8, lasers: 1, li: 3.6, kill: true, hp: 300, hitsOk: 5 }, 'hell');
+    a('AGILE PREY',           P, 'duel',    { n: 1, diff: 0.55, kind: 'agile', style: 'ace' }, 'vsAce');
+    a('CHASE AN AGILE',       P, 'duel',    { n: 1, diff: 0.55, kind: 'agile', style: 'raider', minSpd: 28 }, 'energy');
+    a('UNTOUCHED ACE',        P, 'duel',    { n: 1, diff: 0.6, style: 'ace', maxDmg: 0.35 }, 'jink');
+    a('BULLET HELL',          M, 'hell',    { turrets: 4, fi: 0.9, spd: 70, dmg: 8, dur: 35, hitsOk: 3, lead: true }, 'bullets');
+    a('LASER GRID',           M, 'hell',    { lasers: 3, li: 2.6, dur: 35, hitsOk: 2, predict: true }, 'lasers');
+    a('STORM',                M, 'hell',    { turrets: 3, fi: 1.1, spd: 66, dmg: 8, lasers: 2, li: 3.0, dur: 40, hitsOk: 4 }, 'hell');
+    a('TWIN AGILES',          P, 'duel',    { n: 2, simul: 2, diff: 0.58, kind: 'agile' }, 'vsAce');
+    a('NEVER STILL',          P, 'duel',    { n: 2, simul: 2, diff: 0.58, minSpd: 28, jink: 0.3 }, 'jink');
+    a('AIM AT SPEED III',     M, 'cross',   { n: 8, dist: 170, spd: 34, orbit: true, minSpd: 34, jink: 0.35, time: 90 }, 'jink');
+    a('JINK AND TRACK II',    M, 'track',   { hits: 60, acc: 50, dist: 150, spd: 30, minSpd: 32, jink: 0.35, time: 90 }, 'jink');
+    a('BURST LASER ACE',      P, 'duel',    { n: 1, diff: 0.6, style: 'ace', gun: 'burst', maxDmg: 0.4 }, 'lasers');
+    a('RAILGUN SNIPER',       P, 'duel',    { n: 1, diff: 0.6, style: 'sniper', gun: 'rail', maxDmg: 0.4 }, 'bullets');
+    a('GATLING CROSSFIRE',    P, 'duel',    { n: 2, simul: 2, diff: 0.6, gun: 'gatling', maxDmg: 0.6 }, 'bullets');
+    a('TURRET RUN III',       M, 'hell',    { turrets: 5, fi: 1.2, spd: 66, dmg: 8, kill: true, hp: 250, hitsOk: 6, lead: true }, 'jink');
+    a('MISSILE STORM',        M, 'msl',     { n: 6, simul: 3, gap: 6, targets: 2 }, 'mbreakMulti');
+    a('AGILE MISSILEERS',     P, 'duel',    { n: 2, simul: 2, diff: 0.6, kind: 'agile', msl: 6 }, 'mbreakFight');
+    a('FORTRESS',             M, 'hell',    { turrets: 4, fi: 1.2, spd: 64, dmg: 8, lasers: 2, li: 3.2, kill: true, hp: 300, hitsOk: 6, minSpd: 26 }, 'hell');
+    a('SWARM OF AGILES',      P, 'duel',    { n: 3, simul: 2, diff: 0.62, kind: 'agile', maxDmg: 0.6 }, 'outnumbered');
+    a('ACE VS ACES',          P, 'duel',    { n: 2, simul: 2, diff: 0.64, style: 'ace', acc: 35 }, 'vsAce');
+    a('LASER GRID II',        M, 'hell',    { lasers: 4, li: 2.4, dur: 40, hitsOk: 3, predict: true }, 'lasers');
+    a('DANCE AND KILL',       P, 'duel',    { n: 3, simul: 3, diff: 0.62, minSpd: 26 }, 'jink');
+    a('APEX DRILL',           P, 'duel',    { n: 3, simul: 3, diff: 0.64, kind: 'ace', maxDmg: 0.65 }, 'outnumbered');
+    a('ACE EXAM',             P, 'duel',    { n: 3, simul: 3, diff: 0.66, kind: 'ace', msl: 8, maxDmg: 0.6, exam: true }, 'exam');
+    // ── V · MASTER (35) ──
+    u = 4;
+    a('VANGUARD: SHIELD MASTERY',  M, 'volley', { n: 4, gap: 4.5, build: { core: 'vanguard' } }, 'core_aegis');
+    a('SPECTRE: AFTERBURNER ESCAPE', M, 'msl',  { n: 4, gap: 5, simul: 2, fastAb: true, build: { core: 'spectre' } }, 'core_afterburner');
+    a('WARDEN: REPAIR UNDER FIRE', M, 'hell',   { turrets: 3, fi: 1.3, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 99, startHp: 0.35, endHp: 0.6, fastAb: true, build: { core: 'warden' } }, 'core_repair');
+    a('FROST: COOLANT DUMP',       P, 'duel',   { n: 3, diff: 0.5, noOverheat: true, fastAb: true, build: { core: 'frost', weapons: ['gatling', 'gatling'] } }, 'core_cryo');
+    a('INFERNO: OVERDRIVE BURST',  P, 'duel',   { n: 1, diff: 0.45, style: 'tank', hp: 2600, time: 30, fastAb: true, build: { core: 'inferno' } }, 'core_overdrive');
+    a('TEMPEST: EMP THE PACK',     P, 'duel',   { n: 4, simul: 4, diff: 0.5, hp: 500, style: 'brawler', time: 70, fastAb: true, build: { core: 'tempest' } }, 'core_emp');
+    a('RIFT: BLINK OUT',           M, 'msl',    { n: 6, simul: 3, gap: 6, fastAb: true, build: { core: 'rift' } }, 'core_blink');
+    a('SURGE: OVERCLOCK',          M, 'gallery', { n: 8, dist: 160, spread: 50, hp: 400, time: 30, fastAb: true, build: { core: 'surge' } }, 'core_overclock');
+    a('MIRAGE: DECOY',             P, 'duel',   { n: 2, simul: 2, diff: 0.55, maxDmg: 0.4, fastAb: true, build: { core: 'mirage' } }, 'core_decoy');
+    a('WRAITH: VANISH',            P, 'duel',   { n: 2, simul: 2, diff: 0.55, msl: 6, maxDmg: 0.5, fastAb: true, build: { core: 'wraith' } }, 'core_cloak');
+    a('STORM: ARCSTORM',           P, 'duel',   { n: 3, simul: 3, diff: 0.5, hp: 500, time: 70, fastAb: true, build: { core: 'storm' } }, 'core_arc');
+    a('CHRONO: STASIS',            P, 'duel',   { n: 2, simul: 2, diff: 0.58, maxDmg: 0.5, fastAb: true, build: { core: 'chrono' } }, 'core_stasis');
+    a('VORTEX: COLLAPSE',          P, 'duel',   { n: 3, simul: 3, diff: 0.5, time: 75, fastAb: true, build: { core: 'vortex' } }, 'core_vortex');
+    a('HERALD: DESIGNATE',         P, 'duel',   { n: 1, diff: 0.5, style: 'tank', hp: 2200, time: 35, fastAb: true, build: { core: 'herald' } }, 'core_designate');
+    a('LOOP: REWIND',              P, 'duel',   { n: 2, simul: 2, diff: 0.58, maxDmg: 0.9, fastAb: true, build: { core: 'loop' } }, 'core_rewind');
+    a('ION LANCE: BEAM CONTROL',   P, 'duel',   { n: 2, diff: 0.5, build: { weapons: ['ionlance', 'twin'] } }, 'wpn_beam');
+    a('RAILGUN: ONE SHOT',         P, 'duel',   { n: 2, diff: 0.5, build: { weapons: ['railgun', 'twin'] } }, 'wpn_rail');
+    a('FLAK: CLOSE RANGE',         P, 'duel',   { n: 2, diff: 0.5, build: { weapons: ['flak', 'flak'] } }, 'wpn_spread');
+    a('PLASMA: SLOW BOLTS',        P, 'duel',   { n: 2, diff: 0.5, build: { weapons: ['titanplasma', 'twin'] } }, 'wpn_plasma');
+    a('SEEKER: LOCK AND HOLD',     P, 'duel',   { n: 2, diff: 0.5, build: { weapons: ['seeker', 'twin'] } }, 'wpn_homing');
+    a('GATLING: SPIN DISCIPLINE',  P, 'duel',   { n: 2, diff: 0.5, heat: 90, build: { weapons: ['gatling', 'gatling'] } }, 'wpn_gatling');
+    a('HAMMER MISSILES',           P, 'duel',   { n: 3, simul: 2, diff: 0.5, build: { missile: 'hammer' } }, 'wpn_missile');
+    a('HYDRA + VOID LANCE: TURN FIGHT', M, 'rings', { n: 8, dist: 120, ang: 80, time: 50, build: { wings: 'hydra', nose: 'lance' } }, 'part_wings');
+    a('BULWARK: TANK IT',          P, 'duel',   { n: 2, simul: 2, diff: 0.55, maxDmg: 0.6, build: { wings: 'warlord', hull: 'bulwark' } }, 'part_hull');
+    a('SCOUT DRIVE: CATCH THEM',   M, 'chase',  { dur: 30, range: 110, spd: 40, time: 60, build: { engine: 'scout' } }, 'part_engine');
+    a('VECTOR: HOP AND DODGE',     M, 'hell',   { turrets: 3, fi: 1.2, spd: 64, dmg: 8, dur: 25, hitsOk: 3, heave: 5, build: { engine: 'vector' } }, 'part_engine');
+    a('GLASS CANNON',              P, 'duel',   { n: 2, diff: 0.55, maxDmg: 0.5, build: { hull: 'skiff', wings: 'trident' } }, 'part_hull');
+    a('IRONCLAD: SCRAPE THROUGH',  P, 'duel',   { n: 2, diff: 0.55, style: 'brawler', build: { nose: 'ironclad', hull: 'armoured' } }, 'part_nose');
+    a('KILL CHAIN I',              P, 'duel',   { chain: 3, win: 6, simul: 3, hp: 350, diff: 0.4 }, 'chain');
+    a('KILL CHAIN II',             P, 'duel',   { chain: 4, win: 6, simul: 4, hp: 350, diff: 0.42 }, 'chain');
+    a('CHAIN GALLERY',             M, 'gallery', { n: 5, dist: 150, spread: 50, hp: 150, chain: 5, win: 3 }, 'chain');
+    a('KILL CHAIN III',            P, 'duel',   { chain: 5, win: 7, simul: 3, hp: 400, diff: 0.45 }, 'chain');
+    a('CHAIN UNDER FIRE',          P, 'duel',   { chain: 4, win: 6, simul: 4, hp: 400, diff: 0.48, msl: 8 }, 'chain');
+    a('CHAIN STORM',               P, 'duel',   { chain: 6, win: 7, simul: 4, hp: 400, diff: 0.48, fastAb: true, build: { core: 'storm' } }, 'chain');
+    a('MASTER EXAM',               P, 'duel',   { n: 4, simul: 3, chain: 4, win: 8, diff: 0.6, maxDmg: 0.6, exam: true }, 'exam');
+    // ── VI · GRANDMASTER (35) ──
+    u = 5;
+    for (var ci = 0; ci < 6; ci++) a('CATALOG ' + ['I', 'II', 'III', 'IV', 'V', 'VI'][ci], P, 'duel', { n: 2 + (ci >> 1), simul: 2, diff: 0.6 + ci * 0.02, fastAb: true, build: cat(ci) }, 'catalog');
+    a('FLAWLESS AIM I',       M, 'gallery', { n: 12, dist: 250, spread: 90, hp: 60, time: 30, acc: 70 }, 'flawAim');
+    a('FLAWLESS AIM II',      M, 'cross',   { n: 8, dist: 170, spd: 34, orbit: true, acc: 60, time: 60 }, 'flawAim');
+    a('FLAWLESS AIM III',     M, 'track',   { hits: 80, acc: 70, dist: 150, spd: 30, time: 90 }, 'flawAim');
+    a('FLAWLESS AIM IV',      P, 'duel',    { n: 2, diff: 0.65, acc: 55 }, 'flawAim');
+    a('FLAWLESS DODGE I',     M, 'hell',    { turrets: 4, fi: 1.1, spd: 66, dmg: 8, dur: 30, hitsOk: 0, lead: true }, 'flawDodge');
+    a('FLAWLESS DODGE II',    M, 'hell',    { lasers: 3, li: 2.8, dur: 30, hitsOk: 0, predict: true }, 'flawDodge');
+    a('FLAWLESS DODGE III',   M, 'msl',     { n: 6, simul: 2, gap: 4, hitsOk: 0 }, 'flawDodge');
+    a('FLAWLESS DODGE IV',    M, 'hell',    { turrets: 4, fi: 1.1, spd: 66, dmg: 8, lasers: 2, li: 3.0, dur: 35, hitsOk: 1 }, 'flawDodge');
+    a('FLAWLESS MOVES I',     M, 'rings',   { n: 10, dist: 110, ang: 85, time: 55 }, 'flawMove');
+    a('FLAWLESS MOVES II',    M, 'rings',   { n: 10, dist: 120, ang: 12, horiz: true, time: 40, r: 6 }, 'flawMove');
+    a('FLAWLESS MOVES III',   M, 'rings',   { n: 10, dist: 200, ang: 40, time: 55, fuel: true }, 'flawMove');
+    a('UNTOUCHABLE',          P, 'duel',    { n: 1, diff: 0.75, style: 'ace', noDmg: true }, 'flawDodge');
+    a('OUTNUMBERED 1v3 I',    P, 'duel',    { n: 3, simul: 3, diff: 0.62 }, 'outnumbered');
+    a('OUTNUMBERED 1v3 II',   P, 'duel',    { n: 3, simul: 3, diff: 0.66, kind: 'ace' }, 'outnumbered');
+    a('OUTNUMBERED 1v4 I',    P, 'duel',    { n: 4, simul: 4, diff: 0.6 }, 'outnumbered');
+    a('OUTNUMBERED 1v4 II',   P, 'duel',    { n: 4, simul: 4, diff: 0.64, msl: 8 }, 'outnumbered');
+    a('OUTNUMBERED 1v4 III',  P, 'duel',    { n: 4, simul: 4, diff: 0.66, kind: 'agile' }, 'outnumbered');
+    a('1v4: THE WALL',        P, 'duel',    { n: 4, simul: 4, diff: 0.66, kind: 'armoured' }, 'outnumbered');
+    a('OUTNUMBERED 1v5',      P, 'duel',    { n: 5, simul: 5, diff: 0.6 }, 'outnumbered');
+    a('CHAIN THE PACK',       P, 'duel',    { chain: 4, win: 8, simul: 4, diff: 0.64 }, 'chain');
+    a('CATALOG VS FOUR',      P, 'duel',    { n: 4, simul: 4, diff: 0.66, fastAb: true, build: cat(6) }, 'catalog');
+    a('PRECISION OUTNUMBERED', P, 'duel',   { n: 3, simul: 3, diff: 0.66, acc: 45 }, 'flawAim');
+    a('UNTOUCHED THREE',      P, 'duel',    { n: 3, simul: 3, diff: 0.66, maxDmg: 0.4 }, 'flawDodge');
+    a('APEX FOUR',            P, 'duel',    { n: 4, simul: 4, diff: 0.7, kind: 'ace', style: ['ace', 'stalker', 'brawler', 'sniper'], maxDmg: 0.7 }, 'outnumbered');
+    a('THE GAUNTLET',         M, 'hell',    { turrets: 5, fi: 1.0, spd: 68, dmg: 8, lasers: 3, li: 3.0, kill: true, hp: 300, hitsOk: 4, minSpd: 28, predict: true }, 'hell');
+    a('OMEGA FOUR',           P, 'duel',    { n: 4, simul: 4, diff: 0.72, kind: 'elite' }, 'outnumbered');
+    a('OMEGA FIVE',           P, 'duel',    { n: 5, simul: 5, diff: 0.7, kind: 'elite', maxDmg: 0.8 }, 'outnumbered');
+    a('RELENTLESS',           P, 'duel',    { chain: 3, win: 8, simul: 4, diff: 0.72, n: 6 }, 'chain');
+    a('GRANDMASTER EXAM',     P, 'duel',    { n: 4, simul: 4, diff: 0.78, kind: 'elite', maxDmg: 0.5, acc: 40, exam: true }, 'exam');
+    return L;
+  }());
+  // How to do each technique: why it works, then keyboard & mouse / controller /
+  // touch. [KEY] is drawn as a key cap; {PAD} becomes this controller's button.
+  var TR_TECH = {
+    aim: { name: 'AIM', why: 'Put the crosshair on the target first, then fire. Short bursts land; a held trigger sprays and overheats.',
+      kbm: 'Small, smooth [MOUSE] movements. Settle on the target, then tap [LEFT CLICK] and [RIGHT CLICK] together (or [L] to link the guns). Overshooting? Lower the sensitivity in Controls.',
+      pad: 'Nudge {LSTICK} in small pushes, not full deflection. Settle, then squeeze {LT} and {RT} together, or press {B} for LINK so one trigger fires both.',
+      mob: 'Short drags on the left half of the screen, not big swipes. Hold [L FIRE] and [R FIRE] together, or tap [LINK] so one button fires both.' },
+    lead: { name: 'LEADING TARGETS', why: 'Your bolts take time to arrive. Aim where the ship will be: the lead pipper (the small circle ahead of the target box). The faster and further it is, the further ahead you aim.',
+      kbm: 'Keep the [MOUSE] moving with the target so the crosshair rides on the pipper, and fire while still moving. Stopping the mouse to shoot makes you fall behind.',
+      pad: 'Hold a steady {LSTICK} push in the target\'s direction to match its speed, and fire as the crosshair crosses the pipper.',
+      mob: 'Keep your finger sliding with the target instead of stopping on it. Fire when the crosshair sits on the pipper.' },
+    track: { name: 'TRACKING', why: 'A long, smooth follow beats a series of flicks: match the target\'s motion and let the hits stack up. Accuracy counts, so only fire while you are on.',
+      kbm: 'Lock your wrist and move the [MOUSE] at the target\'s speed. Fire in 1-second bursts while on, release when it jinks away.',
+      pad: 'Use small, constant {LSTICK} pressure rather than taps. Fire in bursts with {LT} + {RT} while the crosshair is on it.',
+      mob: 'Keep your thumb down and drag slowly with the target. Lift off the fire buttons when it slips out of the crosshair.' },
+    ability: { name: 'ABILITY TIMING', why: 'Abilities are strongest at the right moment, not the first moment. A shield used too early runs out before the hit arrives; used too late it does nothing.',
+      kbm: 'Watch the countdown. Press [G] about half a second before the volley lands, so the shield is up when the bolts arrive.',
+      pad: 'Watch the countdown. Press {X} about half a second before the volley lands, so the shield is up when the bolts arrive.',
+      mob: 'Watch the countdown. Tap [ABILITY] about half a second before the volley lands, so the shield is up when the bolts arrive.' },
+    boost: { name: 'BOOST DISCIPLINE', why: 'The afterburner has about 4 seconds of fuel and takes about 8 to refill. Burn in short bursts on the straights and never run the tank dry: an empty tank leaves you slow when you need speed most.',
+      kbm: 'Tap [SHIFT] in 1-second bursts on the straights and let go in the turns (you turn tighter slower). Watch the fuel bar and stop before it empties.',
+      pad: 'Hold {A} in 1-second bursts on the straights and release in the turns. Watch the fuel bar and stop before it empties.',
+      mob: 'Hold [BOOST] in short bursts on the straights and release in the turns. The button empties as fuel runs out: stop before it does.' },
+    chase: { name: 'THE CHASE', why: 'The drone is a little faster than your cruise speed. Cruise flat out, cut corners on its turns, and spend boost only when it starts to pull away.',
+      kbm: 'Full throttle ([W]). Aim inside its turns with the [MOUSE] to cut the corner; tap [SHIFT] when the range starts to grow.',
+      pad: 'Hold {RB} for full throttle. Steer inside its turns with {LSTICK}; hold {A} briefly when the range grows.',
+      mob: 'Throttle all the way up. Steer inside its turns; hold [BOOST] briefly when the range grows.' },
+    duel: { name: 'DOGFIGHTING', why: 'Get behind it, stay behind it, shoot when the crosshair is on. If it gets behind you, turn hard and make it overshoot.',
+      kbm: 'Drop throttle ([S]) in a turn fight to turn tighter, hold [T] for high-G, and fire bursts with both mouse buttons when on target.',
+      pad: 'Brake with {LB} in a turn fight to turn tighter, hold {RDOWN} for high-G, fire with {LT} + {RT}.',
+      mob: 'Slide the throttle down in a turn fight to turn tighter, hold [HI-G] to turn harder, fire with [L FIRE] + [R FIRE].' },
+    heat: { name: 'HEAT CONTROL', why: 'Both guns share one heat gauge. Overheat and you are unarmed until it cools. Burst, pause, burst.',
+      kbm: 'Fire in bursts of about one second with the mouse buttons, then release for half a second. Watch the heat bar under the crosshair.',
+      pad: 'Pulse {LT} + {RT} instead of holding them. Watch the heat bar and ease off before it fills.',
+      mob: 'Pulse [L FIRE] and [R FIRE] instead of holding them. Ease off before the heat bar fills.' },
+    exam: { name: 'EXAM', why: 'Everything this unit taught, at once. Take a breath, pick your targets, and fly your best.',
+      kbm: 'Use what you learned. If it goes badly, break off with [SHIFT], reset, and come back in.', pad: 'Use what you learned. If it goes badly, break off with {A}, reset, and come back in.', mob: 'Use what you learned. If it goes badly, break off with [BOOST], reset, and come back in.' },
+    yaw: { name: 'YAW', why: 'YAW mode swings the nose left and right with the wings held level. It is slower than banking but rock-steady: ideal for small aim corrections and finishing shots.',
+      kbm: 'Press [A] to turn YAW on, then move the [MOUSE] sideways: the nose slides flat. Targets only take damage while YAW is on. [A] again turns it off.',
+      pad: 'Click {L3} for YAW, then push {LSTICK} sideways: the nose slides flat. Targets only take damage while YAW is on. {L3} again turns it off.',
+      mob: 'Tap [YAW] above the stick, then steer sideways: the nose slides flat. Targets only take damage while YAW is on. Tap [YAW] again to turn it off.' },
+    sroll: { name: 'S-ROLL', why: 'SUPER ROLL makes sideways steering spin the ship around its nose, fast. It points your lift (the way you pull) in any direction in a split second.',
+      kbm: 'Press [D] for S-ROLL, then move the [MOUSE] sideways and keep going: the ship spins. [D] again turns it off.',
+      pad: 'Click {R3} for S-ROLL, then hold {LSTICK} sideways: the ship spins. {R3} again turns it off.',
+      mob: 'Tap [S-ROLL] by the throttle, then steer hard to one side and keep going: the ship spins. Tap it again to turn it off.' },
+    srollturn: { name: 'ROLL AND PULL', why: 'Ships turn fastest pulling "up" (toward the canopy). So roll first until the gate is above your nose, then pull straight up into it. Roll, pull: two clean moves beat one messy diagonal.',
+      kbm: 'Turn on S-ROLL ([D]), roll with sideways [MOUSE] until the gate is straight above the crosshair, then move the mouse up to pull. Hold [T] for a tighter pull.',
+      pad: 'S-ROLL on ({R3}), roll with {LSTICK} sideways until the gate is straight above the crosshair, then pull back. Hold {RDOWN} for a tighter pull.',
+      mob: 'S-ROLL on, drag sideways to roll until the gate is straight above the crosshair, then drag down to pull up into it. Hold [HI-G] for a tighter pull.' },
+    mbreak: { name: 'MISSILE BREAK', why: 'A missile turns slower than you but flies faster. Turn early and it just follows you round. Hold course until it is close (the warning gets frantic, inside about 130 m), then pull hard across its path: it overshoots.',
+      kbm: 'Wait for the close-range warning, then pull the [MOUSE] hard to one side and hold [T] (high-G). [SHIFT] boost straight away also works if you start early: it burns out after a few seconds.',
+      pad: 'Wait for the close-range warning, then slam {LSTICK} to one side and hold {RDOWN} (high-G). Holding {A} to run also works if you start early.',
+      mob: 'Wait for the close-range warning, then drag hard to one side and hold [HI-G]. Holding [BOOST] to run also works if you start early.' },
+    mbreakMulti: { name: 'MULTIPLE MISSILES', why: 'Two missiles from different sides: break across both of them at once, so one hard turn makes them both overshoot. Never break toward a missile you have not seen.',
+      kbm: 'Use the missile arrows round the crosshair to see both. Break perpendicular to both of them with [MOUSE] + [T], and boost ([SHIFT]) out once they pass.',
+      pad: 'Use the missile arrows to see both. Break perpendicular to both with {LSTICK} + {RDOWN}, then {A} to boost out once they pass.',
+      mob: 'Use the missile arrows to see both. Break across both with a hard drag + [HI-G], then [BOOST] out once they pass.' },
+    mbreakFight: { name: 'BREAK, THEN FIGHT', why: 'Missiles and targets at the same time. Kill while nothing is incoming; when the warning starts, stop shooting, break, then come straight back to the fight.',
+      kbm: 'Keep shooting until the close-range warning, break with [MOUSE] + [T], then turn back onto the target. Don\'t chase a kill into a missile.',
+      pad: 'Keep shooting until the close-range warning, break with {LSTICK} + {RDOWN}, then turn back. Don\'t chase a kill into a missile.',
+      mob: 'Keep shooting until the close-range warning, break with a hard drag + [HI-G], then turn back. Don\'t chase a kill into a missile.' },
+    bullets: { name: 'DODGING FIRE', why: 'Enemy bolts are aimed at where you are, or where you are going. Change direction just before they arrive and they miss behind you. Vertical thrusters move you without turning your nose.',
+      kbm: 'Weave: alternate [F] (up) and [C] (down) and small [MOUSE] jinks. Never fly a straight line for more than a second.',
+      pad: 'Weave: alternate {DUP} and {DDOWN} and small {LSTICK} jinks. Never fly straight for more than a second.',
+      mob: 'Weave: alternate [UP] and [DN] beside the throttle and small drags. Never fly straight for more than a second.' },
+    energy: { name: 'ENERGY', why: 'Speed is life. A slow ship is easy to hit and slow to escape. In this drill your shots only count while you are above the speed limit.',
+      kbm: 'Keep [W] at full throttle and tap [SHIFT] to recover speed after a hard turn. Avoid long high-G pulls ([T]): they bleed speed.',
+      pad: 'Keep {RB} held and tap {A} to recover speed after a hard turn. Short high-G pulls only ({RDOWN}).',
+      mob: 'Keep the throttle up and tap [BOOST] to recover speed after a hard turn. Short [HI-G] pulls only.' },
+    vertical: { name: 'VERTICAL THRUSTERS', why: 'Thrusting straight up or down moves your whole ship without moving your aim. It is the best dodge there is, because you keep shooting while you do it.',
+      kbm: 'Hold [F] to thrust up and [C] to thrust down. Alternate them as the bolts arrive. This drill counts how long you use them.',
+      pad: 'Hold {DUP} to thrust up and {DDOWN} to thrust down. Alternate them as the bolts arrive.',
+      mob: 'Hold [UP] or [DN] beside the throttle. Alternate them as the bolts arrive.' },
+    breakturn: { name: 'BREAK TURN', why: 'It starts on your tail. Turn hard toward it (a break turn) and slow down so it overshoots; then you are the one behind.',
+      kbm: 'Pull the [MOUSE] hard toward the threat with [T] held, and drop throttle with [S] so it flies past you.',
+      pad: 'Pull {LSTICK} hard toward the threat with {RDOWN} held, and brake with {LB} so it flies past you.',
+      mob: 'Drag hard toward the threat with [HI-G] held, and slide the throttle down so it flies past you.' },
+    headon: { name: 'HEAD-ON PASS', why: 'Coming at each other, whoever shoots first and moves last wins. Fire early at long range, then sidestep with the vertical thrusters just before you pass.',
+      kbm: 'Fire both guns from about 300 m. At 100 m tap [F] or [C] to sidestep its stream, then turn hard ([T]) to get behind it.',
+      pad: 'Fire from about 300 m. At 100 m tap {DUP} or {DDOWN} to sidestep, then turn hard with {RDOWN}.',
+      mob: 'Fire from about 300 m. At 100 m tap [UP] or [DN] to sidestep, then turn hard with [HI-G].' },
+    scissors: { name: 'SCISSORS', why: 'When two ships turn into each other again and again, the slower one ends up behind. Cut your throttle and reverse your turn each time it crosses your nose.',
+      kbm: 'Drop throttle ([S]). Each time it crosses in front, reverse your turn with the [MOUSE] (S-ROLL [D] makes the reversal instant).',
+      pad: 'Brake with {LB}. Each time it crosses in front, reverse your turn ({R3} S-ROLL makes the reversal instant).',
+      mob: 'Slide the throttle down. Each time it crosses in front, reverse your turn (S-ROLL makes it instant).' },
+    vsSniper: { name: 'BEATING A SNIPER', why: 'Snipers hit hard at range and hate being close. Close the gap fast and never fly straight at it: weave in, then stay on it.',
+      kbm: 'Boost in with [SHIFT] while weaving with [F]/[C] and small [MOUSE] jinks. Once close, stay close.',
+      pad: 'Boost in with {A} while weaving with {DUP}/{DDOWN}. Once close, stay close.',
+      mob: 'Boost in while weaving with [UP]/[DN]. Once close, stay close.' },
+    vsBrawler: { name: 'BEATING A BRAWLER', why: 'A brawler wants a close knife-fight with a scattergun. Don\'t give it one: keep 150 m+ away and shoot it on the way in.',
+      kbm: 'When it closes, turn away and boost ([SHIFT]) to open the range, then turn back and fire. Repeat.',
+      pad: 'When it closes, turn away and boost ({A}) to open the range, then turn back and fire. Repeat.',
+      mob: 'When it closes, turn away and [BOOST] to open the range, then turn back and fire. Repeat.' },
+    vsRaider: { name: 'BEATING A RAIDER', why: 'Raiders make one fast pass and run. Don\'t chase them across the map: turn to meet each pass head-on and shoot it as it comes.',
+      kbm: 'When it runs, turn to face where it will come back. Fire early as it returns, then dodge its burst with [F]/[C].',
+      pad: 'When it runs, turn to face where it will come back. Fire early, then dodge with {DUP}/{DDOWN}.',
+      mob: 'When it runs, turn to face where it will come back. Fire early, then dodge with [UP]/[DN].' },
+    vsAce: { name: 'BEATING AN ACE', why: 'Aces break the moment you line up. So don\'t line up and wait: fire short bursts where it will break to, and stay tight in its turns.',
+      kbm: 'Use YAW ([A]) for the last small correction so your aim stays steady, and fire the moment you are on.',
+      pad: 'Use YAW ({L3}) for the last small correction, and fire the moment you are on.',
+      mob: 'Use [YAW] for the last small correction, and fire the moment you are on.' },
+    vsStalker: { name: 'WATCH YOUR SIX', why: 'Stalkers circle for your tail. Keep turning so it never settles behind you, and check the target arrows: an arrow at the bottom edge means it is behind.',
+      kbm: 'Never fly straight. When the arrow points behind, break hard ([MOUSE] + [T]) toward it.',
+      pad: 'Never fly straight. When the arrow points behind, break hard ({LSTICK} + {RDOWN}) toward it.',
+      mob: 'Never fly straight. When the arrow points behind, break hard (drag + [HI-G]) toward it.' },
+    vsTank: { name: 'BEATING A JUGGERNAUT', why: 'Slow, armoured and always firing. Stay out of its nose: get on its side or tail where it can\'t turn to follow, and keep your guns cool for a long fight.',
+      kbm: 'Circle it with steady [MOUSE] turns; fire in bursts and watch the heat.', pad: 'Circle it with steady {LSTICK} turns; fire in bursts and watch the heat.', mob: 'Circle it with steady drags; fire in bursts and watch the heat.' },
+    tactics: { name: 'READING THE FIGHT', why: 'Different pilots need different answers. Read each one (the callout names its style) and fight it the way it hates.',
+      kbm: 'Snipers: close in. Brawlers: stay out. Aces: steady YAW shots. Missiles: break late.', pad: 'Snipers: close in. Brawlers: stay out. Aces: steady YAW shots. Missiles: break late.', mob: 'Snipers: close in. Brawlers: stay out. Aces: steady YAW shots. Missiles: break late.' },
+    outnumbered: { name: 'OUTNUMBERED', why: 'Never fight them all at once. Keep moving so they line up behind each other, pick off the nearest or weakest, and never sit still in a crossfire.',
+      kbm: 'Turn so the enemies stay on one side of you. Boost ([SHIFT]) away when two get behind you, then turn and take the first one that follows. [TAB] cycles targets.',
+      pad: 'Turn so the enemies stay on one side of you. Boost ({A}) away when two get behind you, then turn and take the first one that follows. {DLEFT} cycles targets.',
+      mob: 'Turn so the enemies stay on one side of you. [BOOST] away when two get behind you, then take the first one that follows. [TGT] cycles targets.' },
+    jink: { name: 'AIM WHILE MOVING', why: 'Good pilots are never still and never miss. Here targets only take damage while you are fast (and, where shown, turning): keep moving and keep the crosshair on.',
+      kbm: 'Hold [W] and keep the ship turning with the [MOUSE] while you track; use [F]/[C] to move without disturbing your aim.',
+      pad: 'Hold {RB} and keep turning with {LSTICK} while you track; {DUP}/{DDOWN} move you without disturbing your aim.',
+      mob: 'Keep the throttle up and keep turning while you track; [UP]/[DN] move you without disturbing your aim.' },
+    lasers: { name: 'DODGING LASERS', why: 'A laser shows a thin warning line first, then fires along it. You have under a second: move off the line sideways, not along it.',
+      kbm: 'When the red line appears, thrust up or down ([F]/[C]) or jink sideways with the [MOUSE]. Later lasers aim where you are going: change direction as they fire.',
+      pad: 'When the red line appears, thrust up or down ({DUP}/{DDOWN}) or jink sideways. Later lasers aim where you are going: change direction as they fire.',
+      mob: 'When the red line appears, hold [UP] or [DN] or jink sideways. Later lasers aim where you are going: change direction as they fire.' },
+    hell: { name: 'BULLETS AND LASERS', why: 'Bolts reward constant small changes of direction; lasers reward one decisive move off the warning line. Do both.',
+      kbm: 'Weave with [F]/[C] for the bolts; when a red line locks on you, make one big move off it.', pad: 'Weave with {DUP}/{DDOWN} for the bolts; when a red line locks on you, make one big move off it.', mob: 'Weave with [UP]/[DN] for the bolts; when a red line locks on you, make one big move off it.' },
+    core_aegis: { name: 'VANGUARD · SHIELD', why: 'The shield cuts damage by 55% for 4 s. Time it to the volley, not the countdown\'s start.', kbm: 'Press [G] half a second before impact.', pad: 'Press {X} half a second before impact.', mob: 'Tap [ABILITY] half a second before impact.' },
+    core_afterburner: { name: 'SPECTRE · AFTERBURNER', why: 'Afterburner gives 2.2x thrust and +30% evasion for 3 s: fire it as the missiles close and outrun them.', kbm: 'Turn away from the missiles, then [G] to burn out of reach.', pad: 'Turn away from the missiles, then {X} to burn out of reach.', mob: 'Turn away from the missiles, then [ABILITY] to burn out of reach.' },
+    core_repair: { name: 'WARDEN · REPAIR', why: 'Repair restores 30% hull over 3 s. You start damaged: kill the turrets and finish above 60% hull by repairing at the right moments.', kbm: 'Use [G] whenever it is ready and you are not at full hull.', pad: 'Use {X} whenever it is ready and you are not at full hull.', mob: 'Use [ABILITY] whenever it is ready and you are not at full hull.' },
+    core_cryo: { name: 'FROST · CRYO', why: 'Cryo dumps all heat and cools 2.5x faster for 6 s. Twin gatlings overheat fast: dump just before the bar fills and never overheat.', kbm: 'Hold fire, watch the heat bar, press [G] at about 85%.', pad: 'Hold fire, watch the heat bar, press {X} at about 85%.', mob: 'Hold fire, watch the heat bar, tap [ABILITY] at about 85%.' },
+    core_overdrive: { name: 'INFERNO · OVERDRIVE', why: '+35% damage and no heat for 5 s. Save it until you are on the target\'s tail, then unload.', kbm: 'Get behind it first, then [G] and hold both guns.', pad: 'Get behind it first, then {X} and hold both triggers.', mob: 'Get behind it first, then [ABILITY] and hold both fire buttons.' },
+    core_emp: { name: 'TEMPEST · EMP', why: 'EMP stuns everything within 45 m for 2.5 s. Let the pack come close, pop it, and shoot the frozen ships.', kbm: 'Wait until they are all near, then [G] and fire.', pad: 'Wait until they are all near, then {X} and fire.', mob: 'Wait until they are all near, then [ABILITY] and fire.' },
+    core_blink: { name: 'RIFT · BLINK', why: 'Blink jumps you 70 m ahead and every missile chasing you loses track. Blink when they are close, not when they launch.', kbm: '[G] when the close-range warning sounds.', pad: '{X} when the close-range warning sounds.', mob: '[ABILITY] when the close-range warning sounds.' },
+    core_overclock: { name: 'SURGE · OVERCLOCK', why: 'Overclock fires 60% faster with 30% less heat for 5 s. Line up several targets, then overclock and sweep through them.', kbm: 'Turn so the targets are in a line, then [G] and sweep.', pad: 'Line the targets up, then {X} and sweep.', mob: 'Line the targets up, then [ABILITY] and sweep.' },
+    core_decoy: { name: 'MIRAGE · DECOY', why: 'The decoy flies ahead and the enemies chase and shoot it for 6 s: free shots on their backs.', kbm: '[G] when they are on you, then turn onto their tails.', pad: '{X} when they are on you, then turn onto their tails.', mob: '[ABILITY] when they are on you, then turn onto their tails.' },
+    core_cloak: { name: 'WRAITH · CLOAK', why: 'Cloak makes you invisible for 5 s and missiles lose you. Firing breaks it, so reposition first, then shoot.', kbm: '[G], fly behind them, then open fire.', pad: '{X}, fly behind them, then open fire.', mob: '[ABILITY], fly behind them, then open fire.' },
+    core_arc: { name: 'STORM · ARCSTORM', why: 'Lightning jumps through up to 5 enemies within 120 m and stuns them. Fire it with the whole group in range.', kbm: 'Close to within 120 m of the group, then [G].', pad: 'Close to within 120 m of the group, then {X}.', mob: 'Close to within 120 m of the group, then [ABILITY].' },
+    core_stasis: { name: 'CHRONO · STASIS', why: 'Enemies and their shots slow to a third for 4 s. Use it when the crossfire is thickest.', kbm: '[G] when two are firing at you, then kill one.', pad: '{X} when two are firing at you, then kill one.', mob: '[ABILITY] when two are firing at you, then kill one.' },
+    core_vortex: { name: 'VORTEX · COLLAPSE', why: 'A collapsing star 60 m ahead pulls in enemies within 80 m and grinds them. Point your nose at the group.', kbm: 'Aim at the middle of the group, then [G].', pad: 'Aim at the middle of the group, then {X}.', mob: 'Aim at the middle of the group, then [ABILITY].' },
+    core_designate: { name: 'HERALD · DESIGNATE', why: 'Painted targets take 45% more damage for 7 s. Paint, then unload everything inside the window.', kbm: '[TAB] onto it, [G], then fire guns and missiles ([R]).', pad: '{DLEFT} onto it, {X}, then fire guns and missiles ({RUP}).', mob: '[TGT] onto it, [ABILITY], then fire guns and [MSL].' },
+    core_rewind: { name: 'LOOP · REWIND', why: 'Rewind snaps you back to where you were 3 s ago, with the hull you had then. Use it right after a big hit.', kbm: '[G] straight after taking heavy damage.', pad: '{X} straight after taking heavy damage.', mob: '[ABILITY] straight after taking heavy damage.' },
+    wpn_beam: { name: 'BEAM WEAPONS', why: 'A beam hits the instant it touches, no lead needed, but heats fast. Sweep it across the target in short holds.', kbm: 'Hold the beam on for a second, release, repeat.', pad: 'Hold the trigger for a second, release, repeat.', mob: 'Hold fire for a second, release, repeat.' },
+    wpn_rail: { name: 'RAILGUNS', why: 'Slow to fire, enormous per hit, and it stuns. Make every shot count: line up, then fire once.', kbm: 'Use YAW ([A]) to settle the shot before you click.', pad: 'Use YAW ({L3}) to settle the shot before you fire.', mob: 'Use [YAW] to settle the shot before you fire.' },
+    wpn_spread: { name: 'SPREAD GUNS', why: 'Flak and spread guns shred up close and miss at range. Get within 120 m before you fire.', kbm: 'Boost ([SHIFT]) to close in, then fire.', pad: 'Boost ({A}) to close in, then fire.', mob: '[BOOST] to close in, then fire.' },
+    wpn_plasma: { name: 'PLASMA', why: 'Big, slow bolts: lead your target a lot more than with cannons.', kbm: 'Aim well ahead of the pipper on crossing targets.', pad: 'Aim well ahead of the pipper on crossing targets.', mob: 'Aim well ahead of the pipper on crossing targets.' },
+    wpn_homing: { name: 'HOMING WEAPONS', why: 'Lock first, then hold: the beam follows its target while the lock holds. Keep it inside your nose cone.', kbm: '[TAB] to target, keep it ahead until LOCK, then fire.', pad: '{DLEFT} to target, keep it ahead until LOCK, then fire.', mob: '[TGT], keep it ahead until LOCK, then fire.' },
+    wpn_gatling: { name: 'GATLINGS', why: 'Huge fire rate, huge heat. Short controlled strings keep it hot but never overheated.', kbm: 'Fire half-second strings.', pad: 'Fire half-second strings.', mob: 'Fire half-second strings.' },
+    wpn_missile: { name: 'MISSILE PARTS', why: 'Your missile slot has its own weapon. HAMMER blasts everything near its target: fire it into groups.', kbm: '[TAB] the ship in the middle of the group, then [R].', pad: '{DLEFT} the ship in the middle of the group, then {RUP}.', mob: '[TGT] the ship in the middle, then [MSL].' },
+    part_wings: { name: 'WINGS AND NOSES', why: 'Agile parts (HYDRA wings, VOID LANCE nose) turn much tighter. Feel how much harder you can pull.', kbm: 'Same controls; you can roll and pull later than before.', pad: 'Same controls; you can roll and pull later than before.', mob: 'Same controls; you can roll and pull later than before.' },
+    part_hull: { name: 'HULLS', why: 'Heavy hulls soak hits but turn slow; light ones turn fast but fold. Fly to your hull: tanky builds trade, glass builds never get hit.', kbm: 'Heavy: fight head-on. Light: keep moving and only take clean shots.', pad: 'Heavy: fight head-on. Light: keep moving and only take clean shots.', mob: 'Heavy: fight head-on. Light: keep moving and only take clean shots.' },
+    part_engine: { name: 'THRUSTERS', why: 'SCOUT is fast; VECTOR has huge vertical lift jets. Use the engine\'s strength.', kbm: 'SCOUT: run them down. VECTOR: dodge with [F]/[C].', pad: 'SCOUT: run them down. VECTOR: dodge with {DUP}/{DDOWN}.', mob: 'SCOUT: run them down. VECTOR: dodge with [UP]/[DN].' },
+    part_nose: { name: 'NOSES', why: 'IRONCLAD barely notices a collision. Fly through the brawler\'s space instead of around it.', kbm: 'Stay close and keep firing.', pad: 'Stay close and keep firing.', mob: 'Stay close and keep firing.' },
+    chain: { name: 'KILL CHAINS', why: 'Each kill must come within a few seconds of the last. Weaken several targets first, then finish them one after another.', kbm: 'Spread damage, then finish in a row. [TAB] to the next target the instant one dies.', pad: 'Spread damage, then finish in a row. {DLEFT} to the next target the instant one dies.', mob: 'Spread damage, then finish in a row. [TGT] to the next target the instant one dies.' },
+    catalog: { name: 'THE CATALOG', why: 'You fly a build you may not own. Read its parts on the lesson card, then fight to its strengths: its ability, its guns, its handling.', kbm: 'Try the ability ([G]) early to learn what it does.', pad: 'Try the ability ({X}) early to learn what it does.', mob: 'Try [ABILITY] early to learn what it does.' },
+    flawAim: { name: 'FLAWLESS AIM', why: 'High accuracy is a choice: only fire when you are on. Every miss counts against you.', kbm: 'Fire only with the crosshair on the pipper. Release the instant it slips.', pad: 'Fire only with the crosshair on the pipper. Release the instant it slips.', mob: 'Fire only with the crosshair on the pipper. Release the instant it slips.' },
+    flawDodge: { name: 'FLAWLESS DODGING', why: 'No mistakes allowed. Keep moving, read every warning, and never fly straight.', kbm: 'Constant [F]/[C] weaves and small [MOUSE] jinks.', pad: 'Constant {DUP}/{DDOWN} weaves and small {LSTICK} jinks.', mob: 'Constant [UP]/[DN] weaves and small drags.' },
+    flawMove: { name: 'FLAWLESS MANOEUVRES', why: 'Tight gates and tight times: roll-and-pull, YAW corrections and boost discipline, all at once.', kbm: 'S-ROLL [D] and roll before you pull; YAW [A] for flat gates; [SHIFT] only on straights.', pad: 'S-ROLL {R3} and roll before you pull; YAW {L3} for flat gates; {A} only on straights.', mob: 'S-ROLL and roll before you pull; [YAW] for flat gates; [BOOST] only on straights.' },
+  };
 
-  // Training progress: array of 500 booleans (true = passed)
-  var _trainingProgress = [];
-  var _trainingLesson   = null;  // active lesson object (set by startTrainingLesson)
-  var _trCIdx           = 0;     // current course index
-  var _trLIdx           = 0;     // current lesson index
-  var _trKills          = 0;
-  var _trShotsFired     = 0;
-  var _trShotsHit       = 0;
-  var _trDmgTaken       = 0;
-  var _trStreak         = 0;     // kills without damage this lesson
-  var _trMaxHeatReached = 0;
-  var _trFailed         = false;
-
-  function _trProgressKey(cIdx, lIdx) { return cIdx * 10 + lIdx; }
-
-  function _trIsPassed(cIdx, lIdx) {
-    return !!_trainingProgress[_trProgressKey(cIdx, lIdx)];
+  // ── Academy state ──
+  var _tr2 = [];                    // per lesson: 1 = passed
+  var _trainingProgress = [];       // (the old 500-drill course; kept in saves, no longer shown)
+  var _trIdx = 0, _trS = null, _trFailed = false, _trainingLesson = null, _trDiff = null, _trTab = null;
+  function _trPassed(i) { return !!_tr2[i]; }
+  function _trUnlocked(i) { return i === 0 || _trPassed(i - 1); }
+  function _trUnitRange(u) { var a = -1, b = -1; TR_LESSONS.forEach(function(l, i) { if (l.u === u) { if (a < 0) a = i; b = i; } }); return [a, b]; }
+  function _trCount() { var n = 0; for (var i = 0; i < TR_LESSONS.length; i++) if (_tr2[i]) n++; return n; }
+  function _trInputMode() { try { if (_pad.inUse()) return 'pad'; } catch (e) {} return hasTouchScreen ? 'mob' : 'kbm'; }
+  var TR_PADW = { LSTICK: 'left stick', RSTICK: 'right stick', DUP: 'D-pad ▲', DDOWN: 'D-pad ▼', DLEFT: 'D-pad ◀', DRIGHT: 'D-pad ▶',
+                  RUP: 'right stick ▲', RDOWN: 'right stick ▼', RLEFT: 'right stick ◀', RRIGHT: 'right stick ▶' };
+  function _trFmt(t, mode) {
+    t = String(t).replace(/\[([^\]]+)\]/g, '<kbd>$1</kbd>');
+    return t.replace(/\{(\w+)\}/g, function(_, n) { var l = TR_PADW[n]; if (!l) { try { l = _pad.label(n); } catch (e) { l = n; } } return '<kbd>' + l + '</kbd>'; });
+  }
+  function _trBuildOf(L) {
+    var b = _copyBuild(STARTER_BUILD), o = L.p.build;
+    if (o) Object.keys(o).forEach(function(k) { b[k] = Array.isArray(o[k]) ? o[k].slice() : o[k]; });
+    try { if (!compileBuild(b)) { b.weapons = ['twin', 'twin']; if (!compileBuild(b)) b = _copyBuild(STARTER_BUILD); } } catch (e) { b = _copyBuild(STARTER_BUILD); }
+    return b;
+  }
+  function _trPartNames(b) {
+    var n = function(id) { return PART_BY_ID[id] ? PART_BY_ID[id].name : id; };
+    var core = PART_BY_ID[b.core], ab = core && ABILITIES[core.ability];
+    return 'CORE ' + n(b.core) + (ab ? ' (' + ab.name + ')' : '') + ' · GUNS ' + b.weapons.map(n).join(' + ') + ' · WINGS ' + n(b.wings) + ' · ENGINE ' + n(b.engine) +
+      ' · HULL ' + n(b.hull) + ' · NOSE ' + n(b.nose) + ' · MISSILES ' + n(b.missile);
   }
 
-  function _trCourseComplete(cIdx) {
-    var done = 0;
-    for (var i = 0; i < 10; i++) { if (_trIsPassed(cIdx, i)) done++; }
-    return done;
+  // Objective text for a lesson (also used for the HUD title)
+  function _trObjective(L) {
+    var p = L.p, s = [];
+    switch (L.drill) {
+      case 'gallery': s.push(p.chain ? 'Destroy all ' + p.n + ' drones as one kill chain: each within ' + p.win + ' s of the last.' : 'Destroy ' + p.n + ' target drones.'); break;
+      case 'cross': s.push('Destroy ' + p.n + ' moving drones.'); break;
+      case 'track': s.push('Land ' + p.hits + ' hits on the weaving drone with at least ' + p.acc + '% accuracy.'); break;
+      case 'volley': s.push('Block ' + p.n + ' heavy volleys with your SHIELD up as they hit. Two unshielded volleys fail the lesson.'); break;
+      case 'rings': s.push('Fly through ' + p.n + ' gates.'); break;
+      case 'rolls': s.push('Do ' + p.n + ' full S-ROLLs.'); break;
+      case 'chase': s.push('Stay within ' + p.range + ' m of the fleeing drone for ' + p.dur + ' s in total.'); break;
+      case 'msl': s.push('Survive ' + p.n + ' missile' + (p.n > 1 ? 's' : '') + (p.simul > 1 ? ' (' + p.simul + ' at a time)' : '') + (p.hitsOk ? ', ' + p.hitsOk + ' hit' + (p.hitsOk > 1 ? 's' : '') + ' allowed' : ' without a hit') + '.'); if (p.targets) s.push('And destroy ' + p.targets + ' drones.'); break;
+      case 'hell': s.push(p.kill ? 'Destroy every turret' + (p.hitsOk < 99 ? ', taking at most ' + p.hitsOk + ' hit' + (p.hitsOk === 1 ? '' : 's') : '') + '.' : 'Survive ' + p.dur + ' s of fire with at most ' + p.hitsOk + ' hit' + (p.hitsOk === 1 ? '' : 's') + '.'); break;
+      case 'duel': s.push(p.chain ? 'Chain ' + p.chain + ' kills, each within ' + p.win + ' s of the last.' : 'Shoot down ' + (p.n || 1) + ' enem' + ((p.n || 1) > 1 ? 'ies' : 'y') + (p.simul > 1 ? ', ' + p.simul + ' at a time' : '') + '.'); break;
+    }
+    if (p.time) s.push('Time limit ' + p.time + ' s.');
+    if (p.fuel) s.push('Never let the boost tank run dry.');
+    if (p.acc && L.drill !== 'track') s.push('Finish with ' + p.acc + '%+ accuracy.');
+    if (p.heat) s.push('Keep heat under ' + p.heat + '%.');
+    if (p.noOverheat) s.push('Never overheat.');
+    if (p.maxDmg) s.push('Take less than ' + Math.round(p.maxDmg * 100) + '% hull damage.');
+    if (p.noDmg) s.push('Take no damage at all.');
+    if (p.yaw) s.push('Targets only take damage while YAW is on.');
+    if (p.minSpd) s.push('Targets only take damage while you fly faster than ' + p.minSpd + ' m/s' + (p.jink ? ' and keep turning' : '') + '.');
+    if (p.rolls) s.push('Do at least ' + p.rolls + ' S-ROLLs during the fight.');
+    if (p.heave) s.push('Use the vertical thrusters for ' + p.heave + ' s or more.');
+    if (p.abUses) s.push('Use your ability ' + p.abUses + ' times.');
+    if (p.startHp) s.push('You start at ' + Math.round(p.startHp * 100) + '% hull; finish above ' + Math.round(p.endHp * 100) + '%.');
+    if (p.fastAb) s.push('Abilities recharge fast in this lesson.');
+    return s.join(' ');
   }
 
-  function _trCourseUnlocked(cIdx) {
-    if (cIdx === 0) return true;
-    return _trCourseComplete(cIdx - 1) >= 7;
-  }
-
-  function _trLessonUnlocked(cIdx, lIdx) {
-    if (!_trCourseUnlocked(cIdx)) return false;
-    if (lIdx === 0) return true;
-    return _trIsPassed(cIdx, lIdx - 1);
-  }
-
+  // ── Hub: six unit cards ──
   function openTraining() {
     homeEl.style.display = 'none';
     document.getElementById('training-screen').style.display = 'flex';
     renderTrainingHub();
   }
-
   function closeTraining() {
     document.getElementById('training-screen').style.display = 'none';
     homeEl.style.display = '';
     updateHomeInfo();
   }
-
   function renderTrainingHub() {
-    var total = 0;
-    for (var i = 0; i < 500; i++) { if (_trainingProgress[i]) total++; }
-    document.getElementById('tr-total-prog').textContent = total + ' / 500 LESSONS COMPLETE';
-
-    var html = '';
-    TRAINING_CHAPTERS.forEach(function(ch) {
-      html += '<div class="training-chapter-label">' + ch.name + '</div>';
-      html += '<div class="training-grid">';
-      ch.courses.forEach(function(ci) {
-        var c    = TRAINING_COURSES[ci];
-        var done = _trCourseComplete(ci);
-        var locked = !_trCourseUnlocked(ci);
-        var cls  = locked ? 'course-card locked' : done === 10 ? 'course-card done' : 'course-card';
-        var stars = '';
-        for (var s = 0; s < 10; s++) stars += _trIsPassed(ci, s) ? '★' : '☆';
-        html += '<div class="' + cls + '" data-ci="' + ci + '">' +
-          '<div class="course-num">' + (ci+1) + '</div>' +
-          '<div class="course-icon">' + c.icon + '</div>' +
-          '<div class="course-name">' + c.name + '</div>' +
-          '<div class="course-stars">' + done + '/10</div>' +
-          '</div>';
-      });
-      html += '</div>';
+    document.getElementById('tr-total-prog').textContent = _trCount() + ' / ' + TR_LESSONS.length + ' LESSONS COMPLETE';
+    var html = '<div class="training-chapter-label">THE ACADEMY · SIX UNITS · MINIGAMES AND LIVE PRACTICALS</div><div class="training-grid tr-units">';
+    TR_UNITS.forEach(function(U, ui) {
+      var r = _trUnitRange(ui), done = 0;
+      for (var i = r[0]; i <= r[1]; i++) if (_tr2[i]) done++;
+      var tot = r[1] - r[0] + 1, locked = !_trUnlocked(r[0]);
+      html += '<div class="' + (locked ? 'course-card locked' : done === tot ? 'course-card done' : 'course-card') + '" data-ui="' + ui + '">' +
+        '<div class="course-num">UNIT ' + U.icon + '</div><div class="course-icon">' + U.icon + '</div><div class="course-name">' + U.name + '</div>' +
+        '<div class="tr-unit-desc">' + U.desc + '</div><div class="course-stars">' + done + ' / ' + tot + '</div></div>';
     });
-    document.getElementById('tr-course-grid').innerHTML = html;
-
-    document.getElementById('tr-course-grid').onclick = function(e) {
-      var card = e.target.closest('[data-ci]');
-      if (!card) return;
-      var ci = parseInt(card.dataset.ci);
-      if (!_trCourseUnlocked(ci)) return;
-      openCourseDetail(ci);
+    html += '</div>';
+    var grid = document.getElementById('tr-course-grid');
+    grid.innerHTML = html;
+    grid.onclick = function(e) {
+      var card = e.target.closest('[data-ui]'); if (!card) return;
+      var ui = parseInt(card.dataset.ui, 10);
+      if (!_trUnlocked(_trUnitRange(ui)[0])) return;
+      openCourseDetail(ui);
     };
   }
-
-  function openCourseDetail(ci) {
-    var c = TRAINING_COURSES[ci];
-    document.getElementById('tcd-icon').textContent = c.icon;
-    document.getElementById('tcd-name').textContent = c.name;
-    document.getElementById('tcd-desc').textContent = c.desc;
-
+  var _trUnitOpen = 0;
+  function openCourseDetail(ui) {
+    _trUnitOpen = ui;
+    var U = TR_UNITS[ui], r = _trUnitRange(ui);
+    document.getElementById('tcd-icon').textContent = U.icon;
+    document.getElementById('tcd-name').textContent = 'UNIT ' + U.icon + ' · ' + U.name;
+    document.getElementById('tcd-desc').textContent = U.desc;
     var html = '';
-    for (var li = 0; li < 10; li++) {
-      var lesson  = _trainingLesson_gen(ci, li);
-      var passed  = _trIsPassed(ci, li);
-      var unlocked = _trLessonUnlocked(ci, li);
-      var cls  = !unlocked ? 'lesson-row lesson-locked' : passed ? 'lesson-row lesson-done' : 'lesson-row';
-      html += '<div class="' + cls + '" data-li="' + li + '">' +
-        '<div class="lesson-num">' + (li+1) + '</div>' +
-        '<div class="lesson-title">' + lesson.title + '</div>' +
-        '<div class="lesson-star">' + (passed ? '★' : unlocked ? '☆' : '🔒') + '</div>' +
-        '</div>';
+    for (var i = r[0]; i <= r[1]; i++) {
+      var L = TR_LESSONS[i], pass = _tr2[i], open = _trUnlocked(i);
+      html += '<div class="' + (!open ? 'lesson-row lesson-locked' : pass ? 'lesson-row lesson-done' : 'lesson-row') + '" data-li="' + i + '">' +
+        '<div class="lesson-num">' + (i + 1) + '</div><div class="lesson-title">' + L.title + '</div>' +
+        '<div class="tr-kind ' + L.kind + '">' + (L.kind === 'mini' ? 'MINIGAME' : 'PRACTICAL') + '</div>' +
+        '<div class="lesson-star">' + (pass ? '★' : open ? '☆' : '🔒') + '</div></div>';
     }
-    document.getElementById('tcd-lessons').innerHTML = html;
-    document.getElementById('tcd-lessons').onclick = function(e) {
-      var row = e.target.closest('[data-li]');
-      if (!row) return;
-      var li = parseInt(row.dataset.li);
-      if (!_trLessonUnlocked(ci, li)) return;
-      openLessonIntro(ci, li);
+    var list = document.getElementById('tcd-lessons');
+    list.innerHTML = html;
+    list.onclick = function(e) {
+      var row = e.target.closest('[data-li]'); if (!row) return;
+      var li = parseInt(row.dataset.li, 10);
+      if (!_trUnlocked(li)) return;
+      openLessonIntro(li);
     };
-
     document.getElementById('training-screen').style.display = 'none';
-    document.getElementById('training-course-detail').style.display = 'flex';
-    document.getElementById('training-course-detail').style.flexDirection = 'column';
-    document.getElementById('training-course-detail').style.alignItems = 'center';
+    var d = document.getElementById('training-course-detail');
+    d.style.display = 'flex'; d.style.flexDirection = 'column'; d.style.alignItems = 'center';
+    var first = list.querySelector('.lesson-row:not(.lesson-done):not(.lesson-locked)');
+    if (first && first.scrollIntoView) try { first.scrollIntoView({ block: 'center' }); } catch (e) {}
   }
-
-  function openLessonIntro(ci, li) {
-    var chIdx = Math.floor(ci / 5);
-    var lesson = _trainingLesson_gen(ci, li);
-    document.getElementById('ti-chapter').textContent  = 'CHAPTER · ' + TRAINING_CHAPTERS[chIdx].name;
-    document.getElementById('ti-num').textContent      = 'COURSE ' + (ci+1) + ' · LESSON ' + (li+1) + ' OF 10';
-    document.getElementById('ti-title').textContent    = lesson.title;
-    document.getElementById('ti-obj').textContent      = lesson.instruction;
-    document.getElementById('ti-hint').textContent     = lesson.hint;
-    _trCIdx = ci; _trLIdx = li;
+  function _trRenderTips() {
+    var L = TR_LESSONS[_trIdx], T = TR_TECH[L.tech] || TR_TECH.aim, m = _trTab || _trInputMode();
+    var tabs = [['kbm', 'KEYBOARD & MOUSE'], ['pad', 'CONTROLLER'], ['mob', 'MOBILE']].map(function(t) {
+      return '<button type="button" class="tr-tab' + (t[0] === m ? ' on' : '') + '" data-tab="' + t[0] + '">' + t[1] + '</button>';
+    }).join('');
+    var el = document.getElementById('ti-hint');
+    el.innerHTML = '<div class="tr-tech">' + T.name + '</div><div class="tr-why">' + _trFmt(T.why) + '</div><div class="tr-tabs">' + tabs + '</div><div class="tr-how">' + _trFmt(T[m]) + '</div>' +
+      (L.p.build ? '<div class="tr-build">THIS LESSON\'S SHIP: ' + _trPartNames(_trBuildOf(L)) + '</div>' : '');
+    el.onclick = function(e) { var b = e.target.closest('[data-tab]'); if (!b) return; _trTab = b.getAttribute('data-tab'); _trRenderTips(); };
+  }
+  function openLessonIntro(i) {
+    _trIdx = i; _trTab = null;
+    var L = TR_LESSONS[i], U = TR_UNITS[L.u], r = _trUnitRange(L.u);
+    document.getElementById('ti-chapter').textContent = 'UNIT ' + U.icon + ' · ' + U.name;
+    document.getElementById('ti-num').textContent = 'LESSON ' + (i - r[0] + 1) + ' OF ' + (r[1] - r[0] + 1) + ' · ' + (L.kind === 'mini' ? 'MINIGAME' : 'PRACTICAL') + (L.p.exam ? ' · EXAM' : '');
+    document.getElementById('ti-title').textContent = L.title;
+    document.getElementById('ti-obj').textContent = _trObjective(L);
+    var hl = document.querySelector('#training-intro .ti-hint-lbl'); if (hl) hl.textContent = 'HOW TO DO IT';
+    _trRenderTips();
+    var th = document.getElementById('ti-theory-btn'); if (th) th.style.display = 'none';
     document.getElementById('training-course-detail').style.display = 'none';
     document.getElementById('training-intro').style.display = 'flex';
   }
 
-  // Rename the function to avoid collision with the variable
-  function _trainingLesson_gen(cIdx, lIdx) {
-    var course = TRAINING_COURSES[cIdx];
-    var t      = (cIdx * 10 + lIdx) / 499;
-    var tt     = t;
-    var cfg = {
-      hp:        Math.floor(400 + tt * 12000),
-      speed:     6  + tt * 16,
-      fireInt:   Math.max(0.5, 2.2 - tt * 1.5),
-      fireDmg:   Math.floor(8  + tt * 55),
-      fireSpd:   35 + tt * 35,
-      fireSpread:0.28 - tt * 0.22,
-      count:1,
-      col:  TIER_DATA[Math.min(Math.floor(tt*7),6)].col,
-      emit: TIER_DATA[Math.min(Math.floor(tt*7),6)].emit,
-      fireCol: TIER_DATA[Math.min(Math.floor(tt*7),6)].fireCol,
-      tierName: TRAINING_COURSES[cIdx].name,
-      reward:0,
+  // ── Running a lesson ──
+  var _trV = new THREE.Vector3(), _trF = new THREE.Vector3(), _trR = new THREE.Vector3(), _trU = new THREE.Vector3(), _trQ = new THREE.Quaternion();
+  var _trRingGeo = null, _trRingMats = null, _trBeamGeo = null;
+  function _trBasis() {
+    _trF.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    _trR.set(1, 0, 0).applyQuaternion(camera.quaternion);
+    _trU.set(0, 1, 0).applyQuaternion(camera.quaternion);
+  }
+  function _trAhead(dist, side, up) { return camera.position.clone().addScaledVector(_trF, dist).addScaledVector(_trR, side || 0).addScaledVector(_trU, up || 0); }
+  function _trInArena(v) { var l = v.length(), m = ARENA_R - 120; if (l > m) v.multiplyScalar(m / l); return v; }
+  function _trCfg(d, p) {
+    var tier = TIER_DATA[Math.min(TIER_DATA.length - 1, Math.floor(d * TIER_DATA.length))];
+    var K = p.kind ? SECTOR_KINDS[p.kind] : null;
+    return { hp: p.hp || Math.round(600 + d * 1400), speed: (14 + d * 16) * (K ? K.spd : 1), fireInt: Math.max(0.5, 1.6 - d * 0.9) * (K ? K.fireInt : 1),
+             fireDmg: Math.round((8 + d * 16) * (K ? K.dmg : 1)), fireSpd: 45 + d * 25, fireSpread: Math.max(0.05, 0.3 - d * 0.22),
+             count: 1, col: tier.col, emit: tier.emit, fireCol: tier.fireCol, tierName: 'TRAINING', reward: 0, size: 1 };
+  }
+  // A target drone: a real enemy ship that the lesson moves (drill) or leaves still (dummy)
+  function _trTarget(pos, hp, drill) {
+    spawnEnemy();
+    var e = enemies[enemies.length - 1], ud = e.userData;
+    e.position.copy(_trInArena(pos)); e.lookAt(camera.position);
+    ud.hp = ud.maxHp = hp; ud.trTarget = true;
+    if (drill) ud.drill = drill; else ud.dummy = true;
+    _trS.targets.push(e);
+    return e;
+  }
+  function _trAlive(e) { return enemies.indexOf(e) >= 0; }
+  function _trFace(e) { e.lookAt(camera.position); }
+  // Moving drone: swings along an axis (or orbits) round a centre point
+  function _trMover(center, axis, axis2, amp, spd, ph) {
+    var w = spd / amp, t = ph || 0;
+    return function(e, ud, dt) {
+      t += dt * w * _stasisF();
+      e.position.copy(center).addScaledVector(axis, Math.sin(t) * amp);
+      if (axis2) e.position.addScaledVector(axis2, Math.cos(t) * amp);
+      _trFace(e);
     };
-    var lesson = { cIdx:cIdx, lIdx:lIdx, cfg:cfg, theme:course.theme };
-    switch (course.theme) {
-      case 'kill':
-        var n = 3 + lIdx * 2;
-        lesson.title='ELIMINATE '+n+' TARGETS'; lesson.instruction='Destroy '+n+' enemy ships.';
-        lesson.hint = lIdx<4?'Aim for the centre of the enemy.':'Lead moving targets.';
-        lesson.goal=n; break;
-      case 'accuracy':
-        var acc=45+lIdx*5; var minS=8+lIdx*4;
-        lesson.title=acc+'% ACCURACY'; lesson.instruction='Fire at least '+minS+' shots and hit '+acc+'% of them.';
-        lesson.hint='Short controlled bursts land more reliably than holding fire.';
-        lesson.goal=acc; lesson.minShots=minS; break;
-      case 'heat':
-        var maxH=85-lIdx*5; var hk=2+lIdx*2;
-        lesson.title='HEAT UNDER '+maxH+'%'; lesson.instruction='Kill '+hk+' enemies without heat exceeding '+maxH+'%.';
-        lesson.hint='Release fire briefly to let heat drop. Short bursts are key.';
-        lesson.goal=hk; lesson.maxHeat=maxH; break;
-      case 'nodamage':
-        var nk=2+lIdx*2;
-        lesson.title='TAKE NO DAMAGE'; lesson.instruction='Destroy '+nk+' enemies without being hit once.';
-        lesson.hint='Watch the enemy muzzle flash — dodge as soon as they fire.';
-        lesson.goal=nk; break;
-      case 'streak':
-        var sk=2+Math.floor(lIdx*1.2);
-        lesson.title=sk+'-KILL STREAK'; lesson.instruction='Kill '+sk+' enemies in a row without taking damage.';
-        lesson.hint='Kill fast so enemies have less time to shoot back.';
-        lesson.goal=sk; break;
+  }
+  // Weaving drone: a smooth wander of several sines around a centre
+  function _trWeaver(center, spd) {
+    var t = Math.random() * 10, a = 30 + spd, k = spd / 40;
+    var ax = new THREE.Vector3(1, 0, 0), ay = new THREE.Vector3(0, 1, 0), az = new THREE.Vector3(0, 0, 1);
+    return function(e, ud, dt) {
+      t += dt * k;
+      e.position.copy(center).addScaledVector(ax, Math.sin(t * 1.3) * a + Math.sin(t * 0.37) * a * 0.6)
+        .addScaledVector(ay, Math.sin(t * 0.9 + 1) * a * 0.55).addScaledVector(az, Math.cos(t * 0.7) * a * 0.5);
+      _trFace(e);
+    };
+  }
+  // Fleeing drone: flies away from you at a set speed, wandering, staying inside the arena
+  function _trFleer(spd) {
+    var dir = null, t = 0;
+    return function(e, ud, dt) {
+      if (!dir) dir = e.position.clone().sub(camera.position).normalize();
+      t += dt;
+      _trV.set(Math.sin(t * 0.7), Math.sin(t * 0.43) * 0.5, Math.cos(t * 0.55)).multiplyScalar(0.35);
+      dir.add(_trV.multiplyScalar(dt)).normalize();
+      if (e.position.length() > ARENA_R - 200) dir.lerp(_trV.copy(e.position).negate().normalize(), Math.min(1, dt * 1.5)).normalize();
+      e.position.addScaledVector(dir, spd * dt * _stasisF());
+      e.lookAt(_trV.copy(e.position).add(dir));
+    };
+  }
+  // Turret: sits still and fires bolts at you (optionally leading)
+  function _trTurret(p) {
+    var cd = 1 + Math.random() * (p.fi || 1.4);
+    return function(e, ud, dt) {
+      _trFace(e);
+      if (ud.stunned) { ud.stunTimer -= dt; if (ud.stunTimer <= 0) ud.stunned = false; return; }
+      cd -= dt * _stasisF();
+      if (cd > 0 || playerRespawning) return;
+      cd = (p.fi || 1.4) * (0.8 + Math.random() * 0.4);
+      var aim = camera.position.clone();
+      if (p.lead) aim.addScaledVector(flight.vel, e.position.distanceTo(camera.position) / (p.spd || 60));
+      for (var k = 0; k < 2; k++) fireEnemyBullet(e, p.dmg || 8, p.spd || 60, 0xff4422, 0.05, aim);
+    };
+  }
+  // Laser emitter: a still drone; the lesson fires its beams
+  function _trEmitter(e, ud, dt) { _trFace(e); }
+
+  function _trMissile(from, dmg) {
+    var dir = camera.position.clone().sub(from).normalize();
+    var mesh = createMissileMesh(0xff5a3a); mesh.scale.setScalar(1.8);
+    mesh.position.copy(from); mesh.quaternion.setFromUnitVectors(_yUp, dir); scene.add(mesh);
+    var m = { mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, dmg: dmg || 24 };
+    _acx.state.eMsls.push(m);
+    return m;
+  }
+  function _trRing(pos, nrm, r) {
+    if (!_trRingGeo) {
+      _trRingGeo = new THREE.TorusGeometry(1, 0.08, 8, 40);
+      _trRingMats = [new THREE.MeshBasicMaterial({ color: 0xffb347 }), new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.35 })];
     }
-    return lesson;
+    var m = new THREE.Mesh(_trRingGeo, _trRingMats[0]);
+    m.scale.setScalar(r); m.position.copy(pos); m.lookAt(_trV.copy(pos).add(nrm));
+    scene.add(m); _trS.meshes.push(m);
+    return { m: m, n: nrm.clone(), r: r };
+  }
+  function _trNextRing() {
+    var S = _trS, p = S.L.p;
+    _trBasis();
+    var dir = _trF.clone(), ang = (p.ang || 20) * Math.PI / 180;
+    if (p.horiz) { _trQ.setFromAxisAngle(_trU, (Math.random() < 0.5 ? -1 : 1) * ang * (0.6 + Math.random() * 0.4)); dir.applyQuaternion(_trQ); }
+    else {
+      var roll = Math.random() * Math.PI * 2;                         // any side: you have to roll to it, then pull
+      _trV.copy(_trR).multiplyScalar(Math.cos(roll)).addScaledVector(_trU, Math.sin(roll)).normalize();
+      _trQ.setFromAxisAngle(_trV, ang * (0.75 + Math.random() * 0.25)); dir.applyQuaternion(_trQ);
+    }
+    var pos = camera.position.clone().addScaledVector(dir, p.dist || 150);
+    if (pos.length() > ARENA_R - 140) { dir.lerp(_trV.copy(camera.position).negate().normalize(), 0.7).normalize(); pos = camera.position.clone().addScaledVector(dir, p.dist || 150); }
+    S.ring = _trRing(pos, dir, p.r || 9);
+  }
+  function _trLaser(S, from, predict) {
+    if (!_trBeamGeo) _trBeamGeo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+    var mat = new THREE.MeshBasicMaterial({ color: 0xff2a3a, transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false });
+    var mesh = new THREE.Mesh(_trBeamGeo, mat); scene.add(mesh); S.meshes.push(mesh);
+    S.lasers.push({ from: from, dir: new THREE.Vector3(), t: 0, warn: 0.95, fire: 0.35, mesh: mesh, hit: false, predict: predict, len: 1100 });
+  }
+  function _trTickLasers(S, dt) {
+    for (var i = S.lasers.length - 1; i >= 0; i--) {
+      var z = S.lasers[i]; z.t += dt * _stasisF();
+      if (z.t < z.warn - 0.25) {                                       // tracking you while the warning shows
+        var aim = camera.position.clone(); if (z.predict) aim.addScaledVector(flight.vel, 0.5);
+        z.dir.copy(aim).sub(z.from).normalize();
+      }
+      var firing = z.t >= z.warn, r = firing ? 2.2 : 0.18;
+      z.mesh.material.opacity = firing ? 0.95 : 0.25 + 0.25 * Math.sin(z.t * 30);
+      z.mesh.scale.set(r, z.len, r);
+      z.mesh.position.copy(z.from).addScaledVector(z.dir, z.len / 2);
+      z.mesh.quaternion.setFromUnitVectors(_yUp, z.dir);
+      if (firing && !z.hit && !playerRespawning) {
+        _trV.copy(camera.position).sub(z.from); var along = _trV.dot(z.dir);
+        if (along > 0 && along < z.len && _trV.lengthSq() - along * along < 2.8 * 2.8) {
+          z.hit = true;
+          hp -= _takeDmg(12); _sfxHit(); showDamage();
+          _trainingOnHit(12, 'laser');
+          if (hp <= 0) { hp = 0; refreshHUD(); _failTrainingLesson('Ship destroyed.'); return; }
+          refreshHUD();
+        }
+      }
+      if (z.t > z.warn + z.fire) { scene.remove(z.mesh); z.mesh.material.dispose(); var k = S.meshes.indexOf(z.mesh); if (k >= 0) S.meshes.splice(k, 1); S.lasers.splice(i, 1); }
+    }
+  }
+  function _trSpawnDuel(S) {
+    var p = S.L.p, e, ud;
+    levelCfg = S.cfg;
+    spawnEnemy(); e = enemies[enemies.length - 1]; ud = e.userData;
+    _trBasis();
+    var k = S.spawned++;
+    if (p.behind && k === 0) e.position.copy(_trAhead(-110, 0, 6));
+    else if (p.headon && k === 0) e.position.copy(_trAhead(420, 0, 0));
+    else e.position.copy(_trInArena(_trAhead(260 + Math.random() * 120, (Math.random() - 0.5) * 300, (Math.random() - 0.5) * 120)));
+    e.lookAt(camera.position);
+    var K = p.kind ? SECTOR_KINDS[p.kind] : null, sid = Array.isArray(p.style) ? p.style[k % p.style.length] : p.style;
+    if (!sid && K) sid = K.styles[k % K.styles.length];
+    var base = sid ? _STYLE_BY_ID[sid] : null;
+    if (base) {
+      var st = {}; for (var key in base) st[key] = base[key];
+      if (K) {
+        var A = K.ai; st.kind = K.name;
+        ['evade', 'react', 'turn', 'aim'].forEach(function(f) { if (A[f]) st[f] = (st[f] || 1) * A[f]; });
+        if (A.noBreak) st.noBreak = true; if (A.noRetreat) st.noRetreat = true; if (A.retreatAggr) st.retreatAggr = A.retreatAggr;
+        if (A.aggr != null) st.aggr = Math.max(st.aggr || 0, A.aggr);
+      }
+      ud.style = st;
+      if (st.hp) { ud.hp = ud.maxHp = Math.round(ud.maxHp * Math.sqrt(st.hp)); }
+    }
+    var gid = p.gun || (K ? K.guns[k % K.guns.length] : null);
+    if (gid && _GUN_BY_ID[gid]) ud.gun = _GUN_BY_ID[gid];
+    S.targets.push(e);
+    return e;
+  }
+
+  function startTrainingLesson() {
+    _stopDemoCanvas();
+    var L = TR_LESSONS[_trIdx], p = L.p;
+    _trainingLesson = L; _trFailed = false;
+    document.getElementById('training-intro').style.display = 'none';
+    document.getElementById('training-theory').style.display = 'none';
+    gameMode = 'training';
+    var d = p.diff != null ? p.diff : 0.3;
+    _trDiff = d;
+    var cfg = _trCfg(d, p);
+    levelCfg = cfg;
+    applyBuild(_trBuildOf(L), false);                  // level-1 parts: fair for everyone
+    hp = maxHp * (p.startHp || 1); heat = 0; overheated = false; fireCd = 0;
+    _resetAbility();
+    missileAmmo = MAX_MISSILES; reloadTimer = 0;
+    venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
+    lockTarget = null; lockTimer = 0; lockAcquired = false;
+    _revokerActive = false; burstQueue = [];
+    score = 0; kills = 0; wave = 1; waveTimer = 0; mouseDx = 0; mouseDy = 0;
+    camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+    try { _acx.reset(); } catch (e) {}
+    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
+    enemies = []; pBullets = []; eBullets = []; particles = []; bossRef = null;
+    spawnQ = 0; spawnCd = 0; spawnInt = 3;
+    _trS = { L: L, cfg: cfg, t: 0, kills: 0, shots: 0, hitsShot: 0, dmg: 0, strikes: 0, chain: 0, chainBest: 0, lastKill: -99, abUses: 0, abPrev: 0,
+             rolls: 0, rollAcc: 0, heaveT: 0, maxHeat: 0, targets: [], meshes: [], lasers: [], msls: 0, mslNext: 1.5, mslHit: 0, spawned: 0,
+             ring: null, rings: 0, prev: camera.position.clone(), inT: 0, gateOk: true, gateWhy: '', jinkM: 0, vPhase: 'wait', vT: 0, vCount: 0, vHit: false, vShield: false,
+             laserNext: 1.5, done: false, endT: 0 };
+    _trSetup(_trS);
+    homeEl.style.display = 'none';
+    hudEl.style.display = 'block'; crosshair.style.display = 'block';
+    bossHpWrap.style.display = 'none'; lkIndicator.style.display = 'none';
+    pauseEl.style.display = 'none'; goEl.style.display = 'none';
+    document.getElementById('training-hud').style.display = 'block';
+    document.getElementById('leave-campaign-btn').style.display = 'none';
+    gameState = 'playing';
+    refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
+    _refreshTrainingHUD();
+    showTouchControls();
+    try { document.body.requestPointerLock(); } catch (e) {}
+  }
+  function _trSetup(S) {
+    var p = S.L.p, i, e;
+    _trBasis();
+    switch (S.L.drill) {
+      case 'gallery':
+        for (i = 0; i < p.n; i++) {
+          var a = (p.n > 1 ? (i / (p.n - 1) - 0.5) : 0) * (p.spread || 20) * Math.PI / 180, v = (i % 2 ? 1 : -1) * (p.spread || 20) * 0.15 * Math.PI / 180;
+          _trTarget(camera.position.clone().addScaledVector(_trF, p.dist * Math.cos(a)).addScaledVector(_trR, p.dist * Math.sin(a)).addScaledVector(_trU, p.dist * Math.sin(v)), p.hp || 80);
+        }
+        break;
+      case 'cross': S.toSpawn = p.n; S.spawnCd = 0.6; break;
+      case 'track':
+        e = _trTarget(_trAhead(p.dist || 120), 1e9, _trWeaver(_trAhead(p.dist || 120), p.spd || 12));
+        e.userData.trInvuln = true; break;
+      case 'volley':
+        e = _trTarget(_trAhead(150, 0, 10), 1e9, function(e) { _trFace(e); });
+        e.userData.trInvuln = true; S.gun = e; S.vT = 2; break;
+      case 'rings': _trNextRing(); break;
+      case 'chase': _trTarget(_trAhead(70), 1e9, _trFleer(p.spd || 31)).userData.trInvuln = true; break;
+      case 'msl':
+        for (i = 0; i < (p.targets || 0); i++) _trTarget(_trAhead(170, (i - (p.targets - 1) / 2) * 50, (i % 2) * 20), 120);
+        break;
+      case 'hell':
+        var nT = p.turrets || 0, nL = p.lasers || 0, tot = nT + nL;
+        for (i = 0; i < tot; i++) {
+          var az = (tot > 1 ? (i / (tot - 1) - 0.5) : 0) * 2.2, el2 = (i % 2 ? 0.25 : -0.15), dist = 190 + (i % 3) * 30;
+          var pos = camera.position.clone().addScaledVector(_trF, dist * Math.cos(az)).addScaledVector(_trR, dist * Math.sin(az)).addScaledVector(_trU, dist * el2);
+          e = _trTarget(pos, p.kill ? (p.hp || 300) : 1e9, i < nT ? _trTurret(p) : _trEmitter);
+          if (!p.kill) e.userData.trInvuln = true;
+          if (i >= nT) { e.userData.trLaser = true; }
+        }
+        break;
+      case 'duel': S.toSpawn = p.chain ? Infinity : (p.n || 1); S.spawnCd = 0.8; break;
+    }
+  }
+  function _trFinishCheck(S) {
+    var p = S.L.p;
+    if (p.acc) { var acc = S.shots ? S.hitsShot / S.shots * 100 : 0; if (acc < p.acc) { _failTrainingLesson('Accuracy ' + Math.round(acc) + '% (needed ' + p.acc + '%).'); return false; } }
+    if (p.rolls && S.rolls < p.rolls) { _failTrainingLesson('Only ' + S.rolls + ' S-ROLLs (needed ' + p.rolls + ').'); return false; }
+    if (p.heave && S.heaveT < p.heave) { _failTrainingLesson('Vertical thrusters used for ' + S.heaveT.toFixed(1) + ' s (needed ' + p.heave + ').'); return false; }
+    if (p.abUses && S.abUses < p.abUses) { _failTrainingLesson('Ability used ' + S.abUses + ' times (needed ' + p.abUses + ').'); return false; }
+    if (p.endHp && hp < maxHp * p.endHp) { _failTrainingLesson('Finished at ' + Math.round(hp / maxHp * 100) + '% hull (needed ' + Math.round(p.endHp * 100) + '%).'); return false; }
+    return true;
+  }
+  function _trWin(S) { if (S.done) return; if (_trFinishCheck(S)) { S.done = true; _passTrainingLesson(); } }
+  // Every frame while a lesson runs
+  function _trTick(dt) {
+    var S = _trS; if (!S || _trFailed || S.done || gameState !== 'playing') return;
+    var L = S.L, p = L.p;
+    S.t += dt;
+    // shared conditions
+    if (p.time && S.t > p.time) { _failTrainingLesson('Out of time.'); return; }
+    if (p.fuel && flight.boostFuel <= 0.015) { _failTrainingLesson('The boost tank ran dry.'); return; }
+    if (heat > S.maxHeat) S.maxHeat = heat;
+    if (p.heat && heat > p.heat) { _failTrainingLesson('Heat went over ' + p.heat + '%.'); return; }
+    if (p.noOverheat && overheated) { _failTrainingLesson('You overheated.'); return; }
+    if (p.fastAb && _abCd > 4) _abCd = 4;
+    if (_abCd > S.abPrev + 1) S.abUses++;
+    S.abPrev = _abCd;
+    if (flight.superRoll) { S.rollAcc += Math.abs(flight.ang.z) * dt; if (S.rollAcc >= Math.PI * 2) { S.rollAcc -= Math.PI * 2; S.rolls++; } }
+    if (flight.heaveIn) S.heaveT += dt;
+    var spd = flight.vel.length(), turn = Math.hypot(flight.ang.x, flight.ang.y);
+    S.jinkM += (turn - S.jinkM) * Math.min(1, dt * 2);
+    // the damage gate (YAW / speed / jink): targets are shielded while it is shut
+    var why = '';
+    if (p.yaw && !flight.yawMode) why = 'TURN YAW ON';
+    else if (p.minSpd && spd < p.minSpd) why = 'TOO SLOW: ' + Math.round(spd) + ' / ' + p.minSpd + ' m/s';
+    else if (p.jink && S.jinkM < p.jink) why = 'KEEP TURNING';
+    S.gateOk = !why; S.gateWhy = why;
+    S.targets.forEach(function(e) {
+      var ud = e.userData;
+      if (ud.trInvuln) { ud.hp = 1e9; return; }
+      if (!S.gateOk) { if (ud._realHp == null) { ud._realHp = ud.hp; } ud.hp = 1e9; }
+      else if (ud._realHp != null) { ud.hp = ud._realHp; ud._realHp = null; }
+    });
+    // enemy missiles in practicals
+    if (p.msl) enemies.forEach(function(e) { var ud = e.userData; if (ud.mslCd !== undefined && ud.mslCd > p.msl) ud.mslCd = p.msl; else if (ud.mslCd === undefined) ud.mslCd = 2 + Math.random() * 2; });
+    if (p.chain && S.chain > 0 && S.t - S.lastKill > p.win) {
+      S.chain = 0; _acx.callout('CHAIN BROKEN', 'miss');
+      if (L.drill === 'gallery') { S.targets.slice().forEach(function(e) { var k = enemies.indexOf(e); if (k >= 0) { scene.remove(e); enemies.splice(k, 1); } }); S.targets = []; _trSetup(S); }
+    }
+    switch (L.drill) {
+      case 'gallery': if (!S.targets.some(_trAlive) && (!p.chain || S.chainBest >= p.chain)) _trWin(S); break;
+      case 'cross':
+        var alive = S.targets.filter(_trAlive).length;
+        S.spawnCd -= dt;
+        if (S.toSpawn > 0 && alive < 3 && S.spawnCd <= 0) {
+          S.toSpawn--; S.spawnCd = 1.0; _trBasis();
+          var c = _trInArena(_trAhead(p.dist || 140, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 30));
+          var ax = (p.vert ? _trU : _trR).clone(), ax2 = p.orbit ? (p.vert ? _trR : _trU).clone() : null;
+          _trTarget(c, p.hp || 70, _trMover(c, ax, ax2, 45, p.spd || 12, Math.random() * 6));
+        }
+        if (S.kills >= p.n) _trWin(S);
+        break;
+      case 'track': if (S.hitsShot >= p.hits) { var acc = S.shots ? S.hitsShot / S.shots * 100 : 0; if (acc >= p.acc) _trWin(S); else if (S.shots > p.hits * 3) _failTrainingLesson('Accuracy too low: ' + Math.round(acc) + '%.'); } break;
+      case 'volley':
+        S.vT -= dt;
+        if (S.vPhase === 'wait' && S.vT <= 0) { S.vPhase = 'count'; S.vT = 3; S.vSay = 4; }
+        if (S.vPhase === 'count') {
+          var sec = Math.ceil(S.vT);
+          if (sec < S.vSay && sec > 0) { S.vSay = sec; _acx.callout('VOLLEY IN ' + sec, 'miss'); }
+          if (S.vT <= 0) {
+            S.vPhase = 'fire'; S.vT = 2.6; S.vHit = false; S.vShield = false; _acx.callout('VOLLEY!', 'kill');
+            for (var b = 0; b < 16; b++) fireEnemyBullet(S.gun, 8, 90, 0xff3020, 0.1, camera.position.clone());
+          }
+        }
+        if (S.vPhase === 'fire') {
+          if (_abActive('aegis') || _abActive('mirror')) S.vShield = true;
+          if (S.vT <= 0) {
+            S.vCount++;
+            if (S.vHit && !S.vShield) { S.strikes++; _acx.callout('SHIELD WAS DOWN', 'miss'); }
+            else { S.blocked = (S.blocked || 0) + 1; _acx.callout('BLOCKED', 'kill'); }
+            hp = Math.min(maxHp, hp + maxHp * 0.25); refreshHUD();
+            if (_abCd > 1.5) _abCd = 1.5;                          // the shield is back for the next one
+            if (S.strikes >= 2) { _failTrainingLesson('Two volleys hit you with the shield down.'); return; }
+            if (S.blocked >= p.n) { _trWin(S); return; }
+            S.vPhase = 'wait'; S.vT = (p.gap || 5) - 3;
+          }
+        }
+        break;
+      case 'rings':
+        var R2 = S.ring;
+        if (R2) {
+          var a1 = _trV.copy(S.prev).sub(R2.m.position).dot(R2.n), b1 = _trV.copy(camera.position).sub(R2.m.position).dot(R2.n);
+          if (a1 < 0 && b1 >= 0) {
+            _trV.copy(camera.position).sub(R2.m.position).addScaledVector(R2.n, -b1);
+            if (_trV.length() < R2.r + 0.5) {
+              S.rings++; R2.m.material = _trRingMats[1]; _flashAt(0x5dff9c, 3, 40, R2.m.position, 200);
+              try { _play('confirm', 0.6); } catch (e2) {}
+              if (S.rings >= p.n) { _trWin(S); break; }
+              _trNextRing();
+            }
+          }
+          // missed it and flew on: a fresh gate ahead (costs time only)
+          if (R2 === S.ring && camera.position.distanceTo(R2.m.position) > (p.dist || 150) * 2.2) { scene.remove(R2.m); _trNextRing(); }
+        }
+        break;
+      case 'rolls': if (S.rolls >= p.n) _trWin(S); break;
+      case 'chase':
+        var f = S.targets[0];
+        if (f && camera.position.distanceTo(f.position) <= p.range) S.inT += dt;
+        if (S.inT >= p.dur) _trWin(S);
+        break;
+      case 'msl':
+        S.mslNext -= dt;
+        if (S.msls < p.n && S.mslNext <= 0) {
+          _trBasis();
+          var simul = Math.min(p.simul || 1, p.n - S.msls);
+          for (var mi = 0; mi < simul; mi++) {
+            var from = p.from === 'front' ? 'front' : p.from === 'behind' ? 'behind' : p.from === 'side' ? 'side' : ['front', 'side', 'behind', 'side'][Math.floor(Math.random() * 4)];
+            var sgn = Math.random() < 0.5 ? -1 : 1, src = from === 'front' ? _trAhead(260, sgn * 40 * mi, 20) : from === 'behind' ? _trAhead(-230, sgn * 30 * mi, 15) : _trAhead(30, sgn * 240, 20 + 30 * mi);
+            if (simul > 1 && mi > 0) src = mi % 2 ? _trAhead(20, -240, 30) : _trAhead(-200, 0, 40);
+            _trMissile(src, p.dmg || 24); S.msls++;
+            _acx.callout('MISSILE · ' + (from === 'front' ? 'AHEAD' : from === 'behind' ? 'BEHIND' : 'SIDE'), 'miss');
+          }
+          S.mslNext = p.gap || 6;
+        }
+        if (S.msls >= p.n && _acx.state.eMsls.length === 0 && S.kills >= (p.targets || 0)) _trWin(S);
+        break;
+      case 'hell':
+        S.laserNext -= dt;
+        if (p.lasers && S.laserNext <= 0) {
+          var ems = S.targets.filter(function(e) { return e.userData.trLaser && _trAlive(e); });
+          if (ems.length) { _trLaser(S, ems[Math.floor(Math.random() * ems.length)].position.clone(), p.predict); }
+          S.laserNext = (p.li || 3) / Math.max(1, ems.length * 0.6);
+        }
+        if (p.kill) { if (!S.targets.some(_trAlive)) _trWin(S); }
+        else if (S.t >= p.dur) _trWin(S);
+        break;
+      case 'duel':
+        var live = S.targets.filter(_trAlive).length;
+        S.spawnCd -= dt;
+        if (S.toSpawn > 0 && live < (p.simul || 1) && S.spawnCd <= 0) { S.toSpawn--; S.spawnCd = live ? 1.2 : 0.6; _trSpawnDuel(S); }
+        if (p.chain ? S.chainBest >= p.chain : S.kills >= (p.n || 1)) _trWin(S);
+        break;
+    }
+    if (S.lasers.length) _trTickLasers(S, dt);
+    S.prev.copy(camera.position);
+    if (!_trFailed && !S.done) _refreshTrainingHUD();
+  }
+  function _refreshTrainingHUD() {
+    var S = _trS; if (!S) return;
+    var L = S.L, p = L.p, txt = '', prog = 0, acc = S.shots ? Math.round(S.hitsShot / S.shots * 100) : 0;
+    switch (L.drill) {
+      case 'gallery': var dead = S.targets.filter(function(e) { return !_trAlive(e); }).length; txt = 'DRONES ' + dead + ' / ' + S.targets.length + (p.chain ? ' · CHAIN ' + S.chain : ''); prog = dead / Math.max(1, S.targets.length); break;
+      case 'cross': txt = 'DRONES ' + S.kills + ' / ' + p.n; prog = S.kills / p.n; break;
+      case 'track': txt = 'HITS ' + S.hitsShot + ' / ' + p.hits + ' · ACCURACY ' + acc + '% (need ' + p.acc + '%)'; prog = S.hitsShot / p.hits; break;
+      case 'volley': txt = 'BLOCKED ' + (S.blocked || 0) + ' / ' + p.n + ' · MISSES ' + S.strikes + ' / 2'; prog = (S.blocked || 0) / p.n; break;
+      case 'rings': txt = 'GATES ' + S.rings + ' / ' + p.n + (p.fuel ? ' · FUEL ' + Math.round(flight.boostFuel * 100) + '%' : ''); prog = S.rings / p.n; break;
+      case 'rolls': txt = 'S-ROLLS ' + S.rolls + ' / ' + p.n + (flight.superRoll ? '' : ' · TURN S-ROLL ON'); prog = (S.rolls + S.rollAcc / (Math.PI * 2)) / p.n; break;
+      case 'chase': var f = S.targets[0], dd = f ? Math.round(camera.position.distanceTo(f.position)) : 0; txt = 'IN RANGE ' + S.inT.toFixed(1) + ' / ' + p.dur + ' s · ' + dd + ' m' + (dd > p.range ? ' — CLOSE IN' : ''); prog = S.inT / p.dur; break;
+      case 'msl': var ev = Math.max(0, S.msls - _acx.state.eMsls.length - S.mslHit); txt = 'MISSILES EVADED ' + ev + ' / ' + p.n + ' · HITS ' + S.mslHit + (p.targets ? ' · DRONES ' + S.kills + ' / ' + p.targets : ''); prog = ev / p.n; break;
+      case 'hell': if (p.kill) { var k2 = S.targets.filter(function(e) { return !_trAlive(e); }).length; txt = 'TURRETS ' + k2 + ' / ' + S.targets.length; prog = k2 / S.targets.length; } else { txt = 'SURVIVE ' + Math.max(0, p.dur - S.t).toFixed(0) + ' s'; prog = S.t / p.dur; }
+        txt += ' · HITS ' + S.strikes + ' / ' + (p.hitsOk >= 99 ? '∞' : p.hitsOk); break;
+      case 'duel': txt = p.chain ? 'CHAIN ' + S.chain + ' / ' + p.chain + ' (best ' + S.chainBest + ')' : 'KILLS ' + S.kills + ' / ' + (p.n || 1); prog = p.chain ? S.chainBest / p.chain : S.kills / (p.n || 1); break;
+    }
+    var extra = [];
+    if (p.time) extra.push('⏱ ' + Math.max(0, Math.ceil(p.time - S.t)) + ' s');
+    if (p.acc && L.drill !== 'track') extra.push('ACC ' + acc + '% / ' + p.acc + '%');
+    if (p.heat) extra.push('HEAT ' + Math.round(heat) + ' / ' + p.heat);
+    if (p.maxDmg) extra.push('DAMAGE ' + Math.round(S.dmg / maxHp * 100) + '% / ' + Math.round(p.maxDmg * 100) + '%');
+    if (p.rolls) extra.push('S-ROLLS ' + S.rolls + ' / ' + p.rolls);
+    if (p.heave) extra.push('THRUSTERS ' + S.heaveT.toFixed(1) + ' / ' + p.heave + ' s');
+    if (p.abUses) extra.push('ABILITY ' + S.abUses + ' / ' + p.abUses);
+    if (p.endHp) extra.push('HULL ' + Math.round(hp / maxHp * 100) + '% (finish > ' + Math.round(p.endHp * 100) + '%)');
+    if (S.gateWhy) extra.push('⚠ ' + S.gateWhy);
+    document.getElementById('th-label').textContent = L.title;
+    document.getElementById('th-obj').textContent = txt + (extra.length ? '  ·  ' + extra.join('  ·  ') : '');
+    document.getElementById('th-bar').style.width = Math.min(100, Math.round(prog * 100)) + '%';
+  }
+  function _trainingOnKill(e) {
+    var S = _trS; if (!S || _trFailed || S.done) return;
+    S.kills++;
+    if (S.L.p.chain) {
+      S.chain = (S.t - S.lastKill <= S.L.p.win || S.chain === 0) ? S.chain + 1 : 1;
+      S.chainBest = Math.max(S.chainBest, S.chain);
+      if (S.chain > 1) _acx.callout('CHAIN ×' + S.chain, 'kill');
+    }
+    S.lastKill = S.t;
+  }
+  function _trainingOnHit(dmg, src) {
+    var S = _trS; if (!S || _trFailed || S.done) return;
+    var p = S.L.p;
+    S.dmg += dmg; S.strikes++;
+    if (src === 'missile') S.mslHit++;
+    if (S.L.drill === 'volley') { S.strikes--; if (S.vPhase === 'fire') S.vHit = true; return; }
+    if (p.noDmg) { _failTrainingLesson('You were hit.'); return; }
+    if (p.maxDmg && S.dmg > maxHp * p.maxDmg) { _failTrainingLesson('Took more than ' + Math.round(p.maxDmg * 100) + '% hull damage.'); return; }
+    if (S.L.drill === 'msl' && src === 'missile' && S.mslHit > (p.hitsOk || 0)) { _failTrainingLesson(p.hitsOk ? 'Too many missile hits.' : 'A missile hit you.'); return; }
+    if (S.L.drill === 'hell' && p.hitsOk < 99 && S.strikes > p.hitsOk) { _failTrainingLesson('Hit ' + S.strikes + ' times (' + p.hitsOk + ' allowed).'); return; }
+  }
+  function lesson_failsOnDamage() { return false; }
+  function _trainingOnShot() { if (_trS && !_trFailed) _trS.shots++; }
+  function _trainingOnShotHit() { if (_trS && !_trFailed && _trS.gateOk) _trS.hitsShot++; }
+  function _trainingTickHeat() {}
+
+  function _passTrainingLesson() {
+    var S = _trS, first = !_tr2[_trIdx];
+    _tr2[_trIdx] = 1;
+    saveProgress();
+    gameState = 'paused';
+    _releaseTriggers();
+    document.getElementById('training-hud').style.display = 'none';
+    var acc = S.shots ? Math.round(S.hitsShot / S.shots * 100) : 0;
+    var bits = ['Time ' + S.t.toFixed(1) + ' s'];
+    if (S.shots) bits.push('accuracy ' + acc + '%');
+    bits.push('hull ' + Math.round(hp / maxHp * 100) + '%');
+    var r = document.getElementById('training-result');
+    r.className = 'pass'; r.style.display = 'flex'; r.style.flexDirection = 'column'; r.style.alignItems = 'center';
+    var last = TR_LESSONS[_trIdx], nextU = _trIdx + 1 < TR_LESSONS.length && TR_LESSONS[_trIdx + 1].u !== last.u;
+    document.getElementById('tr-verdict').textContent = last.p.exam ? 'EXAM PASSED' : 'LESSON PASSED';
+    document.getElementById('tr-verdict').className = 'tr-verdict pass';
+    document.getElementById('tr-detail').textContent = bits.join(' · ') + '.' + (first && nextU ? '  UNIT ' + TR_UNITS[last.u + 1].icon + ' · ' + TR_UNITS[last.u + 1].name + ' UNLOCKED.' : '') +
+      (first && _trIdx === TR_LESSONS.length - 1 ? '  ACADEMY COMPLETE. GRANDMASTER.' : '');
+    document.getElementById('tr-next-btn').style.display = _trIdx < TR_LESSONS.length - 1 ? '' : 'none';
+    try { document.exitPointerLock(); } catch (e) {}
+  }
+  function _failTrainingLesson(reason) {
+    if (_trFailed) return;
+    _trFailed = true;
+    gameState = 'paused';
+    _releaseTriggers();
+    document.getElementById('training-hud').style.display = 'none';
+    var r = document.getElementById('training-result');
+    r.className = 'fail'; r.style.display = 'flex'; r.style.flexDirection = 'column'; r.style.alignItems = 'center';
+    document.getElementById('tr-verdict').textContent = 'LESSON FAILED';
+    document.getElementById('tr-verdict').className = 'tr-verdict fail';
+    document.getElementById('tr-detail').textContent = (reason || (hp <= 0 ? 'Ship destroyed.' : '')) + '  Read HOW TO DO IT on the lesson card and try again.';
+    document.getElementById('tr-next-btn').style.display = 'none';
+    try { document.exitPointerLock(); } catch (e) {}
+  }
+  function _exitTrainingLesson() {
+    gameState = 'home';
+    _releaseTriggers();
+    if (_trS) { _trS.meshes.forEach(function(m) { if (m.parent) m.parent.remove(m); }); }
+    _trS = null; _trainingLesson = null; _trDiff = null;
+    try { _acx.reset(); } catch (e) {}
+    applyShip();             // lessons fly their own build; put the player's own back
+    heat = 0; overheated = false; fireCd = 0;
+    lockTarget = null; lockTimer = 0; lockAcquired = false;
+    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
+    enemies = []; pBullets = []; eBullets = []; particles = [];
+    document.getElementById('training-hud').style.display = 'none';
+    document.getElementById('training-result').style.display = 'none';
+    hudEl.style.display = 'none'; crosshair.style.display = 'none';
+    lkIndicator.style.display = 'none';
+    hideTouchControls();
+    try { document.exitPointerLock(); } catch (e) {}
   }
 
   // ── Training Theory / Field Manual ──────────────────────────────────────────
@@ -4422,223 +5210,6 @@
     gameState = 'menu';
   }
 
-  // ── openLessonTheory ─────────────────────────────────────────────────────────
-
-  function openLessonTheory(ci, li) {
-    var course = TRAINING_COURSES[ci];
-    var theme  = course.theme;
-    var content = TRAINING_THEORY_CONTENT[theme];
-    var chIdx  = Math.floor(ci/5);
-
-    document.getElementById('tt-subtitle').textContent = 'COURSE ' + (ci+1) + ' · LESSON ' + (li+1) + ' OF 10';
-    document.getElementById('tt-course-name').textContent = content.name;
-
-    // concept
-    var bodyEl = document.getElementById('tt-concept-body');
-    bodyEl.innerHTML = content.concept.map(function(p) { return '<p>'+p+'</p>'; }).join('');
-
-    // principles
-    var prEl = document.getElementById('tt-principles');
-    prEl.innerHTML = content.principles.map(function(p) {
-      return '<div class="tt-principle"><span class="tt-principle-arrow">▸</span><span class="tt-principle-text">'+p.text+'</span></div>';
-    }).join('');
-
-    document.getElementById('training-intro').style.display  = 'none';
-    document.getElementById('training-theory').style.display = 'flex';
-    _startDemoCanvas(theme);
-  }
-
-  function startTrainingLesson() {
-    _stopDemoCanvas();
-    var lesson = _trainingLesson_gen(_trCIdx, _trLIdx);
-    _trainingLesson = lesson;
-    _trKills=0; _trShotsFired=0; _trShotsHit=0; _trDmgTaken=0; _trStreak=0; _trMaxHeatReached=0; _trFailed=false;
-
-    document.getElementById('training-intro').style.display  = 'none';
-    document.getElementById('training-theory').style.display = 'none';
-    gameMode  = 'training';
-    levelCfg  = lesson.cfg;
-
-    // Training always flies the level-1 starter build — fair regardless of owned parts
-    applyBuild(STARTER_BUILD, false);
-    hp = maxHp; heat=0; overheated=false; fireCd=0;
-    _resetAbility();
-    missileAmmo=MAX_MISSILES; reloadTimer=0;
-    venomCharges=MAX_VENOM_CHARGES; venomRechargeTimer=0;
-    lockTarget=null; lockTimer=0; lockAcquired=false;
-    _revokerActive=false; burstQueue=[];
-    score=0; kills=0; wave=1; waveTimer=0; mouseDx=0; mouseDy=0;
-    camera.position.set(0,0,0); camera.quaternion.set(0,0,0,1); _resetFlight();
-    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
-      var m=o.mesh||o; if(m.parent)m.parent.remove(m);
-    });
-    enemies=[]; pBullets=[]; eBullets=[]; particles=[];
-    bossRef=null;
-
-    spawnQ=1; spawnCd=1.0; spawnInt=3.0;
-
-    homeEl.style.display='none';
-    hudEl.style.display='block'; crosshair.style.display='block';
-    bossHpWrap.style.display='none'; lkIndicator.style.display='none';
-    pauseEl.style.display='none'; goEl.style.display='none';
-    document.getElementById('training-hud').style.display='block';
-    document.getElementById('leave-campaign-btn').style.display='none';
-
-    gameState='playing';
-    refreshHUD(); refreshMissileHUD(); refreshVenomHUD();
-    _refreshTrainingHUD();
-    showTouchControls();
-    try { document.body.requestPointerLock(); } catch(e) {}
-  }
-
-  function _refreshTrainingHUD() {
-    if (!_trainingLesson) return;
-    var lesson = _trainingLesson;
-    var prog=0, total=1, txt='';
-    switch (lesson.theme) {
-      case 'kill':
-        txt = 'KILL ' + lesson.goal + ' TARGETS — ' + _trKills + ' / ' + lesson.goal;
-        prog = _trKills / lesson.goal; break;
-      case 'accuracy':
-        var acc = _trShotsFired > 0 ? Math.round(_trShotsHit / _trShotsFired * 100) : 0;
-        txt = 'ACCURACY ' + lesson.goal + '% — ' + acc + '% (' + _trShotsHit + '/' + _trShotsFired + ')';
-        prog = Math.min(1, acc / lesson.goal); break;
-      case 'heat':
-        txt = 'KILLS: ' + _trKills + '/' + lesson.goal + '  ·  MAX HEAT: ' + Math.floor(_trMaxHeatReached) + '% (limit ' + lesson.maxHeat + '%)';
-        prog = _trKills / lesson.goal; break;
-      case 'nodamage':
-        txt = 'NO DAMAGE · KILLS: ' + _trKills + ' / ' + lesson.goal;
-        prog = _trKills / lesson.goal; break;
-      case 'streak':
-        txt = 'STREAK: ' + _trStreak + ' / ' + lesson.goal + '  (no damage)';
-        prog = _trStreak / lesson.goal; break;
-    }
-    document.getElementById('th-obj').textContent = txt;
-    document.getElementById('th-bar').style.width = Math.min(100, Math.round(prog*100)) + '%';
-  }
-
-  function _trainingOnKill() {
-    if (!_trainingLesson || _trFailed) return;
-    _trKills++;
-    _trStreak++;
-    _refreshTrainingHUD();
-    _checkTrainingPass();
-  }
-
-  function _trainingOnHit(dmg) {
-    if (!_trainingLesson || _trFailed) return;
-    _trDmgTaken += dmg;
-    _trStreak = 0;
-    if (lesson_failsOnDamage()) _failTrainingLesson();
-    _refreshTrainingHUD();
-  }
-
-  function lesson_failsOnDamage() {
-    if (!_trainingLesson) return false;
-    return _trainingLesson.theme === 'nodamage' || _trainingLesson.theme === 'streak';
-  }
-
-  function _trainingOnShot() {
-    if (!_trainingLesson || _trFailed) return;
-    _trShotsFired++;
-    _refreshTrainingHUD();
-  }
-
-  function _trainingOnShotHit() {
-    if (!_trainingLesson || _trFailed) return;
-    _trShotsHit++;
-    _refreshTrainingHUD();
-  }
-
-  function _trainingTickHeat() {
-    if (!_trainingLesson || _trFailed) return;
-    if (heat > _trMaxHeatReached) _trMaxHeatReached = heat;
-    if (_trainingLesson.theme === 'heat' && heat > _trainingLesson.maxHeat) {
-      _failTrainingLesson();
-    }
-  }
-
-  function _checkTrainingPass() {
-    if (!_trainingLesson || _trFailed) return;
-    var lesson = _trainingLesson;
-    var passed = false;
-    switch (lesson.theme) {
-      case 'kill':     passed = _trKills >= lesson.goal; break;
-      case 'accuracy':
-        passed = _trShotsFired >= lesson.minShots &&
-                 (_trShotsHit / _trShotsFired * 100) >= lesson.goal; break;
-      case 'heat':     passed = _trKills >= lesson.goal; break;
-      case 'nodamage': passed = _trKills >= lesson.goal; break;
-      case 'streak':   passed = _trStreak >= lesson.goal; break;
-    }
-    if (passed) _passTrainingLesson();
-  }
-
-  function _passTrainingLesson() {
-    _trainingProgress[_trProgressKey(_trCIdx, _trLIdx)] = true;
-    saveProgress();
-    gameState = 'paused';
-    _releaseTriggers();
-    document.getElementById('training-hud').style.display = 'none';
-
-    var acc = _trShotsFired > 0 ? Math.round(_trShotsHit/_trShotsFired*100) : 0;
-    var detail = '';
-    switch (_trainingLesson.theme) {
-      case 'kill':     detail = 'Eliminated ' + _trKills + ' targets.'; break;
-      case 'accuracy': detail = 'Accuracy: ' + acc + '% on ' + _trShotsFired + ' shots.'; break;
-      case 'heat':     detail = 'Max heat reached: ' + Math.floor(_trMaxHeatReached) + '%.'; break;
-      case 'nodamage': detail = 'Destroyed ' + _trKills + ' enemies — no damage taken.'; break;
-      case 'streak':   detail = 'Streak of ' + _trStreak + ' without damage.'; break;
-    }
-
-    var r = document.getElementById('training-result');
-    r.className = 'pass'; r.style.display = 'flex'; r.style.flexDirection = 'column'; r.style.alignItems = 'center';
-    document.getElementById('tr-verdict').textContent = 'LESSON PASSED';
-    document.getElementById('tr-verdict').className = 'tr-verdict pass';
-    document.getElementById('tr-detail').textContent = detail;
-
-    var hasNext = _trLIdx < 9 || _trCIdx < 49;
-    document.getElementById('tr-next-btn').style.display = hasNext ? '' : 'none';
-    try { document.exitPointerLock(); } catch(e) {}
-  }
-
-  function _failTrainingLesson() {
-    _trFailed = true;
-    gameState = 'paused';
-    _releaseTriggers();
-    document.getElementById('training-hud').style.display = 'none';
-
-    var r = document.getElementById('training-result');
-    r.className = 'fail'; r.style.display = 'flex'; r.style.flexDirection = 'column'; r.style.alignItems = 'center';
-    document.getElementById('tr-verdict').textContent = 'LESSON FAILED';
-    document.getElementById('tr-verdict').className = 'tr-verdict fail';
-    var reason = (_trainingLesson.theme === 'nodamage' || _trainingLesson.theme === 'streak')
-      ? 'You took damage — restart to try again.'
-      : (_trainingLesson.theme === 'heat' ? 'Heat exceeded the limit.' : '');
-    document.getElementById('tr-detail').textContent = reason;
-    document.getElementById('tr-next-btn').style.display = 'none';
-    try { document.exitPointerLock(); } catch(e) {}
-  }
-
-  function _exitTrainingLesson() {
-    gameState = 'home';
-    _releaseTriggers();
-    _trainingLesson = null;
-    applyShip(); // lessons fly the starter build; put the player's own build back
-    heat=0; overheated=false; fireCd=0;
-    lockTarget=null; lockTimer=0; lockAcquired=false;
-    enemies.concat(pBullets).concat(eBullets).concat(particles).forEach(function(o){
-      var m=o.mesh||o; if(m.parent)m.parent.remove(m);
-    });
-    enemies=[]; pBullets=[]; eBullets=[]; particles=[];
-    document.getElementById('training-hud').style.display = 'none';
-    document.getElementById('training-result').style.display = 'none';
-    hudEl.style.display = 'none'; crosshair.style.display = 'none';
-    lkIndicator.style.display = 'none';
-    hideTouchControls();
-    try { document.exitPointerLock(); } catch(e) {}
-  }
-
   // Wire up training buttons
   document.getElementById('training-btn').addEventListener('click', openTraining);
   // Arcade: a separate roguelike (js/arcade.js) with its own renderer; no progress in or out
@@ -4674,11 +5245,7 @@
   });
   document.getElementById('ti-back-btn').addEventListener('click', function() {
     document.getElementById('training-intro').style.display = 'none';
-    document.getElementById('training-course-detail').style.display = 'flex';
-    openCourseDetail(_trCIdx);
-  });
-  document.getElementById('ti-theory-btn').addEventListener('click', function() {
-    openLessonTheory(_trCIdx, _trLIdx);
+    openCourseDetail(_trUnitOpen);
   });
   document.getElementById('ti-start-btn').addEventListener('click', function() {
     _stopDemoCanvas();
@@ -4697,18 +5264,14 @@
   document.getElementById('tr-retry-btn').addEventListener('click', function() {
     document.getElementById('training-result').style.display = 'none';
     _exitTrainingLesson();
-    openLessonIntro(_trCIdx, _trLIdx);
-    document.getElementById('training-intro').style.display = 'flex';
+    openLessonIntro(_trIdx);
   });
   document.getElementById('tr-next-btn').addEventListener('click', function() {
     document.getElementById('training-result').style.display = 'none';
     _exitTrainingLesson();
-    var nextLi = _trLIdx + 1;
-    var nextCi = _trCIdx;
-    if (nextLi >= 10) { nextLi = 0; nextCi++; }
-    if (nextCi >= 50) { openTraining(); return; }
-    openLessonIntro(nextCi, nextLi);
-    document.getElementById('training-intro').style.display = 'flex';
+    if (_trIdx + 1 >= TR_LESSONS.length) { openTraining(); return; }
+    _trUnitOpen = TR_LESSONS[_trIdx + 1].u;
+    openLessonIntro(_trIdx + 1);
   });
 
   // ══════════════════════════════════════════════════════════════════════════
@@ -8423,7 +8986,7 @@
 
     function canDown(e) {
       var ud = e.userData;
-      return gameMode !== 'arcade' && !ud.isBoss && !ud.isRemote && !ud.downed && gameState === 'playing';
+      return gameMode !== 'arcade' && !ud.isBoss && !ud.isRemote && !ud.downed && !ud.trTarget && gameState === 'playing';
     }
     function rnd(a) { return (Math.random() - 0.5) * 2 * a; }
     // One flying piece of the ship
@@ -8595,7 +9158,7 @@
       _respawnQueue.push({ timer: 15, type: 'enemy' });
       updateTeamMatchHUD();
     } else if (gameMode === 'training') {
-      _trainingOnKill();
+      _trainingOnKill(e);
     } else if (gameMode === 'challenge') {
       _challengeOnKill();
       chips += CHIPS_PER_KILL; levelChipsEarned += CHIPS_PER_KILL; saveProgress();
@@ -9899,6 +10462,7 @@
     }
     if (gameMode === 'team') return 0.08 + 0.72 * (_teamTier() - 1) / 9;
     if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
+    if (gameMode === 'training' && _trDiff != null) return _trDiff;
     return 0.4;
   }
   // Is one of the player's missiles closing on this ship?
@@ -12627,6 +13191,7 @@
       var ud = e.userData;
       if (ud.downed) continue;                                   // a wreck: moved by _wreck.tick
       if (ud.dummy) { e.rotation.y += dt * 0.6; continue; }      // flight-school target drone: sits still, never shoots
+      if (ud.drill) { ud.drill(e, ud, dt); continue; }           // academy drone: the lesson moves it (and fires for turrets)
 
       // Stun: freeze movement and firing for stunTimer seconds
       if (ud.stunned) {
@@ -12967,10 +13532,8 @@
       spawnCd -= dt;
       if (spawnCd <= 0) { spawnEnemy(); spawnQ--; spawnCd = spawnInt; }
     }
-    // Training: keep exactly one enemy alive at all times
-    if (gameMode === 'training' && !_trFailed && spawnQ === 0 && enemies.length === 0) {
-      spawnQ = 1; spawnCd = 1.2;
-    }
+    // Training: the lesson runs its own targets, enemies and checks
+    if (gameMode === 'training') _trTick(dt);
 
     // ── Level / wave complete detection ────────────────────────────────────
     if (spawnQ === 0 && enemies.length === 0 && !bossRef) {
@@ -12982,8 +13545,8 @@
           // level 100 (boss) handled via killEnemy → triggerVictory
         } else if (gameMode === 'team' || gameMode === 'explore') {
           // Team: enemies respawn via _respawnQueue. Explore: sites spawn their own
-        } else if (gameMode === 'tutorial') {
-          // Flight school places its own rings and drones
+        } else if (gameMode === 'tutorial' || gameMode === 'training') {
+          // Flight school and the academy place their own rings, drones and enemies
         } else if (gameMode === 'trial') {
           // Keep spawning fresh waves of easy bots
           spawnQ   = 3;
@@ -13921,9 +14484,9 @@
     }
 
     // Shared player-damage path (mirrors enemy bullet hits)
-    function hurtPlayer(dmg) {
+    function hurtPlayer(dmg, src) {
       hp -= _takeDmg(dmg);
-      if (gameMode === 'training') _trainingOnHit(dmg);
+      if (gameMode === 'training') _trainingOnHit(dmg, src || 'missile');
       if (_chActive && _chMods.instantDeath) hp = 0;
       _sfxHit(); showDamage();
       explode(camera.position.clone().addScaledVector(fwd, 4), 0xff7a2a, 26);
@@ -19938,6 +20501,15 @@
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
     replay: function() { return _replay.state(); },
+    trStart: function(i) { _trIdx = i; _trUnitOpen = TR_LESSONS[i].u; startTrainingLesson(); },
+    trExit: function() { document.getElementById('training-result').style.display = 'none'; _exitTrainingLesson(); },
+    trLessons: function() { return TR_LESSONS.map(function(l) { return { u: l.u, t: l.title, k: l.kind, d: l.drill, tech: l.tech, obj: _trObjective(l), b: !!l.p.build }; }); },
+    trState: function() { var S = _trS; return { failed: _trFailed, verdict: document.getElementById('tr-verdict').textContent, detail: document.getElementById('tr-detail').textContent, hud: document.getElementById('th-obj').textContent,
+      S: S ? { drill: S.L.drill, t: +S.t.toFixed(2), kills: S.kills, shots: S.shots, hits: S.hitsShot, strikes: S.strikes, rings: S.rings, gate: S.gateWhy, alive: S.targets.filter(function(e) { return enemies.indexOf(e) >= 0; }).length, enemies: enemies.length, msls: _acx.state.eMsls.length, lasers: S.lasers.length, done: S.done } : null, passed: _tr2.filter(Boolean).length }; },
+    trKillTargets: function() { if (!_trS) return; _trS.targets.slice().forEach(function(e) { var k = enemies.indexOf(e); if (k >= 0 && !e.userData.trInvuln) { e.userData._realHp = null; e.userData.hp = 0; killEnemy(k); } }); },
+    trRing: function() { var r = _trS && _trS.ring; return r ? { p: r.m.position.toArray(), n: r.n.toArray() } : null; },
+    trCam: function(x, y, z) { camera.position.set(x, y, z); },
+    trUnlockAll: function() { for (var i = 0; i < TR_LESSONS.length; i++) _tr2[i] = 1; },
     replayOpen: function() { _replay.open(); },
     eMslState: function() { return _acx.state.eMsls.map(function(m) { return { d: m.mesh.position.distanceTo(camera.position), close: m.close, clock: m.clock, alert: _acx.state.alert, tracking: m.tracking, strain: m.strain || 0, offT: m.offT || 0, life: m.life }; }); },
     stick: function(x, y, hiG, boost) { flight.touchStick = x === null ? null : new THREE.Vector2(x, y); flight.highG = !!hiG; flight.boost = !!boost; flight.throttle = 1; },
