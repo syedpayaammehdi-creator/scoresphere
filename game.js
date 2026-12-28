@@ -20188,11 +20188,100 @@
         }
       }
       drawDense(s, dt, tgt, hudCx, hudCy, noAim, chase);
+      noAimG = noAim; drawInstruments(s, dt, tgt, hudCx, hudCy, chase);
       ctx.shadowBlur = 0;
     }
     // ── The dense layer: kill tags, hit marker, off-screen target arrow, radar
     // scope, damage / mission clock / weapons blocks. Information, never aim help.
     function fmtR(d) { return d >= 100 ? (d / 100).toFixed(1) + ' KM' : Math.round(d * 10) + ' M'; }
+    var gMax = 0, vcTgt = null, vcPrev = 0, vc = 0;
+    var RMAX = STDM.lockRange, RNE = STDM.lockRange * 0.5, RMIN = 40;
+    // The full instrument set a fighter HUD carries, fed by real flight data:
+    // mode, Mach, AOA, vertical speed, bank, G / max G, afterburner fuel; for the
+    // target: closure (Vc), aspect, time to intercept, its hull, a launch-zone
+    // bar (min / no-escape / max range) with a range caret, IN RNG / SHOOT cues
+    // once you're already locked; a target bearing caret on the heading tape;
+    // master caution, the breakaway X, a zulu clock.
+    function drawInstruments(s, dt, tgt, cx, cy, chase) {
+      var spdD = Math.max(0, curThrust) * 10, vl = flight.vel.length();
+      var aoa = vl > 0.5 ? Math.acos(Math.max(-1, Math.min(1, fwd.dot(v.copy(flight.vel).divideScalar(vl))))) * 180 / Math.PI : 0;
+      var bank = Math.atan2(right.y, up.y) * 180 / Math.PI;
+      if (_juice.clock() < 0.2) gMax = 1;
+      gMax = Math.max(gMax, flight.gLoad || 1);
+      var S = _acx.state, inCombat = enemies.some(function(e) { return !e.userData.downed && e.position.distanceToSquared(camera.position) < 300 * 300; });
+      // ── frame corners: mode (left) and zulu clock (right) ──
+      var fx = 212 * s, fy = 150 * s;
+      var mode = S.locked ? 'A/A  MSL' : tgt && camera.position.distanceTo(tgt.position) < 120 ? 'A/A  GUN' : inCombat ? 'A/A  DGFT' : 'NAV';
+      text(mode, cx - fx, cy - fy, 'left', 12, GREEN);
+      text('MASTER ARM', cx - fx, cy - fy + 13 * s, 'left', 9, GREEN_DIM);
+      var d0 = new Date(), z = function(n) { return ('0' + n).slice(-2); };
+      text(z(d0.getUTCHours()) + ':' + z(d0.getUTCMinutes()) + ':' + z(d0.getUTCSeconds()) + 'Z', cx + fx, cy - fy, 'right', 11, GREEN);
+      text(gameMode === 'campaign' ? 'MSN L' + campaignLevel : String(gameMode || '').toUpperCase(), cx + fx, cy - fy + 13 * s, 'right', 9, GREEN_DIM);
+      // ── left column: own-ship data ──
+      var lx = cx - 362 * s, ly = cy - 70 * s, rows = [
+        ['M', (spdD / 300).toFixed(2)], ['α', aoa.toFixed(1) + '°'], ['VS', (flight.vel.y >= 0 ? '+' : '') + Math.round(flight.vel.y * 10)],
+        ['BNK', Math.abs(Math.round(bank)) + (bank > 1 ? 'L' : bank < -1 ? 'R' : '')], ['GMX', gMax.toFixed(1)],
+        ['AB', Math.round(flight.boostFuel * 100) + '%'], ['HEAT', Math.round(heat) + '%']];
+      rows.forEach(function(r, i) {
+        var col = (r[0] === 'HEAT' && (heat > 80 || overheated)) || (r[0] === 'AB' && flight.boostFuel <= BOOST.min) ? AMBER : r[0] === 'G' && flight.gLoad > 6 ? AMBER : GREEN;
+        text(r[0], lx - 46 * s, ly + i * 15 * s, 'left', 9, GREEN_DIM);
+        text(r[1], lx, ly + i * 15 * s, 'right', 11, col);
+      });
+      // ── right column + launch-zone bar: the target ──
+      var rx = cx + 342 * s, ry0 = cy - 90 * s, ry1 = cy + 90 * s;
+      if (tgt && tgt.parent && !playerRespawning) {
+        var dist = camera.position.distanceTo(tgt.position);
+        if (vcTgt !== tgt) { vcTgt = tgt; vcPrev = dist; vc = 0; }
+        else if (dt > 0) { vc += ((vcPrev - dist) / dt * 10 - vc) * Math.min(1, dt * 4); vcPrev = dist; }
+        var tf = v.set(0, 0, 1).applyQuaternion(tgt.quaternion), toMe = _projV.subVectors(camera.position, tgt.position).normalize();
+        var asp = Math.round(Math.acos(Math.max(-1, Math.min(1, tf.dot(toMe)))) * 180 / Math.PI), aspS = tf.clone().cross(toMe).dot(up) > 0 ? 'L' : 'R';
+        var tti = vc > 5 ? dist * 10 / vc : null, thp = tgt.userData.maxHp ? Math.round(Math.max(0, tgt.userData.hp / tgt.userData.maxHp) * 100) : null;
+        // launch zone: a scale 0..RMAX*1.2 with Rmin, no-escape and Rmax ticks, and the target's range caret
+        var top = RMAX * 1.2, yOf = function(r) { return ry1 - Math.min(1, r / top) * (ry1 - ry0); };
+        ctx.strokeStyle = GREEN_DIM; line(rx, ry0, rx, ry1);
+        [[RMAX, 'RMX'], [RNE, 'NEZ'], [RMIN, 'RMN']].forEach(function(m) { var y = yOf(m[0]); line(rx - 6 * s, y, rx + 6 * s, y); text(m[1], rx - 9 * s, y + 3 * s, 'right', 8, GREEN_DIM); });
+        ctx.lineWidth = Math.max(2, 3 * s); ctx.strokeStyle = GREEN; line(rx, yOf(RMIN), rx, yOf(RNE)); ctx.lineWidth = Math.max(1, 1.6 * s);
+        var cy2 = yOf(dist), inR = dist <= RMAX && dist >= RMIN;
+        ctx.fillStyle = inR ? (dist <= RNE ? RED : AMBER) : GREEN;
+        ctx.beginPath(); ctx.moveTo(rx + 3 * s, cy2); ctx.lineTo(rx + 12 * s, cy2 - 5 * s); ctx.lineTo(rx + 12 * s, cy2 + 5 * s); ctx.fill();
+        var tx = rx + 18 * s, trows = [['R', fmtR(dist)], ['Vc', Math.round(vc)], ['ASP', asp + aspS], ['TTI', tti != null && tti < 99 ? tti.toFixed(1) : '--']];
+        if (thp != null) trows.push(['HP', thp + '%']);
+        trows.forEach(function(r, i) { text(r[0], tx, ry0 + 6 * s + i * 15 * s, 'left', 9, GREEN_DIM); text(String(r[1]), tx + 70 * s, ry0 + 6 * s + i * 15 * s, 'right', 11, AMBER); });
+        // cues (only once the lock is yours already: information, not help)
+        if (S.locked && inR && !noAimG) {
+          if (dist <= RNE) { if ((performance.now() / 180 | 0) % 2) text('SHOOT', cx, cy - 74 * s, 'center', 18, RED); }
+          else text('IN RNG', cx, cy - 74 * s, 'center', 13, AMBER);
+        }
+        // target bearing caret under the heading tape
+        v.subVectors(tgt.position, camera.position);
+        var az = Math.atan2(v.dot(right), v.dot(fwd)) * 180 / Math.PI, hx = cx + Math.max(-1, Math.min(1, az / 60)) * 120 * s, hy = 74 * s;
+        ctx.fillStyle = AMBER; ctx.beginPath(); ctx.moveTo(hx, hy); ctx.lineTo(hx - 5 * s, hy + 8 * s); ctx.lineTo(hx + 5 * s, hy + 8 * s); ctx.fill();
+        text(Math.abs(az) > 60 ? (az > 0 ? 'TGT ▶' : '◀ TGT') : 'T', hx, hy + 18 * s, 'center', 9, AMBER);
+      } else vcTgt = null;
+      // ── master caution ──
+      var hpF = maxHp ? hp / maxHp : 1;
+      if (hpF < 0.3 && !playerRespawning && (performance.now() / 300 | 0) % 2) {
+        ctx.strokeStyle = hpF < 0.15 ? RED : AMBER; ctx.lineWidth = Math.max(2, 2 * s);
+        ctx.strokeRect(cx - 78 * s, 84 * s, 156 * s, 20 * s);
+        text(hpF < 0.15 ? 'WARNING · HULL' : 'MASTER CAUTION', cx, 98 * s, 'center', 12, hpF < 0.15 ? RED : AMBER);
+        ctx.lineWidth = Math.max(1, 1.6 * s);
+      }
+      // ── breakaway X: about to ram something ──
+      var hazard = false;
+      for (var i = 0; i < enemies.length && !hazard; i++) {
+        var e = enemies[i], rr = 14 + (e.userData.size || 1) * 7 * (e.userData.isBoss ? 4 : 1);
+        _projV.subVectors(e.position, camera.position);
+        var dd = _projV.length();
+        if (dd < rr * 1.6 && _projV.dot(flight.vel) > dd * 0.6 * vl) hazard = true;
+      }
+      if (hazard && (performance.now() / 140 | 0) % 2) {
+        ctx.strokeStyle = RED; ctx.lineWidth = Math.max(3, 4 * s);
+        line(cx - 90 * s, cy - 90 * s, cx + 90 * s, cy + 90 * s); line(cx - 90 * s, cy + 90 * s, cx + 90 * s, cy - 90 * s);
+        text('BREAK', cx, cy + 110 * s, 'center', 16, RED);
+        ctx.lineWidth = Math.max(1, 1.6 * s);
+      }
+    }
+    var noAimG = false;
     function drawDense(s, dt, tgt, cx, cy, noAim, chase) {
       var S = _acx.state;
       ctx.shadowColor = 'rgba(93,255,156,0.6)';
