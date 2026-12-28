@@ -3930,6 +3930,9 @@
   }
 
   // Objective text for a lesson (also used for the HUD title)
+  // Your own missiles are off in the academy (they'd do the aiming for you), except
+  // in the lessons that teach missile parts
+  function _trMslOk() { var L = _trainingLesson; return !!L && (L.tech === 'wpn_missile' || !!L.p.missiles); }
   function _trObjective(L) {
     var p = L.p, s = [];
     switch (L.drill) {
@@ -3958,6 +3961,8 @@
     if (p.abUses) s.push('Use your ability ' + p.abUses + ' times.');
     if (p.startHp) s.push('You start at ' + Math.round(p.startHp * 100) + '% hull; finish above ' + Math.round(p.endHp * 100) + '%.');
     if (p.fastAb) s.push('Abilities recharge fast in this lesson.');
+    var shoots = /^(gallery|cross|track|duel)$/.test(L.drill) || (L.drill === 'hell' && p.kill) || (L.drill === 'msl' && p.targets);
+    if (shoots && L.tech !== 'wpn_missile' && !p.missiles) s.push('Guns only: your missiles are offline.');
     return s.join(' ');
   }
 
@@ -14569,6 +14574,7 @@
 
     function fire() {
       if (gameState !== 'playing' || playerRespawning) return;
+      if (gameMode === 'training' && !_trMslOk()) { callout('MISSILES OFFLINE · GUNS ONLY', 'miss'); return; }
       _breakCloak();
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
       var p = st.pylon[st.side] <= 0 ? st.side : (st.pylon[1 - st.side] <= 0 ? 1 - st.side : -1);
