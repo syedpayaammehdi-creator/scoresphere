@@ -53,7 +53,9 @@
     var dcb = ctx.createBiquadFilter(); dcb.type = 'highpass'; dcb.frequency.value = 25; dcb.Q.value = 0.7;
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18;
-    master.connect(dcb); dcb.connect(comp); comp.connect(ctx.destination);
+    var shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 110; shelf.gain.value = 4;   // weight in the low end
+    var sat = ctx.createWaveShaper(); sat.curve = driveCurve(1.2);                                                      // gentle glue / density
+    master.connect(dcb); dcb.connect(shelf); shelf.connect(sat); sat.connect(comp); comp.connect(ctx.destination);
     var verb = ctx.createConvolver(); verb.normalize = false; verb.buffer = reverbIR(ctx, 3.2, 3);
     var verbIn = ctx.createGain(); verbIn.gain.value = 0.6;
     var vhp = ctx.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 300; verbIn.connect(vhp); vhp.connect(verb);
@@ -84,7 +86,9 @@
     var dur = totalBars * bar + 4;
     var ctx = new OfflineAudioContext(2, Math.ceil(dur * SR), SR);
     var mix = makeMix(ctx), NB = noiseBuf(ctx);
-    var bassBus = ctx.createGain(); bassBus.gain.value = soft ? 0.5 : mood === 'menu' ? 0.6 : 0.72; bassBus.connect(mix.master);
+    var bassBus = ctx.createGain(); bassBus.gain.value = soft ? 0.66 : mood === 'menu' ? 0.78 : 0.92; bassBus.connect(mix.master);
+    // Each track's own sound: its bass voice (and a second one for drop 2) and its drum groove
+    var BASS = spec.bass || 'wobble', BASS2 = spec.bass2 || BASS, GROOVE = spec.groove || 'half';
     var drumBus = ctx.createGain(); drumBus.gain.value = 0.9; drumBus.connect(mix.master);
     var DRIVE = driveCurve(soft ? 3 : mood === 'menu' ? 6 : mood === 'boss' ? 22 : 14);
 
@@ -136,7 +140,7 @@
     }
     function sub(t, d, m, v) {
       var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = mtof(m);
-      env(g, t, 0.01, (soft ? 0.26 : 0.32) * (v || 1), Math.max(0, d - 0.06), 0.05); o.connect(g); g.connect(bassBus); o.start(t); o.stop(t + d + 0.1);
+      env(g, t, 0.01, (soft ? 0.36 : 0.46) * (v || 1), Math.max(0, d - 0.06), 0.05); o.connect(g); g.connect(bassBus); o.start(t); o.stop(t + d + 0.1);
     }
     // The wobble: detuned saws + a square an octave down, driven, through a
     // resonant low-pass whose cutoff an LFO swings in time with the beat
@@ -155,6 +159,57 @@
       lfo.start(t); lfo.stop(t + d + 0.05);
       var g = ctx.createGain(); env(g, t, 0.006, vol || 1.0, Math.max(0, d - 0.03), 0.025);
       mixG.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus);
+    }
+    // Reese: two wide-detuned saws and a sub, a slow-moving filter -- a deep, menacing growl
+    function reese(t, d, m, open) {
+      var mg = ctx.createGain(); mg.gain.value = 0.34;
+      [[0, -22], [0, 22], [-12, 0]].forEach(function (v) {
+        var o = ctx.createOscillator(); o.type = v[0] ? 'square' : 'sawtooth'; o.frequency.value = mtof(m + v[0]); o.detune.value = v[1];
+        o.connect(mg); o.start(t); o.stop(t + d + 0.05);
+      });
+      var sh = ctx.createWaveShaper(); sh.curve = DRIVE;
+      var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = 5;
+      var base = 520 * (open || 1); f.frequency.setValueAtTime(base, t);
+      var l = ctx.createOscillator(); l.frequency.value = (bpm / 60) / 4; var lg = ctx.createGain(); lg.gain.value = base * 0.7;
+      l.connect(lg); lg.connect(f.frequency); l.start(t); l.stop(t + d + 0.05);
+      var g = ctx.createGain(); env(g, t, 0.01, 1.05, Math.max(0, d - 0.03), 0.03);
+      mg.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus);
+    }
+    // Growl: an FM bass whose index and vowel formant move in time -- the "talking" neuro sound
+    function growl(t, d, m, div) {
+      var car = ctx.createOscillator(); car.type = 'sawtooth'; car.frequency.value = mtof(m);
+      var mod = ctx.createOscillator(); mod.frequency.value = mtof(m) * 1.5;
+      var mi = ctx.createGain(); mi.gain.value = mtof(m) * 1.2; mod.connect(mi); mi.connect(car.frequency);
+      var l = ctx.createOscillator(); l.type = 'triangle'; l.frequency.value = (bpm / 60) * (div || 2);
+      var lg = ctx.createGain(); lg.gain.value = mtof(m) * 2.2; l.connect(lg); lg.connect(mi.gain);
+      var sq = ctx.createOscillator(); sq.type = 'square'; sq.frequency.value = mtof(m - 12);
+      var mg = ctx.createGain(); mg.gain.value = 0.32; car.connect(mg); var sg = ctx.createGain(); sg.gain.value = 0.5; sq.connect(sg); sg.connect(mg);
+      var sh = ctx.createWaveShaper(); sh.curve = DRIVE;
+      var out = ctx.createGain(); out.gain.value = 1;
+      [[500, 6], [1150, 7]].forEach(function (fm, i) {
+        var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = fm[1]; bp.frequency.value = fm[0];
+        var fl = ctx.createGain(); fl.gain.value = fm[0] * 0.55; l.connect(fl); fl.connect(bp.frequency);
+        sh.connect(bp); bp.connect(out);
+      });
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; sh.connect(lp); lp.connect(out);   // keep the body under the vowels
+      var g = ctx.createGain(); env(g, t, 0.006, 1.5, Math.max(0, d - 0.03), 0.03);
+      mg.connect(sh); out.connect(g); g.connect(bassBus);
+      [car, mod, l, sq].forEach(function (o) { o.start(t); o.stop(t + d + 0.05); });
+    }
+    // Laser zap: a fast pitch dive, for the riddim / fight tracks
+    function laser(t, m) {
+      var o = ctx.createOscillator(); o.type = 'square';
+      o.frequency.setValueAtTime(mtof(m + 31), t); o.frequency.exponentialRampToValueAtTime(mtof(m), t + 0.13);
+      var sh = ctx.createWaveShaper(); sh.curve = DRIVE;
+      var f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 3200;
+      var g = ctx.createGain(); env(g, t, 0.002, 0.5, 0.08, 0.06);
+      o.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus); o.start(t); o.stop(t + 0.3);
+    }
+    function bassVoice(kind, t, d, m, div, shape, open) {
+      if (kind === 'reese') reese(t, d, m, open);
+      else if (kind === 'growl') growl(t, d, m, div);
+      else if (kind === 'laser') { wobble(t, d, m, div, 'square', open); if (d >= st16 * 2) laser(t, m); }
+      else wobble(t, d, m, div, shape, open);
     }
     // "Yoi" growl: the filter sweeps up then down across one note
     function yoi(t, d, m) {
@@ -319,21 +374,51 @@
     var patsA = [makePattern(), makePattern(), makePattern(), makePattern()];
     var patsB = [makePattern(), makePattern(), makePattern(), makePattern()];
 
+    // Drop grooves: 'half' (classic half-time), 'four' (a kick on every beat:
+    // riddim / electro drive), 'break' (a syncopated breakbeat with ghost snares)
+    function dropDrums(T, b, fill) {
+      var h;
+      if (GROOVE === 'four') {
+        for (h = 0; h < 4; h++) kick(T + h * beat, b === 0 && h === 0);
+        snare(T + 4 * st16, 0.8); snare(T + 12 * st16, 1);
+        for (h = 0; h < 16; h++) if (h % 4 === 2) hat(T + h * st16, true, 0.8, 0.2); else if (h % 2 === 1) hat(T + h * st16, false, 0.5, -0.2);
+      } else if (GROOVE === 'break') {
+        kick(T, b === 0); kick(T + 10 * st16, false); if (b % 2) kick(T + 3 * st16, false);
+        snare(T + 4 * st16, 1); snare(T + 12 * st16, 1);
+        [7, 9, 14].forEach(function (g) { if (R() < 0.7) snare(T + g * st16, 0.28); });
+        for (h = 0; h < 16; h++) hat(T + h * st16, h === 6 && R() < 0.5, h % 2 ? 0.45 : 0.8, ((h * 7) % 5 - 2) * 0.15);
+      } else {
+        kick(T, b === 0);
+        if (R() < 0.6) kick(T + (R() < 0.5 ? 10 : 7) * st16, false);
+        snare(T + 8 * st16, 1);
+        for (h = 0; h < 16; h++) if (h % 2 === 0 || (heavy && R() < 0.35)) hat(T + h * st16, h === 14 && R() < 0.4, h % 4 === 0 ? 0.9 : 0.55, ((h * 7) % 5 - 2) * 0.15);
+      }
+    }
+    // The track's theme (its hook) also opens it, so every song is recognisably itself
+    function themeKeys(T, b) {
+      var ph = (b >> 1) % 2 ? hook2 : hook, half2 = b % 2;
+      ph.forEach(function (n) { if (n.s % 2 === 0 && (n.s >> 4) === half2) keys(T + (n.s - half2 * 16) * st16, root + 12 + deg(scale, n.d), 0.8, n.s % 4 ? 0.3 : -0.2); });
+    }
+    function themePings(T, b) {
+      var ph = (b >> 1) % 2 ? hook2 : hook, half2 = b % 2;
+      ph.forEach(function (n) { if (n.s % 4 === 0 && (n.s >> 4) === half2) ping(T + (n.s - half2 * 16) * st16, root + 24 + deg(scale, n.d), (n.s % 8 ? 0.5 : -0.5)); });
+    }
     // ── the openings: every track starts its own way ──
     var INTRO = spec.intro || 'piano';
     function introBar(T, b, n, chord, rootM) {
       var half = b >= n / 2, late = b >= n - 2, q;
       if (INTRO === 'piano') {                 // a lone low piano, then strings and sub creep in
         var arp = [chord[0] - 12, chord[2] - 12, chord[1], chord[2] - 12];
-        for (q = 0; q < 4; q++) keys(T + q * beat, arp[q], q === 0 ? 1 : 0.65, q % 2 ? 0.25 : -0.25);
-        if (b >= 2) pad(T, bar, chord, 450 + 600 * b / n);
+        if (b < 2) for (q = 0; q < 4; q++) keys(T + q * beat, arp[q], q === 0 ? 1 : 0.65, q % 2 ? 0.25 : -0.25);
+        else { keys(T, chord[0] - 24, 0.9, 0); themeKeys(T, b - 2); pad(T, bar, chord, 450 + 600 * b / n); }
         if (half) { sub(T, bar * 0.98, rootM - 12, 0.5); strings(T, bar, [chord[0] - 24, chord[2] - 24], 0.9); }
         if (b % 4 === 3) ping(T + 12 * st16, chord[2] + 12, 0.5);
         if (b >= n - 4 && b % 2 === 0) kick(T, false);
         if (late) snare(T + 8 * st16, 0.6);
       } else if (INTRO === 'drone') {          // a drone, wind and sci-fi pings; a muffled wobble wakes up
         if (b === 0) drone(T, n * bar, rootM - 12);
-        for (q = 0; q < 4; q++) if (R() < 0.55) ping(T + q * beat + (R() < 0.5 ? 2 * st16 : 0), chord[Math.floor(R() * 3)] + 12, R() * 1.4 - 0.7);
+        if (b < 2) { for (q = 0; q < 4; q++) if (R() < 0.55) ping(T + q * beat + (R() < 0.5 ? 2 * st16 : 0), chord[Math.floor(R() * 3)] + 12, R() * 1.4 - 0.7); }
+        else themePings(T, b - 2);
         if (half) { wobble(T, bar * 0.98, rootM, b % 2 ? 2 : 1, 'sine', 0.3 + 0.25 * (b - n / 2) / (n / 2), 0.5); sub(T, bar * 0.98, rootM - 12, 0.25); }
         if (half) for (q = 0; q < 8; q++) hat(T + q * 2 * st16, false, q % 2 ? 0.4 : 0.6, q % 2 ? 0.3 : -0.3);
         if (b % 2 === 0) kick(T, false);
@@ -352,6 +437,7 @@
         if (b % 2 === 0) timpani(T, 0.75);
         if (late) for (q = 0; q < 8; q++) timpani(T + 8 * st16 + q * st16, 0.25 + 0.06 * q);
         if (b === n / 2) braam(T, rootM - 12, bar * 1.6);
+        if (half && b % 2 === 0) playPhrase(T, b % 4 === 0 ? hook : hook2, 0, 0.7);
         sub(T, bar * 0.98, rootM - 12, 0.3 + 0.3 * b / n);
         if (half) kick(T, false);
       }
@@ -402,14 +488,10 @@
             var st = T + sg[0] * st16, d = sg[1] * st16;
             if (fill && sg[0] >= 12) { yoi(st, d, rootM + sg[3]); return; }
             if (sg[5]) yoi(st, d, rootM + sg[3]);
-            else wobble(st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1);
+            else bassVoice(dropN ? BASS2 : BASS, st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1);
             sub(st, d, rootM - 12);
           });
-          // half-time drums: kick on 1 (+ syncopation), snare on 3
-          kick(T, b === 0);
-          if (R() < 0.6) kick(T + (R() < 0.5 ? 10 : 7) * st16, false);
-          snare(T + 8 * st16, 1);
-          for (var h = 0; h < 16; h++) if (h % 2 === 0 || (heavy && R() < 0.35)) hat(T + h * st16, h === 14 && R() < 0.4, h % 4 === 0 ? 0.9 : 0.55, ((h * 7) % 5 - 2) * 0.15);
+          dropDrums(T, b, fill);
           if (fill) { snare(T + 13 * st16, 0.5); snare(T + 14 * st16, 0.7); snare(T + 15 * st16, 0.9); }
           if (b % 8 === 0) crash(T);
           if (soft || mood === 'menu') pad(T, bar, chord, 700);
@@ -426,6 +508,8 @@
   function renderRock(spec) {
     var R = rng(spec.seed), bpm = spec.bpm || 168, beat = 60 / bpm, bar = beat * 4, st16 = bar / 16;
     var root = spec.key || 40, scale = HARM, INTRO = spec.intro || 'riff', mood = spec.mood || 'fight';
+    var FEEL = spec.feel || 'gothic';          // gothic | thrash (gallops, double kick) | doom (slow, crushing, half-time)
+    var doom = FEEL === 'doom', thrash = FEEL === 'thrash';
     var boss = mood === 'boss', calm = mood === 'menu';
     var PROGS = [[0, 5, 3, 4], [0, 6, 5, 4], [0, 3, 5, 4], [0, 5, 6, 4], [0, 3, 6, 4]];
     var prog = PROGS[Math.floor(R() * PROGS.length)], progC = PROGS[Math.floor(R() * PROGS.length)];
@@ -435,12 +519,12 @@
     var mix = makeMix(ctx), NB = noiseBuf(ctx);
     var gtrBus = ctx.createGain(); gtrBus.gain.value = 0.5; gtrBus.connect(mix.master);
     var gv = ctx.createGain(); gv.gain.value = 0.12; gtrBus.connect(gv); gv.connect(mix.verbIn);
-    var bassBus = ctx.createGain(); bassBus.gain.value = 0.3; bassBus.connect(mix.master);
+    var bassBus = ctx.createGain(); bassBus.gain.value = doom ? 0.5 : 0.42; bassBus.connect(mix.master);
     var drumBus = ctx.createGain(); drumBus.gain.value = 0.7; drumBus.connect(mix.master);
     var dv = ctx.createGain(); dv.gain.value = 0.18; drumBus.connect(dv); dv.connect(mix.verbIn);
     var dly = ctx.createDelay(1); dly.delayTime.value = beat * 0.75;
     var dfb = ctx.createGain(); dfb.gain.value = 0.28; dly.connect(dfb); dfb.connect(dly); dfb.connect(mix.master);
-    var GD = driveCurve(90), LD = driveCurve(35), BD = driveCurve(4);
+    var GD = driveCurve(110), LD = driveCurve(35), BD = driveCurve(9);
 
     function noise(t, d, type, f, q, peak, pan, dest) {
       var s = ctx.createBufferSource(); s.buffer = NB; s.loop = true;
@@ -460,7 +544,7 @@
       var inp = ctx.createGain(); inp.gain.value = 1;
       var hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 110;
       var sh = ctx.createWaveShaper(); sh.curve = GD;
-      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = mute ? 1300 : 4600; lp.Q.value = 0.8;
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = mute ? 950 : 4400; lp.Q.value = 0.9;
       var pk = ctx.createBiquadFilter(); pk.type = 'peaking'; pk.frequency.value = 750; pk.Q.value = 1; pk.gain.value = -5;
       var out = ctx.createGain(); out.gain.value = mute ? 0.75 : 1;
       var p = ctx.createStereoPanner(); p.pan.value = pan;
@@ -485,6 +569,9 @@
       var g = ctx.createGain(); env(g, t, 0.003, 0.5, Math.max(0, d - 0.04), 0.04);
       o.connect(lp); o2.connect(lp); lp.connect(sh); sh.connect(g); g.connect(bassBus);
       o.start(t); o.stop(t + d + 0.1); o2.start(t); o2.stop(t + d + 0.1);
+      var su = ctx.createOscillator(); su.frequency.value = mtof(m - 12);               // sub: the floor under the riff
+      var sgn = ctx.createGain(); env(sgn, t, 0.005, 0.45, Math.max(0, d - 0.05), 0.05);
+      su.connect(sgn); sgn.connect(bassBus); su.start(t); su.stop(t + d + 0.1);
     }
     // Lead guitar: driven saws, slides into notes, vibrato on long notes, echo
     function leadG(t, d, m, from, v, bend) {
@@ -529,8 +616,8 @@
     // Drums
     function kick(t, v) {
       var o = ctx.createOscillator(), g = ctx.createGain();
-      o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(48, t + 0.06);
-      env(g, t, 0.001, 1.0 * (v || 1), 0.02, 0.2); o.connect(g); g.connect(drumBus); o.start(t); o.stop(t + 0.35);
+      o.frequency.setValueAtTime(150, t); o.frequency.exponentialRampToValueAtTime(44, t + 0.07);
+      env(g, t, 0.001, 1.15 * (v || 1), 0.03, doom ? 0.38 : 0.26); o.connect(g); g.connect(drumBus); o.start(t); o.stop(t + 0.5);
       noise(t, 0.01, 'highpass', 2500, 0.7, 0.35 * (v || 1));
     }
     function snare(t, v) {
@@ -566,6 +653,11 @@
     // Riffs: 16 steps of [type, scale offset]; c = power chord, m = palm-muted, n = single note, - = rest
     function makeRiff(gallop) {
       var r = [], s;
+      if (doom) {                              // doom: a few huge chords left to ring, a chug or two between
+        for (s = 0; s < 16; s++) r.push(['-', 0]);
+        r[0] = ['c', 0]; r[6] = ['c', [1, 3, 6][Math.floor(R() * 3)]]; r[10] = R() < 0.5 ? ['m', 0] : ['-', 0]; r[11] = ['m', 0]; r[12] = ['c', [0, 4, 1][Math.floor(R() * 3)]];
+        return r;
+      }
       for (s = 0; s < 16; s++) {
         if (s === 0 || s === 8) r.push(['c', 0]);
         else if (gallop) r.push(s % 4 === 1 ? ['-', 0] : ['m', 0]);
@@ -582,7 +674,7 @@
         if (st[0] === '-') return;
         var len = 1; while (s + len < 16 && riff[s + len][0] === '-') len++;
         var tt = T + s * st16;
-        if (st[0] === 'c') { gtr(tt, len * st16 * 0.95, base, false, true, sides); if (!noBass) bassG(tt, len * st16 * 0.9, base - 12); }
+        if (st[0] === 'c') { var cm = st[1] ? root + deg(scale, ch + st[1]) : base; if (cm > base + 7) cm -= 12; gtr(tt, len * st16 * 0.95, cm, false, true, sides); if (!noBass) bassG(tt, len * st16 * 0.9, cm - 12); }
         else if (st[0] === 'm') { gtr(tt, st16 * 0.8, base, true, true, sides); if (!noBass) bassG(tt, st16 * 0.8, base - 12); }
         else { var m = root + deg(scale, ch + st[1]); if (m > base + 12) m -= 12; gtr(tt, len * st16 * 0.9, m, false, false, sides); if (!noBass) bassG(tt, len * st16 * 0.8, base - 12); }
       });
@@ -662,9 +754,11 @@
         } else if (name === 'riff' || name === 'verse') {
           playRiff(T, name === 'verse' ? gallopR : (b >= n / 2 ? riffB : riffA), ch);
           if (name === 'verse') organ(T, bar, chordNotes(ch, 12), 0.45);
-          var kp = name === 'verse' ? [0, 3, 6, 8, 11, 14] : (boss ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 8, 10, 14]);
-          kp.forEach(function (k) { if (!endFill || k < 12) kick(T + k * st16); });
-          snare(T + 4 * st16); if (!endFill) snare(T + 12 * st16);
+          var kp = doom ? [0, 6, 11, 12] : thrash ? [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
+                 : name === 'verse' ? [0, 3, 6, 8, 11, 14] : (boss ? [0, 2, 3, 6, 8, 10, 11, 14] : [0, 3, 6, 8, 10, 14]);
+          kp.forEach(function (k) { if (!endFill || k < 12) kick(T + k * st16, thrash ? 0.75 : 1); });
+          if (doom) snare(T + 8 * st16, 1.1);      // half-time: one crushing backbeat a bar
+          else { snare(T + 4 * st16); if (!endFill) snare(T + 12 * st16); }
           for (s = 0; s < 16; s += 2) if (!endFill || s < 12) (name === 'verse' ? hat(T + s * st16, s === 14) : ride(T + s * st16));
           if (b === 0) crash(T);
           if (endFill) fill(T, 12);

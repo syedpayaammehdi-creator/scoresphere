@@ -9,14 +9,15 @@ const fs = require('fs'), path = require('path'), os = require('os'), { execFile
 const { chromium } = require('playwright');
 
 // Keep in sync with MUSIC_TRACKS in game.js (file, title, playlists)
+// Each track has its own palette: bass voice (drop 1 / drop 2), drum groove, rock feel, key and tempo
 const TRACKS = [
-  { id: 'aegis-ops-theme', spec: { kind: 'dub',  mood: 'menu',    intro: 'piano', seed: 3169, key: 41, bpm: 140 } },
-  { id: 'halvard-reach',   spec: { kind: 'rock', mood: 'menu',    intro: 'organ', seed: 512,  key: 40, bpm: 152 } },
-  { id: 'kepler-drift',    spec: { kind: 'dub',  mood: 'explore', intro: 'drone', seed: 21,   key: 45, bpm: 140 } },
-  { id: 'breach-point',    spec: { kind: 'dub',  mood: 'fight',   intro: 'cold',  seed: 77,   key: 43, bpm: 140 } },
-  { id: 'gunline',         spec: { kind: 'rock', mood: 'fight',   intro: 'riff',  seed: 1337, key: 40, bpm: 172 } },
-  { id: 'dreadnought',     spec: { kind: 'dub',  mood: 'boss',    intro: 'choir', seed: 666,  key: 38, bpm: 145 } },
-  { id: 'iron-bastion',    spec: { kind: 'rock', mood: 'boss',    intro: 'drums', seed: 909,  key: 38, bpm: 162 } },
+  { id: 'aegis-ops-theme', spec: { kind: 'dub',  mood: 'menu',    intro: 'piano', bass: 'reese',  bass2: 'wobble', groove: 'half',  seed: 3169, key: 41, bpm: 140 } },
+  { id: 'halvard-reach',   spec: { kind: 'rock', mood: 'menu',    intro: 'organ', feel: 'gothic', seed: 512,  key: 38, bpm: 150 } },
+  { id: 'kepler-drift',    spec: { kind: 'dub',  mood: 'explore', intro: 'drone', bass: 'growl',  bass2: 'reese',  groove: 'break', seed: 21,   key: 45, bpm: 138 } },
+  { id: 'breach-point',    spec: { kind: 'dub',  mood: 'fight',   intro: 'cold',  bass: 'laser',  bass2: 'growl',  groove: 'four',  seed: 77,   key: 43, bpm: 150 } },
+  { id: 'gunline',         spec: { kind: 'rock', mood: 'fight',   intro: 'riff',  feel: 'thrash', seed: 1337, key: 35, bpm: 182 } },
+  { id: 'dreadnought',     spec: { kind: 'dub',  mood: 'boss',    intro: 'choir', bass: 'growl',  bass2: 'laser',  groove: 'half',  seed: 666,  key: 38, bpm: 145 } },
+  { id: 'iron-bastion',    spec: { kind: 'rock', mood: 'boss',    intro: 'drums', feel: 'doom',   seed: 909,  key: 33, bpm: 116 } },
   { id: 'insert-coin',     spec: { kind: 'chip', seed: 8,  key: 57, bpm: 160 } },
   { id: 'pixel-barrage',   spec: { kind: 'chip', intro: 'solo', seed: 64, key: 52, bpm: 172 } },
 ];
