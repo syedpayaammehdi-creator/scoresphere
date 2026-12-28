@@ -14318,6 +14318,22 @@
     });
   });
   var _realDt = 0;
+  // Touch devices: if a match can't hold ~50 fps for two seconds straight (a hot
+  // or throttled iPad), drop the costliest effects: bloom first, then the FXAA
+  // pass. Resolution stays. Only ever steps down during a match (stepping back up
+  // would flicker); every new match starts at full quality.
+  var _gov = { lvl: 0, acc: 0, n: 0, slow: 0 };
+  function _govSet(l) { _gov.lvl = l; if (bloomPass) bloomPass.enabled = l < 1; if (fxaaPass) fxaaPass.enabled = l < 2; }
+  function _govTick(raw) {
+    if (!hasTouchScreen || !composer) return;
+    if (gameState !== 'playing') { if (gameState !== 'paused' && _gov.lvl) _govSet(0); _gov.acc = _gov.n = _gov.slow = 0; return; }
+    if (raw > 0.25) return;                         // a one-off stall, not the frame rate
+    _gov.acc += raw; _gov.n++;
+    if (_gov.acc < 1) return;
+    var avg = _gov.acc / _gov.n; _gov.acc = _gov.n = 0;
+    _gov.slow = avg > 0.0195 ? _gov.slow + 1 : 0;
+    if (_gov.slow >= 2 && _gov.lvl < 2) { _govSet(_gov.lvl + 1); _gov.slow = 0; }
+  }
   function animate() {
     requestAnimationFrame(animate);
     var raw = clock.getDelta(), dt = Math.min(raw, 0.05);
@@ -14326,6 +14342,7 @@
     _realDt = raw > 0.5 ? dt : raw;
     if (window.__SA_MANUAL) return;       // test capture drives frames itself (see __SA.frame)
     if (gameState === 'arcade') return;   // the arcade runs its own renderer
+    _govTick(raw);
     _frame(dt);
   }
   function _frame(dt) {
@@ -20928,6 +20945,7 @@
       var t2 = performance.now();
       return { allyMs: +((t1 - t0) / n).toFixed(2), enemyMs: +((t2 - t1) / n).toFixed(2) };
     },
+    gov: function(l) { if (l != null) _govSet(l); return { lvl: _gov.lvl, bloom: bloomPass ? bloomPass.enabled : null, fxaa: fxaaPass ? fxaaPass.enabled : null, touch: hasTouchScreen }; },
     rinfo: function() {
       var n = 0, vis = 0, lights = 0, mats = {}, types = {};
       scene.traverse(function(o) { n++; if (o.visible) vis++; if (o.isLight) lights++; if (o.material) mats[o.material.uuid] = 1; var t = o.type; types[t] = (types[t] || 0) + 1; });
