@@ -568,8 +568,14 @@
     metro:   { name: 'NEON METROPOLIS', cost: 650, trim: '#4fd1ff', glow: '#ff4fb8' },
     holo:    { name: 'HOLO PRISM',      cost: 750, trim: '#e7eaee', glow: '#9fe8ff' },
     horizon: { name: 'EVENT HORIZON',   cost: 900, trim: '#ffb35a', glow: '#ffb35a' },
+    // Earned, never sold: finish a training unit (train = unit index). No hex lattice or
+    // chevrons on these (fx 0); spec = how hard the light glints off them.
+    sunset:  { name: 'SUNSET ACE',      train: 3, trim: '#ff3a24', glow: '#ff2a18', fx: 0, spec: 0 },
+    chrome:  { name: 'GOLD CHROME',     train: 4, trim: '#ffd774', glow: '#ffc23a', fx: 0, spec: 2.2 },
+    lagoon:  { name: 'CRYSTAL LAGOON',  train: 5, trim: '#8ffff4', glow: '#5fe8ff', fx: 0, spec: 1.4, aura: true },
   };
-  Object.keys(PRESTIGE_WRAPS).forEach(function(id) { SPRAY_COST['wrap:' + id] = PRESTIGE_WRAPS[id].cost; });
+  Object.keys(PRESTIGE_WRAPS).forEach(function(id) { if (PRESTIGE_WRAPS[id].cost) SPRAY_COST['wrap:' + id] = PRESTIGE_WRAPS[id].cost; });
+  function _trainWrap(k) { var w = typeof k === 'string' && k.indexOf('wrap:') === 0 && Object.prototype.hasOwnProperty.call(PRESTIGE_WRAPS, k.slice(5)) ? PRESTIGE_WRAPS[k.slice(5)] : null; return w && w.train != null ? w : null; }
   // Premium liveries are no longer sold (only Prestige Wraps are); kept so the
   // ones already bought still unlock their items and count as Sprays spent.
   var PREMIUM_LIVERIES = [
@@ -589,7 +595,7 @@
     var out = [];
     if (!sk || typeof sk !== 'object') return out;
     [['fin:', sk.finish], ['pat:', sk.pattern], ['emb:', sk.emblem], ['nose:', sk.nose], ['wrap:', sk.wrap]].forEach(function(p) {
-      if (typeof p[1] === 'string' && Object.prototype.hasOwnProperty.call(SPRAY_COST, p[0] + p[1])) out.push(p[0] + p[1]);
+      if (typeof p[1] === 'string' && (Object.prototype.hasOwnProperty.call(SPRAY_COST, p[0] + p[1]) || _trainWrap(p[0] + p[1]))) out.push(p[0] + p[1]);
     });
     return out;
   }
@@ -1636,6 +1642,8 @@
   }
   // A premium item is usable when bought on its own or as part of a livery bundle
   function hasCosmetic(k) {
+    var tw = _trainWrap(k);
+    if (tw) return _trUnitDone(tw.train);          // training wraps: earned by finishing the unit
     if (unlocks[k]) return true;
     for (var lk in unlocks) if (LIVERY_BY_KEY[lk] && LIVERY_BY_KEY[lk].items.indexOf(k) >= 0) return true;
     return false;
@@ -3757,11 +3765,11 @@
     boost: { name: 'BOOST DISCIPLINE', why: 'The afterburner has about 4 seconds of fuel and takes about 8 to refill. Burn in short bursts on the straights and never run the tank dry: an empty tank leaves you slow when you need speed most.',
       kbm: 'Tap [SHIFT] in 1-second bursts on the straights and let go in the turns (you turn tighter slower). Watch the fuel bar and stop before it empties.',
       pad: 'Hold {A} in 1-second bursts on the straights and release in the turns. Watch the fuel bar and stop before it empties.',
-      mob: 'Hold [BOOST] in short bursts on the straights and release in the turns. The button empties as fuel runs out: stop before it does.' },
+      mob: 'Slide the throttle up into [BOOST] in short bursts on the straights, and back down to 100% in the turns. The BOOST zone empties as fuel runs out: drop out before it does.' },
     chase: { name: 'THE CHASE', why: 'The drone is a little faster than your cruise speed. Cruise flat out, cut corners on its turns, and spend boost only when it starts to pull away.',
       kbm: 'Full throttle ([W]). Aim inside its turns with the [MOUSE] to cut the corner; tap [SHIFT] when the range starts to grow.',
       pad: 'Hold {RB} for full throttle. Steer inside its turns with {LSTICK}; hold {A} briefly when the range grows.',
-      mob: 'Throttle all the way up. Steer inside its turns; hold [BOOST] briefly when the range grows.' },
+      mob: 'Throttle all the way up. Steer inside its turns; slide the throttle into [BOOST] briefly when the range grows.' },
     duel: { name: 'DOGFIGHTING', why: 'Get behind it, stay behind it, shoot when the crosshair is on. If it gets behind you, turn hard and make it overshoot.',
       kbm: 'Drop throttle ([S]) in a turn fight to turn tighter, hold [T] for high-G, and fire bursts with both mouse buttons when on target.',
       pad: 'Brake with {LB} in a turn fight to turn tighter, hold {RDOWN} for high-G, fire with {LT} + {RT}.',
@@ -3787,7 +3795,7 @@
     mbreak: { name: 'MISSILE BREAK', why: 'A missile turns slower than you but flies faster. Turn early and it just follows you round. Hold course until it is close (the warning gets frantic, inside about 130 m), then pull hard across its path: it overshoots.',
       kbm: 'Wait for the close-range warning, then pull the [MOUSE] hard to one side and hold [T] (high-G). [SHIFT] boost straight away also works if you start early: it burns out after a few seconds.',
       pad: 'Wait for the close-range warning, then slam {LSTICK} to one side and hold {RDOWN} (high-G). Holding {A} to run also works if you start early.',
-      mob: 'Wait for the close-range warning, then drag hard to one side and hold [HI-G]. Holding [BOOST] to run also works if you start early.' },
+      mob: 'Wait for the close-range warning, then drag hard to one side and hold [HI-G]. Sliding the throttle into [BOOST] to run also works if you start early.' },
     mbreakMulti: { name: 'MULTIPLE MISSILES', why: 'Two missiles from different sides: break across both of them at once, so one hard turn makes them both overshoot. Never break toward a missile you have not seen.',
       kbm: 'Use the missile arrows round the crosshair to see both. Break perpendicular to both of them with [MOUSE] + [T], and boost ([SHIFT]) out once they pass.',
       pad: 'Use the missile arrows to see both. Break perpendicular to both with {LSTICK} + {RDOWN}, then {A} to boost out once they pass.',
@@ -3803,7 +3811,7 @@
     energy: { name: 'ENERGY', why: 'Speed is life. A slow ship is easy to hit and slow to escape. In this drill your shots only count while you are above the speed limit.',
       kbm: 'Keep [W] at full throttle and tap [SHIFT] to recover speed after a hard turn. Avoid long high-G pulls ([T]): they bleed speed.',
       pad: 'Keep {RB} held and tap {A} to recover speed after a hard turn. Short high-G pulls only ({RDOWN}).',
-      mob: 'Keep the throttle up and tap [BOOST] to recover speed after a hard turn. Short [HI-G] pulls only.' },
+      mob: 'Keep the throttle up and flick the throttle into [BOOST] to recover speed after a hard turn. Short [HI-G] pulls only.' },
     vertical: { name: 'VERTICAL THRUSTERS', why: 'Thrusting straight up or down moves your whole ship without moving your aim. It is the best dodge there is, because you keep shooting while you do it.',
       kbm: 'Hold [F] to thrust up and [C] to thrust down. Alternate them as the bolts arrive. This drill counts how long you use them.',
       pad: 'Hold {DUP} to thrust up and {DDOWN} to thrust down. Alternate them as the bolts arrive.',
@@ -3898,6 +3906,8 @@
   function _trPassed(i) { return !!_tr2[i]; }
   function _trUnlocked(i) { return i === 0 || _trPassed(i - 1); }
   function _trUnitRange(u) { var a = -1, b = -1; TR_LESSONS.forEach(function(l, i) { if (l.u === u) { if (a < 0) a = i; b = i; } }); return [a, b]; }
+  function _trUnitDone(u) { if (!TR_LESSONS) return false; var r = _trUnitRange(u); if (r[0] < 0) return false; for (var i = r[0]; i <= r[1]; i++) if (!_tr2[i]) return false; return true; }
+  function _trUnitWrap(u) { for (var id in PRESTIGE_WRAPS) if (PRESTIGE_WRAPS[id].train === u) return id; return null; }
   function _trCount() { var n = 0; for (var i = 0; i < TR_LESSONS.length; i++) if (_tr2[i]) n++; return n; }
   function _trInputMode() { try { if (_pad.inUse()) return 'pad'; } catch (e) {} return hasTouchScreen ? 'mob' : 'kbm'; }
   var TR_PADW = { LSTICK: 'left stick', RSTICK: 'right stick', DUP: 'D-pad ▲', DDOWN: 'D-pad ▼', DLEFT: 'D-pad ◀', DRIGHT: 'D-pad ▶',
@@ -3971,7 +3981,8 @@
       var tot = r[1] - r[0] + 1, locked = !_trUnlocked(r[0]);
       html += '<div class="' + (locked ? 'course-card locked' : done === tot ? 'course-card done' : 'course-card') + '" data-ui="' + ui + '">' +
         '<div class="course-num">UNIT ' + U.icon + '</div><div class="course-icon">' + U.icon + '</div><div class="course-name">' + U.name + '</div>' +
-        '<div class="tr-unit-desc">' + U.desc + '</div><div class="course-stars">' + done + ' / ' + tot + '</div></div>';
+        '<div class="tr-unit-desc">' + U.desc + '</div><div class="course-stars">' + done + ' / ' + tot + '</div>' +
+        (_trUnitWrap(ui) ? '<div class="tr-reward">' + (done === tot ? '✓ ' : '🔒 ') + 'PRESTIGE WRAP · ' + PRESTIGE_WRAPS[_trUnitWrap(ui)].name + '</div>' : '') + '</div>';
     });
     html += '</div>';
     var grid = document.getElementById('tr-course-grid');
@@ -4487,8 +4498,9 @@
   function _trainingTickHeat() {}
 
   function _passTrainingLesson() {
-    var S = _trS, first = !_tr2[_trIdx];
+    var S = _trS, first = !_tr2[_trIdx], uDone0 = _trUnitDone(TR_LESSONS[_trIdx].u);
     _tr2[_trIdx] = 1;
+    var wonWrap = !uDone0 && _trUnitDone(TR_LESSONS[_trIdx].u) ? _trUnitWrap(TR_LESSONS[_trIdx].u) : null;
     saveProgress();
     gameState = 'paused';
     _releaseTriggers();
@@ -4503,7 +4515,9 @@
     document.getElementById('tr-verdict').textContent = last.p.exam ? 'EXAM PASSED' : 'LESSON PASSED';
     document.getElementById('tr-verdict').className = 'tr-verdict pass';
     document.getElementById('tr-detail').textContent = bits.join(' · ') + '.' + (first && nextU ? '  UNIT ' + TR_UNITS[last.u + 1].icon + ' · ' + TR_UNITS[last.u + 1].name + ' UNLOCKED.' : '') +
-      (first && _trIdx === TR_LESSONS.length - 1 ? '  ACADEMY COMPLETE. GRANDMASTER.' : '');
+      (first && _trIdx === TR_LESSONS.length - 1 ? '  ACADEMY COMPLETE. GRANDMASTER.' : '') +
+      (wonWrap ? '  PRESTIGE WRAP EARNED: ' + PRESTIGE_WRAPS[wonWrap].name + ' (in the hangar paint shop).' : '');
+    if (wonWrap) try { _acx.callout('PRESTIGE WRAP EARNED · ' + PRESTIGE_WRAPS[wonWrap].name, 'kill'); } catch (e) {}
     document.getElementById('tr-next-btn').style.display = _trIdx < TR_LESSONS.length - 1 ? '' : 'none';
     try { document.exitPointerLock(); } catch (e) {}
   }
@@ -5582,6 +5596,7 @@
   // What unlocking a try-on costs: the livery bundle, or the missing items alone if that's cheaper
   function _tryCost(t) {
     var miss = _lockedIn(t.skin), sum = 0;
+    for (var q = 0; q < miss.length; q++) { var tw = _trainWrap(miss[q]); if (tw) return { cost: Infinity, keys: miss, miss: miss, train: tw.train }; }
     miss.forEach(function(k) { sum += SPRAY_COST[k]; });
     var L = t.liv && LIVERY_BY_KEY[t.liv];
     if (L && !unlocks[t.liv] && L.cost <= sum) return { cost: L.cost, keys: [t.liv], miss: miss };
@@ -5624,7 +5639,9 @@
               '<i>Win ranked (+' + SPR_RANKED + '), online team battles (+' + SPR_TEAM + ') and races (+' + SPR_RACE + '), open lore vaults (+' + SPR_VAULT + '), clear every 10th campaign level (+' + SPR_CAMPAIGN + ').</i></div>';
     if (_tryOn) {
       var tc = _tryCost(_tryOn), what = tc.keys.map(_prettyKey).join(' + ');
-      bar += '<div class="pt-try"><span>PREVIEWING <b>' + what + '</b></span>' +
+      if (tc.train != null) bar += '<div class="pt-try"><span>PREVIEWING <b>' + what + '</b> · FINISH UNIT ' + TR_UNITS[tc.train].icon + ' · ' + TR_UNITS[tc.train].name + ' IN TRAINING TO EARN IT</span>' +
+             '<button class="pt-chip" data-act="pcancel">CANCEL</button></div>';
+      else bar += '<div class="pt-try"><span>PREVIEWING <b>' + what + '</b></span>' +
              '<button class="pt-buy" data-act="punlock"' + (sprays >= tc.cost ? '' : ' disabled') + '>' + (sprays >= tc.cost ? 'UNLOCK · ' : 'NEED ') + SPR_SYM + ' ' + tc.cost + '</button>' +
              '<button class="pt-chip" data-act="pcancel">CANCEL</button></div>';
     }
@@ -5633,7 +5650,7 @@
       var W = PRESTIGE_WRAPS[id], owned = hasCosmetic('wrap:' + id);
       return '<button class="pt-wrap' + (sk.wrap === id ? ' on' : '') + (owned ? '' : ' pt-locked') + '" data-act="pwrap" data-id="' + id + '">' +
              '<img alt="" src="' + _wrapThumb(id) + '"><b>' + W.name + '</b>' +
-             (owned ? '<i class="pt-own">✓ OWNED</i>' : '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + W.cost + '</i>') + '</button>';
+             (owned ? '<i class="pt-own">✓ ' + (W.train != null ? 'EARNED' : 'OWNED') + '</i>' : W.train != null ? '<i class="pt-lock">🔒 TRAINING · ' + TR_UNITS[W.train].name + '</i>' : '<i class="pt-lock">🔒 ' + SPR_SYM + ' ' + W.cost + '</i>') + '</button>';
     }).join('') + '</div>' +
       (sk.wrap ? '<div class="pt-wrapnote">Prestige wraps are finished artworks: they can\'t be repainted or edited. ' +
                  '<button class="pt-chip" data-act="pwrapoff">REMOVE WRAP</button></div>' : ''), 'pt-prestige');
@@ -6695,9 +6712,26 @@
     });
 
     // ── Throttle lever: slide up/down, it stays where you leave it ─────────
+    // The top of the lever is the BOOST zone: slide past 100% to burn. It keeps
+    // burning while the lever sits there; when the fuel runs out the lever drops
+    // back to 100%.
     var throttleFill = document.getElementById('touch-throttle-fill');
+    var thrTrack = document.getElementById('touch-thr-track'), thrFuel = document.getElementById('touch-thr-fuel');
+    var thrBoost = false;
+    function setThrBoost(on) {
+      if (thrBoost === on) return;
+      thrBoost = on; flight.boost = on;
+      throttleBtn.classList.toggle('boosting', on);
+      if (on) _buzz(20);
+    }
     function setThrottleFromTouch(t) {
-      var r = throttleBtn.getBoundingClientRect();
+      var r = thrTrack.getBoundingClientRect();
+      if (t.clientY < r.top) {                                    // up in the BOOST zone
+        flight.throttle = 1;
+        setThrBoost(flight.boostFuel > BOOST.min || (thrBoost && flight.boostFuel > 0.01));
+        return;
+      }
+      setThrBoost(false);
       flight.throttle = Math.max(0, Math.min(1, 1 - (t.clientY - r.top) / r.height));
     }
     throttleBtn.addEventListener('touchstart', function(e) {
@@ -6720,9 +6754,11 @@
       var fuel = Math.round(flight.boostFuel * 100);
       if (fuel !== lastFuel) {
         lastFuel = fuel;
-        boostBtn.style.setProperty('--fuel', fuel + '%');
-        boostBtn.classList.toggle('empty', flight.boostFuel <= BOOST.min);
+        thrFuel.style.setProperty('--fuel', fuel + '%');
+        throttleBtn.classList.toggle('empty', flight.boostFuel <= BOOST.min);
       }
+      // the burn ended (tank dry, or something else let go of boost): back down to 100%
+      if (thrBoost && (flight.boostFuel <= 0.01 || !flight.boost || gameState !== 'playing')) { setThrBoost(false); flight.throttle = 1; lastPct = -1; }
       var pct = Math.round(((accelerating || _abActive('afterburner')) ? 1 : flight.throttle) * 100);
       if (pct !== lastPct) {
         lastPct = pct;
@@ -6730,6 +6766,8 @@
         throttleKnob.style.bottom = pct + '%';
         throttlePct.textContent = pct + '%';
       }
+      var pt = thrBoost ? 'BOOST' : pct + '%';
+      if (throttlePct.textContent !== pt) throttlePct.textContent = pt;
       requestAnimationFrame(syncLever);
     }());
 
@@ -8042,7 +8080,7 @@
   // over the whole airframe (top-down on the wings and spine, side-on on the
   // flanks), in ship space so it rides with the ship. Time-animated.
   var WRAP_COMMON = [
-    'uniform float uTime; uniform float uFlat; uniform vec3 uGlow; uniform float uRim;',
+    'uniform float uTime; uniform float uFlat; uniform vec3 uGlow; uniform float uRim; uniform float uFx; uniform float uSpec;',
     'varying vec2 vUv; varying vec2 vP; varying vec3 vN; varying float vF; varying vec3 vL; varying vec3 vW; varying vec3 vWN; varying vec3 vNL;',
     'float h21(vec2 p){ p=fract(p*vec2(123.34,456.21)); p+=dot(p,p+45.32); return fract(p.x*p.y); }',
     'float vnoise(vec2 p){ vec2 i=floor(p), f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h21(i),h21(i+vec2(1.,0.)),f.x), mix(h21(i+vec2(0.,1.)),h21(i+vec2(1.,1.)),f.x), f.y); }',
@@ -8051,6 +8089,57 @@
     '  return step(.92,h)*tw*smoothstep(.12,0.,length(f+(vec2(h21(i+3.),h21(i+7.))-.5)*.6)); }',
   ].join('\n');
   var WRAP_SCENE = {
+    // SUNSET ACE: matte sunset red, with crimson waves washing nose to tail
+    sunset: [
+      'vec3 scene(vec2 uv, float t){',
+      '  float z=uFlat>.5?uv.x*2.2:vL.z, s=uFlat>.5?uv.y*2.:(abs(vNL.y)>.55?vL.x:vL.y);',
+      '  float g=clamp(.5+.45*sin(z*.35+.6)+.2*(fbm(uv*.7+vec2(0.,t*.02))-.5),0.,1.);',
+      '  vec3 base=mix(vec3(.34,.025,.035),vec3(.86,.2,.07),g);',
+      '  base=mix(base,vec3(1.,.45,.14),pow(fbm(uv*.9-vec2(t*.03,0.)),2.5)*.55);',
+      '  float w=0.;',
+      '  for(int i=0;i<3;i++){ float fi=float(i);',
+      '    float ph=z*.55+sin(s*1.6+fi*2.1+t*.4)*.45+fbm(vec2(z*.4,s*.8)+fi*3.)*.8+t*(.75+fi*.18);',
+      '    float k=fract(ph*.5+fi*.37); w+=smoothstep(0.,.07,k)*exp(-k*7.)*(1.-fi*.22); }',
+      '  vec3 c=base*(1.-.3*w)+vec3(1.,.08,.05)*w*1.05;',
+      '  c+=vec3(1.,.35,.2)*pow(w,3.)*.35;',
+      '  c*=.93+.07*h21(floor(uv*340.));',
+      '  return c; }'],
+    // GOLD CHROME: mirror-polished gold reflecting a turning studio sky
+    chrome: [
+      'vec3 scene(vec2 uv, float t){',
+      '  vec3 V=normalize(cameraPosition-vW), N=normalize(vWN);',
+      '  vec3 R=uFlat>.5?normalize(vec3(uv.x*1.4-1.7,uv.y*1.6-1.1,1.)):reflect(-V,N);',
+      '  float a=atan(R.x,R.z)+t*.3, y=R.y;',
+      '  float env=.08+.55*smoothstep(-.15,.35,y)+.75*pow(max(0.,1.-abs(y-.12)*5.),3.);',
+      '  env+=1.3*pow(max(0.,sin(a*3.)),30.)*smoothstep(-.3,.5,y)+.6*pow(max(0.,sin(a*7.+1.3)),60.);',
+      '  env+=.18*fbm(vec2(a*2.5,y*4.));',
+      '  env*=.55+.45*smoothstep(-.6,0.,y);',
+      '  vec3 c=vec3(1.,.64,.14)*(.03+env*1.2)+vec3(1.,.9,.6)*pow(env,6.)*.7;',
+      '  float fr=uFlat>.5?0.:pow(1.-abs(dot(N,V)),3.);',
+      '  c+=vec3(1.,.86,.5)*fr*.9;',
+      '  c+=vec3(1.,.97,.85)*step(.994,h21(floor(uv*200.)+floor(t*6.)))*2.;',
+      '  return c; }'],
+    // CRYSTAL LAGOON: faceted aqua crystal, lagoon light rippling inside, sparkles, and a
+    // faint blue-purple-gold aura round the edges
+    lagoon: [
+      'vec3 vorC(vec2 p){ vec2 i=floor(p), f=fract(p); float d1=8., d2=8., id=0.;',
+      '  for(int y=-1;y<=1;y++) for(int x=-1;x<=1;x++){ vec2 g=vec2(float(x),float(y)); vec2 o=vec2(h21(i+g),h21(i+g+17.)); float d=length(g+o-f);',
+      '    if(d<d1){ d2=d1; d1=d; id=h21(i+g+31.); } else if(d<d2) d2=d; }',
+      '  return vec3(d1,d2,id); }',
+      'vec3 scene(vec2 uv, float t){',
+      '  vec3 V=normalize(cameraPosition-vW), N=normalize(vWN);',
+      '  vec2 p=uv*3.; vec3 v=vorC(p); float edge=1.-smoothstep(0.,.07,v.y-v.x);',
+      '  float caust=pow(fbm(p*1.2+vec2(t*.18,-t*.12)+fbm(p*.6-t*.05)),2.);',
+      '  vec3 c=mix(vec3(0.,.22,.32),vec3(.08,.82,.8),.3+.55*v.z)+vec3(.3,1.,.95)*caust*.9;',
+      '  vec3 R=uFlat>.5?vec3(uv,1.):reflect(-V,N);',
+      '  c+=vec3(.75,1.,.98)*(pow(max(0.,sin(v.z*50.+R.x*5.+R.y*4.+t*.9)),14.)*1.1+edge*.6);',
+      '  float sp=step(.986,h21(floor(uv*120.)+floor(t*8.)))+step(.995,h21(floor(uv*260.)+floor(t*12.)+7.));',
+      '  c+=vec3(1.)*sp*2.4;',
+      '  float fr=uFlat>.5?.3*smoothstep(.6,1.,length(uv-vec2(1.2,.7))):pow(1.-abs(dot(N,V)),2.2);',
+      '  float k=fract(t*.1+vL.z*.06)*3.;',
+      '  vec3 au=k<1.?mix(vec3(.3,.5,1.),vec3(.72,.35,1.),k):k<2.?mix(vec3(.72,.35,1.),vec3(1.,.8,.35),k-1.):mix(vec3(1.,.8,.35),vec3(.3,.5,1.),k-2.);',
+      '  c+=au*fr*1.1;',
+      '  return c; }'],
     synth: [
       'vec3 scene(vec2 uv, float t){',
       '  vec2 g=uv*4.; vec2 f=abs(fract(g)-.5); float d=min(f.x,f.y);',
@@ -8158,34 +8247,34 @@
     'vec4 hexC(vec2 uv){ vec2 r=vec2(1.,1.732), h=r*.5; vec2 a=mod(uv,r)-h, b=mod(uv-h,r)-h; vec2 gv=dot(a,a)<dot(b,b)?a:b;',
     '  vec2 q=abs(gv); float e=.5-max(dot(q,normalize(vec2(1.,1.732))),q.x); return vec4(gv,e,h21(uv-gv)); }',
     'void main(){',
-    '  float on=1.-uFlat, t=uTime;',
+    '  float on=1.-uFlat, t=uTime, fx=on*uFx;',
     // glitch: now and then a thin slice of the art jumps sideways
-    '  float gk=step(.93,h21(vec2(floor(t*5.),3.)))*step(abs(fract(vL.z*.35+h21(vec2(floor(t*5.),9.)))-.5),.04)*on;',
+    '  float gk=step(.93,h21(vec2(floor(t*5.),3.)))*step(abs(fract(vL.z*.35+h21(vec2(floor(t*5.),9.)))-.5),.04)*fx;',
     // a repeating surface texture: tiled in ship space (top: x/z, flanks: z/y), not one picture per ship
     '  vec2 sp=abs(vNL.y)>.55?vL.xz:vL.zy;',
     '  vec2 uv=uFlat>.5?vUv*vec2(2.4,1.4):sp*.45; uv.x+=gk*.12;',
     '  vec3 c=scene(uv,t);',
-    '  c*=1.-.12*on*(.5+.5*sin(vL.y*140.-t*9.));',                                 // hologram scanlines
+    '  c*=1.-.12*fx*(.5+.5*sin(vL.y*140.-t*9.));',                                 // hologram scanlines
     '  float lit=max(dot(vN,normalize(vec3(.4,.8,.5))),0.)*on;',
     '  vec3 col=pow(max(c*(.8+.35*lit),0.),vec3(2.2))*1.05;',
     '  vec3 V=normalize(cameraPosition-vW), Nw=normalize(vWN);',
     '  float fr=(1.-abs(dot(Nw,V)))*uRim;',
-    '  col+=vec3(1.)*pow(max(dot(reflect(-V,Nw),normalize(vec3(.4,.9,.35))),0.),48.)*.4*on;',
+    '  col+=vec3(1.)*pow(max(dot(reflect(-V,Nw),normalize(vec3(.4,.9,.35))),0.),48.)*.4*on*uSpec;',
     // hex lattice in surface space (top faces: x/z, flanks: z/y)
     '  vec4 hx=hexC(sp*2.3);',
     '  float edge=1.-smoothstep(.015,.05,hx.z);',
     '  float wave=pow(fract(vL.z*.22+t*.55),6.)+.6*pow(fract(vL.z*.22+t*.55+.5),12.);',
     '  float cell=step(.9,h21(vec2(hx.w*91.,floor(t*2.5+hx.w*7.))))*smoothstep(.0,.2,hx.z);',
-    '  col+=uGlow*edge*(.1+1.6*wave+.9*pow(fr,2.))*on;',
-    '  col+=uGlow*cell*.22*on;',
+    '  col+=uGlow*edge*(.1+1.6*wave+.9*pow(fr,2.))*fx;',
+    '  col+=uGlow*cell*.22*fx;',
     // chevrons racing forward along the spine (top only)
     '  float top=step(.55,vNL.y), cv=fract((vL.z-abs(vL.x)*.9)*.8-t*1.3);',
     '  float chev=smoothstep(0.,.06,cv)*smoothstep(.22,.14,cv)*step(abs(vL.x),.42)*top;',
-    '  col+=uGlow*chev*1.3*on;',
+    '  col+=uGlow*chev*1.3*fx;',
     // two-tone rim: the wrap colour, with a shifted fringe outside it
-    '  col+=(uGlow*pow(fr,3.)*.45+uGlow.zxy*pow(fr,7.)*.8)*(.8+.3*sin(t*2.2))*on;',
+    '  col+=(uGlow*pow(fr,3.)*.45+uGlow.zxy*pow(fr,7.)*.8)*(.8+.3*sin(t*2.2))*fx;',
     '  float sw=vL.x*.35+vL.z*.55-(mod(t*4.,22.)-11.);',
-    '  col+=vec3(1.)*exp(-sw*sw*2.5)*.3*on;',
+    '  col+=vec3(1.)*exp(-sw*sw*2.5)*.3*on*max(uFx,uSpec*.5);',
     '  col+=uGlow*gk*.5;',
     '  gl_FragColor=vec4(col,1.);',
     '  #include <tonemapping_fragment>',
@@ -8195,11 +8284,31 @@
   function _wrapMat(id, flat) {
     return new THREE.ShaderMaterial({
       uniforms: { uTime: { value: 2 }, uFlat: { value: flat ? 1 : 0 }, uRim: { value: 1 }, uInv: { value: new THREE.Matrix4() },
+                  uFx: { value: PRESTIGE_WRAPS[id].fx != null ? PRESTIGE_WRAPS[id].fx : 1 }, uSpec: { value: PRESTIGE_WRAPS[id].spec != null ? PRESTIGE_WRAPS[id].spec : 1 },
                   uGlow: { value: new THREE.Color(PRESTIGE_WRAPS[id].glow).convertSRGBToLinear().multiplyScalar(1.6) },
                   uBox: { value: new THREE.Vector4(-1, -1, 2, 2) }, uBoxY: { value: new THREE.Vector2(-1, 2) } },
       vertexShader: WRAP_VERT,
       fragmentShader: WRAP_COMMON + '\n' + WRAP_SCENE[id].join('\n') + '\n' + WRAP_MAIN,
     });
+  }
+  // A faint halo round the ship that drifts blue -> purple -> gold (CRYSTAL LAGOON)
+  var _auraTex = null, _auraCols = [new THREE.Color(0x4d7dff), new THREE.Color(0xb05aff), new THREE.Color(0xffcc5a)];
+  function _wrapAura(g, span) {
+    if (!_auraTex) {
+      var cv = document.createElement('canvas'); cv.width = cv.height = 128;
+      var x = cv.getContext('2d'), gr = x.createRadialGradient(64, 64, 8, 64, 64, 64);
+      gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.35, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+      x.fillStyle = gr; x.fillRect(0, 0, 128, 128);
+      _auraTex = new THREE.CanvasTexture(cv);
+    }
+    var m = new THREE.SpriteMaterial({ map: _auraTex, color: 0x6a7dff, transparent: true, opacity: 0.32, blending: THREE.AdditiveBlending, depthWrite: false });
+    var sp = new THREE.Sprite(m), r = Math.max(4, (span || 2.2) * 2.6);
+    sp.scale.set(r, r, 1); sp.renderOrder = 2; sp.userData.aura = true; g.add(sp);
+    sp.onBeforeRender = function() {
+      var t = performance.now() / 1000, k = (t * 0.1) % 1 * 3, i = Math.floor(k);
+      m.color.copy(_auraCols[i]).lerp(_auraCols[(i + 1) % 3], k - i);
+      m.opacity = 0.26 + 0.08 * Math.sin(t * 1.7);
+    };
   }
   // Fit the projection to the ship, and keep it riding with the ship each frame
   function _wrapAttach(mat, g) {
@@ -8416,6 +8525,7 @@
     }
     _mergeStatic(g, [engMesh]);
     if (wrap) _wrapAttach(hull, g);
+    if (wrap && wrap.aura) _wrapAura(g, span);
     return { group: g, eng: engMesh, engColor: engCol };
   }
 
@@ -19967,8 +20077,8 @@
         check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
         prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
       { t: 'AFTERBURNER', pad: 'Hold {A} for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
-        tc: 'Hold BOOST for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
-        show: ['touch-boost-btn'], keys: 'SHIFT BOOST',
+        tc: 'Slide the throttle up past 100% into the orange BOOST zone for the afterburner. It burns fuel until the tank runs dry, then drops you back to 100%. Slide down to stop early; the fuel refills. Burn through the rings.',
+        show: ['touch-throttle-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
       { t: 'HIGH-G TURN', pad: 'The ring is behind you. Hold the {RDOWN} while you turn for a much tighter high-G turn.', pc: 'The ring is behind you. Hold ' + K('T') + ' while you turn for a much tighter high-G turn.',

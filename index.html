@@ -199,6 +199,7 @@
     .training-grid.tr-units { grid-template-columns:repeat(3,1fr); }
     @media (max-width:720px) { .training-grid.tr-units { grid-template-columns:repeat(2,1fr); } }
     .tr-unit-desc { font-size:11px; color:#9fb4c8; line-height:1.4; margin:6px 0; letter-spacing:0.5px; }
+    .tr-reward { font-size:9px; letter-spacing:2px; color:#ffd36a; margin-top:6px; }
     .tr-kind { font-size:9px; letter-spacing:2px; padding:2px 6px; border:1px solid #2f4a63; color:#7fb6e0; margin-left:auto; margin-right:10px; white-space:nowrap; }
     .tr-kind.prac { border-color:#6a4a20; color:#f0a83a; }
     .tr-tech { font-size:13px; letter-spacing:3px; color:#ffd700; font-style:normal; margin-bottom:6px; }
@@ -707,15 +708,28 @@
     }
     #touch-link-btn.on { background: rgba(255,40,40,0.45); color: #fff; border-color: #ff8a8a; }
     #touch-hig-btn.on { background: rgba(255,140,60,0.5); color: #fff; }
+    /* Throttle lever with BOOST built into its top: slide past 100% into the orange
+       zone to burn; when the fuel runs out the lever drops back to 100% */
     #touch-throttle-btn {
       position: absolute; left: var(--tc-l); bottom: var(--tc-b);
-      width: var(--tc-thr-w); height: min(62vh, 300px);
+      width: var(--tc-thr-w); height: calc(min(62vh, 300px) + var(--tc-gap) + var(--tc-sm));
       border: 2px solid rgba(0,255,140,0.75); border-radius: 14px; overflow: hidden;
-      background:
-        repeating-linear-gradient(0deg, transparent 0 calc(25% - 1px), rgba(0,255,140,0.28) calc(25% - 1px) 25%),
-        rgba(0,30,15,0.45);
+      background: rgba(0,30,15,0.45);
       pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none;
     }
+    #touch-thr-boost { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--tc-sm) + var(--tc-gap));
+      border-bottom: 2px dashed rgba(255,170,60,0.85); background: rgba(40,20,0,0.5); }
+    #touch-thr-fuel { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fuel, 100%); background: rgba(255,150,40,0.32); }
+    #touch-thr-boost em { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font: 700 12px/1 'Barlow Condensed', sans-serif;
+      font-style: normal; letter-spacing: 1px; color: #ffc46a; }
+    #touch-throttle-btn.boosting { border-color: #ffd27a; }
+    #touch-throttle-btn.boosting #touch-thr-boost { background: rgba(255,140,30,0.35); }
+    #touch-throttle-btn.boosting #touch-thr-boost em { color: #fff; }
+    #touch-throttle-btn.boosting #touch-throttle-knob { bottom: calc(100% + (var(--tc-sm) + var(--tc-gap)) / 2) !important; background: #ffe2a8; box-shadow: 0 0 10px rgba(255,170,60,0.9); }
+    #touch-throttle-btn.empty #touch-thr-boost { opacity: 0.45; }
+    #touch-thr-track { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--tc-sm) + var(--tc-gap));
+      background: repeating-linear-gradient(0deg, transparent 0 calc(25% - 1px), rgba(0,255,140,0.28) calc(25% - 1px) 25%); }
+    #touch-boost-btn { display: none !important; }
     /* Hold to boost; sits on top of the throttle bar. --fuel (0-100%) is set from game.js */
     #touch-boost-btn {
       left: var(--tc-l); bottom: calc(var(--tc-b) + min(62vh, 300px) + var(--tc-gap));
@@ -2298,7 +2312,7 @@
     </div>
     <div id="touch-joystick-base"></div>
     <div id="touch-joystick-knob"></div>
-    <div id="touch-throttle-btn"><div id="touch-throttle-fill"></div><div id="touch-throttle-knob"></div><span>THR</span><b id="touch-throttle-pct">0%</b></div>
+    <div id="touch-throttle-btn"><div id="touch-thr-boost"><div id="touch-thr-fuel"></div><em>BOOST</em></div><div id="touch-thr-track"><div id="touch-throttle-fill"></div><div id="touch-throttle-knob"></div><span>THR</span><b id="touch-throttle-pct">0%</b></div></div>
     <button id="touch-lfire-btn">L FIRE</button>
     <button id="touch-fire-btn">R FIRE</button>
     <button id="touch-up-btn">▲ UP</button>

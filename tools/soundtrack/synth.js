@@ -49,13 +49,15 @@
 
   // A small mixer: master compressor/limiter, reverb send, sidechain "pump" bus
   function makeMix(ctx) {
-    var master = ctx.createGain(); master.gain.value = 0.9;
+    var master = ctx.createGain(); master.gain.value = 0.84;
     var dcb = ctx.createBiquadFilter(); dcb.type = 'highpass'; dcb.frequency.value = 25; dcb.Q.value = 0.7;
     var comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -12; comp.knee.value = 6; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.18;
-    var shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 110; shelf.gain.value = 4;   // weight in the low end
+    var shelf = ctx.createBiquadFilter(); shelf.type = 'lowshelf'; shelf.frequency.value = 95; shelf.gain.value = 6.5;  // weight in the low end
     var sat = ctx.createWaveShaper(); sat.curve = driveCurve(1.2);                                                      // gentle glue / density
-    master.connect(dcb); dcb.connect(shelf); shelf.connect(sat); sat.connect(comp); comp.connect(ctx.destination);
+    var lim = ctx.createDynamicsCompressor();                                                                         // brickwall: loud, never clipped
+    lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
+    master.connect(dcb); dcb.connect(shelf); shelf.connect(sat); sat.connect(comp); comp.connect(lim); lim.connect(ctx.destination);
     var verb = ctx.createConvolver(); verb.normalize = false; verb.buffer = reverbIR(ctx, 3.2, 3);
     var verbIn = ctx.createGain(); verbIn.gain.value = 0.6;
     var vhp = ctx.createBiquadFilter(); vhp.type = 'highpass'; vhp.frequency.value = 300; verbIn.connect(vhp); vhp.connect(verb);
@@ -90,7 +92,13 @@
     // Each track's own sound: its bass voice (and a second one for drop 2) and its drum groove
     var BASS = spec.bass || 'wobble', BASS2 = spec.bass2 || BASS, GROOVE = spec.groove || 'half';
     var drumBus = ctx.createGain(); drumBus.gain.value = 0.9; drumBus.connect(mix.master);
-    var DRIVE = driveCurve(soft ? 3 : mood === 'menu' ? 6 : mood === 'boss' ? 22 : 14);
+    var DRIVE = driveCurve(soft ? 7 : mood === 'menu' ? 14 : mood === 'boss' ? 48 : 32);
+    // Sub bus: every sub note through one shared saturator and low-pass, so the
+    // sub has harmonics you can hear on phone speakers, not just feel
+    var subBus = ctx.createGain(); subBus.gain.value = 1;
+    var subSh = ctx.createWaveShaper(); subSh.curve = driveCurve(2.5);
+    var subLp = ctx.createBiquadFilter(); subLp.type = 'lowpass'; subLp.frequency.value = 160; subLp.Q.value = 0.8;
+    subBus.connect(subSh); subSh.connect(subLp); subLp.connect(bassBus);
 
     function noise(t, d, type, f, q, peak, pan, dest) {
       var s = ctx.createBufferSource(); s.buffer = NB; s.loopStart = 0; s.loop = true;
@@ -140,7 +148,13 @@
     }
     function sub(t, d, m, v) {
       var o = ctx.createOscillator(), g = ctx.createGain(); o.frequency.value = mtof(m);
-      env(g, t, 0.01, (soft ? 0.36 : 0.46) * (v || 1), Math.max(0, d - 0.06), 0.05); o.connect(g); g.connect(bassBus); o.start(t); o.stop(t + d + 0.1);
+      env(g, t, 0.01, (soft ? 0.5 : 0.64) * (v || 1), Math.max(0, d - 0.06), 0.05); o.connect(g); g.connect(subBus); o.start(t); o.stop(t + d + 0.1);
+    }
+    // 808 dive: a huge sub that drops two octaves into the drop
+    function dive(t, d, m) {
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.setValueAtTime(mtof(m + 12), t); o.frequency.exponentialRampToValueAtTime(mtof(m - 12), t + d);
+      env(g, t, 0.005, 0.95, Math.max(0, d - 0.15), 0.15); o.connect(g); g.connect(subBus); o.start(t); o.stop(t + d + 0.2);
     }
     // The wobble: detuned saws + a square an octave down, driven, through a
     // resonant low-pass whose cutoff an LFO swings in time with the beat
@@ -161,7 +175,7 @@
       mixG.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus);
     }
     // Reese: two wide-detuned saws and a sub, a slow-moving filter -- a deep, menacing growl
-    function reese(t, d, m, open) {
+    function reese(t, d, m, open, vol) {
       var mg = ctx.createGain(); mg.gain.value = 0.34;
       [[0, -22], [0, 22], [-12, 0]].forEach(function (v) {
         var o = ctx.createOscillator(); o.type = v[0] ? 'square' : 'sawtooth'; o.frequency.value = mtof(m + v[0]); o.detune.value = v[1];
@@ -172,29 +186,30 @@
       var base = 520 * (open || 1); f.frequency.setValueAtTime(base, t);
       var l = ctx.createOscillator(); l.frequency.value = (bpm / 60) / 4; var lg = ctx.createGain(); lg.gain.value = base * 0.7;
       l.connect(lg); lg.connect(f.frequency); l.start(t); l.stop(t + d + 0.05);
-      var g = ctx.createGain(); env(g, t, 0.01, 1.05, Math.max(0, d - 0.03), 0.03);
+      var g = ctx.createGain(); env(g, t, 0.01, 1.15 * (vol || 1), Math.max(0, d - 0.03), 0.03);
       mg.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus);
     }
     // Growl: an FM bass whose index and vowel formant move in time -- the "talking" neuro sound
-    function growl(t, d, m, div) {
+    function growl(t, d, m, div, vol) {
       var car = ctx.createOscillator(); car.type = 'sawtooth'; car.frequency.value = mtof(m);
+      var car2 = ctx.createOscillator(); car2.type = 'sawtooth'; car2.frequency.value = mtof(m); car2.detune.value = 17;
       var mod = ctx.createOscillator(); mod.frequency.value = mtof(m) * 1.5;
-      var mi = ctx.createGain(); mi.gain.value = mtof(m) * 1.2; mod.connect(mi); mi.connect(car.frequency);
+      var mi = ctx.createGain(); mi.gain.value = mtof(m) * 2.0; mod.connect(mi); mi.connect(car.frequency); mi.connect(car2.frequency);
       var l = ctx.createOscillator(); l.type = 'triangle'; l.frequency.value = (bpm / 60) * (div || 2);
-      var lg = ctx.createGain(); lg.gain.value = mtof(m) * 2.2; l.connect(lg); lg.connect(mi.gain);
+      var lg = ctx.createGain(); lg.gain.value = mtof(m) * 3.4; l.connect(lg); lg.connect(mi.gain);
       var sq = ctx.createOscillator(); sq.type = 'square'; sq.frequency.value = mtof(m - 12);
-      var mg = ctx.createGain(); mg.gain.value = 0.32; car.connect(mg); var sg = ctx.createGain(); sg.gain.value = 0.5; sq.connect(sg); sg.connect(mg);
+      var mg = ctx.createGain(); mg.gain.value = 0.3; car.connect(mg); car2.connect(mg); var sg = ctx.createGain(); sg.gain.value = 0.6; sq.connect(sg); sg.connect(mg);
       var sh = ctx.createWaveShaper(); sh.curve = DRIVE;
       var out = ctx.createGain(); out.gain.value = 1;
-      [[500, 6], [1150, 7]].forEach(function (fm, i) {
+      [[480, 7], [1150, 8], [2500, 10]].forEach(function (fm, i) {
         var bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = fm[1]; bp.frequency.value = fm[0];
-        var fl = ctx.createGain(); fl.gain.value = fm[0] * 0.55; l.connect(fl); fl.connect(bp.frequency);
-        sh.connect(bp); bp.connect(out);
+        var fl = ctx.createGain(); fl.gain.value = fm[0] * (i === 2 ? 0.4 : 0.8); l.connect(fl); fl.connect(bp.frequency);
+        var bg = ctx.createGain(); bg.gain.value = i === 2 ? 0.55 : 1.2; sh.connect(bp); bp.connect(bg); bg.connect(out);
       });
-      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 220; sh.connect(lp); lp.connect(out);   // keep the body under the vowels
-      var g = ctx.createGain(); env(g, t, 0.006, 1.5, Math.max(0, d - 0.03), 0.03);
+      var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 240; sh.connect(lp); lp.connect(out);   // keep the body under the vowels
+      var g = ctx.createGain(); env(g, t, 0.004, 1.6 * (vol || 1), Math.max(0, d - 0.03), 0.03);
       mg.connect(sh); out.connect(g); g.connect(bassBus);
-      [car, mod, l, sq].forEach(function (o) { o.start(t); o.stop(t + d + 0.05); });
+      [car, car2, mod, l, sq].forEach(function (o) { o.start(t); o.stop(t + d + 0.05); });
     }
     // Laser zap: a fast pitch dive, for the riddim / fight tracks
     function laser(t, m) {
@@ -205,7 +220,11 @@
       var g = ctx.createGain(); env(g, t, 0.002, 0.5, 0.08, 0.06);
       o.connect(sh); sh.connect(f); f.connect(g); g.connect(bassBus); o.start(t); o.stop(t + 0.3);
     }
-    function bassVoice(kind, t, d, m, div, shape, open) {
+    function bassVoice(kind, t, d, m, div, shape, open, layer) {
+      if (layer && d >= st16 * 2) {                              // stack a second bass on the long notes
+        if (kind === 'growl') reese(t, d, m, (open || 1) * 1.3, 0.55);
+        else growl(t, d, m, (div || 2) * (kind === 'reese' ? 2 : 1), 0.5);
+      }
       if (kind === 'reese') reese(t, d, m, open);
       else if (kind === 'growl') growl(t, d, m, div);
       else if (kind === 'laser') { wobble(t, d, m, div, 'square', open); if (d >= st16 * 2) laser(t, m); }
@@ -480,7 +499,8 @@
           if (b === 0) riser(T, n * bar - beat);
           if (b % 2 === 0) playPhrase(T, hook, 0, 0.6 + 0.4 * prog01);
         } else if (name === 'drop') {
-          if (b === 0) { impact(T); braam(T, rootM - 12, bar * 0.9); }
+          if (b === 0) { impact(T); braam(T, rootM - 12, bar * 0.9); dive(T, bar * 0.9, rootM); }
+          if (b === 8) dive(T, bar * 0.5, rootM);
           if (b === 8) braam(T, rootM - 12, bar * 0.6);
           var pats = dropN === 0 ? patsA : patsB, pat = pats[b % 4];
           var fill = b % 4 === 3;
@@ -488,7 +508,7 @@
             var st = T + sg[0] * st16, d = sg[1] * st16;
             if (fill && sg[0] >= 12) { yoi(st, d, rootM + sg[3]); return; }
             if (sg[5]) yoi(st, d, rootM + sg[3]);
-            else bassVoice(dropN ? BASS2 : BASS, st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1);
+            else bassVoice(dropN ? BASS2 : BASS, st, d, rootM + sg[3], sg[2], sg[4], dropN ? 1.25 : 1, !soft || dropN > 0);
             sub(st, d, rootM - 12);
           });
           dropDrums(T, b, fill);
@@ -519,7 +539,7 @@
     var mix = makeMix(ctx), NB = noiseBuf(ctx);
     var gtrBus = ctx.createGain(); gtrBus.gain.value = 0.5; gtrBus.connect(mix.master);
     var gv = ctx.createGain(); gv.gain.value = 0.12; gtrBus.connect(gv); gv.connect(mix.verbIn);
-    var bassBus = ctx.createGain(); bassBus.gain.value = doom ? 0.5 : 0.42; bassBus.connect(mix.master);
+    var bassBus = ctx.createGain(); bassBus.gain.value = doom ? 0.66 : 0.56; bassBus.connect(mix.master);
     var drumBus = ctx.createGain(); drumBus.gain.value = 0.7; drumBus.connect(mix.master);
     var dv = ctx.createGain(); dv.gain.value = 0.18; drumBus.connect(dv); dv.connect(mix.verbIn);
     var dly = ctx.createDelay(1); dly.delayTime.value = beat * 0.75;
@@ -570,7 +590,7 @@
       o.connect(lp); o2.connect(lp); lp.connect(sh); sh.connect(g); g.connect(bassBus);
       o.start(t); o.stop(t + d + 0.1); o2.start(t); o2.stop(t + d + 0.1);
       var su = ctx.createOscillator(); su.frequency.value = mtof(m - 12);               // sub: the floor under the riff
-      var sgn = ctx.createGain(); env(sgn, t, 0.005, 0.45, Math.max(0, d - 0.05), 0.05);
+      var sgn = ctx.createGain(); env(sgn, t, 0.005, 0.62, Math.max(0, d - 0.05), 0.05);
       su.connect(sgn); sgn.connect(bassBus); su.start(t); su.stop(t + d + 0.1);
     }
     // Lead guitar: driven saws, slides into notes, vibrato on long notes, echo
@@ -812,7 +832,9 @@
     var master = ctx.createGain(); master.gain.value = 0.8;
     var comp = ctx.createDynamicsCompressor(); comp.threshold.value = -10; comp.ratio.value = 4;
     var dcb = ctx.createBiquadFilter(); dcb.type = 'highpass'; dcb.frequency.value = 25;
-    master.connect(dcb); dcb.connect(comp); comp.connect(ctx.destination);
+    var csh = ctx.createBiquadFilter(); csh.type = 'lowshelf'; csh.frequency.value = 90; csh.gain.value = 5;
+    var clim = ctx.createDynamicsCompressor(); clim.threshold.value = -2; clim.knee.value = 0; clim.ratio.value = 20; clim.attack.value = 0.001; clim.release.value = 0.09;
+    master.connect(dcb); dcb.connect(csh); csh.connect(comp); comp.connect(clim); clim.connect(ctx.destination);
     var echo = ctx.createDelay(1); echo.delayTime.value = beat * 0.75;
     var eg = ctx.createGain(); eg.gain.value = 0.22; echo.connect(eg); eg.connect(echo); eg.connect(master);
     var P12 = pulseWave(ctx, 0.125), P25 = pulseWave(ctx, 0.25), P50 = pulseWave(ctx, 0.5), NB = noiseBuf(ctx);
@@ -875,6 +897,7 @@
           continue;
         }
         // triangle bass: octave-bouncing eighths
+        tone(T, bar * 0.97, bassM - 12, 'sine', name === 'bridge' ? 0.22 : 0.3);        // sub under everything
         if (name === 'bridge') tone(T, bar * 0.95, bassM, 'triangle', 0.24);          // breakdown: one long note a bar
         else for (var e = 0; e < 8; e++) tone(T + e * 2 * st16, st16 * 1.8, bassM + (e % 2 ? 12 : 0), 'triangle', 0.24);
         // arpeggio: the chord cycled every 1/32, the classic fake-chord trick
