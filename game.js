@@ -9233,7 +9233,6 @@
     if (_wreck.canDown(e)) { _wreck.down(e); _juice.down(e); return false; }
     if (e.userData.downed && e.userData.grace > 0 && how !== 'expired') { e.userData.hp = 0.5; return false; }
 
-    _trailer.kill(e);
     _juice.kill(e, wasBoss);
     // Clear missile lock if this was the tracked target
     if (lockTarget === e) {
@@ -9552,7 +9551,6 @@
       m.cd = m.w.rate;
       heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
       if (gameMode === 'training') _trainingOnShot();
-      _trailer.shot(m.w.col);
       wep = m.w;
       try { _sfxShootThrottled(m.w.style); _withMount(m, _dispatchStyle); }
       finally { wep = prev; }
@@ -9572,7 +9570,6 @@
     fireCd = wep.rate;
     heat   = Math.min(100, heat + wep.heat * 0.45 * _heatGainMult());
     if (gameMode === 'training') _trainingOnShot();
-    _trailer.shot(wep.col);
     _sfxShootThrottled(wep.style);
     _aimVectors();
     _withMount(mounts[primaryMount], _dispatchStyle);
@@ -14132,51 +14129,11 @@
       lastCopy = now;
       try {
         cx.drawImage(renderer.domElement, 0, 0, cv.width, cv.height);
-        drawHud(cx, cv.width, cv.height);
         cx.font = '600 ' + Math.round(cv.height * 0.028) + 'px "Barlow Condensed", sans-serif';
         cx.fillStyle = 'rgba(255,255,255,0.55)'; cx.textAlign = 'right';
         cx.fillText('AEGIS OPS: 3169', cv.width - cv.height * 0.03, cv.height * 0.96);
         if (track.requestFrame) track.requestFrame();
       } catch (e) {}
-    }
-    // The HUD in the video: the flight HUD canvas as-is, plus the page HUD
-    // (health, score, kills, ability, callouts, the training banner) redrawn
-    var hudCv = document.getElementById('jet-hud'), callEl2 = document.getElementById('ac-callout');
-    var abName = document.getElementById('ability-name'), abState = document.getElementById('ability-state');
-    var thHud = document.getElementById('training-hud'), thLabel = document.getElementById('th-label'), thObj = document.getElementById('th-obj');
-    var waveL = document.getElementById('hud-wave-label'), waveV = document.getElementById('wv');
-    function drawHud(c, W, H) {
-      if (hudEl.style.display === 'none' || document.body.classList.contains('hud-off')) return;
-      if (hudCv && hudCv.width) c.drawImage(hudCv, 0, 0, W, H);
-      var u = H / 720, f = function(px, w) { c.font = (w || 600) + ' ' + Math.round(px * u) + 'px "Barlow Condensed", sans-serif'; };
-      c.textBaseline = 'alphabetic';
-      // health
-      var hx = 28 * u, hy = H - 70 * u, hw = 210 * u, hh = 9 * u, pct = maxHp ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
-      f(13); c.textAlign = 'left'; c.fillStyle = 'rgba(255,255,255,0.75)'; c.fillText('HEALTH', hx, hy - 6 * u);
-      c.fillStyle = 'rgba(255,255,255,0.12)'; c.fillRect(hx, hy, hw, hh);
-      c.fillStyle = pct > 0.5 ? '#00ff88' : pct > 0.25 ? '#ffb020' : '#ff3a3a'; c.fillRect(hx, hy, hw * pct, hh);
-      // score / kills / wave
-      f(20); c.textAlign = 'right'; c.fillStyle = '#00eeff'; c.fillText('SCORE: ' + score, W - 28 * u, 40 * u);
-      f(14); c.textAlign = 'left'; c.fillStyle = '#ff8800'; c.fillText('ENEMIES: ' + enemies.length, 28 * u, 32 * u); c.fillText('KILLS: ' + kills, 28 * u, 56 * u);
-      if (waveL && gameMode !== 'training') { f(13); c.textAlign = 'center'; c.fillStyle = 'rgba(255,255,255,0.4)'; c.fillText(waveL.textContent + ' ' + waveV.textContent, W / 2, 32 * u); }
-      // boss
-      if (bossRef && bossHpWrap.style.display !== 'none' && bossRef.userData.maxHp) {
-        var bw = W * 0.4, bx = (W - bw) / 2, by = 62 * u, bp = Math.max(0, bossRef.userData.hp / bossRef.userData.maxHp);
-        c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillRect(bx, by, bw, 10 * u); c.fillStyle = '#ff3a2a'; c.fillRect(bx, by, bw * bp, 10 * u);
-        f(13, 700); c.textAlign = 'center'; c.fillStyle = '#ffd0c8'; c.fillText(document.getElementById('boss-hp-txt').textContent, W / 2, by - 6 * u);
-      }
-      // ability
-      if (abName && abName.textContent) { f(14); c.textAlign = 'left'; c.fillStyle = '#9fe8ff'; c.fillText(abName.textContent + '  ' + abState.textContent, hx, hy - 30 * u); }
-      // callout
-      if (callEl2 && /\bshow\b/.test(callEl2.className) && callEl2.textContent) {
-        f(30, 800); c.textAlign = 'center'; c.fillStyle = 'rgba(0,0,0,0.5)'; c.fillText(callEl2.textContent, W / 2 + 2, H * 0.3 + 2);
-        c.fillStyle = /miss/.test(callEl2.className) ? '#ffb020' : '#ffffff'; c.fillText(callEl2.textContent, W / 2, H * 0.3);
-      }
-      // training banner
-      if (thHud && thHud.style.display === 'block') {
-        f(12); c.textAlign = 'center'; c.fillStyle = 'rgba(0,221,255,0.8)'; c.fillText(thLabel.textContent, W / 2, 34 * u);
-        f(17, 700); c.fillStyle = '#ffffff'; c.fillText(thObj.textContent.slice(0, 90), W / 2, 58 * u);
-      }
     }
     var pausedAt = 0;
     function isRec() { return !!rec && rec.state === 'recording'; }
@@ -14188,15 +14145,14 @@
         else if (rec.state === 'paused') { try { rec.resume(); rec._paused += performance.now() - pausedAt; } catch (e) {} }
         if (rec.state === 'recording' && performance.now() - segT0 - rec._paused > SEG_MS) { stopSeg(false); startSeg(); }
       } else if (on && REC_ON[st]) {
-        ready = []; segs = []; trailerSeg = null; view = 'match'; closeModal(); refreshChip();
-        label = describe(); startSeg(); _trailer.reset();
+        ready = []; segs = []; closeModal(); refreshChip();
+        label = describe(); startSeg();
       }
       if (chip) { var show = ready.length > 0 && !REC_ON[st] && st !== 'arcade'; if (show !== chip._show) { chip._show = show; chip.style.display = show ? '' : 'none'; } }
     }
     // ── Save UI ──
     function ext(b) { return /mp4/.test(b.type) ? '.mp4' : '.webm'; }
-    var trailerSeg = null, view = 'match', job = null;
-    function cur() { return view === 'trailer' && trailerSeg ? [trailerSeg] : ready; }
+    function cur() { return ready; }
     function files() { return cur().map(function(s, i) { return new File([s.blob], s.name + (ready.length > 1 ? '-part' + (i + 1) : '') + ext(s.blob), { type: s.blob.type }); }); }
     function refreshChip() {
       if (!chip) {
@@ -14211,8 +14167,7 @@
       if (!ready.length) return;
       if (!modal) {
         modal = document.createElement('div'); modal.id = 'replay-modal';
-        modal.innerHTML = '<div class="rp-card"><div class="rp-head">MATCH REPLAY</div><div class="rp-tabs"><button class="btn" type="button" data-a="vm">MATCH</button>' +
-          '<button class="btn" type="button" data-a="vt">🎬 TRAILER</button></div><video playsinline controls></video><div class="rp-live"></div>' +
+        modal.innerHTML = '<div class="rp-card"><div class="rp-head">MATCH REPLAY</div><video playsinline controls></video>' +
           '<div class="rp-info"></div><div class="rp-how"></div><div class="rp-btns">' +
           '<button class="btn" type="button" data-a="share">SAVE / SHARE</button><button class="btn" type="button" data-a="dl">DOWNLOAD</button>' +
           '<button class="btn btn-red" type="button" data-a="del">DELETE</button><button class="btn" type="button" data-a="x">CLOSE</button></div></div>';
@@ -14220,23 +14175,14 @@
         modal.addEventListener('click', function(e) {
           var b = e.target.closest('[data-a]'); if (!b) { if (e.target === modal) closeModal(); return; }
           var a = b.getAttribute('data-a');
-          if (a === 'x') { if (job) job.cancel(); closeModal(); }
-          else if (a === 'vm') { view = 'match'; openModal(); }
-          else if (a === 'vt') { if (trailerSeg) { view = 'trailer'; openModal(); } else makeTrailer(); }
-          else if (a === 'cancel') { if (job) job.cancel(); }
-          else if (a === 'del') { if (view === 'trailer') { trailerSeg = null; view = 'match'; openModal(); return; } ready = []; trailerSeg = null; closeModal(); refreshChip(); }
+          if (a === 'x') closeModal();
+          else if (a === 'del') { ready = []; closeModal(); refreshChip(); }
           else if (a === 'dl') download();
           else if (a === 'share') share();
         });
       }
       var list = cur(), last = list[list.length - 1], mb = list.reduce(function(s, r) { return s + r.blob.size; }, 0) / 1048576;
       var secs = Math.round(list.reduce(function(s, r) { return s + r.ms; }, 0) / 1000);
-      modal.querySelector('.rp-head').textContent = view === 'trailer' ? 'MATCH TRAILER' : 'MATCH REPLAY';
-      modal.querySelector('[data-a="vm"]').classList.toggle('on', view !== 'trailer');
-      var vtb = modal.querySelector('[data-a="vt"]');
-      vtb.classList.toggle('on', view === 'trailer'); vtb.textContent = trailerSeg ? '🎬 TRAILER' : '🎬 MAKE TRAILER';
-      vtb.style.display = trailerSeg || _trailer.available() ? '' : 'none';
-      modal.querySelector('.rp-live').style.display = 'none'; modal.querySelector('video').style.display = '';
       modal.querySelector('.rp-btns').style.display = '';
       modal.querySelector('.rp-info').textContent = (list.length > 1 ? list.length + ' parts · ' : '') + Math.floor(secs / 60) + ':' + ('0' + secs % 60).slice(-2) + ' · ' + mb.toFixed(1) + ' MB · ' + (/mp4/.test(last.blob.type) ? 'MP4' : 'WebM');
       var canShare = false; try { canShare = !!(navigator.canShare && navigator.canShare({ files: files() })); } catch (e) {}
@@ -14257,32 +14203,11 @@
         }, i * 600);
       });
     }
-    // Cut the trailer: it plays live in the window while it records
-    function makeTrailer() {
-      if (job) return;
-      var live = modal.querySelector('.rp-live'), v = modal.querySelector('video');
-      v.pause(); v.style.display = 'none';
-      modal.querySelector('.rp-btns').style.display = 'none';
-      modal.querySelector('.rp-head').textContent = 'CUTTING YOUR TRAILER…';
-      modal.querySelector('.rp-how').textContent = 'Keep this window open: the trailer records as it plays.';
-      live.innerHTML = '<button class="btn" type="button" data-a="cancel">CANCEL</button>'; live.style.display = '';
-      job = _trailer.make({ done: function(blob, len) {
-        job = null; live.innerHTML = ''; live.style.display = 'none';
-        if (blob) { trailerSeg = { blob: blob, name: label + '-trailer', ms: (len || 0) * 1000 }; view = 'trailer'; }
-        else view = 'match';
-        if (modal.style.display !== 'none') openModal();
-      } });
-      if (!job) { live.style.display = 'none'; openModal(); return; }
-      job.canvas.className = 'rp-canvas'; live.insertBefore(job.canvas, live.firstChild);
-      (function prog() { if (!job) return; modal.querySelector('.rp-info').textContent = 'RENDERING ' + Math.round(job.progress * 100) + '%'; setTimeout(prog, 250); }());
-    }
     function share() {
       var f = files();
-      navigator.share({ files: f, title: view === 'trailer' ? 'Aegis Ops: 3169 trailer' : 'Aegis Ops: 3169 replay' }).catch(function(e) { if (e && e.name !== 'AbortError') download(); });
+      navigator.share({ files: f, title: 'Aegis Ops: 3169 replay' }).catch(function(e) { if (e && e.name !== 'AbortError') download(); });
     }
     return { tick: tick, frame: frame, enabled: enabled, setEnabled: setEnabled, open: openModal, isRec: isRec,
-             hudSnap: function() { var c = document.createElement('canvas'); c.width = 960; c.height = 540; var x = c.getContext('2d'); x.drawImage(renderer.domElement, 0, 0, 960, 540); drawHud(x, 960, 540); return c.toDataURL('image/jpeg', 0.85); }, makeTrailer: function() { openModal(); makeTrailer(); },
-             trailerState: function() { return { has: !!trailerSeg, size: trailerSeg ? trailerSeg.blob.size : 0, type: trailerSeg ? trailerSeg.blob.type : '', busy: !!job, view: view }; },
              state: function() { return { rec: rec ? rec.state : null, mime: mime, segs: segs.length, ready: ready.map(function(s) { return { size: s.blob.size, type: s.blob.type, ms: Math.round(s.ms), name: s.name }; }), failed: failed, w: cv && cv.width, h: cv && cv.height }; } };
   }());
   // ── Combat feel ("juice"): the things that make a kill land ───────────────
@@ -14384,394 +14309,6 @@
              state: function() { return { tone: !!tone, tags: tags.length, hitStop: hitStop, streaks: mesh ? mesh.material.opacity : -1, clock: clock }; } };
   }());
 
-  // ── Trailer: a cinematic cut of the match ────────────────────────────────
-  // While a match records, a light timeline is kept (15 samples a second: your
-  // ship, every ship around you, kills and gunfire). MAKE TRAILER replays it in
-  // a separate renderer with movie cameras: chase, fly-by, telephoto side
-  // tracking, low dutch angles, the victim's view, and slow-motion kill cams,
-  // cut to the main theme with the drop landing on the first kill.
-  var _trailer = (function() {
-    var HZ = 15, KEEP = 240, F = [], K = [], tmpl = {}, nextId = 1, T = 0, acc = 0, shotF = false, shotCol = 0xffd27a, info = null;
-    var busy = null;
-    function reset() {
-      F = []; K = []; tmpl = {}; T = 0; acc = 0; shotF = false;
-      var b = null, sk = {};
-      try { b = JSON.parse(JSON.stringify(build)); sk = JSON.parse(JSON.stringify(skin || {})); } catch (e) {}
-      info = { build: b, skin: sk, mode: gameMode, lvl: campaignLevel, kills: 0 };
-    }
-    function idOf(o) {
-      var ud = o.userData;
-      if (!ud._tlId) ud._tlId = nextId++;
-      if (!tmpl[ud._tlId]) tmpl[ud._tlId] = { obj: o, boss: !!ud.isBoss, size: ud.size || 1 };
-      return ud._tlId;
-    }
-    function step(dt) {
-      if (!info) return;
-      T += dt; acc += dt;
-      if (acc < 1 / HZ) return;
-      acc = acc % (1 / HZ);
-      var e = [];
-      function add(list) {
-        for (var i = 0; i < list.length; i++) {
-          var o = list[i]; if (!o || !o.parent || o.visible === false) continue;
-          var p = o.position, q = o.quaternion;
-          e.push(idOf(o), p.x, p.y, p.z, q.x, q.y, q.z, q.w);
-        }
-      }
-      add(enemies); add(allies);
-      var cp = camera.position, cq = camera.quaternion;
-      F.push({ t: T, p: [cp.x, cp.y, cp.z], q: [cq.x, cq.y, cq.z, cq.w], f: shotF ? 1 : 0, c: shotCol, d: playerRespawning ? 1 : 0, e: e });
-      shotF = false;
-      while (F.length && F[0].t < T - KEEP) F.shift();
-      while (K.length && K[0].t < T - KEEP) K.shift();
-    }
-    function kill(o) {
-      if (!info || !o) return;
-      K.push({ t: T, id: idOf(o), p: o.position.toArray(), boss: !!o.userData.isBoss, size: o.userData.size || 1 });
-      info.kills++;
-    }
-    function shot(col) { shotF = true; if (col != null) shotCol = col; }
-    function available() { return F.length > HZ * 6; }
-
-    // ── timeline lookups ──
-    var _qa = new THREE.Quaternion(), _qb = new THREE.Quaternion();
-    function idx(t) {
-      var lo = 0, hi = F.length - 1;
-      if (t <= F[0].t) return 0; if (t >= F[hi].t) return hi;
-      while (hi - lo > 1) { var m = (lo + hi) >> 1; if (F[m].t <= t) lo = m; else hi = m; }
-      return lo;
-    }
-    function lerpK(a, b, t) { return b.t > a.t ? Math.min(1, Math.max(0, (t - a.t) / (b.t - a.t))) : 0; }
-    function pPose(t, P, Q) {
-      var i = idx(t), a = F[i], b = F[Math.min(i + 1, F.length - 1)], k = lerpK(a, b, t);
-      P.set(a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k);
-      _qa.fromArray(a.q); _qb.fromArray(b.q); Q.copy(_qa).slerp(_qb, k);
-      return a;
-    }
-    function find(arr, id) { for (var j = 0; j < arr.length; j += 8) if (arr[j] === id) return j; return -1; }
-    function ePose(id, t, P, Q) {
-      var i = idx(t), a = F[i], b = F[Math.min(i + 1, F.length - 1)], ja = find(a.e, id);
-      if (ja < 0) return false;
-      var jb = find(b.e, id), k = jb < 0 ? 0 : lerpK(a, b, t), B = jb < 0 ? a.e : b.e; if (jb < 0) jb = ja;
-      P.set(a.e[ja + 1] + (B[jb + 1] - a.e[ja + 1]) * k, a.e[ja + 2] + (B[jb + 2] - a.e[ja + 2]) * k, a.e[ja + 3] + (B[jb + 3] - a.e[ja + 3]) * k);
-      _qa.set(a.e[ja + 4], a.e[ja + 5], a.e[ja + 6], a.e[ja + 7]); _qb.set(B[jb + 4], B[jb + 5], B[jb + 6], B[jb + 7]);
-      Q.copy(_qa).slerp(_qb, k);
-      return true;
-    }
-
-    // ── the edit: which moments, which cameras ──
-    function multiOf(k) { return K.filter(function(o) { return o.t <= k.t && k.t - o.t < 4; }).length; }
-    function plan() {
-      var tS = F[0].t, tE = F[F.length - 1].t, shots = [];
-      var ks = K.filter(function(k) { return k.t > tS + 3 && k.t < tE - 0.3; });
-      ks.forEach(function(k) { k.sc = (k.boss ? 4 : 1) + (multiOf(k) - 1) * 0.9 + Math.random() * 0.3; });
-      var pick = [];
-      ks.slice().sort(function(a, b) { return b.sc - a.sc; }).forEach(function(k) {
-        if (pick.length < 5 && pick.every(function(o) { return Math.abs(o.t - k.t) > 5; })) pick.push(k);
-      });
-      pick.sort(function(a, b) { return a.t - b.t; });
-      if (!pick.length) {
-        var n = Math.min(4, Math.max(1, Math.floor((tE - tS) / 8)));
-        for (var i = 0; i < n; i++) pick.push({ t: tS + (tE - tS) * (i + 0.6) / n, none: true });
-      }
-      shots.push({ type: 'orbit', t0: pick[0].t - 7, dur: 3.6, rate: 0.55, title: true });
-      var A = ['chase', 'flyby', 'side', 'low', 'victim', 'flyby', 'chase'];
-      pick.forEach(function(k, i) {
-        var ty = A[i % A.length]; if (ty === 'victim' && k.none) ty = 'side';
-        shots.push({ type: ty, t0: k.t - 2.6, dur: 2.3, rate: 1, kill: k });
-        if (k.none) shots.push({ type: 'orbit', t0: k.t, dur: 1.8, rate: 0.6 });
-        else {
-          var m = multiOf(k);
-          shots.push({ type: 'killcam', t0: k.t - 0.35, dur: 1.2, rate: 0.33, kill: k, flash: true,
-                       caption: k.boss ? 'BOSS DOWN' : m >= 4 ? 'MULTI KILL' : m === 3 ? 'TRIPLE KILL' : m === 2 ? 'DOUBLE KILL' : '' });
-        }
-      });
-      shots.push({ type: 'hero', t0: Math.min(tE, pick[pick.length - 1].t + 1.5) - 3, dur: 3, rate: 0.6, end: true });
-      var at = 0;
-      shots.forEach(function(s) { s.t0 = Math.max(tS, Math.min(s.t0, tE - s.dur)); s.real = s.dur / s.rate; s.start = at; at += s.real; });
-      return { shots: shots, len: at };
-    }
-
-    // A visual copy of a ship (Object3D.clone would JSON-copy userData, which holds game refs)
-    function cloneVis(o) {
-      var ud = o.userData, c; o.userData = {};
-      try { c = o.clone(false); } finally { o.userData = ud; }
-      c.userData = {};
-      o.children.forEach(function(ch) { c.add(cloneVis(ch)); });
-      return c;
-    }
-    function glowTex(stops) {
-      var cv = document.createElement('canvas'); cv.width = cv.height = 128;
-      var x = cv.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-      stops.forEach(function(s) { g.addColorStop(s[0], s[1]); });
-      x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-      return new THREE.CanvasTexture(cv);
-    }
-
-    // ── render + record ──
-    function make(opts) {
-      if (busy || !available()) return null;
-      var mobile = hasTouchScreen, W = mobile ? 960 : 1280, H = mobile ? 540 : 720;
-      var P = plan(), shots = P.shots;
-      var glc = document.createElement('canvas'), R;
-      try { R = new THREE.WebGLRenderer({ canvas: glc, antialias: true, preserveDrawingBuffer: true }); } catch (e) { return null; }
-      R.setPixelRatio(1); R.setSize(W, H, false);
-      R.toneMapping = THREE.ACESFilmicToneMapping; R.toneMappingExposure = 0.9; R.outputEncoding = THREE.sRGBEncoding;
-      var out = document.createElement('canvas'); out.width = W; out.height = H;
-      var ox = out.getContext('2d', { alpha: false });
-      var S = new THREE.Scene(); S.background = new THREE.Color(0x03040c);
-      S.add(new THREE.HemisphereLight(0x9ab8ff, 0x201018, 0.6));
-      S.add(new THREE.AmbientLight(0xffffff, 0.22));
-      var sunL = new THREE.DirectionalLight(0xfff1dd, 1.7); sunL.position.set(300, 420, 200); S.add(sunL);
-      var rim = new THREE.DirectionalLight(0x6a8cff, 0.7); rim.position.set(-300, -100, -400); S.add(rim);
-      // the sky rides with the camera
-      var sky = new THREE.Group(); S.add(sky);
-      var sp = new Float32Array(3000 * 3);
-      for (var i = 0; i < 3000; i++) {
-        var u = Math.random() * 2 - 1, th = Math.random() * Math.PI * 2, r = 1600 + Math.random() * 400, s2 = Math.sqrt(1 - u * u);
-        sp[i * 3] = Math.cos(th) * s2 * r; sp[i * 3 + 1] = u * r; sp[i * 3 + 2] = Math.sin(th) * s2 * r;
-      }
-      var sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.BufferAttribute(sp, 3));
-      sky.add(new THREE.Points(sg, new THREE.PointsMaterial({ color: 0xffffff, size: 1.6, sizeAttenuation: false, fog: false })));
-      var nebT = glowTex([[0, 'rgba(255,255,255,0.55)'], [0.4, 'rgba(255,255,255,0.18)'], [1, 'rgba(255,255,255,0)']]);
-      [[0x6a3cff, 1, 0.3, -1], [0xff3c7a, -1, -0.2, -0.6], [0x2ad0ff, 0.4, 0.6, 1]].forEach(function(n) {
-        var m = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebT, color: n[0], transparent: true, opacity: 0.35, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-        m.position.set(n[1], n[2], n[3]).normalize().multiplyScalar(1500); m.scale.set(1400, 1000, 1); sky.add(m);
-      });
-      var sunS = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex([[0, 'rgba(255,250,235,1)'], [0.15, 'rgba(255,220,170,0.8)'], [1, 'rgba(255,160,80,0)']]), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      sunS.position.copy(sunL.position).normalize().multiplyScalar(1500); sunS.scale.set(380, 380, 1); sky.add(sunS);
-      // a big banded planet hanging in the background, lit from the sun's side
-      var pc = document.createElement('canvas'); pc.width = 512; pc.height = 256; var px = pc.getContext('2d');
-      var hue = Math.floor(Math.random() * 360);
-      for (var yb = 0; yb < 256; yb += 2) { var l = 22 + 18 * Math.sin(yb * 0.07) + 10 * Math.sin(yb * 0.23 + 1) + Math.random() * 4; px.fillStyle = 'hsl(' + (hue + Math.sin(yb * 0.05) * 18) + ',45%,' + l + '%)'; px.fillRect(0, yb, 512, 2); }
-      var pTex = new THREE.CanvasTexture(pc); pTex.encoding = THREE.sRGBEncoding;
-      var planet = new THREE.Mesh(new THREE.SphereGeometry(520, 48, 32), new THREE.MeshStandardMaterial({ map: pTex, roughness: 0.9, metalness: 0, fog: false }));
-      planet.position.set(-0.55, -0.35, -0.75).normalize().multiplyScalar(1350); planet.rotation.z = 0.35; sky.add(planet);
-      var atm = new THREE.Sprite(new THREE.SpriteMaterial({ map: nebT, color: new THREE.Color().setHSL(hue / 360, 0.7, 0.6), transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
-      atm.position.copy(planet.position); atm.scale.set(1500, 1500, 1); sky.add(atm);
-      // ships
-      var flip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
-      var me = null;
-      try { me = buildShipFromBuild(info.build || build, 0xc0392b, info.skin).group; } catch (e) { me = new THREE.Group(); }
-      S.add(me);
-      var ents = {};
-      Object.keys(tmpl).forEach(function(id) { try { var c = cloneVis(tmpl[id].obj); c.visible = false; S.add(c); ents[id] = c; } catch (e) {} });
-      // explosions and tracers
-      var exT = glowTex([[0, 'rgba(255,255,240,1)'], [0.2, 'rgba(255,210,120,0.9)'], [0.5, 'rgba(255,110,30,0.45)'], [1, 'rgba(120,20,0,0)']]);
-      var boom = [];
-      for (i = 0; i < 6; i++) {
-        var core = new THREE.Sprite(new THREE.SpriteMaterial({ map: exT, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        var halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: exT, color: 0xff7a2a, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        var dp = new Float32Array(60 * 3), dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
-        var deb = new THREE.Points(dg, new THREE.PointsMaterial({ map: exT, color: 0xffb860, size: 3.2, sizeAttenuation: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }));
-        var dirs = []; for (var j = 0; j < 60; j++) dirs.push(new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(18 + Math.random() * 46));
-        var L2 = new THREE.PointLight(0xffa050, 0, 160, 2);
-        [core, halo, deb, L2].forEach(function(o) { o.visible = false; S.add(o); });
-        boom.push({ core: core, halo: halo, deb: deb, dirs: dirs, light: L2 });
-      }
-      var trGeo = new THREE.BoxGeometry(0.22, 0.22, 7), tracers = [];
-      for (i = 0; i < 48; i++) { var tm = new THREE.Mesh(trGeo, new THREE.MeshBasicMaterial({ color: 0xffd27a, transparent: true, opacity: 0.95, blending: THREE.AdditiveBlending, depthWrite: false })); tm.visible = false; S.add(tm); tracers.push(tm); }
-      var cam = new THREE.PerspectiveCamera(50, W / H, 0.3, 6000);
-
-      // ── audio: the main theme (its drop lands on the first kill) + a boom per kill
-      var ac = null, dest = null, mus = null, outG = null, NB = null;
-      try {
-        ac = _getAC(); dest = ac.createMediaStreamDestination(); outG = ac.createGain(); outG.gain.value = 0.9;
-        outG.connect(dest); outG.connect(ac.destination);
-        NB = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); var nd = NB.getChannelData(0); for (i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
-      } catch (e) { ac = null; }
-      function boomSfx(big) {
-        if (!ac) return;
-        var t = ac.currentTime, n = ac.createBufferSource(); n.buffer = NB;
-        var f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(big ? 2400 : 1600, t); f.frequency.exponentialRampToValueAtTime(120, t + 1.2);
-        var g = ac.createGain(); g.gain.setValueAtTime(big ? 0.9 : 0.6, t); g.gain.exponentialRampToValueAtTime(0.001, t + 1.4);
-        n.connect(f); f.connect(g); g.connect(outG); n.start(t); n.stop(t + 1.5);
-        var o = ac.createOscillator(), og = ac.createGain(); o.frequency.setValueAtTime(70, t); o.frequency.exponentialRampToValueAtTime(28, t + 0.6);
-        og.gain.setValueAtTime(0.8, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.8); o.connect(og); og.connect(outG); o.start(t); o.stop(t + 0.9);
-      }
-      var firstKC = shots.filter(function(s) { return s.type === 'killcam'; })[0];
-      var DROP = 27.6, musOff = Math.max(0, DROP - (firstKC ? firstKC.start : 6.5));
-
-      var stream = out.captureStream(30), rec = null, chunks = [], mime = '';
-      ['video/mp4;codecs=avc1.42E01F,mp4a.40.2', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm'].some(function(m) { try { if (MediaRecorder.isTypeSupported(m)) { mime = m; return true; } } catch (e) {} return false; });
-      var job = { canvas: out, progress: 0, cancel: function() { job.cancelled = true; } };
-      busy = job;
-      function cleanup() {
-        try { if (mus) mus.stop(); } catch (e) {}
-        try { outG.disconnect(); } catch (e) {}
-        try { R.dispose(); R.forceContextLoss(); } catch (e) {}
-        busy = null;
-      }
-      function begin() {
-        if (dest) dest.stream.getAudioTracks().forEach(function(t) { stream.addTrack(t); });
-        try { rec = new MediaRecorder(stream, { mimeType: mime || undefined, videoBitsPerSecond: mobile ? 4000000 : 8000000, audioBitsPerSecond: 160000 }); }
-        catch (e) { try { rec = new MediaRecorder(stream); } catch (e2) { cleanup(); if (opts.done) opts.done(null); return; } }
-        rec.ondataavailable = function(e) { if (e.data && e.data.size) chunks.push(e.data); };
-        rec.onstop = function() {
-          cleanup();
-          var blob = chunks.length && !job.cancelled ? new Blob(chunks, { type: (rec.mimeType || mime || 'video/webm').split(';')[0] }) : null;
-          if (opts.done) opts.done(blob, P.len);
-        };
-        rec.start(1000);
-        if (mus) { try { mus.start(ac.currentTime + 0.02, musOff); } catch (e) {} }
-        var t0 = performance.now(), lastShot = -1, boomed = {};
-        var P1 = new THREE.Vector3(), Q1 = new THREE.Quaternion(), P2 = new THREE.Vector3(), Q2 = new THREE.Quaternion();
-        var fw = new THREE.Vector3(), up = new THREE.Vector3(), rt = new THREE.Vector3(), tmp = new THREE.Vector3(), look = new THREE.Vector3();
-        function loop() {
-          if (job.cancelled) { try { rec.stop(); } catch (e) { cleanup(); } return; }
-          var real = (performance.now() - t0) / 1000;
-          if (real >= P.len) {
-            if (ac && outG) { try { outG.gain.setTargetAtTime(0, ac.currentTime, 0.3); } catch (e) {} }
-            setTimeout(function() { try { rec.stop(); } catch (e) { cleanup(); } }, 500);
-            return;
-          }
-          job.progress = real / P.len;
-          var si = 0; while (si < shots.length - 1 && real >= shots[si + 1].start) si++;
-          var s = shots[si], local = real - s.start, gt = s.t0 + local * s.rate;
-          if (si !== lastShot) { lastShot = si; if (s.flash) boomSfx(s.kill && s.kill.boss); }
-          // your ship
-          var fr = pPose(gt, P1, Q1);
-          me.position.copy(P1); me.quaternion.copy(Q1).multiply(flip); me.visible = !fr.d;
-          fw.set(0, 0, -1).applyQuaternion(Q1); up.set(0, 1, 0).applyQuaternion(Q1); rt.set(1, 0, 0).applyQuaternion(Q1);
-          // everyone else
-          for (var id in ents) {
-            var en = ents[id];
-            if (ePose(+id, gt, P2, Q2)) { en.visible = true; en.position.copy(P2); en.quaternion.copy(Q2); } else en.visible = false;
-          }
-          // kills in other shots still go bang
-          K.forEach(function(k, ki) { if (gt >= k.t && gt - k.t < 0.15 && !boomed[ki] && s.type !== 'killcam') { boomed[ki] = 1; boomSfx(k.boss); } });
-          // explosions
-          var bi = 0;
-          for (var kk = 0; kk < K.length && bi < boom.length; kk++) {
-            var k = K[kk], age = gt - k.t;
-            if (age < 0 || age > 2.6) continue;
-            var B = boom[bi++], sz = Math.max(1, k.size) * (k.boss ? 3 : 1), fade = Math.pow(1 - age / 2.6, 1.5);
-            B.core.visible = B.halo.visible = B.deb.visible = B.light.visible = true;
-            B.core.position.fromArray(k.p); B.halo.position.fromArray(k.p); B.light.position.fromArray(k.p);
-            var cs = (5 + 34 * Math.sqrt(age)) * sz; B.core.scale.set(cs, cs, 1); B.core.material.opacity = fade;
-            var hs = cs * 1.9; B.halo.scale.set(hs, hs, 1); B.halo.material.opacity = fade * 0.6;
-            B.light.intensity = 8 * Math.max(0, 1 - age * 1.5) * sz;
-            var pa = B.deb.geometry.attributes.position;
-            for (var q = 0; q < B.dirs.length; q++) { var dv = B.dirs[q]; pa.setXYZ(q, k.p[0] + dv.x * age * sz, k.p[1] + dv.y * age * sz, k.p[2] + dv.z * age * sz); }
-            pa.needsUpdate = true; B.deb.material.opacity = fade;
-          }
-          for (; bi < boom.length; bi++) { var Bx = boom[bi]; Bx.core.visible = Bx.halo.visible = Bx.deb.visible = Bx.light.visible = false; }
-          // tracers: your gunfire, flying out from the samples where you fired
-          var ti = 0, i0 = idx(gt - 0.7), i1 = idx(gt);
-          for (var fi = i0; fi <= i1 && ti < tracers.length - 1; fi++) {
-            var smp = F[fi]; if (!smp.f) continue;
-            var ag = gt - smp.t; if (ag < 0 || ag > 0.7) continue;
-            _qa.fromArray(smp.q); tmp.set(0, 0, -1).applyQuaternion(_qa);
-            var rx = new THREE.Vector3(1, 0, 0).applyQuaternion(_qa);
-            for (var side = -1; side <= 1; side += 2) {
-              var tr = tracers[ti++];
-              tr.visible = true; tr.material.color.setHex(smp.c || 0xffd27a); tr.material.opacity = 1 - ag / 0.7;
-              tr.position.set(smp.p[0], smp.p[1], smp.p[2]).addScaledVector(tmp, 6 + 420 * ag).addScaledVector(rx, side * 1.1);
-              tr.quaternion.copy(_qa);
-            }
-          }
-          for (; ti < tracers.length; ti++) tracers[ti].visible = false;
-          // ── camera ──
-          cam.up.set(0, 1, 0).applyQuaternion(Q1); cam.fov = 50;
-          var vic = s.kill && !s.kill.none ? s.kill : null, u01 = local / s.real;
-          if (s.type === 'chase') {
-            pPose(gt - 0.22, tmp, _qb);
-            var f2 = new THREE.Vector3(0, 0, -1).applyQuaternion(_qb), u2 = new THREE.Vector3(0, 1, 0).applyQuaternion(_qb);
-            cam.position.copy(tmp).addScaledVector(f2, -13).addScaledVector(u2, 3.6);
-            look.copy(P1).addScaledVector(fw, 22); cam.fov = 58;
-          } else if (s.type === 'flyby') {
-            if (!s._fix) { pPose(s.t0 + s.dur * 0.6, tmp, _qb); var f3 = new THREE.Vector3(0, 0, -1).applyQuaternion(_qb), r3 = new THREE.Vector3(1, 0, 0).applyQuaternion(_qb), u3 = new THREE.Vector3(0, 1, 0).applyQuaternion(_qb);
-              s._fix = tmp.clone().addScaledVector(r3, 9).addScaledVector(u3, 2.5).addScaledVector(f3, 6); s._up = u3.clone(); }
-            cam.position.copy(s._fix); cam.up.copy(s._up); look.copy(P1); cam.fov = 42;
-          } else if (s.type === 'side') {
-            cam.position.copy(P1).addScaledVector(rt, 26).addScaledVector(up, 3).addScaledVector(fw, -3 + 6 * u01);
-            look.copy(P1).addScaledVector(fw, 4); cam.fov = 26;
-          } else if (s.type === 'low') {
-            cam.position.copy(P1).addScaledVector(fw, -7).addScaledVector(up, -4.5).addScaledVector(rt, 3.5);
-            look.copy(P1).addScaledVector(fw, 30);
-            cam.up.applyAxisAngle(fw, 0.22); cam.fov = 62;
-          } else if (s.type === 'victim' && vic && ePose(vic.id, gt, P2, Q2)) {
-            tmp.copy(P1).sub(P2).normalize();
-            cam.position.copy(P2).addScaledVector(tmp, -12).addScaledVector(up, 3.5);
-            look.copy(P1); cam.fov = 38;
-          } else if (s.type === 'killcam' && vic) {
-            var cx0 = new THREE.Vector3().fromArray(vic.p), a = 0.9 + u01 * 1.1, rr = 30 * Math.max(1, vic.size) * (vic.boss ? 2.5 : 1);
-            tmp.copy(rt).multiplyScalar(Math.cos(a) * rr).addScaledVector(fw, Math.sin(a) * rr).addScaledVector(up, rr * 0.28);
-            cam.position.copy(cx0).add(tmp); look.copy(cx0); cam.fov = 46;
-          } else if (s.type === 'hero') {
-            var ah = 2.4 + u01 * 0.9;
-            cam.position.copy(P1).addScaledVector(rt, Math.cos(ah) * 15).addScaledVector(fw, Math.sin(ah) * 15).addScaledVector(up, 3 - u01 * 2);
-            look.copy(P1); cam.fov = 40 - u01 * 8;
-          } else {                                       // orbit
-            var ao = -0.6 + u01 * 1.6;
-            cam.position.copy(P1).addScaledVector(rt, Math.cos(ao) * 18).addScaledVector(fw, Math.sin(ao) * 18).addScaledVector(up, 5);
-            look.copy(P1); cam.fov = 48;
-          }
-          cam.updateProjectionMatrix(); cam.lookAt(look);
-          sky.position.copy(cam.position);
-          R.render(S, cam);
-          // ── grade + overlays ──
-          ox.drawImage(glc, 0, 0, W, H);
-          var vg = ox.createRadialGradient(W / 2, H / 2, H * 0.35, W / 2, H / 2, H * 0.95);
-          vg.addColorStop(0, 'rgba(0,0,0,0)'); vg.addColorStop(1, 'rgba(0,0,0,0.55)'); ox.fillStyle = vg; ox.fillRect(0, 0, W, H);
-          var bar = Math.round(H * 0.1);
-          ox.fillStyle = '#000'; ox.fillRect(0, 0, W, bar); ox.fillRect(0, H - bar, W, bar);
-          if (local < 0.14) { ox.fillStyle = 'rgba(0,0,0,' + (1 - local / 0.14) + ')'; ox.fillRect(0, 0, W, H); }
-          if (s.flash && local < 0.35) { ox.fillStyle = 'rgba(255,240,220,' + (0.8 * (1 - local / 0.35)) + ')'; ox.fillRect(0, 0, W, H); }
-          ox.textAlign = 'center'; ox.textBaseline = 'middle';
-          if (s.title) {
-            var ta = Math.min(1, local / 1.2) * Math.min(1, (s.real - local) / 0.8);
-            ox.globalAlpha = Math.max(0, ta);
-            ox.fillStyle = '#ffffff'; ox.font = '900 ' + Math.round(H * 0.12) + 'px "Barlow Condensed", sans-serif';
-            ox.fillText('AEGIS OPS', W / 2, H * 0.44);
-            ox.fillStyle = '#ffd27a'; ox.font = '700 ' + Math.round(H * 0.05) + 'px "Barlow Condensed", sans-serif';
-            ox.fillText(': 3169  ·  ' + modeName(), W / 2, H * 0.56);
-            ox.globalAlpha = 1;
-          }
-          if (s.caption && local > 0.2) {
-            var ca = Math.min(1, (local - 0.2) / 0.3) * Math.min(1, (s.real - local) / 0.5), sc = 1 + 0.08 * (1 - Math.min(1, (local - 0.2) / 0.4));
-            ox.globalAlpha = Math.max(0, ca);
-            ox.font = 'italic 900 ' + Math.round(H * 0.085 * sc) + 'px "Barlow Condensed", sans-serif';
-            ox.fillStyle = 'rgba(0,0,0,0.5)'; ox.fillText(s.caption, W / 2 + 3, H * 0.76 + 3);
-            ox.fillStyle = s.caption === 'BOSS DOWN' ? '#ff5a3a' : '#ffffff'; ox.fillText(s.caption, W / 2, H * 0.76);
-            ox.globalAlpha = 1;
-          }
-          if (s.end) {
-            var ea = Math.min(1, local / 1.2);
-            ox.fillStyle = 'rgba(0,0,0,' + (0.45 * ea) + ')'; ox.fillRect(0, 0, W, H);
-            ox.globalAlpha = ea;
-            ox.fillStyle = '#ffffff'; ox.font = '900 ' + Math.round(H * 0.1) + 'px "Barlow Condensed", sans-serif';
-            ox.fillText('AEGIS OPS: 3169', W / 2, H * 0.45);
-            ox.fillStyle = '#9fe8ff'; ox.font = '700 ' + Math.round(H * 0.045) + 'px "Barlow Condensed", sans-serif';
-            ox.fillText(info.kills + ' KILL' + (info.kills === 1 ? '' : 'S') + '  ·  ' + modeName(), W / 2, H * 0.56);
-            ox.globalAlpha = 1;
-          }
-          ox.textAlign = 'right'; ox.textBaseline = 'alphabetic';
-          ox.fillStyle = 'rgba(255,255,255,0.5)'; ox.font = '600 ' + Math.round(H * 0.026) + 'px "Barlow Condensed", sans-serif';
-          ox.fillText('AEGIS OPS: 3169', W - H * 0.03, H - bar - H * 0.02);
-          requestAnimationFrame(loop);
-        }
-        requestAnimationFrame(loop);
-      }
-      // load the theme first, then roll
-      if (ac && typeof fetch === 'function') {
-        var gave = false, go = function() { if (gave) return; gave = true; begin(); };
-        setTimeout(go, 6000);                       // never wait forever on the music
-        fetch('music/aegis-ops-theme.m4a').then(function(r) { if (!r.ok) throw 0; return r.arrayBuffer(); })
-          .then(function(b) { return new Promise(function(res, rej) { ac.decodeAudioData(b, res, rej); }); })
-          .then(function(buf) { if (gave) return; mus = ac.createBufferSource(); mus.buffer = buf; var mg = ac.createGain(); mg.gain.value = 0.8; mus.connect(mg); mg.connect(outG); go(); })
-          .catch(go);
-      } else begin();
-      return job;
-    }
-    function modeName() {
-      var m = info && info.mode;
-      return m === 'campaign' ? 'CAMPAIGN · LEVEL ' + info.lvl : m === 'team' ? '5V5 TEAM BATTLE' : m === 'explore' ? 'EXPLORATION' : m === 'training' ? 'TRAINING' : m === 'race' ? 'RACE' : String(m || 'MATCH').toUpperCase();
-    }
-    return { reset: reset, step: step, kill: kill, shot: shot, available: available, make: make, busy: function() { return busy; },
-             state: function() { return { frames: F.length, kills: K.length, ents: Object.keys(tmpl).length, t: +T.toFixed(1) }; },
-             plan: function() { return available() ? plan() : null; } };
-  }());
 
   Array.prototype.forEach.call(document.querySelectorAll('.replay-tog'), function(cb) {
     cb.checked = _replay.enabled();
@@ -14794,7 +14331,6 @@
   function _frame(dt) {
     dt = _juice.scale(dt);                 // hit-stop: a beat of slow time when something blows up
     _replay.tick();
-    if (_replay.isRec()) _trailer.step(dt);
     _pad.poll(dt);
     _tickFlashes(dt);
     _shFlashTick(dt);
@@ -21368,9 +20904,6 @@
     shootMe: function(i) { var e = enemies[i || 0]; if (!e) return false; var f = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion); e.position.copy(camera.position).addScaledVector(f, 30); fireEnemyBullet(e, 99999, 30, 0xff3300, 0, camera.position.clone()); return true; },
     dieTo: function(i, kind) { var e = enemies[i || 0]; _killCam.hit(e, kind || 'gun'); hp = 0; startPlayerRespawn(); return !!e; },
     replay: function() { return _replay.state(); },
-    trailer: function() { return { tl: _trailer.state(), rp: _replay.trailerState(), plan: (function() { var p = _trailer.plan(); return p && { len: +p.len.toFixed(1), shots: p.shots.map(function(s) { return s.type + (s.caption ? ':' + s.caption : ''); }) }; }()) }; },
-    makeTrailer: function() { _replay.makeTrailer(); },
-    hudSnap: function() { return _replay.hudSnap(); },
     juice: function() { return _juice.state(); },
     trStart: function(i) { _trIdx = i; _trUnitOpen = TR_LESSONS[i].u; startTrainingLesson(); },
     trExit: function() { document.getElementById('training-result').style.display = 'none'; _exitTrainingLesson(); },
