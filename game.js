@@ -19410,7 +19410,9 @@
       right.set(1, 0, 0).applyQuaternion(camera.quaternion);
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
-      ctx.shadowColor = 'rgba(93,255,156,0.6)'; ctx.shadowBlur = hasTouchScreen ? 0 : 6;
+      // No canvas shadowBlur: blurring every line and label each frame at Retina
+      // size held 5v5 at ~45 fps. The glow is one CSS drop-shadow on the layer.
+      ctx.shadowBlur = 0;
       if (document.body.classList.contains('hud-basic')) { drawBasic(s, cx, cy); ctx.shadowBlur = 0; return; }
 
       // ── Pitch ladder + horizon, rotated by bank ─────────────────────────

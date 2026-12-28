@@ -530,6 +530,7 @@
 
     /* ── Crosshair ── */
     #jet-hud { position:fixed; inset:0; width:100%; height:100%; pointer-events:none; z-index:19; display:none; }
+    body:not(.touch) #jet-hud { filter: drop-shadow(0 0 2px rgba(93,255,156,0.55)); }
     /* the canvas HUD draws the gun cross + heat arc now */
     #crosshair { visibility:hidden; }
     #crosshair { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); width:44px; height:44px; pointer-events:none; z-index:25; display:none; overflow:visible; }
