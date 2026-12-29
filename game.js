@@ -18206,10 +18206,11 @@
       _sfxLevelComplete();
       msg('LVL ' + d.lvl + ' — ' + tier + (d.freed ? ' FREED  ·  ' + d.freed.n + (d.freed.home ? ' GOES HOME' : ' FLIES WITH YOU') : ' DOWN  ·  +\ue001 ' + bonus.toLocaleString()), 'kill');
       allies.forEach(function(a) { if (a.userData.wing) a.userData.hp = Math.min(a.userData.maxHp, a.userData.hp + a.userData.maxHp * 0.25); });   // the wing patches up too
-      // A field patch after each win; the real repair is at the checkpoint
+      // No free repairs: you carry your damage into the next hunt until you dock
+      // (max hull grows a little each level, so it's the percentage that carries over)
       var frac = hp / maxHp;
       campaignLevel = nextLvl();
-      maxHp = _modeMaxHp(); hp = Math.min(maxHp, Math.round(maxHp * Math.min(1, frac + 0.25)));
+      maxHp = _modeMaxHp(); hp = maxHp * Math.min(1, frac);
       refreshHUD();
       if (st.navSel === d.h.key) st.navSel = null;
       var left = huntersLeft();
