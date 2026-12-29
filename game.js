@@ -84,6 +84,10 @@
       desc:'Sows a trail of proximity mines. Make them chase you.' },
     { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', output:0.92, ability:'magnetar',
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
+    { id:'mender',   name:'MENDER',   cost:6000,  rarity:'common',    output:1.05, ability:'repair',
+      desc:'A salvaged repair rig. Slower to recharge than a Warden, but the guns run cooler.' },
+    { id:'comet',    name:'COMET',    cost:10000, rarity:'rare',      output:0.95, ability:'afterburner',
+      desc:'An oversized burst thruster on a lean reactor. The afterburner comes back fast.' },
     { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse, reactor overdrive and an orbital strike in one.' },
   ];
@@ -94,6 +98,10 @@
       desc:'The reference spaceframe. Nothing to prove.' },
     { id:'skiff',     name:'SKIFF',     cost:8000,  rarity:'common',    hp:128, mass:0.84,
       desc:'Stripped to the spars. Quick and nimble, folds under fire.' },
+    { id:'scrapper',  name:'SCRAPPER',  cost:7000,  rarity:'common',    hp:184, mass:1.07,
+      desc:'Welded-on scrap plate. A little tougher than standard, a little slower.' },
+    { id:'ridgeback', name:'RIDGEBACK', cost:11000, rarity:'rare',      hp:150, mass:0.90,
+      desc:'A ribbed racing spine. Light and quick, with just enough armour.' },
     { id:'composite', name:'COMPOSITE', cost:12000, rarity:'rare',      hp:158, mass:0.92,
       desc:'Carbon-lattice frame. Almost as tough as standard, noticeably lighter.' },
     { id:'armoured',  name:'ARMOURED',  cost:14000, rarity:'rare',      hp:198, mass:1.12,
@@ -110,6 +118,10 @@
       desc:'Simple and reliable.' },
     { id:'kestrel', name:'KESTREL', cost:9000,  rarity:'common',    hp:42, agility:1.10,
       desc:'Swept wings that bite harder in a turn.' },
+    { id:'finch',   name:'FINCH',   cost:7000,  rarity:'common',    hp:66, agility:0.95,
+      desc:'Short, thick training wings. Forgiving and hard to shoot off.' },
+    { id:'harrier', name:'HARRIER', cost:12000, rarity:'rare',      hp:48, agility:1.14,
+      desc:'Cropped deltas built for snap turns.' },
     { id:'hydra',   name:'HYDRA',   cost:14000, rarity:'rare',      hp:28, agility:1.22,
       desc:'Three-fin layout. Extremely agile, thin armour.' },
     { id:'lancer',  name:'LANCER',  cost:15000, rarity:'rare',      hp:80, agility:0.92,
@@ -129,6 +141,10 @@
       desc:'A plain sensor cone. Does the job.' },
     { id:'spire',    name:'SPIRE',    cost:8000,  rarity:'common',    hp:10, agility:1.08, ram:1.15,
       desc:'Long and needle-thin. Cuts into turns, crumples in a crash.' },
+    { id:'blunt',    name:'BLUNT',    cost:6000,  rarity:'common',    hp:28, agility:0.96, ram:0.80,
+      desc:'A stubby armoured cap. Slow to point, shrugs off scrapes.' },
+    { id:'raptor',   name:'RAPTOR',   cost:11000, rarity:'rare',      hp:16, agility:1.10, ram:1.00,
+      desc:'A hooked beak of a nose that whips the ship round.' },
     { id:'shark',    name:'SHARK',    cost:12000, rarity:'rare',      hp:26, agility:1.05, ram:0.85,
       desc:'A flattened wedge that bites the air. Quick and fairly tough.' },
     { id:'radome',   name:'RADOME',   cost:13000, rarity:'rare',      hp:34, agility:1.02, ram:0.75,
@@ -149,6 +165,10 @@
       desc:'Standard main drive and lift jets. No surprises.' },
     { id:'scout',  name:'SCOUT',  cost:8000,  rarity:'common', hp:24, speed:1.22, heave:0.90, evade:0.10,
       desc:'Fast and twitchy. Shots slip past you more often.' },
+    { id:'tug',    name:'TUG',    cost:6000,  rarity:'common', hp:66, speed:0.94, heave:1.12, evade:0.03,
+      desc:'A heavy-lift work drive. Climbs well, a bit slow on the straight.' },
+    { id:'ramjet', name:'RAMJET', cost:12000, rarity:'rare',   hp:38, speed:1.15, heave:0.95, evade:0.07,
+      desc:'One big intake drive. Very fast in a straight line.' },
     { id:'titan',  name:'TITAN',  cost:11000, rarity:'rare',   hp:86, speed:0.85, heave:0.85, evade:0.00,
       desc:'Armoured drive block. Slow, but it soaks hits.' },
     { id:'vector', name:'VECTOR', cost:13000, rarity:'rare',   hp:30, speed:1.08, heave:1.50, evade:0.08,
@@ -170,6 +190,15 @@
     { id:'needle',  name:'NEEDLE',   size:'L', cost:4500,  rarity:'common',
       desc:'Single high-velocity dart. Rewards precise aim.',
       wep:{ style:'precision',    rate:0.10,  dmg:21,  spd:185, col:0x44ffcc, heat:4.1 } },
+    { id:'flint',   name:'FLINT',  size:'L', cost:3500,  rarity:'common',
+      desc:'Cheap twin cannons with hardened tips. Now and then a shot lands critical.',
+      wep:{ style:'cannon-twin',  rate:0.12,  dmg:12,  spd:128, col:0xffaa33, heat:4.9, crit:10 } },
+    { id:'sleet',   name:'SLEET',  size:'L', cost:5500,  rarity:'common',
+      desc:'Light frost darts. Each hit slows the target a little.',
+      wep:{ style:'precision',    rate:0.11,  dmg:16,  spd:165, col:0xbfe8ff, heat:3.6, slow:0.75 } },
+    { id:'ember',   name:'EMBER',  size:'L', cost:6500,  rarity:'rare',
+      desc:'Incendiary twin bolts. Targets keep burning for 3 seconds.',
+      wep:{ style:'cannon-twin',  rate:0.13,  dmg:10,  spd:125, col:0xff6622, heat:4.4, burn:0.8 } },
     { id:'hyper',   name:'HYPERBOLT',   size:'L', cost:5000,  rarity:'rare',
       desc:'Hypervelocity twin streaks. Easy to lead targets.',
       wep:{ style:'hyper-twin',   rate:0.12,  dmg:12,  spd:170, col:0xffff00, heat:4.7 } },
@@ -201,6 +230,15 @@
     { id:'brawler', name:'BRAWLER', size:'M', cost:8000,  rarity:'common',
       desc:'Four heavy slugs in quick succession.',
       wep:{ style:'burst-4',      rate:0.22,  dmg:18,  spd:110, col:0xff4400, heat:14.1 } },
+    { id:'scatter', name:'SCATTERGUN', size:'M', cost:7000,  rarity:'common',
+      desc:'A stubby four-barrel fan. Easy hits up close.',
+      wep:{ style:'quad-fan',     rate:0.16,  dmg:12,  spd:118, col:0xffbb44, heat:9.4 } },
+    { id:'ripper',  name:'RIPPER',  size:'M', cost:10500, rarity:'rare',
+      desc:'Twin tungsten slugs that punch through one ship into the next.',
+      wep:{ style:'pierce-twin',  rate:0.17,  dmg:19,  spd:150, col:0xccff66, heat:7.6 } },
+    { id:'shrapnel', name:'SHRAPNEL', size:'M', cost:11500, rarity:'rare',
+      desc:'Five-way spread whose fragments ricochet once off a hull.',
+      wep:{ style:'spread-5',     rate:0.19,  dmg:11,  spd:112, col:0xff9966, heat:14, bounce:1 } },
     { id:'quadfan', name:'QUADFAN',      size:'M', cost:9000,  rarity:'rare',
       desc:'Four bolts in a fan. Forgiving against fast targets.',
       wep:{ style:'quad-fan',     rate:0.14,  dmg:11.5,spd:125, col:0xff8800, heat:9.0 } },
@@ -247,6 +285,12 @@
       desc:'A fan of lightning bolts that each jump to two more enemies.',
       wep:{ style:'quad-fan',     rate:0.18,  dmg:10,  spd:130, col:0x66ccff, heat:10.6, chain:2 } },
     // ── Heavy ─────────────────────────────────────────────────────────────
+    { id:'mortar',  name:'MORTAR',  size:'H', cost:14000, rarity:'common',
+      desc:'Two lobbed explosive shells. Cheap, heavy and splashy.',
+      wep:{ style:'plasma-heavy', rate:0.20,  dmg:30,  spd:90,  col:0xffaa22, heat:11.8, area:3 } },
+    { id:'harpoon', name:'HARPOON', size:'H', cost:19000, rarity:'rare',
+      desc:'A heavy rail slug that pierces everything in line. Slow to cycle.',
+      wep:{ style:'railgun-heavy',rate:0.70,  dmg:160, spd:420, col:0xddeeff, heat:40 } },
     { id:'titanplasma', name:'BEHEMOTH', size:'H', cost:18000, rarity:'rare',
       desc:'Dual heavy plasma orbs with a wide splash.',
       wep:{ style:'plasma-heavy', rate:0.16,  dmg:33,  spd:95,  col:0xff3300, heat:12.9, area:3.5 } },
@@ -314,6 +358,9 @@
     { id:'dart',   name:'DART',     cost:6000,  rarity:'common',
       desc:'A light, very fast missile that turns tight. Hard to shake off, small warhead, quick reload.',
       msl:{ count:1, ammo:40, reload:2.2, frac:0.22, bossFrac:0.010, spdMax:135, accel:95, turn:3.1, col:0x9ff0ff, scale:1.4 } },
+    { id:'stinger', name:'STINGER', cost:9000, rarity:'rare',
+      desc:'Fires a homing pair with every pull. Light warheads, plenty of them.',
+      msl:{ count:2, ammo:34, reload:3.4, frac:0.19, bossFrac:0.008, spdMax:105, accel:70, turn:2.4, col:0xffee66, scale:1.5 } },
     { id:'hammer', name:'HAMMER',   cost:10000, rarity:'rare', mass:0.04,
       desc:'A heavy warhead that splashes everything near the target. Slow, turns wide, long reload.',
       msl:{ count:1, ammo:16, reload:5.0, frac:0.55, bossFrac:0.024, spdMax:78,  accel:42, turn:1.5, area:22, col:0xffaa44, scale:2.4 } },
@@ -624,10 +671,10 @@
   //   ranked   - parts at rank 2 or higher (rank-ups cost Artifacts, from exploration)
   //   campaign - best campaign level cleared
   var HANGAR_TIERS = [
-    { n: 1, name: 'ROOKIE',  rarity: 'common',    req: {} },
-    { n: 2, name: 'PILOT',   rarity: 'rare',      req: { weapons: 3, upgrades: 8, campaign: 5 } },
-    { n: 3, name: 'VETERAN', rarity: 'epic',      req: { weapons: 7, upgrades: 25, ranked: 1, campaign: 25 } },
-    { n: 4, name: 'ACE',     rarity: 'legendary', req: { weapons: 14, parts: 30, upgrades: 60, ranked: 3, campaign: 60 } }
+    { n: 1, name: 'SCRAP',   rarity: 'common',    req: {} },
+    { n: 2, name: 'SALVAGE', rarity: 'rare',      req: { weapons: 2, upgrades: 5, campaign: 3 } },
+    { n: 3, name: 'PRO',     rarity: 'epic',      req: { weapons: 5, upgrades: 18, ranked: 1, campaign: 15 } },
+    { n: 4, name: 'ELITE',   rarity: 'legendary', req: { weapons: 10, parts: 24, upgrades: 45, ranked: 2, campaign: 40 } }
   ];
   var TIER_OF_RARITY = { common: 1, rare: 2, epic: 3, legendary: 4, exotic: 1 };
   function tierStats(owned, campaignBest) {
@@ -7502,6 +7549,8 @@
     martyr:     { len: 4.6, w: 0.66, h: 0.6,  plates: true,  trim: 0xff2244, vents: 0xff0022, dark: true },
     wake:       { len: 4.3, w: 0.62, h: 0.55, plates: false, trim: 0xff5533 },
     magnetar:   { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0x66e0ff, coils: true },
+    mender:     { len: 4.2, w: 0.64, h: 0.58, plates: true,  trim: 0x88ff99 },
+    comet:      { len: 4.5, w: 0.58, h: 0.52, plates: false, trim: 0xffaa44, vents: 0xff7722 },
     herald:     { len: 4.7, w: 0.66, h: 0.6,  plates: true,  trim: 0xff3344, vents: 0xffaa55 },
   };
   // Hull -> fuselage armour detail
@@ -7509,6 +7558,8 @@
     frame:     {},
     skiff:     { skiff: true },
     composite: { ribs: true },
+    scrapper:  { plates: true, belly: true },
+    ridgeback: { ribs: true, skiff: true },
     armoured:  { plates: true },
     phantom:   { dark: true, ribs: true },
     bulwark:   { plates: true, belly: true },
@@ -7518,6 +7569,8 @@
     ion:    { n: 2, r: 0.26, len: 1.4, col: 0x55aaff },
     scout:  { n: 1, r: 0.42, len: 1.8, col: 0x88f0ff },
     titan:  { n: 4, r: 0.2,  len: 1.2, col: 0xff8844 },
+    tug:    { n: 4, r: 0.24, len: 1.0, col: 0xffcc66 },
+    ramjet: { n: 1, r: 0.38, len: 2.1, col: 0xff6644, rings: true },
     vector: { n: 2, r: 0.24, len: 1.5, col: 0x66ffcc, vanes: true },
     pulse:  { n: 2, r: 0.3,  len: 1.3, col: 0xc488ff, rings: true },
   };
@@ -8425,6 +8478,8 @@
     nosecone: { len: 0.5,  tip: 0.3,  c: 0.35, cap: 'cone' },
     spire:    { len: 0.66, tip: 0.14, c: 0.4,  cap: 'probe' },
     shark:    { len: 0.5,  tip: 0.22, c: 0.25, sy: 0.72, sx: 1.08, cap: 'cone', gills: true },
+    blunt:    { len: 0.34, tip: 0.56, c: 0.3,  cap: 'dome' },
+    raptor:   { len: 0.6,  tip: 0.16, c: 0.3,  sy: 0.8, cap: 'probe', gills: true },
     radome:   { len: 0.42, tip: 0.5,  c: 0.45, cap: 'dome' },
     ram:      { len: 0.36, tip: 0.62, c: 0.2,  cap: 'block', plates: true },
     canard:   { len: 0.56, tip: 0.26, c: 0.35, cap: 'cone', canards: true },
@@ -8514,6 +8569,8 @@
       case 'warlord':  [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.04, 'delta', span * 1.1, 2.0); }); break;
       case 'bastion':  [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.0, 'wing', span * 0.9, 1.9, dark); }); break;
       case 'lancer':   [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.12, 'wing', span * 0.7, 1.3); }); break;
+      case 'finch':    [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.05, 'wing', span * 0.8, 1.8); }); break;
+      case 'harrier':  [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.08, 'delta', span * 0.9, 1.6); }); break;
       case 'hydra':
         [-1, 1].forEach(function(s) { wingPanel(s, 0, 0.08, 'wing', span, 1.5); });
         _part(G.wing(), hull, 0, -H * 0.4, -L * 0.05, 0, 0, -Math.PI / 2, 1.1, 1, 1.3, g);   // ventral fin
