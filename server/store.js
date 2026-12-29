@@ -25,10 +25,14 @@ function createStore(opts) {
 
 // Common change tracking: remembers what was last written per field and only
 // sends fields whose JSON changed (plus deletions), debounced.
+// Finding the changes means serialising every record, so it is done in slices of
+// a few ms with the event loop free in between: with 10,000 accounts one pass
+// would otherwise freeze every running match for ~60 ms.
+const SLICE_MS = 4;
 function tracker(writeChanges) {
-  const tracked = {};    // name -> { obj, snap: {field: json}, timer }
+  const tracked = {};    // name -> { obj, snap: {field: json}, timer, busy: Promise }
   function track(name, obj, initialSnap) {
-    tracked[name] = { obj: obj, snap: initialSnap || {}, timer: null };
+    tracked[name] = { obj: obj, snap: initialSnap || {}, timer: null, busy: Promise.resolve() };
     return function save() {
       const t = tracked[name];
       if (t.timer) return;
@@ -36,12 +40,25 @@ function tracker(writeChanges) {
       if (t.timer.unref) t.timer.unref();
     };
   }
-  async function flush(name) {
-    const t = tracked[name], sets = {}, dels = [];
-    Object.keys(t.obj).forEach(function (k) {
+  // One flush at a time per collection, so an older value can never land after a newer one
+  function flush(name) {
+    const t = tracked[name];
+    t.busy = t.busy.then(function () { return flushNow(name, t); });
+    return t.busy;
+  }
+  async function flushNow(name, t) {
+    const sets = {}, dels = [], keys = Object.keys(t.obj);
+    let until = performance.now() + SLICE_MS;
+    for (let i = 0; i < keys.length; i++) {
+      const k = keys[i];
+      if (!(k in t.obj)) continue;                               // deleted while we were yielding
       const j = JSON.stringify(t.obj[k]);
       if (t.snap[k] !== j) sets[k] = j;
-    });
+      if ((i & 15) === 15 && performance.now() > until) {
+        await new Promise(setImmediate);
+        until = performance.now() + SLICE_MS;
+      }
+    }
     Object.keys(t.snap).forEach(function (k) { if (!(k in t.obj)) dels.push(k); });
     if (!Object.keys(sets).length && !dels.length) return;
     try {

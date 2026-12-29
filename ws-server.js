@@ -3,6 +3,7 @@ const http   = require('http');
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
+const net    = require('net');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
@@ -756,8 +757,20 @@ async function adminApi(req, res, url) {
 }
 
 // ── HTTP + WS server ──────────────────────────────────────────
+// The address rate limits are counted against. It must be one the client can't choose.
+const CLIENT_IP_HEADER = String(process.env.CLIENT_IP_HEADER || (process.env.RENDER === 'true' ? 'cf-connecting-ip' : '')).toLowerCase();
+const PRIVATE_IP = /^(::ffff:)?(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^(::1$|f[cd]|fe80:)/i;
 function clientIp(req) {
-  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  if (TRUST_PROXY) {
+    // Render's edge sets this one itself (and refuses requests that bring their own)
+    const edge = CLIENT_IP_HEADER && String(req.headers[CLIENT_IP_HEADER] || '').trim();
+    if (edge && net.isIP(edge)) return edge;
+    // Proxies append to X-Forwarded-For, so only its right-hand end can be trusted:
+    // whatever the client sent is on the left. Private hops are the host's own.
+    const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(function (h) { return h.trim(); }).filter(net.isIP);
+    for (let i = hops.length - 1; i >= 0; i--) if (!PRIVATE_IP.test(hops[i])) return hops[i];
+    if (hops.length) return hops[hops.length - 1];
+  }
   return req.socket.remoteAddress || '?';
 }
 

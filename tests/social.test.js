@@ -102,10 +102,10 @@ test('invites: friends who are online and not in a match; accepting pairs them u
 const os = require('node:os'), fs = require('node:fs'), path = require('node:path'), net = require('node:net');
 const { spawn } = require('node:child_process');
 
-async function withServer(fn) {
+async function withServer(fn, extraEnv) {
   const port = await new Promise(function (r) { const s = net.createServer().listen(0, function () { const p = s.address().port; s.close(function () { r(p); }); }); });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-test-'));
-  const env = Object.assign({}, process.env, { PORT: String(port), DATA_DIR: dir, KEEP_AWAKE: '0' });
+  const env = Object.assign({}, process.env, { PORT: String(port), DATA_DIR: dir, KEEP_AWAKE: '0' }, extraEnv || {});
   delete env.UPSTASH_REDIS_REST_URL; delete env.UPSTASH_REDIS_REST_TOKEN;
   const proc = spawn(process.execPath, [path.join(__dirname, '..', 'ws-server.js')], { env: env, stdio: ['ignore', 'pipe', 'inherit'] });
   const socks = [];
@@ -130,7 +130,7 @@ async function withServer(fn) {
   };
   try {
     await new Promise(function (r, x) { proc.stdout.once('data', r); proc.once('exit', function () { x(new Error('server exited')); }); });
-    await fn(pilot);
+    await fn(pilot, port);
   } finally {
     socks.forEach(function (s) { s.close(); });
     const gone = new Promise(function (r) { proc.once('exit', r); });
@@ -160,4 +160,22 @@ test('server: leaving a 5v5 lobby frees the slot', async function () {
     assert.deepEqual(lobby.players.map(function (p) { return p.name; }), ['alpha', 'carol']);
     assert.equal(lobby.yourSlot, 1);
   });
+});
+
+// Ten wrong tries from one address, then it is locked out: a made-up address
+// in a header must not count as a new one
+async function lockedOutAfterTen(port, headersFor) {
+  const codes = [];
+  for (let i = 0; i < 11; i++) codes.push((await fetch('http://127.0.0.1:' + port + '/__admin/players', { headers: headersFor(i) })).status);
+  return codes[9] === 404 && codes[10] === 429;
+}
+test('server: a spoofed X-Forwarded-For does not reset the login limits', async function () {
+  await withServer(async function (pilot, port) {
+    assert.ok(await lockedOutAfterTen(port, function (i) { return { 'x-forwarded-for': '9.9.9.' + i + ', 81.2.3.4, 10.0.0.7' }; }), 'proxy appends the real address on the right');
+    assert.ok(!await lockedOutAfterTen(port, function (i) { return { 'x-forwarded-for': '9.9.9.9, 81.2.4.' + i + ', 10.0.0.7' }; }), 'different players keep their own limit');
+  }, { TRUST_PROXY: '1', RENDER: '' });
+  await withServer(async function (pilot, port) {
+    assert.ok(await lockedOutAfterTen(port, function (i) { return { 'cf-connecting-ip': '81.2.3.4', 'x-forwarded-for': '9.9.9.' + i + ', 172.71.1.' + i }; }), "Render's edge header wins");
+    assert.ok(!await lockedOutAfterTen(port, function (i) { return { 'cf-connecting-ip': '81.2.4.' + i, 'x-forwarded-for': '81.2.4.' + i + ', 172.71.1.1' }; }));
+  }, { RENDER: 'true', TRUST_PROXY: '1' });
 });
