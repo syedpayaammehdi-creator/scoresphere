@@ -38,6 +38,10 @@
   var CORES = [
     { id:'vanguard', name:'VANGUARD', cost:0,     rarity:'common',    output:1.10, ability:'aegis',
       desc:'Projects a hard-light shield on demand.' },
+    { id:'courier',  name:'COURIER',  cost:6500,  rarity:'common',    output:1.10, ability:'refuel',
+      desc:'Mail-run reactor with a reserve boost tank. For pilots who burn it all in the chase.' },
+    { id:'quartermaster', name:'QUARTERMASTER', cost:7500, rarity:'common', output:1.05, ability:'restock',
+      desc:'Freighter reactor wired to an onboard ammo loader. Missiles, whenever you need them.' },
     { id:'spectre',  name:'SPECTRE',  cost:12000, rarity:'rare',      output:1.10, ability:'afterburner',
       desc:'Built around a burst thruster. Hard to pin down.' },
     { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'repair',
@@ -374,6 +378,8 @@
 
   var ABILITIES = {
     aegis:       { id:'aegis',       name:'SHIELD', icon:'⬢', cd:17, dur:4, desc:'Take 55% less damage for 4s.' },
+    refuel:      { id:'refuel',      name:'REFUEL', icon:'⛽', cd:20, dur:2, desc:'Fill the boost tank to the top. It burns no fuel for 2s.' },
+    restock:     { id:'restock',     name:'RESTOCK', icon:'⟰', cd:36, dur:0, desc:'Reload every missile and clear 40% of your weapon heat.' },
     afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:10, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
     repair:      { id:'repair',      name:'REPAIR',  icon:'✚', cd:26, dur:3, desc:'Restore 30% hull over 3s.' },
     cryo:        { id:'cryo',        name:'CRYO',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
@@ -1699,7 +1705,7 @@
   var score = 0, kills = 0, wave = 1;
   var chips = 0;
   var artifacts = 0;        // exploration currency: earned by completing puzzles out in the systems
-  var ART_SYM = '❖';
+  var ART_SYM = '❖', CHIP_SYM = '\ue001';     // \ue001 / \ue002: fonts/icons.woff2 (a computer chip with a C, a spray can)
   function _artUi() {
     var t = artifacts.toLocaleString();
     ['home-artifacts', 'hangar-art-val', 'art-val'].forEach(function(id) { var el = document.getElementById(id); if (el) el.textContent = t; });
@@ -1712,7 +1718,7 @@
   // Sprays: the premium-cosmetics currency. Rare on purpose: wins and milestones only.
   var sprays = 0;
   var unlocks = {};         // premium cosmetics owned: SPRAY_COST / LIVERY_BY_KEY keys -> 1
-  var SPR_SYM = '✺';
+  var SPR_SYM = '\ue002';
   var SPR_RANKED = 3, SPR_TEAM = 1, SPR_RACE = 1, SPR_VAULT = 2, SPR_CAMPAIGN = 5;
   function _sprUi() {
     var t = sprays.toLocaleString();
@@ -3329,6 +3335,14 @@
     var fwd = _abV.set(0, 0, -1).applyQuaternion(camera.quaternion);
     if (_WEIRD[id]) { _useWeirdAbility(id, fwd); return; }
     switch (id) {
+      case 'refuel': flight.boostFuel = 1; _pulseFx(camera.position, 8, 0x5fb4e8, 0.4); break;
+      case 'restock': {
+        missileAmmo = _chActive && _chMods.noMissiles ? 0 : MAX_MISSILES; reloadTimer = 0;
+        if (missileAmmo) _acx.restock();
+        heat = Math.max(0, heat - 40); if (overheated && heat <= 60) overheated = false;
+        refreshMissileHUD(); _pulseFx(camera.position, 8, 0xd8b24a, 0.4);
+        break;
+      }
       case 'blink': {
         _pulseFx(camera.position, 8, 0xaa66ff, 0.35);
         var to = camera.position.clone().addScaledVector(fwd, 70);
@@ -3596,7 +3610,7 @@
   // technique and says how to do it on keyboard & mouse, controller and touch.
   // Lessons unlock in order. Progress: `training2` in the save (1 = passed).
   var TR_UNITS = [
-    { name: 'TRAINEE',     icon: 'I',   desc: 'Leading targets, aim drills, ability timing and boost discipline.' },
+    { name: 'TRAINEE',     icon: 'I',   desc: 'Leading targets, aim drills, ability timing, pursuit and boost efficiency.' },
     { name: 'NOVICE',      icon: 'II',  desc: 'YAW, S-ROLL and breaking missile locks.' },
     { name: 'PILOT',       icon: 'III', desc: 'Sharper YAW, S-ROLL and aim, and the manoeuvres and tactics that win fights.' },
     { name: 'ACE',         icon: 'IV',  desc: 'Aim while flying fast and unpredictably. Dodge lasers and bullets.' },
@@ -3627,19 +3641,19 @@
     a('LEAD THE TARGET II',   M, 'cross',   { n: 4, dist: 140, spd: 14 }, 'lead');
     a('LEAD THE TARGET III',  M, 'cross',   { n: 5, dist: 160, spd: 20, time: 60 }, 'lead');
     a('CLIMBERS',             M, 'cross',   { n: 5, dist: 150, spd: 18, vert: true, time: 60 }, 'lead');
-    a('ORBITERS',             M, 'cross',   { n: 6, dist: 170, spd: 24, orbit: true, time: 75 }, 'lead');
+    a('PURSUIT TRAINING',     M, 'chase',   { dur: 10, range: 200, spd: 33, start: 270, weave: 1.7, hold: true, time: 60 }, 'pursuit');
     a('STAY ON TARGET I',     M, 'track',   { hits: 20, acc: 40, dist: 110, spd: 12, time: 60 }, 'track');
     a('STAY ON TARGET II',    M, 'track',   { hits: 30, acc: 45, dist: 130, spd: 18, time: 60 }, 'track');
     a('STAY ON TARGET III',   M, 'track',   { hits: 40, acc: 50, dist: 150, spd: 24, time: 70 }, 'track');
     a('SHIELD TIMING I',      M, 'volley',  { n: 2, gap: 6 }, 'ability');
     a('SHIELD TIMING II',     M, 'volley',  { n: 3, gap: 5.5 }, 'ability');
     a('SHIELD TIMING III',    M, 'volley',  { n: 4, gap: 4.5 }, 'ability');
-    a('BOOST DISCIPLINE I',   M, 'rings',   { n: 4, dist: 150, ang: 20, time: 40, fuel: true }, 'boost');
-    a('BOOST DISCIPLINE II',  M, 'rings',   { n: 5, dist: 220, ang: 15, time: 45, fuel: true }, 'boost');
-    a('BOOST DISCIPLINE III', M, 'rings',   { n: 6, dist: 260, ang: 25, time: 55, fuel: true }, 'boost');
-    a('RUN IT DOWN I',        M, 'chase',   { dur: 15, range: 140, spd: 31, time: 40, fuel: true }, 'chase');
-    a('RUN IT DOWN II',       M, 'chase',   { dur: 25, range: 120, spd: 33, time: 55, fuel: true }, 'chase');
-    a('BURN AND TURN',        M, 'rings',   { n: 6, dist: 200, ang: 35, time: 50, fuel: true }, 'boost');
+    a('BOOST EFFICIENCY I',   M, 'rings',   { n: 4, dist: 150, ang: 20, time: 21 }, 'boost');
+    a('BOOST EFFICIENCY II',  M, 'rings',   { n: 5, dist: 220, ang: 15, time: 40 }, 'boost');
+    a('BOOST EFFICIENCY III', M, 'rings',   { n: 6, dist: 260, ang: 25, time: 53 }, 'boost');
+    a('RUN IT DOWN I',        M, 'chase',   { dur: 15, range: 140, spd: 31, time: 40 }, 'chase');
+    a('RUN IT DOWN II',       M, 'chase',   { dur: 25, range: 120, spd: 33, time: 55 }, 'chase');
+    a('BURN AND TURN',        M, 'rings',   { n: 6, dist: 200, ang: 35, time: 50 }, 'boost');
     a('FIRST DUEL',           P, 'duel',    { n: 1, diff: 0.15, hp: 600 }, 'duel');
     a('HOT GUNS',             P, 'duel',    { n: 2, diff: 0.2, hp: 600, heat: 90 }, 'heat');
     a('LEAD IN A DOGFIGHT',   P, 'duel',    { n: 2, diff: 0.22, hp: 700, acc: 30 }, 'lead');
@@ -3712,8 +3726,8 @@
     a('ENERGY FIGHT',         P, 'duel',    { n: 2, simul: 2, diff: 0.5, minSpd: 26 }, 'energy');
     a('TWO ON YOUR SIX',      P, 'duel',    { n: 2, simul: 2, diff: 0.5, style: 'stalker' }, 'vsStalker');
     a('MIXED THREATS',        P, 'duel',    { n: 3, simul: 2, diff: 0.5, style: ['ace', 'brawler', 'sniper'] }, 'tactics');
-    a('PURSUIT',              M, 'chase',   { dur: 30, range: 100, spd: 36, time: 60, fuel: true }, 'chase');
-    a('BURN CIRCUIT',         M, 'rings',   { n: 8, dist: 150, ang: 50, time: 55, fuel: true }, 'boost');
+    a('PURSUIT',              M, 'chase',   { dur: 30, range: 100, spd: 36, time: 60 }, 'chase');
+    a('BURN CIRCUIT',         M, 'rings',   { n: 8, dist: 150, ang: 50, time: 55 }, 'boost');
     a('THREE\'S A CROWD',     P, 'duel',    { n: 3, simul: 3, diff: 0.48, maxDmg: 0.7 }, 'outnumbered');
     a('CLEAN KILLS',          P, 'duel',    { n: 2, simul: 2, diff: 0.5, acc: 40 }, 'aim');
     a('FULL SPECTRUM',        P, 'duel',    { n: 3, simul: 2, diff: 0.52, msl: 8 }, 'tactics');
@@ -3805,7 +3819,7 @@
     a('FLAWLESS DODGE IV',    M, 'hell',    { turrets: 4, fi: 1.1, spd: 66, dmg: 8, lasers: 2, li: 3.0, dur: 35, hitsOk: 1 }, 'flawDodge');
     a('FLAWLESS MOVES I',     M, 'rings',   { n: 10, dist: 110, ang: 85, time: 55 }, 'flawMove');
     a('FLAWLESS MOVES II',    M, 'rings',   { n: 10, dist: 120, ang: 12, horiz: true, time: 40, r: 6 }, 'flawMove');
-    a('FLAWLESS MOVES III',   M, 'rings',   { n: 10, dist: 200, ang: 40, time: 55, fuel: true }, 'flawMove');
+    a('FLAWLESS MOVES III',   M, 'rings',   { n: 10, dist: 200, ang: 40, time: 55 }, 'flawMove');
     a('UNTOUCHABLE',          P, 'duel',    { n: 1, diff: 0.75, style: 'ace', noDmg: true }, 'flawDodge');
     a('OUTNUMBERED 1v3 I',    P, 'duel',    { n: 3, simul: 3, diff: 0.62 }, 'outnumbered');
     a('OUTNUMBERED 1v3 II',   P, 'duel',    { n: 3, simul: 3, diff: 0.66, kind: 'ace' }, 'outnumbered');
@@ -3845,10 +3859,14 @@
       kbm: 'Watch the countdown. Press [G] about half a second before the volley lands, so the shield is up when the bolts arrive.',
       pad: 'Watch the countdown. Press {X} about half a second before the volley lands, so the shield is up when the bolts arrive.',
       mob: 'Watch the countdown. Tap [ABILITY] about half a second before the volley lands, so the shield is up when the bolts arrive.' },
-    boost: { name: 'BOOST DISCIPLINE', why: 'The afterburner has about 4 seconds of fuel and takes about 8 to refill. Burn in short bursts on the straights and never run the tank dry: an empty tank leaves you slow when you need speed most.',
-      kbm: 'Tap [SHIFT] in 1-second bursts on the straights and let go in the turns (you turn tighter slower). Watch the fuel bar and stop before it empties.',
-      pad: 'Hold {A} in 1-second bursts on the straights and release in the turns. Watch the fuel bar and stop before it empties.',
-      mob: 'Slide the throttle up into [BOOST] in short bursts on the straights, and back down to 100% in the turns. The BOOST zone empties as fuel runs out: drop out before it does.' },
+    boost: { name: 'BOOST EFFICIENCY', why: 'The afterburner has about 4 seconds of fuel and takes about 8 to refill. In a real pursuit the tank usually ends up empty, and that is fine: fuel you never burn is speed you never had. The skill is knowing WHEN to empty it.',
+      kbm: 'Hold [SHIFT] the moment your nose is on the next straight and burn the lot if it is long enough. Let go in the turns: you turn tighter slower, and the tank refills for the next straight.',
+      pad: 'Hold {A} the moment your nose is on the next straight and burn the lot if it is long enough. Release in the turns: you turn tighter slower, and the tank refills for the next straight.',
+      mob: 'Push the throttle past the gap into [BOOST] the moment your nose is on the next straight and burn the lot if it is long enough. Slide back down to 100% for the turns so the tank refills.' },
+    pursuit: { name: 'PURSUIT', why: 'Most fights are won by the pilot who refuses to be shaken off. The enemy flies a little faster than your cruise speed and weaves: close the gap with boost, then hold the range by cutting inside its turns.',
+      kbm: 'Full throttle ([W]) and hold [SHIFT] to close in: empty the tank if you have to. Inside 200 m, point the [MOUSE] at where it is going, not where it is, and boost again when the range creeps up.',
+      pad: 'Hold {RB} for full throttle and {A} to close in: empty the tank if you have to. Inside 200 m, steer {LSTICK} at where it is going, not where it is, and boost again when the range creeps up.',
+      mob: 'Throttle to 100%, then push on into [BOOST] to close in: empty the tank if you have to. Inside 200 m, steer at where it is going, not where it is, and boost again when the range creeps up.' },
     chase: { name: 'THE CHASE', why: 'The drone is a little faster than your cruise speed. Cruise flat out, cut corners on its turns, and spend boost only when it starts to pull away.',
       kbm: 'Full throttle ([W]). Aim inside its turns with the [MOUSE] to cut the corner; tap [SHIFT] when the range starts to grow.',
       pad: 'Hold {RB} for full throttle. Steer inside its turns with {LSTICK}; hold {A} briefly when the range grows.',
@@ -3979,7 +3997,7 @@
     catalog: { name: 'THE CATALOG', why: 'You fly a build you may not own. Read its parts on the lesson card, then fight to its strengths: its ability, its guns, its handling.', kbm: 'Try the ability ([G]) early to learn what it does.', pad: 'Try the ability ({X}) early to learn what it does.', mob: 'Try [ABILITY] early to learn what it does.' },
     flawAim: { name: 'FLAWLESS AIM', why: 'High accuracy is a choice: only fire when you are on. Every miss counts against you.', kbm: 'Fire only with the crosshair on the pipper. Release the instant it slips.', pad: 'Fire only with the crosshair on the pipper. Release the instant it slips.', mob: 'Fire only with the crosshair on the pipper. Release the instant it slips.' },
     flawDodge: { name: 'FLAWLESS DODGING', why: 'No mistakes allowed. Keep moving, read every warning, and never fly straight.', kbm: 'Constant [F]/[C] weaves and small [MOUSE] jinks.', pad: 'Constant {DUP}/{DDOWN} weaves and small {LSTICK} jinks.', mob: 'Constant [UP]/[DN] weaves and small drags.' },
-    flawMove: { name: 'FLAWLESS MANOEUVRES', why: 'Tight gates and tight times: roll-and-pull, YAW corrections and boost discipline, all at once.', kbm: 'S-ROLL [D] and roll before you pull; YAW [A] for flat gates; [SHIFT] only on straights.', pad: 'S-ROLL {R3} and roll before you pull; YAW {L3} for flat gates; {A} only on straights.', mob: 'S-ROLL and roll before you pull; [YAW] for flat gates; [BOOST] only on straights.' },
+    flawMove: { name: 'FLAWLESS MANOEUVRES', why: 'Tight gates and tight times: roll-and-pull, YAW corrections and well-timed boost, all at once.', kbm: 'S-ROLL [D] and roll before you pull; YAW [A] for flat gates; [SHIFT] only on straights.', pad: 'S-ROLL {R3} and roll before you pull; YAW {L3} for flat gates; {A} only on straights.', mob: 'S-ROLL and roll before you pull; [YAW] for flat gates; [BOOST] only on straights.' },
   };
 
   // ── Academy state ──
@@ -4025,13 +4043,13 @@
       case 'volley': s.push('Block ' + p.n + ' heavy volleys with your SHIELD up as they hit. Two unshielded volleys fail the lesson.'); break;
       case 'rings': s.push('Fly through ' + p.n + ' gates.'); break;
       case 'rolls': s.push('Do ' + p.n + ' full S-ROLLs.'); break;
-      case 'chase': s.push('Stay within ' + p.range + ' m of the fleeing drone for ' + p.dur + ' s in total.'); break;
+      case 'chase': s.push(p.hold ? 'Chase the enemy down and stay within ' + p.range + ' m of it for ' + p.dur + ' seconds without losing it.' : 'Stay within ' + p.range + ' m of the fleeing drone for ' + p.dur + ' s in total.'); break;
       case 'msl': s.push('Survive ' + p.n + ' missile' + (p.n > 1 ? 's' : '') + (p.simul > 1 ? ' (' + p.simul + ' at a time)' : '') + (p.hitsOk ? ', ' + p.hitsOk + ' hit' + (p.hitsOk > 1 ? 's' : '') + ' allowed' : ' without a hit') + '.'); if (p.targets) s.push('And destroy ' + p.targets + ' drones.'); break;
       case 'hell': s.push(p.kill ? 'Destroy every turret' + (p.hitsOk < 99 ? ', taking at most ' + p.hitsOk + ' hit' + (p.hitsOk === 1 ? '' : 's') : '') + '.' : 'Survive ' + p.dur + ' s of fire with at most ' + p.hitsOk + ' hit' + (p.hitsOk === 1 ? '' : 's') + '.'); break;
       case 'duel': s.push(p.chain ? 'Chain ' + p.chain + ' kills, each within ' + p.win + ' s of the last.' : 'Shoot down ' + (p.n || 1) + ' enem' + ((p.n || 1) > 1 ? 'ies' : 'y') + (p.simul > 1 ? ', ' + p.simul + ' at a time' : '') + '.'); break;
     }
     if (p.time) s.push('Time limit ' + p.time + ' s.');
-    if (p.fuel) s.push('Never let the boost tank run dry.');
+    if (L.tech === 'boost' && L.drill === 'rings') s.push('Be as fast as you can. You may run the boost tank dry: the clock is set so you need it, and WHEN you empty it is up to you.');
     if (p.acc && L.drill !== 'track') s.push('Finish with ' + p.acc + '%+ accuracy.');
     if (p.heat) s.push('Keep heat under ' + p.heat + '%.');
     if (p.noOverheat) s.push('Never overheat.');
@@ -4186,12 +4204,12 @@
     };
   }
   // Fleeing drone: flies away from you at a set speed, wandering, staying inside the arena
-  function _trFleer(spd) {
+  function _trFleer(spd, weave) {
     var dir = null, t = 0;
     return function(e, ud, dt) {
       if (!dir) dir = e.position.clone().sub(camera.position).normalize();
       t += dt;
-      _trV.set(Math.sin(t * 0.7), Math.sin(t * 0.43) * 0.5, Math.cos(t * 0.55)).multiplyScalar(0.35);
+      _trV.set(Math.sin(t * 0.7), Math.sin(t * 0.43) * 0.5, Math.cos(t * 0.55)).multiplyScalar(0.35 * (weave || 1));
       dir.add(_trV.multiplyScalar(dt)).normalize();
       if (e.position.length() > ARENA_R - 200) dir.lerp(_trV.copy(e.position).negate().normalize(), Math.min(1, dt * 1.5)).normalize();
       e.position.addScaledVector(dir, spd * dt * _stasisF());
@@ -4380,7 +4398,7 @@
         e = _trTarget(_trAhead(150, 0, 10), 1e9, function(e) { _trFace(e); });
         e.userData.trInvuln = true; S.gun = e; S.vT = 2; break;
       case 'rings': _trNextRing(); break;
-      case 'chase': _trTarget(_trAhead(70), 1e9, _trFleer(p.spd || 31)).userData.trInvuln = true; break;
+      case 'chase': _trTarget(_trAhead(p.start || 70), 1e9, _trFleer(p.spd || 31, p.weave)).userData.trInvuln = true; break;
       case 'msl':
         for (i = 0; i < (p.targets || 0); i++) _trTarget(_trAhead(170, (i - (p.targets - 1) / 2) * 50, (i % 2) * 20), 120);
         break;
@@ -4414,7 +4432,6 @@
     S.t += dt;
     // shared conditions
     if (p.time && S.t > p.time) { _failTrainingLesson('Out of time.'); return; }
-    if (p.fuel && flight.boostFuel <= 0.015) { _failTrainingLesson('The boost tank ran dry.'); return; }
     if (heat > S.maxHeat) S.maxHeat = heat;
     if (p.heat && heat > p.heat) { _failTrainingLesson('Heat went over ' + p.heat + '%.'); return; }
     if (p.noOverheat && overheated) { _failTrainingLesson('You overheated.'); return; }
@@ -4503,6 +4520,7 @@
       case 'chase':
         var f = S.targets[0];
         if (f && camera.position.distanceTo(f.position) <= p.range) S.inT += dt;
+        else if (p.hold && S.inT > 0) { if (S.inT > 1) _acx.callout('LOST IT — CLOSE IN AGAIN', 'miss'); S.inT = 0; }   // the clock starts over
         if (S.inT >= p.dur) _trWin(S);
         break;
       case 'msl':
@@ -4550,9 +4568,9 @@
       case 'cross': txt = 'DRONES ' + S.kills + ' / ' + p.n; prog = S.kills / p.n; break;
       case 'track': txt = 'HITS ' + S.hitsShot + ' / ' + p.hits + ' · ACCURACY ' + acc + '% (need ' + p.acc + '%)'; prog = S.hitsShot / p.hits; break;
       case 'volley': txt = 'BLOCKED ' + (S.blocked || 0) + ' / ' + p.n + ' · MISSES ' + S.strikes + ' / 2'; prog = (S.blocked || 0) / p.n; break;
-      case 'rings': txt = 'GATES ' + S.rings + ' / ' + p.n + (p.fuel ? ' · FUEL ' + Math.round(flight.boostFuel * 100) + '%' : ''); prog = S.rings / p.n; break;
+      case 'rings': txt = 'GATES ' + S.rings + ' / ' + p.n + ' · BOOST TANK ' + Math.round(flight.boostFuel * 100) + '%'; prog = S.rings / p.n; break;
       case 'rolls': txt = 'S-ROLLS ' + S.rolls + ' / ' + p.n + (flight.superRoll ? '' : ' · TURN S-ROLL ON'); prog = (S.rolls + S.rollAcc / (Math.PI * 2)) / p.n; break;
-      case 'chase': var f = S.targets[0], dd = f ? Math.round(camera.position.distanceTo(f.position)) : 0; txt = 'IN RANGE ' + S.inT.toFixed(1) + ' / ' + p.dur + ' s · ' + dd + ' m' + (dd > p.range ? ' — CLOSE IN' : ''); prog = S.inT / p.dur; break;
+      case 'chase': var f = S.targets[0], dd = f ? Math.round(camera.position.distanceTo(f.position)) : 0; txt = 'IN RANGE ' + S.inT.toFixed(1) + ' / ' + p.dur + ' s · ' + dd + ' m' + (dd > p.range ? ' — CLOSE IN' : '') + ' · BOOST TANK ' + Math.round(flight.boostFuel * 100) + '%'; prog = S.inT / p.dur; break;
       case 'msl': var ev = Math.max(0, S.msls - _acx.state.eMsls.length - S.mslHit); txt = 'MISSILES EVADED ' + ev + ' / ' + p.n + ' · HITS ' + S.mslHit + (p.targets ? ' · DRONES ' + S.kills + ' / ' + p.targets : ''); prog = ev / p.n; break;
       case 'hell': if (p.kill) { var k2 = S.targets.filter(function(e) { return !_trAlive(e); }).length; txt = 'TURRETS ' + k2 + ' / ' + S.targets.length; prog = k2 / S.targets.length; } else { txt = 'SURVIVE ' + Math.max(0, p.dur - S.t).toFixed(0) + ' s'; prog = S.t / p.dur; }
         txt += ' · HITS ' + S.strikes + ' / ' + (p.hitsOk >= 99 ? '∞' : p.hitsOk); break;
@@ -6812,32 +6830,45 @@
     });
 
     // ── Throttle lever: slide up/down, it stays where you leave it ─────────
-    // The top of the lever is the BOOST zone: slide past 100% to burn. It keeps
-    // burning while the lever sits there; when the fuel runs out the lever drops
-    // back to 100%.
+    // A normal slide stops at 100%. Above the track is a dead zone that holds 100%
+    // wherever the thumb is in it, and above that the BOOST zone: the thumb has to
+    // travel right through the dead zone to burn, and sliding back down (into the
+    // dead zone, or a good swipe down inside BOOST) drops to exactly 100%.
+    // The burn stops by itself when the fuel runs out.
     var throttleFill = document.getElementById('touch-throttle-fill');
     var thrTrack = document.getElementById('touch-thr-track'), thrFuel = document.getElementById('touch-thr-fuel');
-    var thrBoost = false;
+    var thrZone = document.getElementById('touch-thr-boost');
+    var thrBoost = false, thrPeak = null, thrFrom = 0;
+    var THR_IN = 10, THR_DROP = 26;        // px past the BOOST edge to light it; px back down that cuts it
     function setThrBoost(on) {
       if (thrBoost === on) return;
       thrBoost = on; flight.boost = on;
       throttleBtn.classList.toggle('boosting', on);
       if (on) _buzz(20);
     }
-    function setThrottleFromTouch(t) {
-      var r = thrTrack.getBoundingClientRect();
-      if (t.clientY < r.top) {                                    // up in the BOOST zone
-        flight.throttle = 1;
-        setThrBoost(flight.boostFuel > BOOST.min || (thrBoost && flight.boostFuel > 0.01));
+    function setThrottleFromTouch(t, start) {
+      var r = thrTrack.getBoundingClientRect(), edge = thrZone.getBoundingClientRect().bottom, y = t.clientY;
+      if (start) { thrPeak = thrBoost ? y : null; thrFrom = y; }
+      else if (y > thrFrom) thrFrom = y;
+      if (y >= r.top) {                                          // on the track: plain throttle, 0-100%
+        setThrBoost(false); thrPeak = null;
+        flight.throttle = Math.max(0, Math.min(1, 1 - (y - r.top) / r.height));
         return;
       }
-      setThrBoost(false);
-      flight.throttle = Math.max(0, Math.min(1, 1 - (t.clientY - r.top) / r.height));
+      flight.throttle = 1;
+      if (y >= edge) { setThrBoost(false); thrPeak = null; return; }   // dead zone: 100%, never boost
+      if (thrBoost) {
+        thrPeak = Math.min(thrPeak == null ? y : thrPeak, y);
+        if (y - thrPeak > THR_DROP) { setThrBoost(false); thrFrom = y; thrPeak = null; }
+        return;
+      }
+      // A touch that lands straight on BOOST doesn't light it: it takes an upward swipe
+      if (y < edge - THR_IN && thrFrom - y > THR_DROP) { setThrBoost(flight.boostFuel > BOOST.min); thrPeak = y; }
     }
     throttleBtn.addEventListener('touchstart', function(e) {
       e.preventDefault();
       if (gameState !== 'playing') return;
-      setThrottleFromTouch(e.changedTouches[0]);
+      setThrottleFromTouch(e.changedTouches[0], true);
       throttleBtn.classList.add('throttle-active');
     }, { passive: false });
     throttleBtn.addEventListener('touchmove', function(e) {
@@ -6858,7 +6889,7 @@
         throttleBtn.classList.toggle('empty', flight.boostFuel <= BOOST.min);
       }
       // the burn ended (tank dry, or something else let go of boost): back down to 100%
-      if (thrBoost && (flight.boostFuel <= 0.01 || !flight.boost || gameState !== 'playing')) { setThrBoost(false); flight.throttle = 1; lastPct = -1; }
+      if (thrBoost && (flight.boostFuel <= 0.01 || !flight.boost || gameState !== 'playing')) { setThrBoost(false); thrPeak = null; thrFrom = -1e9; flight.throttle = 1; lastPct = -1; }
       var pct = Math.round(((accelerating || _abActive('afterburner')) ? 1 : flight.throttle) * 100);
       if (pct !== lastPct) {
         lastPct = pct;
@@ -7526,6 +7557,8 @@
   // Core -> fuselage proportions and trim
   var CORE_STYLE = {
     vanguard:   { len: 4.2, w: 0.62, h: 0.55, plates: false, trim: 0xd9662b },
+    courier:    { len: 4.5, w: 0.54, h: 0.5,  plates: false, trim: 0x5fb4e8, vents: 0x7fd0ff },
+    quartermaster: { len: 4.1, w: 0.76, h: 0.64, plates: true, trim: 0xd8b24a },
     spectre:    { len: 4.8, w: 0.45, h: 0.42, plates: false, trim: 0x4fd1ff },
     warden:     { len: 4.0, w: 0.82, h: 0.7,  plates: true,  trim: 0x7fbf5f },
     frost:      { len: 4.3, w: 0.6,  h: 0.55, plates: false, trim: 0x9fe8ff, vents: 0x66ddff },
@@ -13155,7 +13188,7 @@
     // Shift afterburner: limited fuel, refills when you let go
     var boosting = flight.boost && flight.boostFuel > (flight.boosting ? 0 : BOOST.min);
     flight.boosting = boosting;
-    flight.boostFuel = Math.max(0, Math.min(1, flight.boostFuel + (boosting ? -BOOST.drain : BOOST.refill) * dt));
+    flight.boostFuel = Math.max(0, Math.min(1, flight.boostFuel + (boosting ? (_abActive('refuel') ? 0 : -BOOST.drain) : BOOST.refill) * dt));
     var thr = (accelerating || burn || boosting) ? 1 : flight.throttle;
 
     _flFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
@@ -15297,12 +15330,12 @@
       var cx = T.cx, ex = !CAMP, v = Math.round(ex ? 90 * mult() : 60);
       chips += v; if (ex) { save.earned = (save.earned || 0) + v; persist(); } else jEarn(v, 0); saveProgress(); refreshHUD();
       _sfxLockOn(); _buzz(30);
-      msg('TASK COMPLETE  ·  ' + CX_GAMES[T.game].toUpperCase() + '  ·  +' + v + ' ✦', 'hit');
+      msg('TASK COMPLETE  ·  ' + CX_GAMES[T.game].toUpperCase() + '  ·  +' + v + ' \ue001', 'hit');
       if (cx.tasks.every(function(q) { return q.done; })) {
         cx.allDone = true;
         var a = ex ? ART_TASK : 1, b = Math.round(ex ? 300 * mult() : 150);
         chips += b; if (ex) { save.earned += b; persist(); } else jEarn(b, a); saveProgress(); gainArtifacts(a);
-        setTimeout(function() { msg('ALL TASKS DONE  ·  ' + cx.name + '  ·  +' + b + ' ✦  +' + a + ' ' + ART_SYM, 'kill'); }, 900);
+        setTimeout(function() { msg('ALL TASKS DONE  ·  ' + cx.name + '  ·  +' + b + ' \ue001  +' + a + ' ' + ART_SYM, 'kill'); }, 900);
         var sys0 = st && st.sys;
         setTimeout(function() { if (st && st.sys === sys0 && cxList.indexOf(cx) >= 0) cxSetup(cx, cx.nPanel, cx.nDiag); }, 240000);   // fresh work in a few minutes
       }
@@ -16548,11 +16581,11 @@
       explode(lo.vault.mesh.position, 0xffd36a, 30);
       scene.remove(lo.vault.mesh); lo.vault = null;
       persist();
-      msg('RELIC: ' + L.relic.name.toUpperCase() + '  ·  +' + reward + ' ✦  +' + ART_VAULT + ' ' + ART_SYM, 'kill');
+      msg('RELIC: ' + L.relic.name.toUpperCase() + '  ·  +' + reward + ' \ue001  +' + ART_VAULT + ' ' + ART_SYM, 'kill');
       _acx.radio('ARTIFACT', L.relic.name + '. ' + L.relic.text);
       if (save.relics.length === LORE_SYS.length && !save.archive) {
         save.archive = true; chips += 25000; saveProgress(); persist();
-        setTimeout(function() { _acx.radio('THE ARCHIVE', 'All twelve recovered. ' + FINAL_RELIC.name + ': ' + FINAL_RELIC.text, true); msg('THE ARCHIVE IS COMPLETE  ·  +25000 ✦', 'kill'); }, 6000);
+        setTimeout(function() { _acx.radio('THE ARCHIVE', 'All twelve recovered. ' + FINAL_RELIC.name + ': ' + FINAL_RELIC.text, true); msg('THE ARCHIVE IS COMPLETE  ·  +25000 \ue001', 'kill'); }, 6000);
       }
       renderNav(true);
     }
@@ -16581,7 +16614,7 @@
           save.shards = (save.shards || []).concat([sh.id]); persist();
           var v = Math.round(250 * mult()); chips += v; saveProgress();
           scene.remove(sh.mesh); lo.shards.splice(i, 1);
-          msg('DATA SHARD  ·  +' + v + ' ✦', 'hit');
+          msg('DATA SHARD  ·  +' + v + ' \ue001', 'hit');
           _acx.radio('DATA SHARD', sh.text);
           renderNav(true);
         }
@@ -16920,7 +16953,7 @@
       var bits = [];
       if (l.hunters) bits.push(l.hunters + ' hunter' + (l.hunters > 1 ? 's' : ''));
       if (l.logs) bits.push(l.logs + ' log' + (l.logs > 1 ? 's' : ''));
-      if (l.chips) bits.push('✦ ' + l.chips.toLocaleString());
+      if (l.chips) bits.push('\ue001 ' + l.chips.toLocaleString());
       if (l.art) bits.push(l.art + ' ' + ART_SYM);
       return 'Lost since your last dock: ' + bits.join(', ') + '.';
     }
@@ -17141,7 +17174,7 @@
       if (q.built.lamp) q.built.lamp.material = glow(0x5dff9c);
       saveProgress(); refreshHUD(); navCache = null;
       _sfxLockOn();
-      msg('LOG RECOVERED  ·  +✦ ' + bonus.toLocaleString() + '  ·  HULL PATCHED  ·  MISSILES RESTOCKED', 'kill');
+      msg('LOG RECOVERED  ·  +\ue001 ' + bonus.toLocaleString() + '  ·  HULL PATCHED  ·  MISSILES RESTOCKED', 'kill');
     }
     function campInteract() {
       if (nearStation()) { dock(); return; }
@@ -17291,7 +17324,7 @@
       saveProgress();
       levelCfg = null;
       _sfxLevelComplete();
-      msg('LVL ' + d.lvl + ' — ' + tier + ' DOWN  ·  +✦ ' + bonus.toLocaleString(), 'kill');
+      msg('LVL ' + d.lvl + ' — ' + tier + ' DOWN  ·  +\ue001 ' + bonus.toLocaleString(), 'kill');
       // A field patch after each win; the real repair is at the checkpoint
       var frac = hp / maxHp;
       campaignLevel = nextLvl();
@@ -17460,7 +17493,7 @@
       var s = st.sys, S = s.J, nx = nextLvl(), n = S.b - S.a + 1, left = huntersLeft();
       E('exs-title').textContent = S.cp + '  ·  CHECKPOINT';
       E('exs-sub').innerHTML = esc(S.name) + ' · <span style="color:#ffd65a">' + S.day + ' — ' + S.tier + '</span>';
-      E('exs-chips').textContent = '✦ ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
+      E('exs-chips').textContent = '\ue001 ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
       var fit = _shipFit();
       E('exs-diag').innerHTML = [['HULL', 'REPAIRED · ' + Math.round(maxHp)], ['MISSILES', 'RESTOCKED'], ['CHECKPOINT', 'SAVED'], ['SHIP POWER', '×' + fit.r.toFixed(2)]]
         .map(function(r) { return '<div class="exs-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
@@ -17817,12 +17850,12 @@
       var s = st.sys;
       E('exs-title').textContent = st.station ? st.station.name.toUpperCase() : s.name;
       E('exs-sub').innerHTML = s.name + ' · <span style="color:' + secCol(s.sec) + '">SEC ' + s.sec.toFixed(1) + ' ' + secClass(s.sec) + '</span>';
-      E('exs-chips').textContent = '✦ ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
+      E('exs-chips').textContent = '\ue001 ' + chips.toLocaleString() + '   ' + ART_SYM + ' ' + artifacts.toLocaleString();
       renderCargo(); renderMarket(); marketLoop(true); legionPicker();
       E('exs-ups').innerHTML = Object.keys(UP).map(function(k) {
         var u = UP[k], l = save.up[k], next = l < 2 ? u.cost[l + 1] : 0;
         return '<div class="exs-up"><div><b>' + u.name + '</b> <i>' + ['I', 'II', 'III'][l] + '</i><small>' + u.desc(l) + '</small></div>' +
-          (l < 2 ? '<button class="btn exs-buy" data-k="' + k + '"' + (chips < next ? ' disabled' : '') + '>MK ' + ['II', 'III'][l] + ' · ✦ ' + next.toLocaleString() + '</button>'
+          (l < 2 ? '<button class="btn exs-buy" data-k="' + k + '"' + (chips < next ? ' disabled' : '') + '>MK ' + ['II', 'III'][l] + ' · \ue001 ' + next.toLocaleString() + '</button>'
                  : '<span class="exs-max">MAX</span>') + '</div>';
       }).join('');
       Array.prototype.forEach.call(document.querySelectorAll('.exs-buy'), function(b) {
@@ -17847,16 +17880,16 @@
         html += '<div class="exs-shards">Data shards here: ' + sh.length + '/3' + sh.map(function(id) { var t = s.L.shards[+id.split(':')[1]]; return t ? '<p>“' + _esc(t) + '”</p>' : ''; }).join('') + '</div>';
         E('exs-archive').innerHTML = html;
       }
-      E('exs-stats').textContent = 'Sites cleared ' + save.sites + ' · earned ✦ ' + save.earned.toLocaleString();
+      E('exs-stats').textContent = 'Sites cleared ' + save.sites + ' · earned \ue001 ' + save.earned.toLocaleString();
     }
     function renderCargo() {
       var v = cargoValue();
       E('exs-cargo').innerHTML = save.cargo.length
-        ? save.cargo.map(function(c) { return '<div class="exs-row"><span>' + _esc(c.n) + '</span><b>✦ ' + itemValue(c).toLocaleString() + '</b></div>'; }).join('')
+        ? save.cargo.map(function(c) { return '<div class="exs-row"><span>' + _esc(c.n) + '</span><b>\ue001 ' + itemValue(c).toLocaleString() + '</b></div>'; }).join('')
         : '<div class="exs-empty">Hold empty. Scan for signals, mine the belt, and bring the haul back here.</div>';
       E('exs-cargo-h').textContent = 'CARGO ' + save.cargo.length + '/' + cap();
       var sell = E('exs-sell');
-      sell.textContent = v ? 'SELL ALL  ·  ✦ ' + v.toLocaleString() : 'NOTHING TO SELL';
+      sell.textContent = v ? 'SELL ALL  ·  \ue001 ' + v.toLocaleString() : 'NOTHING TO SELL';
       sell.disabled = !v;
     }
     function mapSvg() {
@@ -17987,8 +18020,8 @@
       var lv = save.up.scanner;
       dom.navHead.innerHTML = 'NAV <span>' + (st.scanCd > 0 ? 'SCAN ' + Math.ceil(st.scanCd) + 's' : 'SCAN READY') + (hasTouchScreen ? '' : ' [SPACE]') + '</span>';
       dom.navRows.innerHTML = rows.map(function(r) { return r.html; }).join('');
-      dom.cargo.textContent = CAMP ? 'HUNTERS LEFT ' + huntersLeft() + '/' + (st.sys.J.b - st.sys.J.a + 1) + '  ·  NEXT LVL ' + nextLvl() + '  ·  ✦ ' + chips.toLocaleString()
-                                   : 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  ✦ ' + cargoValue().toLocaleString();
+      dom.cargo.textContent = CAMP ? 'HUNTERS LEFT ' + huntersLeft() + '/' + (st.sys.J.b - st.sys.J.a + 1) + '  ·  NEXT LVL ' + nextLvl() + '  ·  \ue001 ' + chips.toLocaleString()
+                                   : 'CARGO ' + save.cargo.length + '/' + cap() + '  ·  \ue001 ' + cargoValue().toLocaleString();
     }
     function tickHud() {
       renderNav(false);
@@ -18404,8 +18437,8 @@
     function payTask(base, mine, solver) {
       var v = Math.round(base * mult() * (declared() ? PVP_LOOT : 1)), a = mine ? ART_TASK : ART_SHARE;
       chips += v; save.earned += v; persist(); gainArtifacts(a);
-      if (mine) msg('TASK DONE  ·  +' + v + ' ✦  +' + a + ' ' + ART_SYM, 'kill');
-      else { msg('LEGION SHARE  ·  +' + v + ' ✦  +' + a + ' ' + ART_SYM, 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips and ' + a + (a > 1 ? ' artifacts.' : ' artifact.')); }
+      if (mine) msg('TASK DONE  ·  +' + v + ' \ue001  +' + a + ' ' + ART_SYM, 'kill');
+      else { msg('LEGION SHARE  ·  +' + v + ' \ue001  +' + a + ' ' + ART_SYM, 'kill'); _acx.radio(legionOf(myLegion) ? legionOf(myLegion).name : 'LEGION', solver + ' finished a task nearby. Your cut: ' + v + ' chips and ' + a + (a > 1 ? ' artifacts.' : ' artifact.')); }
     }
     function tickTasks(dt, now) {
       var cp = camera.position;
@@ -18559,7 +18592,7 @@
         var p = orePrice(o.k, sid, now), prev = orePrice(o.k, sid, now - 20000), pct = Math.round((p / o.base - 1) * 100);
         var have = save.cargo.filter(function(c) { return c.ore === o.k; }).length;
         return '<div class="exs-row exs-ore"><span><i style="background:#' + ('00000' + o.col.toString(16)).slice(-6) + '"></i>' + o.n + (have ? ' ×' + have : '') + '</span>' +
-               '<b>✦ ' + p + ' <em class="' + (p >= prev ? 'up' : 'dn') + '">' + (p >= prev ? '▲' : '▼') + ' ' + (pct >= 0 ? '+' : '') + pct + '%</em></b></div>';
+               '<b>\ue001 ' + p + ' <em class="' + (p >= prev ? 'up' : 'dn') + '">' + (p >= prev ? '▲' : '▼') + ' ' + (pct >= 0 ? '+' : '') + pct + '%</em></b></div>';
       }).join('') + '<div class="exs-mkt-n">Prices move every few minutes and differ by station. Deep space pays more.</div>';
     }
     var mktTimer = 0;
@@ -18839,7 +18872,7 @@
       var won = m.winner && m.winner === net.you, txt;
       if (won && m.prize) { chips += m.prize; saveProgress(); }
       if (won && m.why === 'finish') gainSprays(SPR_RACE, 'RACE WIN');
-      if (won) txt = m.why === 'finish' ? 'YOU WIN  ·  ' + fmtTime(m.ms) + (m.prize ? '  ·  +' + m.prize + ' ✦' : '') : esc(R.rival.name.toUpperCase()) + ' LEFT  ·  YOU WIN';
+      if (won) txt = m.why === 'finish' ? 'YOU WIN  ·  ' + fmtTime(m.ms) + (m.prize ? '  ·  +' + m.prize + ' \ue001' : '') : esc(R.rival.name.toUpperCase()) + ' LEFT  ·  YOU WIN';
       else if (m.winner) txt = esc(String(m.name).toUpperCase()) + ' WINS  ·  ' + fmtTime(m.ms);
       else txt = m.why === 'timeout' ? 'RACE TIMED OUT' : 'RACE CALLED OFF';
       R.result = net.lastResult = { txt: txt, won: won };
@@ -18919,7 +18952,7 @@
     _net.on('ex_kill_prize', function(m) {
       if (!net.on || CAMP) return;
       if (m.prize) { chips += m.prize; saveProgress(); }
-      msg('PILOT DOWN: ' + String(m.victim).toUpperCase() + (m.prize ? '  ·  +' + m.prize + ' ✦' : ''), 'kill'); showKillFlash();
+      msg('PILOT DOWN: ' + String(m.victim).toUpperCase() + (m.prize ? '  ·  +' + m.prize + ' \ue001' : ''), 'kill'); showKillFlash();
     });
     _net.on('pz_spawn', function(m) { if (net.on && st && !CAMP) { addTask(m.pz); msg('NEW TASK SIGNAL', 'hit'); renderNav(true); } });
     _net.on('pz_gone', function(m) {
@@ -20497,7 +20530,7 @@
         check: function(dt) { if (flight.heaveIn > 0) acc += dt; if (flight.heaveIn < 0) acc2 += dt; return acc > 0.8 && acc2 > 0.8; },
         prog: function() { return 'UP ' + Math.min(100, Math.round(acc / 0.8 * 100)) + '% · DOWN ' + Math.min(100, Math.round(acc2 / 0.8 * 100)) + '%'; } },
       { t: 'AFTERBURNER', pad: 'Hold {A} for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.', pc: 'Hold ' + K('Shift') + ' for the afterburner. It runs on fuel that refills when you let go. Burn through the rings.',
-        tc: 'Slide the throttle up past 100% into the orange BOOST zone for the afterburner. It burns fuel until the tank runs dry, then drops you back to 100%. Slide down to stop early; the fuel refills. Burn through the rings.',
+        tc: 'Slide the throttle to 100%, then keep swiping up through the gap into the orange BOOST zone for the afterburner. It burns fuel until the tank runs dry, then drops you back to 100%. Swipe down into the gap to stop early; the fuel refills. Burn through the rings.',
         show: ['touch-throttle-btn'], keys: 'SHIFT BOOST',
         setup: function() { makeRings(3, 150, 18); },
         check: function(dt) { if (flight.boost) flag = true; return flag && ringsDone(); } },
@@ -20922,6 +20955,9 @@
     chStart: function() { startChallenge(); return { active: _chActive, noCross: !!_chMods.noCrosshair, id: _chData && _chData.id }; },
     chState: function() { return { active: _chActive, heatMult: _chMods.heatMult }; },
     home: function() { goHome(); return gameState; },
+    gs: function() { return gameState; },
+    cam: function() { return camera; },
+    chaseAt: function() { var e = _trS && _trS.targets[0]; return e ? e.position.toArray() : null; },
     sceneTraverse: function(fn) { scene.traverse(fn); },
     tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: localStorage.getItem(_tierSeenKey()) }; },
     camAt: function(x, y, z) { camera.position.set(x, y, z); flight.vel.set(0, 0, 0); },

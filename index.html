@@ -478,6 +478,7 @@
     body.touch #hud-art { right: var(--tc-hud-r, 80px); }
     .art-num { color:#c9a8ff; }
     .spr-num { color:#ff7ab8; }
+    .chip-num { color:#ffd76a; white-space:nowrap; }
     #hud-wave    { position:absolute; top:18px; left:50%; transform:translateX(-50%); color:#ffffff55; font-size:13px; letter-spacing:4px; }
     #hud-enemies { position:absolute; top:18px; left:28px; color:#ff8800; font-size:13px; text-shadow:0 0 8px #ff8800; line-height:1.9; letter-spacing:1px; }
     #hud-hp      { position:absolute; bottom:68px; left:28px; width:210px; }
@@ -699,16 +700,18 @@
     }
     #touch-link-btn.on { background: rgba(255,40,40,0.45); color: #fff; border-color: #ff8a8a; }
     #touch-hig-btn.on { background: rgba(255,140,60,0.5); color: #fff; }
-    /* Throttle lever with BOOST built into its top: slide past 100% into the orange
-       zone to burn; when the fuel runs out the lever drops back to 100% */
+    /* Throttle lever, bottom to top: the 0-100% track, a dead zone that holds 100%,
+       then BOOST. Only a long swipe through the dead zone burns; swiping back down
+       into it gives exactly 100% */
     #touch-throttle-btn {
       position: absolute; left: var(--tc-l); bottom: var(--tc-b);
-      width: var(--tc-thr-w); height: calc(min(62vh, 300px) + var(--tc-gap) + var(--tc-sm));
+      width: var(--tc-thr-w); height: calc(var(--thr-len) + var(--thr-dead) + var(--thr-boost));
+      --thr-len: min(54vh, 280px); --thr-dead: min(12vh, 48px); --thr-boost: min(14vh, calc(var(--tc-gap) + var(--tc-sm)));
       border: 2px solid rgba(0,255,140,0.75); border-radius: 14px; overflow: hidden;
       background: rgba(0,30,15,0.45);
       pointer-events: auto; touch-action: none; -webkit-tap-highlight-color: transparent; user-select: none;
     }
-    #touch-thr-boost { position: absolute; left: 0; right: 0; top: 0; height: calc(var(--tc-sm) + var(--tc-gap));
+    #touch-thr-boost { position: absolute; left: 0; right: 0; top: 0; height: var(--thr-boost);
       border-bottom: 2px dashed rgba(255,170,60,0.85); background: rgba(40,20,0,0.5); }
     #touch-thr-fuel { position: absolute; left: 0; right: 0; bottom: 0; height: var(--fuel, 100%); background: rgba(255,150,40,0.32); }
     #touch-thr-boost em { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; font: 700 12px/1 'Barlow Condensed', sans-serif;
@@ -716,10 +719,13 @@
     #touch-throttle-btn.boosting { border-color: #ffd27a; }
     #touch-throttle-btn.boosting #touch-thr-boost { background: rgba(255,140,30,0.35); }
     #touch-throttle-btn.boosting #touch-thr-boost em { color: #fff; }
-    #touch-throttle-btn.boosting #touch-throttle-knob { bottom: calc(100% + (var(--tc-sm) + var(--tc-gap)) / 2) !important; background: #ffe2a8; box-shadow: 0 0 10px rgba(255,170,60,0.9); }
+    #touch-throttle-btn.boosting #touch-throttle-knob { bottom: calc(100% + var(--thr-dead) + var(--thr-boost) / 2) !important; background: #ffe2a8; box-shadow: 0 0 10px rgba(255,170,60,0.9); }
     #touch-throttle-btn.empty #touch-thr-boost { opacity: 0.45; }
-    #touch-thr-track { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--tc-sm) + var(--tc-gap));
+    #touch-thr-track { position: absolute; left: 0; right: 0; bottom: 0; top: calc(var(--thr-boost) + var(--thr-dead));
       background: repeating-linear-gradient(0deg, transparent 0 calc(25% - 1px), rgba(0,255,140,0.28) calc(25% - 1px) 25%); }
+    #touch-thr-dead { position: absolute; left: 0; right: 0; top: var(--thr-boost); height: var(--thr-dead); border-bottom: 2px solid rgba(0,255,140,0.75);
+      background: repeating-linear-gradient(135deg, rgba(255,255,255,0.05) 0 5px, transparent 5px 10px); }
+    #touch-thr-dead em { position: absolute; left: 0; right: 0; bottom: 5px; text-align: center; font: 700 11px/1 'Barlow Condensed', sans-serif; font-style: normal; letter-spacing: 1px; color: rgba(140,255,200,0.75); }
     #touch-boost-btn { display: none !important; }
     /* Hold to boost; sits on top of the throttle bar. --fuel (0-100%) is set from game.js */
     #touch-boost-btn {
@@ -1153,6 +1159,14 @@
        Aegis Ops interface layer. Flat panels, one accent colour, condensed
        type; no neon glow. Overrides the older styles above.
        ════════════════════════════════════════════════════════════════════ */
+    /* fonts/icons.woff2: U+E001 a computer chip with a C (chips), U+E002 a spray can (sprays).
+       Added to the game's own families so the symbols work anywhere text does, canvas included */
+    @font-face { font-family:'Barlow'; font-weight:400; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
+    @font-face { font-family:'Barlow'; font-weight:500; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
+    @font-face { font-family:'Barlow'; font-weight:600; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
+    @font-face { font-family:'Barlow Condensed'; font-weight:500; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
+    @font-face { font-family:'Barlow Condensed'; font-weight:600; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
+    @font-face { font-family:'Barlow Condensed'; font-weight:700; src:url('fonts/icons.woff2') format('woff2'); size-adjust:122%; unicode-range:U+E001-E002; }
     @font-face { font-family:'Barlow'; font-weight:400; src:url('fonts/barlow-400.woff2') format('woff2'); font-display:swap; }
     @font-face { font-family:'Barlow'; font-weight:500; src:url('fonts/barlow-500.woff2') format('woff2'); font-display:swap; }
     @font-face { font-family:'Barlow'; font-weight:600; src:url('fonts/barlow-600.woff2') format('woff2'); font-display:swap; }
@@ -1236,6 +1250,7 @@
     #home-user-name { font: 600 22px/1 var(--cond); letter-spacing: .03em; color: var(--ink); }
     .pc-stats { display: flex; gap: 22px; }
     .pc-stats span + span { display: block; margin-top: 4px; }
+    .pc-stats .chip-num #home-chips, .pc-stats .spr-num span { display: inline; }
     #home-chips, #home-hs { font: 600 17px/1 var(--cond) !important; color: var(--ink) !important; letter-spacing: .03em !important; text-shadow: none !important; margin: 0 !important; }
     #home-rank { margin: 0; font: 500 12px/1 var(--body); letter-spacing: 0; color: var(--ink-2); gap: 10px; }
     #home-rank:empty { display: none; }
@@ -1770,9 +1785,9 @@
         <div id="home-rank"></div>
         <div class="pc-row"><span class="pc-label">Hangar</span><span id="home-tier" class="home-tier">TIER I · SCRAP</span></div>
         <div class="pc-stats">
-          <div><span class="pc-label">Credits</span><span id="home-chips"></span></div>
+          <div><span class="pc-label">Chips</span><span class="chip-num">&#xe001; <span id="home-chips"></span></span></div>
           <div><span class="pc-label">Artifacts</span><span id="home-artifacts" class="art-num"></span></div>
-          <div><span class="pc-label">Sprays</span><span class="spr-num">✺ <span id="home-sprays">0</span></span></div>
+          <div><span class="pc-label">Sprays</span><span class="spr-num">&#xe002; <span id="home-sprays">0</span></span></div>
           <div><span class="pc-label">Best run</span><span id="home-hs"></span></div>
         </div>
       </div>
@@ -1967,7 +1982,7 @@
     <div class="hangar-header">
       <div class="hangar-title">⬡ WORKSHOP</div>
       <button type="button" id="ws-tier" class="ws-tier" title="Hangar tiers: what you need for the next rarity">TIER I · SCRAP</button>
-      <div class="hangar-chips-display">CHIPS: <span id="hangar-chips-val">0</span> <span class="art-num" title="Artifacts: earned by completing puzzles in exploration">· ❖ <span id="hangar-art-val">0</span></span> <span class="spr-num" title="Sprays: premium paint. Earned from wins and milestones">· ✺ <span id="hangar-spr-val">0</span></span></div>
+      <div class="hangar-chips-display"><span class="chip-num" title="Chips: earned by fighting, exploring and clearing levels">&#xe001; <span id="hangar-chips-val">0</span></span> <span class="art-num" title="Artifacts: earned by completing puzzles in exploration">· ❖ <span id="hangar-art-val">0</span></span> <span class="spr-num" title="Sprays: premium paint. Earned from wins and milestones">· &#xe002; <span id="hangar-spr-val">0</span></span></div>
     </div>
     <div id="ws-body">
       <div id="ws-left">
@@ -2173,7 +2188,7 @@
 
   <div id="hud">
     <div id="hud-score">SCORE: <span id="sv">0</span></div>
-    <div id="hud-chips">✦ <span id="chips-val">0</span></div>
+    <div id="hud-chips">&#xe001; <span id="chips-val">0</span></div>
     <div id="hud-art" title="Artifacts">❖ <span id="art-val">0</span></div>
     <div id="hud-wave"><span id="hud-wave-label">WAVE</span> <span id="wv">1</span></div>
     <div id="hud-enemies">ENEMIES: <span id="ev">0</span><br>KILLS: <span id="kv">0</span></div>
@@ -2327,7 +2342,7 @@
     </div>
     <div id="touch-joystick-base"></div>
     <div id="touch-joystick-knob"></div>
-    <div id="touch-throttle-btn"><div id="touch-thr-boost"><div id="touch-thr-fuel"></div><em>BOOST</em></div><div id="touch-thr-track"><div id="touch-throttle-fill"></div><div id="touch-throttle-knob"></div><span>THR</span><b id="touch-throttle-pct">0%</b></div></div>
+    <div id="touch-throttle-btn"><div id="touch-thr-boost"><div id="touch-thr-fuel"></div><em>BOOST</em></div><div id="touch-thr-dead"><em>100%</em></div><div id="touch-thr-track"><div id="touch-throttle-fill"></div><div id="touch-throttle-knob"></div><span>THR</span><b id="touch-throttle-pct">0%</b></div></div>
     <button id="touch-lfire-btn">L FIRE</button>
     <button id="touch-fire-btn">R FIRE</button>
     <button id="touch-up-btn">▲ UP</button>
