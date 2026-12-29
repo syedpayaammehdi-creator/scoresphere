@@ -97,3 +97,67 @@ test('invites: friends who are online and not in a match; accepting pairs them u
   s.invite('ann', 'bob'); tick(INVITE_TTL_MS + 1);
   assert.strictEqual(s.answerInvite('bob', 'ann', true), false);    // stale invite
 });
+
+// ── Against the real server ───────────────────────────────────────────────────
+const os = require('node:os'), fs = require('node:fs'), path = require('node:path'), net = require('node:net');
+const { spawn } = require('node:child_process');
+
+async function withServer(fn) {
+  const port = await new Promise(function (r) { const s = net.createServer().listen(0, function () { const p = s.address().port; s.close(function () { r(p); }); }); });
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'aegis-test-'));
+  const env = Object.assign({}, process.env, { PORT: String(port), DATA_DIR: dir, KEEP_AWAKE: '0' });
+  delete env.UPSTASH_REDIS_REST_URL; delete env.UPSTASH_REDIS_REST_TOKEN;
+  const proc = spawn(process.execPath, [path.join(__dirname, '..', 'ws-server.js')], { env: env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const socks = [];
+  const pilot = async function (name) {
+    const ws = new WebSocket('ws://127.0.0.1:' + port), log = [], waits = [];
+    socks.push(ws);
+    ws.onmessage = function (e) { log.push(JSON.parse(e.data)); waits.splice(0).forEach(function (w) { w(); }); };
+    await new Promise(function (r, x) { ws.onopen = r; ws.onerror = x; });
+    const p = { ws: ws, send: function (m) { ws.send(JSON.stringify(m)); },
+      wait: async function (type) {
+        const end = Date.now() + 5000;
+        for (;;) {
+          const m = log.find(function (x) { return x.type === type; });
+          if (m) return m;
+          if (Date.now() > end) throw new Error('no ' + type + ' message');
+          await new Promise(function (r) { waits.push(r); setTimeout(r, 200); });
+        }
+      } };
+    p.send({ type: 'signup', user: name, pass: 'secret12' });
+    await p.wait('auth_ok');
+    return p;
+  };
+  try {
+    await new Promise(function (r, x) { proc.stdout.once('data', r); proc.once('exit', function () { x(new Error('server exited')); }); });
+    await fn(pilot);
+  } finally {
+    socks.forEach(function (s) { s.close(); });
+    const gone = new Promise(function (r) { proc.once('exit', r); });
+    if (proc.exitCode === null) { proc.kill(); await gone; }
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test('server: built-in object names are not accounts', async function () {
+  await withServer(async function (pilot) {
+    for (const [name, type] of [['__proto__', 'friend_add'], ['constructor', 'friend_add'], ['__proto__', 'friend_block']]) {
+      const p = await pilot('p' + type.slice(7) + name.replace(/_/g, ''));
+      p.send({ type: type, name: name });
+      assert.match((await p.wait('friends_error')).text, /No pilot called/);
+    }
+  });
+});
+
+test('server: leaving a 5v5 lobby frees the slot', async function () {
+  await withServer(async function (pilot) {
+    const a = await pilot('alpha'), b = await pilot('bravo'), c = await pilot('carol');
+    a.send({ type: 'join' }); await a.wait('lobby');
+    b.send({ type: 'join' }); await b.wait('lobby');
+    b.ws.close(); await a.wait('left');
+    c.send({ type: 'join' });
+    const lobby = await c.wait('lobby');
+    assert.deepEqual(lobby.players.map(function (p) { return p.name; }), ['alpha', 'carol']);
+    assert.equal(lobby.yourSlot, 1);
+  });
+});
