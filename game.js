@@ -8486,7 +8486,7 @@
     ironclad: { len: 0.52, tip: 0.24, c: 0.15, cap: 'cone', blade: true, plates: true },
     lance:    { len: 0.72, tip: 0.12, c: 0.4,  cap: 'probe', rings: true },
   };
-  function _buildNose(g, id, W, H, L, hull, dark, trim, glowMat) {
+  function _buildNoseFrustum(g, id, W, H, L, hull, dark, trim, glowMat) {
     var st = NOSE_STYLE[id] || NOSE_STYLE.nosecone;
     var sx = W * 0.65 * (st.sx || 1), sy = H * 0.5 * (st.sy || 1), len = L * st.len, z0 = L * 0.275, tip = st.tip;
     var m = new THREE.Mesh(_noseGeo(tip, st.c), hull);
@@ -8515,6 +8515,102 @@
       _part(G.ring(), glowMat || trim, 0, 0, z0 + len * f, 0, 0, 0, sx * k * 2.15, sy * k * 2.15, sx * 0.6, g);
     }
     return { sx: sx, sy: sy, len: len, z0: z0, tip: tip, c: st.c };
+  }
+  // Jet noses: a lofted ogive. Each station t (0 = flush with the fuselage, 1
+  // = tip) has a radius from a smooth profile and a cross-section that blends
+  // from the boxy fuselage into a round radome (sec 'round') or a stealth
+  // chine with knife edges at the sides (sec 'chine'). Sections droop toward
+  // the tip like a real fighter's, and the nose can end in a point or an open
+  // intake mouth (the F-100 / F-86 "shark mouth"). Base sx/sy/len units.
+  var NOSE_SHAPE = {
+    //           len   a: profile power, b: bluntness (1 sharp, <1 rounded); mouth: open-intake radius
+    nosecone: { len: 0.45, a: 2.0, b: 1.0,  sec: 'round', droop: 0.10, radome: 0.62, pitot: 0.12 },
+    spire:    { len: 0.64, a: 1.5, b: 1.0,  sec: 'round', droop: 0.0,  radome: 0.70, pitot: 0.30, slim: 0.82 },
+    shark:    { len: 0.30, a: 1.6, b: 1.0,  sec: 'round', droop: 0.0,  mouth: 0.8, lipRadar: true, flat: 0.86, wide: 1.06 },
+    blunt:    { len: 0.36, a: 2.6, b: 0.55, sec: 'round', droop: 0.06, radome: 0.45 },
+    raptor:   { len: 0.50, a: 1.7, b: 1.0,  sec: 'chine', droop: 0.08, flat: 0.62, wide: 1.1, radome: 0.8, chin: true },
+    radome:   { len: 0.46, a: 2.4, b: 0.7,  sec: 'round', droop: 0.0,  radome: 0.35, wide: 1.08, pitot: 0.08 },
+    ram:      { len: 0.40, a: 2.8, b: 0.6,  sec: 'round', droop: 0.0,  radome: 0.55, plates: true },
+    ironclad: { len: 0.48, a: 1.9, b: 1.0,  sec: 'chine', droop: 0.06, flat: 0.7,  radome: 0.75, plates: true, blade: true },
+    lance:    { len: 0.70, a: 1.4, b: 1.0,  sec: 'round', droop: 0.0,  radome: 0.8,  pitot: 0.22, slim: 0.78, rings: true },
+  };
+  function _noseProf(st, t) {
+    var f = Math.pow(Math.max(0, 1 - Math.pow(t, st.a)), st.b);
+    return st.mouth ? st.mouth + (1 - st.mouth) * f : f;
+  }
+  // unit-space station: half width, half height, centre y
+  function _noseAt(st, t) {
+    var f = _noseProf(st, t), q = Math.sqrt(t), sl = st.slim ? 1 - (1 - st.slim) * Math.min(1, t * 2.5) : 1;
+    return { rx: f * sl * (1 + ((st.wide || 1) - 1) * q), ry: f * sl * (1 - (1 - (st.flat || 1)) * q), yc: -(st.droop || 0) * Math.pow(t, 1.8) };
+  }
+  function _noseSec(st, th, t) {
+    var c = Math.cos(th), s = Math.sin(th), bl = Math.min(1, Math.pow(t, 0.6) * 1.6);
+    var n = 5 + (2 - 5) * bl;                                          // box-like superellipse at the base -> round
+    var bx = Math.sign(c) * Math.pow(Math.abs(c), 2 / n), by = Math.sign(s) * Math.pow(Math.abs(s), 2 / n);
+    if (st.sec === 'chine') by = by * (1 - bl) + s * Math.pow(Math.abs(s), 0.7) * bl;   // knife edge at the sides
+    return [bx, by];
+  }
+  function _noseLoft(st, id, t0, t1) {
+    return _geo('nl|' + id + '|' + t0 + '|' + t1, function() {
+      var R = Math.max(3, Math.round((t1 - t0) * 22)), M = 28, pos = [], uv = [], idx = [];
+      for (var i = 0; i <= R; i++) {
+        var t = t0 + (t1 - t0) * i / R, at = _noseAt(st, t);
+        for (var j = 0; j <= M; j++) {
+          var th = -Math.PI / 2 + j / M * Math.PI * 2, sc = _noseSec(st, th, t);   // seam along the belly
+          pos.push(sc[0] * at.rx, sc[1] * at.ry + at.yc, t); uv.push(j / M, t);
+        }
+      }
+      for (i = 0; i < R; i++) for (j = 0; j < M; j++) {
+        var k = i * (M + 1) + j;
+        idx.push(k, k + 1, k + M + 2, k, k + M + 2, k + M + 1);
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    });
+  }
+  function _buildNose(g, id, W, H, L, hull, dark, trim, glowMat) {
+    if (id === 'canard') return _buildNoseFrustum(g, id, W, H, L, hull, dark, trim, glowMat);
+    var st = NOSE_SHAPE[id] || NOSE_SHAPE.nosecone;
+    var sx = W * 0.65, sy = H * 0.5, len = L * st.len, z0 = L * 0.275, rt = st.radome || 1;
+    function at(t) { var u = _noseAt(st, t); return { x: u.rx * sx, y: u.ry * sy, yc: u.yc * sy, z: z0 + len * t }; }
+    function mesh(geo, mat) { var m = new THREE.Mesh(geo, mat); m.position.set(0, 0, z0); m.scale.set(sx, sy, len); g.add(m); return m; }
+    mesh(_noseLoft(st, id, 0, rt), hull);
+    if (rt < 1) mesh(_noseLoft(st, id, rt, 1), dark);                 // radome in the panel colour
+    var tip = at(1);
+    if (st.pitot) {                                                    // pitot boom off the tip
+      _part(G.cylZ(), trim, 0, tip.yc, tip.z + L * st.pitot * 0.5, 0, 0, 0, 0.045, 0.045, L * st.pitot, g);
+      _part(G.cylZ(), dark, 0, tip.yc, tip.z + L * 0.015, 0, 0, 0, 0.09, 0.09, L * 0.03, g);
+    }
+    if (st.mouth) {                                                    // open intake: dark throat, lip ring, radar in the upper lip
+      var throat = _std(0x050607, 0.9, 0.2);
+      _part(G.cylZ(), throat, 0, tip.yc, tip.z - L * 0.03, 0, 0, 0, tip.x * 1.9, tip.y * 1.9, L * 0.06, g);
+      _part(G.ring(), dark, 0, tip.yc, tip.z, 0, 0, 0, tip.x * 2.05, tip.y * 2.05, tip.x * 0.5, g);
+      if (st.lipRadar) _part(G.ball(), dark, 0, tip.yc + tip.y * 0.78, tip.z - L * 0.005, 0, 0, 0, tip.x * 0.5, tip.y * 0.36, L * 0.05, g);
+    }
+    if (st.chin) {                                                     // sensor turret under the chin
+      var cs = at(0.3);
+      _part(G.ball(), dark, 0, cs.yc - cs.y * 0.92, cs.z, 0, 0, 0, sx * 0.34, sy * 0.3, L * 0.07, g);
+    }
+    if (st.plates) [-1, 1].forEach(function(sd) {                     // armour cheeks along the flanks
+      var a0 = at(0.1), a1 = at(0.42), mz = (a0.z + a1.z) / 2, mx = (a0.x + a1.x) / 2;
+      _part(G.box(), dark, sd * (mx + 0.03), (a0.yc + a1.yc) / 2, mz, 0, -sd * Math.atan2(a0.x - a1.x, a1.z - a0.z), 0, 0.05, Math.min(a0.y, a1.y) * 1.3, a1.z - a0.z, g);
+    });
+    if (st.blade) {                                                    // keel blade under the chin, following its slope
+      var b0 = at(0.05), b1 = at(0.6), bh = sy * 0.32;
+      _part(G.box(), dark, 0, (b0.yc - b0.y + b1.yc - b1.y) / 2 - bh * 0.05, (b0.z + b1.z) / 2,
+            -Math.atan2((b0.yc - b0.y) - (b1.yc - b1.y), b1.z - b0.z), 0, 0, 0.05, bh, b1.z - b0.z, g);
+    }
+    if (st.rings) for (var r = 0; r < 3; r++) {
+      var ra = at(0.25 + r * 0.2);
+      _part(G.ring(), glowMat || trim, 0, ra.yc, ra.z, 0, 0, 0, ra.x * 2.12, ra.y * 2.12, sx * 0.5, g);
+    }
+    // nose-art spot: low on the flank near the base, where the skin is flattest
+    var d0 = at(0.12), d1 = at(0.36);
+    return { sx: sx, sy: sy, len: len, z0: z0, decal: { x: (d0.x + d1.x) / 2, z: (d0.z + d1.z) / 2, y: (d0.yc + d1.yc) / 2,
+             h: Math.min(d0.y, d1.y) * (st.sec === 'chine' ? 0.7 : 1.3), w: (d1.z - d0.z) * 1.05, ang: Math.atan2(d0.x - d1.x, d1.z - d0.z) } };
   }
   function buildShipFromBuild(b, stripeCol, sk, iff) {
     sk = sk || {};
@@ -8593,7 +8689,15 @@
       d.scale.set(es, es, 1);
     });
     // Nose art on the nose itself: on its flat flanks, tilted to the taper
-    if (sk.nose && NOSE_DRAW[sk.nose] && nz) {
+    if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.decal) {
+      var nd = nz.decal, ht2 = nd.h, wid2 = Math.min(nd.w, ht2 * 2.4);
+      [-1, 1].forEach(function(s) {
+        var d = _decal(_noseTex(sk.nose, s < 0), g);
+        d.position.set(s * (nd.x + 0.006), nd.y, nd.z);
+        d.rotation.set(0, s * (Math.PI / 2 - nd.ang), 0);
+        d.scale.set(wid2, ht2, 1);
+      });
+    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz) {
       var shrink = 1 - nz.tip, len = nz.len;
       // near the wide base of the nose, as tall as the flank is there
       var fc = 0.3, ht = nz.sy * (1 - shrink * fc) * 2 * 0.88, wid = Math.min(len * 0.58, ht * 2.4);
@@ -20776,6 +20880,7 @@
 
   // Read-only state probe for automated tests; only exists if a test opts in before load
   if (window.__SA_DEBUG) window.__SA = {
+    shipModel: function(b, sk) { return buildShipFromBuild(b, null, sk || {}).group; },
     chStart: function() { startChallenge(); return { active: _chActive, noCross: !!_chMods.noCrosshair, id: _chData && _chData.id }; },
     chState: function() { return { active: _chActive, heatMult: _chMods.heatMult }; },
     home: function() { goHome(); return gameState; },
