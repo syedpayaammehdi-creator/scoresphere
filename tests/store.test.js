@@ -98,3 +98,25 @@ test('file backend: round-trips through JSON files', async () => {
   assert.strictEqual((await s2.readLog(5))[0].action, 'warning');
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('a save of 20,000 records leaves the event loop free, and still writes every change', async () => {
+  const realFetch = global.fetch, sent = [];
+  global.fetch = async function (u, o) { const cmds = JSON.parse(o.body); sent.push(...cmds); return { ok: true, json: async () => cmds.map(() => ({ result: 1 })) }; };
+  try {
+    const s = createStore({ upstashUrl: 'http://fake', upstashToken: 't' }), all = {};
+    for (let i = 0; i < 20000; i++) all['p' + i] = { user: 'p' + i, chips: i, parts: Array.from({ length: 40 }, (_, k) => 'part' + k) };
+    s.track('saves', all);
+    all.p3.chips = -1; all.p19999.chips = -2; delete all.p7; all.newbie = { user: 'newbie' };
+    let worst = 0, last = performance.now(), on = true;
+    (function beat() { const n = performance.now(); worst = Math.max(worst, n - last); last = n; if (on) setImmediate(beat); }());
+    const t0 = performance.now();
+    await s.flushAll();
+    on = false;
+    worst = Math.max(worst, performance.now() - last);
+    const took = performance.now() - t0;
+    assert.ok(worst < Math.max(25, took * 0.6), 'longest pause ' + worst.toFixed(1) + ' ms of ' + took.toFixed(1));
+    assert.deepStrictEqual(sent.map(c => c[0]), ['HSET', 'HDEL']);
+    assert.deepStrictEqual(sent[0].filter((x, i) => i >= 2 && i % 2 === 0), ['p3', 'p19999', 'newbie']);
+    assert.deepStrictEqual(sent[1].slice(2), ['p7']);
+  } finally { global.fetch = realFetch; }
+});

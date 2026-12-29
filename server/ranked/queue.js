@@ -16,9 +16,11 @@ const EXPAND_EVERY_MS = 15000;
 const MAX_RANGE = 3;
 const LOBBY_SIZE = 10;            // 5v5
 // Once the oldest player has sat at the ±3 cap this long without a full
-// lobby, start a smaller even-sized match (down to 1v1) rather than wait forever.
+// lobby, start a smaller match rather than wait forever: an even number of humans
+// (down to 1v1), or one pilot alone. Bots take every empty seat.
 const PARTIAL_AFTER_MS = EXPAND_EVERY_MS * MAX_RANGE + 15000;   // 60s
 const MIN_LOBBY = 2;
+const SOLO_AFTER_MS = PARTIAL_AFTER_MS + 15000;                 // 75s: nobody else fits, fly with bots
 
 function rangeFor(waitedMs) {
   return Math.min(MAX_RANGE, Math.floor(Math.max(0, waitedMs) / EXPAND_EVERY_MS));
@@ -61,6 +63,7 @@ function createQueue(opts) {
     const waited = now() - e.joinedAt;
     return { tier: e.tier, waitedMs: waited, range: rangeFor(waited), nextExpansionIn: nextExpansionIn(waited),
              minTier: Math.max(0, e.tier - rangeFor(waited)), maxTier: e.tier + rangeFor(waited), queued: waiting.size,
+             botsIn: Math.max(0, Math.ceil((SOLO_AFTER_MS - waited) / 1000)),
              power: e.power, powerRange: Math.round((Math.exp(powerRangeFor(waited)) - 1) * 100) };
   }
 
@@ -89,6 +92,7 @@ function createQueue(opts) {
       let take = 0;
       if (group.length >= lobbySize) take = lobbySize;
       else if (t - anchor.joinedAt >= PARTIAL_AFTER_MS && group.length >= MIN_LOBBY) take = group.length - (group.length % 2);
+      else if (t - anchor.joinedAt >= SOLO_AFTER_MS) take = 1;
       if (take) {
         const lobby = group.slice(0, take);
         lobby.forEach(function (p) { waiting.delete(p.id); });
@@ -102,4 +106,4 @@ function createQueue(opts) {
 }
 
 module.exports = { createQueue, rangeFor, powerRangeFor, nextExpansionIn, compatible, POWER_STEPS,
-  EXPAND_EVERY_MS, MAX_RANGE, LOBBY_SIZE, PARTIAL_AFTER_MS, MIN_LOBBY };
+  EXPAND_EVERY_MS, MAX_RANGE, LOBBY_SIZE, PARTIAL_AFTER_MS, SOLO_AFTER_MS, MIN_LOBBY };

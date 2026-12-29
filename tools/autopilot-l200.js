@@ -13,6 +13,8 @@
 //      MAXF=n   frame cap (default 14000)
 //      OUT=dir  where frames go (fNNNNN.jpg, 30 fps of game time; encode with ffmpeg
 //               -f image2pipe -framerate 30 -c:v mjpeg -i pipe:0 ...)
+//      START=escape  begin at a later phase (interro, escape, greet, aegis)
+//      SIZE=480x270  window size (small = faster)
 //      URL=...  game address (default http://localhost:8080/)
 // Frames are rendered one at a time on a fake clock, so the game runs at true
 // speed in the output however slow the machine is.
@@ -23,8 +25,8 @@ require('fs').mkdirSync(OUT, { recursive: true });
 const EXE = process.env.HOME + '/Library/Caches/ms-playwright/chromium_headless_shell-1255/chrome-headless-shell-mac-arm64/chrome-headless-shell';
 const MAXF = +(process.env.MAXF || 14000);
 (async () => {
-  const b = await chromium.launch({ executablePath: EXE, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  const ctx = await b.newContext({ viewport: { width: 1280, height: 720 } });
+  const b = await chromium.launch({ executablePath: fs.existsSync(EXE) ? EXE : undefined, args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+  const ctx = await b.newContext({ viewport: { width: +(process.env.SIZE || '1280x720').split('x')[0], height: +(process.env.SIZE || '1280x720').split('x')[1] } });
   await ctx.addInitScript(() => { window.__SA_DEBUG = true; localStorage.setItem('aegis_tut_done_~guest', '1'); localStorage.setItem('sa_cam2', 'chase'); });
   const p = await ctx.newPage();
   p.on('pageerror', e => { if (!/pointer lock/i.test(e.message)) console.log('PAGEERR', e.message); });
@@ -105,8 +107,9 @@ const MAXF = +(process.env.MAXF || 14000);
   const step = async (fn) => { await p.clock.runFor(33); const r = fn ? await p.evaluate(fn) : null; await p.evaluate(() => window.__SA.frame(1 / 30)); await snap(); return r; };
   const setFire = async (on) => { if (on === firing) return; firing = on; if (on) await p.mouse.down(); else await p.mouse.up(); };
   const st = () => p.evaluate(() => ({ ph: window.__SA.l200State().phase, gs: window.__SA.state().gameState, act: (() => { const a = document.getElementById('l2-act'); return a && getComputedStyle(a).display !== 'none' ? a.textContent : ''; })(), fin: (() => { const e = document.getElementById('fin-prompt'); return !!e && getComputedStyle(e).display !== 'none'; })() }));
-  await p.mouse.move(640, 360);
+  await p.mouse.move(200, 130);
   await p.evaluate(() => window.__SA.campaign(200));
+  if (process.env.START) await p.evaluate(ph => window.__SA.l200(ph), process.env.START);
   let s = await st(), lastPh = '', t0 = Date.now(), brawlCd = 0, wpStage = 0, comboN = 0;
   while (f < MAXF) {
     s = await st();
@@ -117,7 +120,7 @@ const MAXF = +(process.env.MAXF || 14000);
     if (s.ph === 'dread' || s.ph === 'escape' || s.ph === 'aegis') {
       if (s.fin) break;
       if (s.ph === 'escape') {   // waypoints through the hall once a stage is clear
-        await p.evaluate(() => { const z = window.__SA.state().pos[2]; window.__wp = z > 150 - 30 ? [0, -10, 100] : [0, -10, -720]; });
+        await p.evaluate(() => { const z = window.__SA.state().pos[2]; window.__wp = z > 250 - 30 ? [0, -30, 200] : [0, -30, -1170]; });
       }
       const r = await p.evaluate((m) => window.__pilot(m), s.ph);
       if (process.env.DBG && f % 15 === 0) console.log('DBG', f, JSON.stringify(r));

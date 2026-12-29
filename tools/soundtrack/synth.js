@@ -1053,6 +1053,126 @@
     return ctx.startRendering();
   }
 
+  // ── Chip 2: a heavy, swung 8-bit stomp. Deliberately everything renderChip isn't:
+  // the hook is a low distorted bass riff (not a lead over octave bass), the scale is
+  // phrygian dominant, the beat is a swung four-on-the-floor, there is no arpeggio
+  // carpet, and the tune modulates up a fourth for the last chorus.
+  function renderStomp(spec) {
+    var R = rng(spec.seed), bpm = spec.bpm || 124, beat = 60 / bpm, bar = beat * 4, st16 = bar / 16, SW = 0.32 * st16;
+    var root = spec.key || 40, SC = [0, 1, 4, 5, 7, 8, 10];
+    var form = [['boot', 4], ['riff', 8], ['verse', 16], ['hook', 16], ['half', 16], ['build', 4], ['riff', 8], ['hook', 16], ['hookUp', 16], ['end', 2]];
+    var total = form.reduce(function (s, f) { return s + f[1]; }, 0);
+    var ctx = new OfflineAudioContext(2, Math.ceil((total * bar + 3) * SR), SR);
+    var master = ctx.createGain(); master.gain.value = 0.8;
+    var dcb = ctx.createBiquadFilter(); dcb.type = 'highpass'; dcb.frequency.value = 28;
+    var comp = ctx.createDynamicsCompressor(); comp.threshold.value = -12; comp.ratio.value = 4;
+    var lim = ctx.createDynamicsCompressor(); lim.threshold.value = -2; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.09;
+    master.connect(dcb); dcb.connect(comp); comp.connect(lim); lim.connect(ctx.destination);
+    var pump = ctx.createGain(); pump.connect(master);                 // everything but the drums ducks under the kick
+    var echo = ctx.createDelay(1); echo.delayTime.value = beat * 0.5; var eg = ctx.createGain(); eg.gain.value = 0.3; echo.connect(eg); eg.connect(echo); eg.connect(pump);
+    // Bass bus: bit-crushed (a stepped waveshaper) into a moving low-pass
+    var bass = ctx.createGain(), crush = ctx.createWaveShaper(), curve = new Float32Array(1024);
+    for (var i = 0; i < 1024; i++) { var x = i / 511.5 - 1; curve[i] = Math.round(Math.tanh(x * 2.6) * 7) / 7; }
+    crush.curve = curve; var lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 5; lp.frequency.value = 900;
+    bass.connect(crush); crush.connect(lp); lp.connect(pump);
+    var P12 = pulseWave(ctx, 0.125), P25 = pulseWave(ctx, 0.25), P50 = pulseWave(ctx, 0.5), NB = noiseBuf(ctx);
+    function at(T, s) { return T + s * st16 + (s % 2 === 1 ? SW : 0); }   // swung sixteenths
+    function osc(t, d, m, wave, vol, out, o2) {
+      o2 = o2 || {};
+      var o = ctx.createOscillator(); if (typeof wave === 'string') o.type = wave; else o.setPeriodicWave(wave);
+      o.frequency.setValueAtTime(mtof(o2.from == null ? m : o2.from), t);
+      if (o2.from != null) o.frequency.exponentialRampToValueAtTime(mtof(m), t + (o2.glide || d));
+      if (o2.det) o.detune.value = o2.det;
+      var g = ctx.createGain(); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(vol, t + 0.004);
+      if (o2.decay) g.gain.exponentialRampToValueAtTime(Math.max(0.0001, vol * 0.02), t + d); else g.gain.setValueAtTime(vol, t + Math.max(0.005, d - 0.015));
+      g.gain.linearRampToValueAtTime(0, t + d + 0.004);
+      var p = ctx.createStereoPanner(); p.pan.value = o2.pan || 0; o.connect(g); g.connect(p); p.connect(out || pump); if (o2.echo) p.connect(echo);
+      o.start(t); o.stop(t + d + 0.03);
+    }
+    function nz(t, d, vol, type, f, to, pan) {
+      var s = ctx.createBufferSource(); s.buffer = NB; s.loop = true; var q = ctx.createBiquadFilter(); q.type = type; q.frequency.setValueAtTime(f, t); if (to) q.frequency.exponentialRampToValueAtTime(to, t + d);
+      var g = ctx.createGain(); g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.0001, t + d);
+      var p = ctx.createStereoPanner(); p.pan.value = pan || 0; s.connect(q); q.connect(g); g.connect(p); p.connect(master); s.start(t, R()); s.stop(t + d + 0.02);
+    }
+    function kick(t) {
+      osc(t, 0.22, 27, 'sine', 0.95, master, { from: 58, glide: 0.07, decay: true }); nz(t, 0.012, 0.25, 'highpass', 2500);
+      pump.gain.setValueAtTime(0.35, t); pump.gain.linearRampToValueAtTime(1, t + beat * 0.55);
+    }
+    function clap(t) { for (var k = 0; k < 3; k++) nz(t + k * 0.012, k === 2 ? 0.16 : 0.02, 0.36, 'bandpass', 1700); osc(t, 0.07, 45, P50, 0.12, master, { from: 57, glide: 0.05, decay: true }); }
+    function hat(t, open) { nz(t, open ? 0.14 : 0.03, open ? 0.11 : 0.07, 'highpass', 8500, 0, R() * 0.6 - 0.3); }
+    function bnote(t, d, m, acc) { osc(t, d, m, 'sawtooth', acc ? 0.5 : 0.38, bass, { det: -7 }); osc(t, d, m, P25, acc ? 0.4 : 0.3, bass, { det: 7 }); osc(t, d, m - 12 < 26 ? m : m - 12, 'sine', 0.3); }
+    function laser(t) { osc(t, 0.22, 40, P12, 0.1, pump, { from: 100, glide: 0.2, pan: R() - 0.5, echo: true }); }
+    function stab(t, ch, up) { [0, 2, 4].forEach(function (k, i) { osc(t, 0.11, root + up + 24 + deg(SC, ch + k), P50, 0.07, pump, { pan: (i - 1) * 0.5, echo: true, decay: true }); }); }
+    // The riff: [sixteenth, length, scale degree]; bar 2 and 4 answer bar 1 and 3
+    var RIFF = [[[0, 2, 0], [3, 1, 0], [4, 1, 1], [6, 2, 0], [10, 1, 0], [11, 1, 2], [12, 2, 1], [14, 1, -1]],
+                [[0, 2, 0], [3, 1, 0], [6, 1, 0], [7, 1, 4], [8, 3, 3], [12, 1, 2], [13, 1, 1], [14, 2, 0]],
+                [[0, 2, 0], [3, 1, 0], [4, 1, 1], [6, 2, 0], [10, 1, 0], [11, 1, 2], [12, 2, 1], [14, 1, -1]],
+                [[0, 3, 5], [4, 3, 4], [8, 2, 2], [11, 1, 1], [12, 4, 0]]];
+    // The hook: long sliding notes, off the beat, sitting low for a chip lead
+    var HOOK = [[2, 6, 4], [8, 3, 5], [11, 5, 4], [18, 4, 2], [22, 2, 1], [24, 8, 2], [34, 6, 4], [40, 3, 5], [43, 5, 7], [50, 3, 8], [53, 3, 7], [56, 3, 5], [59, 5, 4]];
+    var CH = [0, 0, 1, 0];
+    var t = 0.1;
+    function section(sec, t, b0, b1) {
+      var name = sec[0], n = sec[1], up = name === 'hookUp' ? 5 : 0, hk = name === 'hook' || name === 'hookUp';
+      for (var b = b0; b < b1; b++) {
+        var T = t + b * bar, r = root + up, s;
+        if (name === 'end') { if (!b) { kick(T); bnote(T, bar * 0.9, root, true); osc(T, bar * 1.6, 28, P25, 0.12, pump, { from: 64, echo: true }); } continue; }
+        // filter: opens over 4 bars, wide in the hook
+        lp.frequency.setValueAtTime(name === 'boot' ? 250 + b * 180 : hk ? 1900 : 700 + (b % 4) * 330, T);
+        if (name !== 'half' && name !== 'build') RIFF[b % 4].forEach(function (q) { bnote(at(T, q[0]), q[1] * st16 * 0.86, r + deg(SC, q[2]), q[0] === 0); });
+        if (name === 'half') {                                   // half-time: one wobbling note a bar, a lonely lead, lasers
+          var bn = r + deg(SC, [0, 1, 3, 1][b % 4]);
+          for (s = 0; s < 8; s++) { lp.frequency.setValueAtTime(300, T + s * bar / 8); lp.frequency.linearRampToValueAtTime(b % 2 ? 1700 : 1100, T + (s + 0.6) * bar / 8); }
+          bnote(T, bar * 0.96, bn, true);
+          kick(T); if (b % 2) kick(at(T, 10)); clap(T + 2 * beat);
+          for (s = 0; s < 16; s += 2) hat(at(T, s));
+          if (b % 2 === 0) { osc(T + beat, beat * 2.6, r + 24 + deg(SC, [4, 5, 2, 1][(b / 2) % 4]), P50, 0.11, pump, { from: r + 24 + deg(SC, [2, 4, 4, 2][(b / 2) % 4]), glide: 0.14, echo: true }); }
+          else { laser(at(T, 6)); laser(at(T, 9)); laser(at(T, 14)); }
+          continue;
+        }
+        if (name === 'build') {
+          var div = [4, 8, 8, 16][b]; for (s = 0; s < div; s++) { clap(T + s * bar / div); }
+          osc(T, bar, r + 12 + b * 3, 'sawtooth', 0.14, pump, { from: r + 9 + b * 3 }); nz(T, bar, 0.08, 'highpass', 1500 + b * 1200, 3500 + b * 1500);
+          continue;
+        }
+        if (name !== 'boot') {
+          for (s = 0; s < 4; s++) kick(T + s * beat);
+          clap(T + beat); clap(T + 3 * beat);
+          for (s = 0; s < 16; s++) if (s % 4 === 2) hat(at(T, s), true); else if (name !== 'riff' || s % 2) hat(at(T, s));
+          if (b % 8 === 7) { clap(at(T, 13)); clap(at(T, 14)); clap(at(T, 15)); }
+        } else if (b > 1) for (s = 0; s < 4; s++) kick(T + s * beat);
+        if (name === 'verse') {                                  // answers to the riff: off-beat stabs, then lasers
+          stab(at(T, 2), CH[b % 4], up); stab(at(T, 5), CH[b % 4], up); if (b % 2) stab(at(T, 10), CH[b % 4], up);
+          if (b % 4 === 3) { laser(at(T, 9)); laser(at(T, 11)); }
+        }
+        if (hk) {
+          var bb = b % 4, prev = null;
+          HOOK.forEach(function (q) {
+            var m = r + 24 + deg(SC, q[2]);
+            if (q[0] >= bb * 16 && q[0] < (bb + 1) * 16) {
+              var tt = at(T, q[0] - bb * 16), d = q[1] * st16 * 0.94;
+              osc(tt, d, m, P50, 0.15, pump, { from: prev == null ? m : prev, glide: 0.05, echo: true, pan: -0.12 });
+              osc(tt, d, m, P25, 0.07, pump, { det: 9, pan: 0.25 });
+              if (b >= 8) osc(tt, d, m - 12, P12, 0.09, pump, { pan: 0.35 });
+            }
+            prev = m;
+          });
+          if (b % 4 === 0) nz(T, 0.9, 0.14, 'highpass', 5000);
+        }
+      }
+    }
+    // Written two bars at a time as the render reaches them: thousands of waiting
+    // notes would otherwise be processed on every step, and take many minutes
+    form.forEach(function (sec) {
+      for (var b = 0; b < sec[1]; b += 2) (function (t0, b0) {
+        var go = section.bind(null, sec, t0, b0, Math.min(sec[1], b0 + 2)), when = t0 + b0 * bar - 0.1;
+        if (when < 0.05) go(); else ctx.suspend(when).then(function () { go(); ctx.resume(); });
+      }(t, b));
+      t += sec[1] * bar;
+    });
+    return ctx.startRendering();
+  }
+
   // ── WAV out ────────────────────────────────────────────────────────────────
   function toWavB64(buf) {
     var L = buf.getChannelData(0), Rr = buf.getChannelData(1), n = L.length;
@@ -1076,6 +1196,6 @@
   }
 
   window.renderTrack = function (spec) {
-    return (spec.kind === 'chip' ? renderChip(spec) : spec.kind === 'rock' ? renderRock(spec) : renderDub(spec)).then(toWavB64);
+    return (spec.kind === 'chip' ? renderChip(spec) : spec.kind === 'stomp' ? renderStomp(spec) : spec.kind === 'rock' ? renderRock(spec) : renderDub(spec)).then(toWavB64);
   };
 }());

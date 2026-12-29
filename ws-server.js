@@ -3,8 +3,10 @@ const http   = require('http');
 const crypto = require('crypto');
 const fs     = require('fs');
 const path   = require('path');
+const net    = require('net');
 const { createModerator } = require('./server/moderation.js');
 const { createRankedService } = require('./server/ranked/service.js');
+const { teamScores, noteSquad } = require('./server/ranked/score.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
@@ -157,6 +159,8 @@ const ranked = createRankedService({
   // Testing only: RANKED_LOBBY_SIZE=2 lets two players fill a lobby (default 10 = 5v5)
   lobbySize: parseInt(process.env.RANKED_LOBBY_SIZE || '10', 10),
   send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
+  look: function (u) { return rankedLooks.get(u) || null; },
+  makeBots: function (rank, n, taken) { return makeBots(rank, n, taken); },
   store: {
     get: function (u) { return ranks[u] ? JSON.parse(JSON.stringify(ranks[u])) : null; },
     set: function (u, r) { ranks[u] = r; saveRanks(); },
@@ -317,8 +321,8 @@ function knownNames() {
 const rooms = new Map();
 let rid = 1;
 const ROOM_MAX_PLAYERS = 10;
-const BOT_NAMES = ['Raze','Kestrel','Nyx','Halcyon','Vesper','Jinx','Talon','Mako','Saber','Rook','Cinder','Wisp'];
-let bni = 0;
+const ROOM_FILL_MS = parseInt(process.env.ROOM_FILL_MS || '20000', 10);   // wait for more humans, then bots take the empty seats
+const ROOM_COUNTDOWN_MS = 5000;     // the full line-up stays on screen this long before the match
 
 function mkRoom() {
   const r = {id:'r'+(rid++), maxP:ROOM_MAX_PLAYERS, players:[], state:'lobby', fillTimer:null, startedAt:0};
@@ -335,30 +339,38 @@ function findLobby() {
 // Casual rooms are two teams of 5: even slots are team A, odd slots team B
 function teamOf(slot) { return slot % 2 ? 'b' : 'a'; }
 function roomScore(room) {
-  const s = { a: 0, b: 0 };
-  room.players.forEach(function (p) { s[teamOf(p.slot)] += p.kills || 0; });
+  const list = room.players.filter(function (p) { return !p.isBot; });
+  const s = teamScores(list.filter(function (p) { return teamOf(p.slot) === 'a'; }), list.filter(function (p) { return teamOf(p.slot) === 'b'; }));
   broadcast(room, { type: 'room_score', a: s.a, b: s.b });
 }
 
-function startBot(room, p) {
-  let kills=0;
-  function tick() {
-    if (room.state!=='playing') return;
-    kills+=Math.floor(Math.random()*2);
-    p.kills = kills;
-    broadcast(room,{type:'ally_kills',slot:p.slot,kills,hp:70+Math.floor(Math.random()*30)});
-    roomScore(room);
-    p.timer=setTimeout(tick,4000+Math.random()*7000);
-  }
-  p.timer=setTimeout(tick,2000+Math.random()*5000);
+// Bots fly at the lobby's rank: a pilot's ranked tier, or for someone who has
+// never played ranked, the tier whose ships are about as strong as theirs
+function pilotRank(user, power) {
+  const s = ranked.standing(user), parts = loadParts();
+  if (s.wins + s.losses + s.draws > 0 || !parts) return s.tier;
+  return parts.rankForPower(power);
 }
-
+function makeBots(rank, n, taken) {
+  const parts = loadParts(), out = [];
+  for (let i = 0; i < n; i++) out.push(parts ? parts.botPilot(rank, Math.random, taken) : { name: 'Pilot ' + (i + 1), isBot: true, tier: rank, build: null, skin: {} });
+  return out;
+}
 function fillBots(room) {
-  while (room.players.length < room.maxP) {
-    const slot=freeSlot(room, null);
-    room.players.push({slot,name:BOT_NAMES[bni++%BOT_NAMES.length],socket:null,isBot:true,timer:null});
-  }
+  const humans = room.players.filter(function (p) { return p.socket; });
+  const rank = humans.length ? humans.reduce(function (s, p) { return s + p.tier; }, 0) / humans.length : 0;
+  const bots = makeBots(rank, room.maxP - room.players.length, room.players.map(function (p) { return p.name; }));
+  bots.forEach(function (b) { room.players.push(Object.assign(b, { slot: freeSlot(room, null), socket: null })); });
   room.players.sort(function (a, b) { return a.slot - b.slot; });
+}
+// What the lobby viewer shows for one pilot: name, rank and ship
+function lobbyCard(p) {
+  const look = p.look || {};
+  return { slot: p.slot, name: p.name, isBot: !!p.isBot, team: teamOf(p.slot), tier: p.tier || 0, build: p.isBot ? p.build : look.build || null, skin: p.isBot ? p.skin : look.skin || {} };
+}
+function sendLobby(room) {
+  const cards = room.players.map(lobbyCard), startsIn = room.fillAt ? Math.max(0, room.fillAt - Date.now()) : null;
+  room.players.forEach(function (p) { if (p.socket) send(p.socket, { type: 'lobby', roomId: room.id, yourSlot: p.slot, startsIn: startsIn, players: cards }); });
 }
 
 function tryStart(room) {
@@ -367,15 +379,14 @@ function tryStart(room) {
   fillBots(room);
   room.state='playing';
   room.startedAt=Date.now();
-  const list=room.players.map(p=>({slot:p.slot,name:p.name,isBot:p.isBot,team:teamOf(p.slot)}));
+  const list=room.players.map(lobbyCard);
   for (const p of room.players) {
     if (p.socket) {
       p.socket._match = { startedAt: room.startedAt, lastKills: 0 };
-      send(p.socket,{type:'start',yourSlot:p.slot,yourTeam:teamOf(p.slot),players:list});
+      send(p.socket,{type:'start',yourSlot:p.slot,yourTeam:teamOf(p.slot),players:list,startsIn:ROOM_COUNTDOWN_MS});
       const sock = p.socket;
       sync.join(room.id, { id: 's' + sock._sid, name: p.name, team: teamOf(p.slot), look: sock._look || null, out: function (msg) { send(sock, msg); } });
     }
-    if (p.isBot) startBot(room,p);
   }
 }
 
@@ -400,15 +411,15 @@ function joinRoom(socket, name) {
   }
   if (!room) room = findLobby() || mkRoom();
   const slot = freeSlot(room, team);
-  const p={slot,name,socket,isBot:false,timer:null};
+  const p={slot,name,socket,isBot:false,look:socket._look||null,tier:pilotRank(socket._user, socket._power)};
   socket._room=room; socket._player=p;
   room.players.push(p);
   room.players.sort(function (a, b) { return a.slot - b.slot; });
   broadcast(room,{type:'joined',slot,name},socket);
-  send(socket,{type:'lobby',roomId:room.id,yourSlot:slot,players:room.players.map(q=>({slot:q.slot,name:q.name,isBot:q.isBot}))});
   // Start immediately if full, else wait 20s for more humans before filling with bots
-  if (room.players.length>=room.maxP) tryStart(room);
-  else if (!room.fillTimer) room.fillTimer=setTimeout(()=>tryStart(room),20000);
+  if (room.players.length>=room.maxP) { sendLobby(room); tryStart(room); }
+  else if (!room.fillTimer) { room.fillAt=Date.now()+ROOM_FILL_MS; room.fillTimer=setTimeout(()=>tryStart(room),ROOM_FILL_MS); }
+  if (room.state==='lobby') sendLobby(room);
 }
 
 // ── Auth ──────────────────────────────────────────────────────
@@ -512,6 +523,7 @@ function handle(socket, raw) {
   switch (msg.type) {
     case 'join':
       socket._look = cleanLook(msg.build, msg.skin);
+      socket._power = powerOf(msg.build);
       if (!room) joinRoom(socket, socket._display);
       break;
     case 'ally_kills': {
@@ -519,6 +531,7 @@ function handle(socket, raw) {
       const pen = mod.checkMatchReport(socket._user, { kills: msg.kills, hp: msg.hp }, socket._match);
       if (pen) { enforce(pen); break; }
       player.kills = Math.max(player.kills || 0, Math.max(0, msg.kills | 0));
+      noteSquad(player, msg);
       broadcast(room, { type: 'ally_kills', slot: player.slot, kills: msg.kills, hp: Math.round(msg.hp) }, socket);
       roomScore(room);
       break;
@@ -677,7 +690,7 @@ function handle(socket, raw) {
       if (!st || Date.now() < st.startedAt) break;
       const pen = mod.checkMatchReport(socket._user, { kills: msg.kills, hp: msg.hp }, st);
       if (pen) { enforce(pen); break; }
-      ranked.report(socket._user, msg.kills);
+      ranked.report(socket._user, msg.kills, noteSquad({}, msg));
       break;
     }
     case 'ranked_forfeit':      // quit a running match from the pause menu
@@ -708,8 +721,8 @@ function onClose(socket) {
   // Left before the match started: free the slot so another pilot or a bot takes it
   if (room.state==='lobby') room.players.splice(room.players.indexOf(player),1);
   broadcast(room,{type:'left',slot:player.slot});
+  if (room.state==='lobby') sendLobby(room);
   if (!room.players.some(p=>p.socket)) {
-    room.players.forEach(p=>{if(p.timer){clearTimeout(p.timer);p.timer=null;}});
     if(room.fillTimer)clearTimeout(room.fillTimer);
     rooms.delete(room.id);
     sync.endGroup(room.id);
@@ -756,8 +769,20 @@ async function adminApi(req, res, url) {
 }
 
 // ── HTTP + WS server ──────────────────────────────────────────
+// The address rate limits are counted against. It must be one the client can't choose.
+const CLIENT_IP_HEADER = String(process.env.CLIENT_IP_HEADER || (process.env.RENDER === 'true' ? 'cf-connecting-ip' : '')).toLowerCase();
+const PRIVATE_IP = /^(::ffff:)?(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.)|^(::1$|f[cd]|fe80:)/i;
 function clientIp(req) {
-  if (TRUST_PROXY && req.headers['x-forwarded-for']) return String(req.headers['x-forwarded-for']).split(',')[0].trim();
+  if (TRUST_PROXY) {
+    // Render's edge sets this one itself (and refuses requests that bring their own)
+    const edge = CLIENT_IP_HEADER && String(req.headers[CLIENT_IP_HEADER] || '').trim();
+    if (edge && net.isIP(edge)) return edge;
+    // Proxies append to X-Forwarded-For, so only its right-hand end can be trusted:
+    // whatever the client sent is on the left. Private hops are the host's own.
+    const hops = String(req.headers['x-forwarded-for'] || '').split(',').map(function (h) { return h.trim(); }).filter(net.isIP);
+    for (let i = hops.length - 1; i >= 0; i--) if (!PRIVATE_IP.test(hops[i])) return hops[i];
+    if (hops.length) return hops[hops.length - 1];
+  }
   return req.socket.remoteAddress || '?';
 }
 

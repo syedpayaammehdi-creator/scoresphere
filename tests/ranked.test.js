@@ -5,6 +5,7 @@ const { TIERS, tierOf, tierName, floorRp } = require('../server/ranked/tiers.js'
 const { createQueue, rangeFor } = require('../server/ranked/queue.js');
 const { balanceTeams, avg } = require('../server/ranked/balancer.js');
 const { calcRp, teamResults } = require('../server/ranked/rp.js');
+const { load: loadParts, powerOf } = require('../server/power.js');
 const { createRankedService, COUNTDOWN_MS, MATCH_MS, GRACE_MS } = require('../server/ranked/service.js');
 
 function clock() { let t = 1e12; return { now: () => t, add: ms => { t += ms; } }; }
@@ -50,7 +51,8 @@ test('the ±3 cap holds for every pair, not just around the oldest player', () =
     const ts = l.map(e => e.tier);
     assert.ok(Math.max(...ts) - Math.min(...ts) <= 3, 'lobby spans more than 3 tiers: ' + ts);
   }
-  assert.ok(q.has('high'), 'tier 8 must keep waiting rather than join tier 2');
+  const high = lobbies.find(l => l.some(e => e.id === 'high'));
+  assert.ok(!high || high.length === 1, 'tier 8 must fly alone with bots rather than join tier 2');
 });
 
 test('exact-tier players match immediately in a full lobby', () => {
@@ -186,8 +188,9 @@ test('power: a starter ship never meets a maxed legendary one', () => {
   const c = clock();
   const q = createQueue({ now: c.now, lobbySize: 2 });
   q.join('starter', 3, 533); q.join('maxed', 3, 1114);
+  c.add(60000); assert.strictEqual(q.matchmake().length, 0);
   c.add(10 * 60000);
-  assert.strictEqual(q.matchmake().length, 0);
+  assert.deepStrictEqual(q.matchmake().map(l => l.length), [1, 1]);   // each alone with bots, never together
 });
 
 test('power: close ships match at once; unknown power matches on tier alone', () => {
@@ -213,4 +216,45 @@ test('server computes power from the build, never trusts a number', () => {
   assert.ok(maxed > starterPower() * 1.8);
   assert.strictEqual(powerOf({ power: 1 }), null);
   assert.strictEqual(powerOf({ hull: 'frame', core: 'vanguard', wings: 'sparrow', engine: 'ion', weapons: ['venom', 'ionlance'] }), null);
+});
+
+const { teamScores, noteSquad } = require('../server/ranked/score.js');
+test('scores: own kills add up, shared AI wingmen count once, a bot team scores what humans lose', () => {
+  const p = (kills, wing, lost, left) => ({ kills, wing, lost, left });
+  assert.deepStrictEqual(teamScores([p(3, 4, 5)], []), { a: 7, b: 5 });
+  assert.deepStrictEqual(teamScores([p(3, 4, 0), p(2, 6, 0)], [p(5, 5, 0)]), { a: 10, b: 10 });
+  assert.deepStrictEqual(teamScores([p(3, 4, 5, true)], [p(1, 0, 0)]), { a: 0, b: 1 });
+  assert.deepStrictEqual(noteSquad({ wing: 3 }, { wing: 2, lost: 4 }), { wing: 3, lost: 4 });
+  assert.deepStrictEqual(noteSquad({}, { wing: 1e9, lost: 'x' }), { wing: 200, lost: 0 });
+});
+
+test('a pilot nobody can be matched with flies ranked with bots of their own rank, for half RP', () => {
+  const c = clock(), sent = [], db = { ace: { rp: 720, peakRp: 720, wins: 3, losses: 0, draws: 0 } }, parts = loadParts();
+  const svc = createRankedService({ now: c.now, look: () => ({ build: parts.STARTER_BUILD, skin: { hull: '#112233' } }),
+    makeBots: (rank, n, taken) => Array.from({ length: n }, () => parts.botPilot(rank, Math.random, taken)),
+    send: (id, m) => sent.push(m), store: { get: id => db[id] ? Object.assign({}, db[id]) : null, set: (id, r) => { db[id] = r; } } });
+  svc.joinQueue('ace', 'Ace');
+  c.add(74000); assert.strictEqual(svc.tick().started.length, 0);
+  c.add(1000); assert.strictEqual(svc.tick().started.length, 1);
+  const m = sent.find(x => x.type === 'ranked_match');
+  assert.strictEqual(m.teammates.length, 5); assert.strictEqual(m.opponents.length, 5);
+  assert.strictEqual(m.teammates[0].name, 'Ace'); assert.strictEqual(m.teammates[0].skin.hull, '#112233');
+  const bots = m.teammates.slice(1).concat(m.opponents);
+  assert.strictEqual(new Set(bots.map(b => b.name)).size, 9);
+  bots.forEach(b => { assert.ok(b.isBot); assert.ok(Math.abs(b.tier - 7) <= 1, 'tier ' + b.tier); assert.ok(powerOf(b.build) > 0); });
+  c.add(COUNTDOWN_MS + 30000);
+  svc.report('ace', 6, { wing: 5, lost: 8 });
+  assert.deepStrictEqual([sent.at(-1).ours, sent.at(-1).theirs], [11, 8]);
+  c.add(MATCH_MS + GRACE_MS);
+  const res = svc.tick().finished[0][0];
+  assert.strictEqual(res.result, 'win'); assert.strictEqual(res.delta, 13); assert.ok(res.vsBots);
+});
+
+test('bot ships: legal builds, stronger with rank, and the newcomer estimate matches', () => {
+  const parts = loadParts();
+  const mean = t => { let s = 0; for (let i = 0; i < 200; i++) { const p = powerOf(parts.botBuild(t)); assert.ok(p > 0); s += p; } return s / 200; };
+  const m = [0, 7, 14].map(mean);
+  assert.ok(m[0] < m[1] * 0.9 && m[1] < m[2] * 0.9, m.join(' '));
+  assert.strictEqual(parts.rankForPower(powerOf(parts.STARTER_BUILD)), 0);
+  assert.ok(parts.rankForPower(m[2]) >= 12);
 });
