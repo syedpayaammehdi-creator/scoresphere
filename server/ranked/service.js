@@ -12,10 +12,13 @@ const { createQueue } = require('./queue.js');
 const { balanceTeams } = require('./balancer.js');
 const { calcRp, teamResults } = require('./rp.js');
 const { tierOf, describe } = require('./tiers.js');
+const { teamScores } = require('./score.js');
 
 const COUNTDOWN_MS = 5000;     // between "match found" and the start
 const MATCH_MS     = 120000;   // matches the client's 2:00 team-battle timer
 const GRACE_MS     = 4000;     // lets the last kill report arrive
+const TEAM_SIZE    = 5;
+const BOT_RP_SHARE = 0.5;      // a match against bots alone moves RP half as much
 
 function createRankedService(deps) {
   const now = deps.now || Date.now;
@@ -24,6 +27,8 @@ function createRankedService(deps) {
   const queue = createQueue({ now: now, lobbySize: deps.lobbySize });
   const matches = new Map();                    // matchId -> match
   const playerMatch = new Map();                // userId -> matchId
+  const look = deps.look || function () { return null; };                 // (userId) -> { build, skin } | null
+  const makeBots = deps.makeBots || function () { return []; };           // (rank, n, takenNames) -> [{ name, isBot, tier, build, skin }]
   const names = new Map();                      // userId -> display name
   let seq = 1;
 
@@ -51,18 +56,26 @@ function createRankedService(deps) {
     const known = lobby.filter(function (e) { return e.power > 0; });
     const avgP = known.length ? known.reduce(function (s, e) { return s + e.power; }, 0) / known.length : 0;
     const players = lobby.map(function (e) { return { id: e.id, tier: e.tier, rp: record(e.id).rp, power: e.power > 0 ? e.power : avgP }; });
-    const teams = balanceTeams(players);
+    // One pilot nobody could be matched with: they fly against a full bot team
+    const teams = players.length > 1 ? balanceTeams(players) : { a: players, b: [], avgTierA: players[0].tier, avgTierB: players[0].tier };
     const t = now();
     const match = {
       id: 'm' + (seq++), startsAt: t + COUNTDOWN_MS, endsAt: t + COUNTDOWN_MS + MATCH_MS,
       teams: { a: teams.a.map(function (p) { return p.id; }), b: teams.b.map(function (p) { return p.id; }) },
       avgTier: { a: teams.avgTierA, b: teams.avgTierB },
-      kills: {}, left: {}, done: false,
+      kills: {}, squad: {}, left: {}, done: false,
     };
     matches.set(match.id, match);
+    // Empty seats go to bots at the lobby's average rank
+    const rank = players.reduce(function (sum, p) { return sum + p.tier; }, 0) / players.length;
+    const taken = players.map(function (p) { return names.get(p.id) || p.id; });
+    match.bots = { a: makeBots(rank, TEAM_SIZE - match.teams.a.length, taken), b: makeBots(rank, TEAM_SIZE - match.teams.b.length, taken) };
     ['a', 'b'].forEach(function (side) {
       const other = side === 'a' ? 'b' : 'a';
-      const roster = function (s) { return match.teams[s].map(function (pid) { return { name: names.get(pid) || pid, tier: tierOf(record(pid).rp) }; }); };
+      const roster = function (s) { return match.teams[s].map(function (pid) {
+        const l = look(pid) || {};
+        return { name: names.get(pid) || pid, tier: tierOf(record(pid).rp), build: l.build || null, skin: l.skin || {} };
+      }).concat(match.bots[s]); };
       match.teams[side].forEach(function (pid) {
         playerMatch.set(pid, match.id);
         match.kills[pid] = 0;
@@ -75,15 +88,17 @@ function createRankedService(deps) {
   }
 
   function scores(match) {
-    const sum = function (side) { return match.teams[side].reduce(function (s, pid) { return s + (match.left[pid] ? 0 : match.kills[pid] || 0); }, 0); };
-    return { a: sum('a'), b: sum('b') };
+    const side = function (s) { return match.teams[s].map(function (pid) { return Object.assign({ kills: match.kills[pid] || 0, left: !!match.left[pid] }, match.squad[pid]); }); };
+    return teamScores(side('a'), side('b'));
   }
 
   // A player's latest (already cheat-checked) kill total for their ranked match
-  function report(id, kills) {
+  // squad: { wing, lost } from score.js noteSquad
+  function report(id, kills, squad) {
     const match = matches.get(playerMatch.get(id));
     if (!match || match.done || now() < match.startsAt || match.left[id]) return false;
     match.kills[id] = Math.max(match.kills[id] || 0, kills);
+    if (squad) match.squad[id] = squad;
     const s = scores(match);
     match.teams.a.concat(match.teams.b).forEach(function (pid) {
       const mine = match.teams.a.indexOf(pid) !== -1 ? 'a' : 'b';
@@ -110,13 +125,14 @@ function createRankedService(deps) {
         const left = !!match.left[pid];
         const result = left ? 'loss' : res[side];
         const r = record(pid);
-        const calc = calcRp({ rp: r.rp, peakRp: r.peakRp }, { result: result, opponentAvgTier: match.avgTier[other], left: left });
+        const calc = calcRp({ rp: r.rp, peakRp: r.peakRp }, { result: result, opponentAvgTier: match.avgTier[other], left: left,
+          share: match.teams[other].length ? 1 : BOT_RP_SHARE });
         r.rp = calc.rpAfter; r.peakRp = calc.peakRp;
         if (result === 'win') r.wins++; else if (result === 'loss') r.losses++; else r.draws++;
         store.set(pid, r);
         playerMatch.delete(pid);
         const out = Object.assign({ type: 'ranked_result', matchId: match.id, result: result, left: left,
-          ours: s[side], theirs: s[other] }, calc, { standing: standing(pid) });
+          ours: s[side], theirs: s[other], vsBots: !match.teams[other].length }, calc, { standing: standing(pid) });
         results.push(Object.assign({ id: pid }, out));
         send(pid, out);
       });

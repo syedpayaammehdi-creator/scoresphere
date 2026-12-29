@@ -17,7 +17,8 @@ const BASE_LOSS = 20;
 const UNDERDOG_WIN_PER_TIER = 8, UNDERDOG_WIN_CAP = 20;
 const UNDERDOG_LOSS_PER_TIER = 6, MIN_LOSS = Math.ceil(BASE_LOSS / 2);
 
-// p: { rp, peakRp, tier }   ctx: { result: 'win'|'loss'|'draw', opponentAvgTier, left }
+// p: { rp, peakRp, tier }   ctx: { result: 'win'|'loss'|'draw', opponentAvgTier, left, share }
+// share: part of the usual RP at stake (half when the other team is all bots)
 function calcRp(p, ctx) {
   const before = p.rp;
   const peak = Math.max(p.peakRp || 0, before);
@@ -32,6 +33,8 @@ function calcRp(p, ctx) {
     underdogBonus = Math.min(relief, BASE_LOSS - MIN_LOSS);
     delta = -(BASE_LOSS - underdogBonus);
   }
+
+  if (ctx.share && !ctx.left) delta = Math.round(delta * ctx.share);
 
   let after = Math.max(0, before + delta);
   const floor = floorRp(peak);

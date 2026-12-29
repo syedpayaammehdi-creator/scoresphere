@@ -179,3 +179,20 @@ test('server: a spoofed X-Forwarded-For does not reset the login limits', async 
     assert.ok(!await lockedOutAfterTen(port, function (i) { return { 'cf-connecting-ip': '81.2.4.' + i, 'x-forwarded-for': '81.2.4.' + i + ', 172.71.1.1' }; }));
   }, { RENDER: 'true', TRUST_PROXY: '1' });
 });
+
+test('server: the 5v5 lobby shows every pilot with their ship, and bots take the empty seats', async function () {
+  const { STARTER_BUILD } = require('../server/power.js').load();
+  await withServer(async function (pilot) {
+    const a = await pilot('alpha'), b = await pilot('bravo');
+    a.send({ type: 'join', build: STARTER_BUILD, skin: { hull: '#abcdef' } }); await a.wait('lobby');
+    b.send({ type: 'join', build: STARTER_BUILD, skin: {} });
+    const lobby = await b.wait('lobby');
+    assert.deepEqual(lobby.players.map(function (p) { return [p.name, p.team, p.build.core, p.skin.hull]; }), [['alpha', 'a', 'vanguard', '#abcdef'], ['bravo', 'b', 'vanguard', undefined]]);
+    const start = await a.wait('start');
+    assert.equal(start.players.length, 10);
+    ['a', 'b'].forEach(function (t) { assert.equal(start.players.filter(function (p) { return p.team === t; }).length, 5); });
+    start.players.filter(function (p) { return p.isBot; }).forEach(function (p) { assert.ok(p.build.weapons.length === 2 && p.tier <= 1); });
+    a.send({ type: 'ally_kills', kills: 2, wing: 3, lost: 1, hp: 100 });
+    assert.deepEqual(await b.wait('room_score'), { type: 'room_score', a: 5, b: 0 });
+  }, { ROOM_FILL_MS: '700' });
+});

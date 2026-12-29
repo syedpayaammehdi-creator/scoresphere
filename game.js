@@ -702,6 +702,68 @@
     return t;
   }
   function partTier(p) { return p && !p.campaignReward ? (TIER_OF_RARITY[p.rarity] || 1) : 1; }
+
+  // ── AI pilots' ships ──────────────────────────────────────────────────────
+  // 5v5 bots fly real workshop builds. A bot's rank (0-14, the ranked ladder)
+  // sets which rarities it can own and how far its parts are upgraded. The same
+  // code runs on the server (online lobbies, ranked) and in the game (vs AI).
+  var BOT_RANKS = 15;
+  var PILOT_NAMES = ['Raze','Kestrel','Nyx','Halcyon','Vesper','Jinx','Talon','Mako','Saber','Rook','Cinder','Wisp',
+                     'Viper','Hawk','Falcon','Cobra','Ghost','Razor','Storm','Nova','Blade','Titan','Brick','Hex'];
+  var RARITY_IDX = { common: 0, rare: 1, epic: 2, legendary: 3, exotic: 3 };
+  function _clampRank(n) { return Math.max(0, Math.min(BOT_RANKS - 1, Math.round(+n || 0))); }
+  function botBuild(rank, rnd) {
+    rnd = rnd || Math.random;
+    var f = _clampRank(rank) / (BOT_RANKS - 1), levels = {};
+    function lvl(id) { if (!levels[id]) levels[id] = Math.max(1, Math.min(MAX_PART_LEVEL, 1 + Math.round(f * 17 + (rnd() - 0.6) * 4))); }
+    function pick(list, ok) {
+      var want = Math.max(0, Math.min(3, Math.floor(f * 3.6 + rnd() * 1.4 - 0.7)));
+      for (var q = want; q >= 0; q--) {
+        var fit = list.filter(function(p) { return !p.campaignReward && RARITY_IDX[p.rarity] === q && (!ok || ok(p)); });
+        if (fit.length) { var p = fit[Math.floor(rnd() * fit.length)]; lvl(p.id); return p.id; }
+      }
+      return list[0].id;
+    }
+    var a = pick(WEAPONS), heavy = isSpecialWeapon(PART_BY_ID[a]);
+    var b = !heavy && rnd() < 0.5 ? a : pick(WEAPONS, function(w) { return !(heavy && isSpecialWeapon(w)); });
+    return { hull: pick(HULLS), core: pick(CORES), wings: pick(WINGS), engine: pick(ENGINES), nose: pick(NOSES), missile: pick(MISSILES), weapons: [a, b], levels: levels };
+  }
+  function botSkin(rnd) {
+    rnd = rnd || Math.random;
+    function hsl(h, s, l) {                                      // -> '#rrggbb'
+      var c = function(n) { var k = (n + h * 12) % 12, v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return ('0' + Math.round(v * 255).toString(16)).slice(-2); };
+      return '#' + c(0) + c(8) + c(4);
+    }
+    var h = rnd(), h2 = (h + 0.35 + rnd() * 0.3) % 1;
+    return { hull: hsl(h, 0.15 + rnd() * 0.4, 0.3 + rnd() * 0.4), accent: hsl(h, 0.15, 0.16 + rnd() * 0.15), trim: hsl(h2, 0.65, 0.55), glow: hsl(h2, 0.9, 0.62), stripe: hsl(h2, 0.7, 0.55), num: Math.floor(rnd() * 100) };
+  }
+  // A full squad slot: `taken` holds the names already in the lobby
+  function botPilot(rank, rnd, taken) {
+    rnd = rnd || Math.random;
+    var free = PILOT_NAMES.filter(function(n) { return !taken || taken.indexOf(n) < 0; });
+    var name = (free.length ? free : PILOT_NAMES)[Math.floor(rnd() * (free.length || PILOT_NAMES.length))];
+    if (taken) taken.push(name);
+    var t = _clampRank(rank + (rnd() - 0.5) * 2.4);              // a lobby around your rank, not a row of clones
+    return { name: name, isBot: true, tier: t, build: botBuild(t, rnd), skin: botSkin(rnd) };
+  }
+  // The ranked tier whose bots fly about as strong a ship as this one, for
+  // pilots who haven't played a ranked match yet
+  var _rankPower = null;
+  function rankForPower(power) {
+    if (!(power > 0)) return 0;
+    if (!_rankPower) {
+      _rankPower = [];
+      for (var t = 0; t < BOT_RANKS; t++) {
+        var s = 7 + t * 131, sum = 0, n = 24;
+        var rnd = function() { s = (s * 16807) % 2147483647; return s / 2147483647; };
+        for (var i = 0; i < n; i++) { var b = botBuild(t, rnd); sum += compileBuild(b, function(id) { return b.levels[id] || 1; }).power; }
+        _rankPower.push(sum / n);
+      }
+    }
+    var best = 0;
+    for (var k = 1; k < BOT_RANKS; k++) if (Math.abs(_rankPower[k] - power) < Math.abs(_rankPower[best] - power)) best = k;
+    return best;
+  }
   // </PARTS>
 
   // ── Campaign config ────────────────────────────────────────────────────────
