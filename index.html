@@ -1590,7 +1590,7 @@
     #ex-race.won { border-top-color: #5dff9c; } #ex-race.won b { color: #5dff9c; }
     #ex-race-cd { display: none; position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 700;
       color: #ffb347; text-shadow: 0 0 24px rgba(255,179,71,0.5); letter-spacing: 4px; }
-    #choice { display: none; position: fixed; z-index: 45; left: 50%; bottom: 23vh; transform: translateX(-50%); width: min(520px, 94vw); text-align: center; pointer-events: auto;
+    #choice { display: none; position: fixed; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw); text-align: center; pointer-events: auto;
       font-family: 'Barlow Condensed', sans-serif; color: var(--ink); }
     #choice .ch-who { font-size: 17px; letter-spacing: 1px; margin-bottom: 8px; text-shadow: 0 1px 4px #000; } #choice .ch-who b { color: #fff; letter-spacing: 2px; }
     #choice .ch-row { display: flex; gap: 12px; }
@@ -1601,8 +1601,8 @@
     #ch-end { background: rgba(176,24,20,0.88); border: 2px solid #ff5a4a; } #ch-free { background: rgba(18,122,62,0.88); border: 2px solid #4dea8a; }
     #ch-end:hover { background: #c42420; } #ch-free:hover { background: #17994e; }
     #ch-bar { display: block; height: 3px; margin-top: 8px; background: var(--accent); transform-origin: 0 0; }
-    body.touch #choice { bottom: auto; top: 74px; width: min(400px, 54vw); } body.touch #choice button { font-size: 21px; padding: 10px 6px 8px; } body.touch #choice button small { font-size: 12px; }
-    @media (orientation: portrait) { body.touch #choice { width: 92vw; top: 110px; } }
+    body.touch #choice { width: min(400px, 46vw); } body.touch #choice button { font-size: 21px; padding: 10px 6px 8px; } body.touch #choice button small { font-size: 12px; }
+    @media (orientation: portrait) { body.touch #choice { width: 92vw; } }
     #ex-invite { display: none; position: fixed; z-index: 40; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); left: 50%; top: 96px; transform: translateX(-50%); width: min(380px, 92vw); background: var(--panel);
       border: 1px solid var(--line-2); border-left: 3px solid #ffb347; padding: 10px 14px; pointer-events: auto; zoom: var(--ui, 1); }
     #ex-invite .exi-t { font-size: 16px; letter-spacing: 1px; } #ex-invite .exi-t b { color: #ffb347; }
@@ -2365,8 +2365,8 @@
     <div id="ex-race-cd"></div>
   </div>
   <div id="choice"><div class="ch-who"><b id="ch-name"></b> <span id="ch-say"></span></div>
-    <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End him<small>He dies. <span id="ch-pay"></span></small></button>
-    <button id="ch-free" type="button"><kbd>2</kbd>Free him<small>No bounty. He's your wingman.</small></button></div><i id="ch-bar"></i></div>
+    <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End<small>He dies. <span id="ch-pay"></span></small></button>
+    <button id="ch-free" type="button"><kbd>2</kbd>Free<small id="ch-deal"></small></button></div><i id="ch-bar"></i></div>
   <div id="ex-invite"><div class="exi-t"></div><div class="exi-s"></div>
     <div class="exi-b"><button class="btn" id="exi-yes">ACCEPT</button><button class="btn" id="exi-no">DECLINE</button></div><div class="exi-bar"></div></div>
   <div id="ex-fade"></div>

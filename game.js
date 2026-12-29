@@ -17844,7 +17844,11 @@
 
     // The lead: what to do next and which way it is
     function campObjective() {
-      if (duel) return { key: duel.h.key, pos: duel.e.position, text: 'DEFEAT ' + duel.h.name };
+      if (duel) {
+        var up = duelFoes().filter(function(e) { return !e.userData.spared; })[0], dn = !up && nearestDown();
+        if (dn) return { key: duel.h.key, pos: dn.position, text: choice ? 'END OR FREE' : 'HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M' };
+        return { key: duel.h.key, pos: (up || duel.e).position, text: 'DEFEAT ' + duel.h.name };
+      }
       if (hp < maxHp * 0.35) return { key: 'st', pos: st.station.pos, text: 'HULL LOW  ·  REPAIR AT ' + st.station.name };
       var h = nearHunter(1e9);
       if (h) return { key: h.key, pos: h.pos, text: 'HUNT  ·  ' + huntersLeft() + (huntersLeft() === 1 ? ' HUNTER' : ' HUNTERS') + ' LEFT IN ' + st.sys.name };
@@ -17932,6 +17936,7 @@
       var q = nearPoi();
       if (q && q.iPos.distanceTo(camera.position) < POI_REACH) { readPoi(q); return; }
       if (q) { msg(q.found ? 'LOG ALREADY RECOVERED — FLY TO THE TERMINAL TO REPLAY IT' : POI_KIND[q.type].hint); return; }
+      if (duel) { msg('FINISH THIS FIGHT FIRST', 'miss'); return; }      // one hunter at a time: ACT used to launch another on every press
       var h = nearHunter(320);
       if (h) { ambush(h); return; }
       msg('NOTHING IN RANGE');
@@ -18020,7 +18025,7 @@
     // A tier with `backup` radios for wingmen once its hull goes critical (<= 25%):
     // they warp in from the far side and join the fight
     function callBackup() {
-      var d = duel; if (!d || d.called || !d.e || enemies.indexOf(d.e) < 0) return;
+      var d = duel; if (!d || d.called || !d.e || d.e.userData.downed || enemies.indexOf(d.e) < 0) return;
       var tier = getTier(d.lvl), ud = d.e.userData;
       if (!tier.backup || !ud.maxHp || ud.hp > ud.maxHp * 0.25) return;
       d.called = true; d.backup = [];
@@ -18044,32 +18049,53 @@
       setTimeout(function() { if (duel === d) _acx.radio('OVERWATCH', tier.backup + ' more ' + tier.name.toLowerCase() + 's warping in on your position. Finish the leader or break off.', true); }, 1400);
     }
     // ══ End him / Free him ══
-    // Some hunters can be reached. When one goes down you choose: end him and take
-    // the bounty, or free him and he flies as your wingman until he's shot down.
-    // Machines (Shadow Blades, Void Reapers, Omegas) can't be freed. The wing is part
-    // of the run: it's saved when you dock, and a wingman who dies is gone.
-    var WING_MAX = 3, FREE_SECT = { 0: 1, 1: 1, 2: 1, 3: 1, 5: 1 }, CHOICE_T = 14, choice = null, tagEls = [];
+    // Every hunter you shoot down (and any backup it called) drifts for a while. Get
+    // within DECIDE_R and two buttons come up: End him for the bounty, or Free him and
+    // he flies as your wingman until he's shot down. The wing is part of the run: it's
+    // saved when you dock, and a wingman who dies is gone.
+    var WING_MAX = 3, DECIDE_R = 200, CHOICE_T = 45, choice = null, tagEls = [];
     var WING_SLOT = [[-22, -3, -16], [22, -3, -16], [0, 11, -34]];
     var PLEA = ['Wait. Wait! Don\'t shoot. I never wanted this war.', 'Engines are gone. I\'m done. Please.', 'They said you don\'t take prisoners. Is that true?',
                 'I only fly for them because they\'ve got my family.', 'I know who you are. I was at Halvard. I\'m sorry.'];
     var PLEA_LINK = ['The link\'s gone quiet. I can hear myself think. Please.', 'I… I had a name. Don\'t end it here.'];
+    var PLEA_MACHINE = ['Control link severed. Awaiting new orders.', 'Unit disabled. Command key cleared. Who do I serve?'];
     var FREED = ['You\'re letting me live? Then I\'m on your wing. All the way.', 'Patch me up and point me at them. I owe you one.', 'I\'ve waited two years for somebody to say that. Forming up.'];
+    var FREED_MACHINE = ['New command key accepted. Escorting.', 'Allegiance updated. Weapons are yours.'];
     var LOST = ['I\'m hit, I\'m— thanks for the extra days, Arden.', 'Can\'t hold her! Keep going, Arden!', 'Worth it. Every minute—'];
     function any(a) { return a[Math.floor(Math.random() * a.length)]; }
     function wing() { return jSave.wing || (jSave.wing = []); }
     function pilotOf(name) { return String(name || 'PILOT').replace(/^(CORSAIR|MARAUDER|ELITE HUNTER|APEX HUNTER|PHANTOM)\s+/, ''); }
-    // Which hunters can be talked down: the first one you beat, then a bit over half of them
-    function canFree(lvl) { return !!FREE_SECT[sectorOf(lvl)] && wing().length < WING_MAX && (!jSave.asked || (((lvl + 3) * 2654435761) >>> 0) % 100 < 55); }
+    function isMachine(lvl) { var s = sectorOf(lvl); return s === 4 || s > 5; }
     function offer(e) {
-      if (!CAMP || !duel || duel.e !== e || duel.freed || choice || !canFree(duel.lvl)) return;
-      jSave.asked = 1;
-      e.userData.grace = 999; e.userData.spared = true; e.userData.downT = CHOICE_T + 6;     // nobody finishes him while you decide
-      if (duel.said) duel.said.half = duel.said.low = 1;
-      choice = { e: e, t: CHOICE_T, arm: 0.5, name: pilotOf(duel.voice) };
-      E('ch-name').textContent = choice.name; E('ch-say').textContent = '\u201c' + any(sectorOf(duel.lvl) === 5 ? PLEA_LINK : PLEA) + '\u201d'; E('ch-pay').textContent = '+\ue001 ' + (levelCfg ? levelCfg.reward : 0).toLocaleString('en-US');
+      if (!CAMP || !duel || duelFoes().indexOf(e) < 0) return;
+      e.userData.grace = 999; e.userData.spared = true; e.userData.downT = CHOICE_T;     // stray shots can't finish him: that's your call
+      if (e === duel.e && duel.said) duel.said.half = duel.said.low = 1;
+      if (e.position.distanceTo(camera.position) > DECIDE_R) msg('HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M', 'kill');
+    }
+    function nearestDown() {
+      var best = null, bd = 1e9;
+      duelFoes().forEach(function(e) { var d = e.position.distanceTo(camera.position); if (e.userData.spared && d < bd) { bd = d; best = e; } });
+      return best;
+    }
+    function openChoice(e) {
+      var main = e === duel.e, lvl = duel.lvl, full = wing().length >= WING_MAX;
+      e.userData.downT = Math.max(e.userData.downT, 15);                                 // you made it: time to decide
+      if (!e.userData.pilot) e.userData.pilot = main ? pilotOf(duel.voice) : isMachine(lvl) ? 'SB-' + (400 + Math.floor(Math.random() * 600)) : any(HUNTER_SURNAME);
+      choice = { e: e, main: main, arm: 0.35, name: e.userData.pilot };
+      E('ch-name').textContent = choice.name; E('ch-say').textContent = '\u201c' + any(isMachine(lvl) ? PLEA_MACHINE : sectorOf(lvl) === 5 ? PLEA_LINK : PLEA) + '\u201d';
+      E('ch-pay').textContent = main && !duel.freed ? '+\ue001 ' + (levelCfg ? levelCfg.reward : 0).toLocaleString('en-US') : '';
+      E('ch-deal').textContent = full ? 'Wing full. He goes home.' : 'He\'s your wingman.';
       E('choice').style.display = 'block'; _sfxLockOn(); _buzz(40);
     }
     function closeChoice() { choice = null; E('choice').style.display = 'none'; }
+    // You're leaving (gate, dock, out of reach): anyone still drifting burns with his ship
+    function settleDown() {
+      if (!CAMP || !duel) return;
+      if (choice) closeChoice();
+      var dn = duelFoes().filter(function(e) { return e.userData.spared; }); if (!dn.length) return;
+      dn.forEach(function(e) { e.userData.grace = 0; e.userData.hp = 0; killEnemy(enemies.indexOf(e), 'expired'); });
+      if (!duelFoes().length) endDuel(true);
+    }
     function choose(free) {
       var c = choice; if (!c || c.arm > 0 || gameState !== 'playing') return;
       closeChoice();
@@ -18077,28 +18103,27 @@
       if (k < 0 || !duel) return;
       ud.spared = false; ud.grace = 0;
       if (!free) { ud.hp = 0; killEnemy(k, 'end'); return; }          // the bounty is paid when the duel closes
-      var w = { n: c.name, l: duel.lvl, h: 1 };
-      wing().push(w);
+      var w = { n: c.name, l: duel.lvl, h: 1 }, full = wing().length >= WING_MAX;
+      if (full) w.home = 1; else wing().push(w);
       _wreck.forget(c.e); if (lockTarget === c.e) { lockTarget = null; lockTimer = 0; lockAcquired = false; }
       enemies.splice(k, 1);
-      spawnWing(w, c.e.position, c.e.quaternion);
+      if (!full) spawnWing(w, c.e.position, c.e.quaternion);
       disposeGroup(c.e); scene.remove(c.e);
       _pulseFx(c.e.position, 26, 0x5dff9c, 0.7); _sfxLevelComplete();
-      duel.freed = w; duel.voice = null; duel.called = true;
-      var rest = duelFoes(); if (rest.length) duel.e = rest[0];       // any backup still wants you dead
-      msg(w.n + ' IS FREE  ·  YOUR WINGMAN', 'kill');
-      setTimeout(function() { if (gameState === 'playing') _acx.radio('WINGMAN · ' + w.n, any(FREED), true); }, 1200);
+      if (c.main && !duel.freed) {
+        duel.freed = w; duel.voice = null; duel.called = true;
+        var rest = duelFoes(); if (rest.length) duel.e = rest[0];     // any backup still wants you dead
+      }
+      msg(w.n + ' IS FREE  ·  ' + (full ? 'GOING HOME' : 'YOUR WINGMAN'), 'kill');
+      var bot = isMachine(w.l);
+      if (!full) setTimeout(function() { if (gameState === 'playing') _acx.radio('WINGMAN · ' + w.n, any(bot ? FREED_MACHINE : FREED), true); }, 1200);
     }
     function tickChoice(dt) {
+      if (choice && (enemies.indexOf(choice.e) < 0 || choice.e.position.distanceTo(camera.position) > DECIDE_R * 1.15)) closeChoice();
+      if (!choice) { var e = nearestDown(); if (e && e.position.distanceTo(camera.position) <= DECIDE_R) openChoice(e); }
       if (!choice) return;
-      if (!duel || enemies.indexOf(choice.e) < 0) { closeChoice(); return; }
       if (choice.arm > 0) choice.arm -= dt;
-      choice.t -= dt;
-      E('ch-bar').style.transform = 'scaleX(' + Math.max(0, choice.t / CHOICE_T).toFixed(3) + ')';
-      if (choice.t <= 0) {                                              // no answer: he burns with his ship
-        var e = choice.e; closeChoice(); e.userData.spared = false; e.userData.grace = 0; e.userData.hp = 0;
-        killEnemy(enemies.indexOf(e), 'expired');
-      }
+      E('ch-bar').style.transform = 'scaleX(' + Math.max(0, Math.min(1, choice.e.userData.downT / CHOICE_T)).toFixed(3) + ')';
     }
     // A freed pilot in his own ship, Imperial blue over the old markings. He keeps up
     // with the campaign: his guns and hull follow the hunters you are fighting now.
@@ -18185,7 +18210,7 @@
       saveProgress();
       levelCfg = null;
       _sfxLevelComplete();
-      msg('LVL ' + d.lvl + ' — ' + tier + (d.freed ? ' FREED  ·  ' + d.freed.n + ' FLIES WITH YOU' : ' DOWN  ·  +\ue001 ' + bonus.toLocaleString()), 'kill');
+      msg('LVL ' + d.lvl + ' — ' + tier + (d.freed ? ' FREED  ·  ' + d.freed.n + (d.freed.home ? ' GOES HOME' : ' FLIES WITH YOU') : ' DOWN  ·  +\ue001 ' + bonus.toLocaleString()), 'kill');
       allies.forEach(function(a) { if (a.userData.wing) a.userData.hp = Math.min(a.userData.maxHp, a.userData.hp + a.userData.maxHp * 0.25); });   // the wing patches up too
       // A field patch after each win; the real repair is at the checkpoint
       var frac = hp / maxHp;
@@ -18220,10 +18245,11 @@
       if (duel) {
         tickChoice(dt); if (!duel) return;
         hunterTalk(dt);
-        if (!choice) callBackup();
-        var foes = duelFoes(), mainUp = enemies.indexOf(duel.e) >= 0;
-        if (mainUp && !choice) pursue(dt);
+        callBackup();
+        var foes = duelFoes(), mainUp = enemies.indexOf(duel.e) >= 0 && !duel.e.userData.downed;
+        if (mainUp) pursue(dt);
         if (!foes.length) endDuel(true);
+        else if (foes.every(function(f) { return f.userData.spared && f.position.distanceTo(camera.position) > 1500; })) settleDown();
         else if (camera.position.distanceTo(duel.h.pos) > leashBeacon() && foes.every(function(f) { return f.position.distanceTo(camera.position) > leashFoe(); })) {
           msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
         }
@@ -18299,6 +18325,7 @@
     }
     // The hunter has seen you: no card, no pause, it comes straight in
     function ambush(h) {
+      if (duel) return;
       var lvl = nextLvl();
       if (toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
       brief = { h: h };
@@ -18667,7 +18694,7 @@
       msg('NOTHING IN RANGE');
     }
     function jump(g) {
-      if (CAMP && duel) endDuel(false);
+      settleDown(); if (CAMP && duel) endDuel(false);
       if (nearestEnemyDist() < 300) { msg('GATE LOCKED — HOSTILES CLOSE', 'kill'); return; }
       var from = st.sys.id;
       dom.fade.style.opacity = '1';
@@ -18684,6 +18711,7 @@
 
     // ── Station ─────────────────────────────────────────────────────────────
     function dock(note) {
+      settleDown();
       gameState = 'docked'; st.warp = null; endWarpFx(); cxHide(); cxClosePanel(true);
       if (CAMP) { wing().forEach(function(w) { w.h = 1; }); clearAllies(); wingHud(); if (choice) closeChoice(); tagEls.forEach(function(t) { t.style.display = 'none'; }); }
       sendDocked(); hideInvite();
@@ -19951,7 +19979,7 @@
       onDown: function(e) { offer(e); },
       wingLost: wingLost, choose: choose,
       _nextHunter: function() { calmUntil = 0; var h = nearHunter(1e9); return h && h.pos.toArray(); }, _dockNow: function() { dock(''); }, _hurtWing: function() { if (allies.length) killAlly(0); },
-      _wing: function() { return { choice: choice && { name: choice.name, t: choice.t }, wing: wing().map(function(w) { return w; }), ships: allies.map(function(a) { var u = a.userData; return { n: u.name, hp: Math.round(u.hp), max: u.maxHp, escort: u.escort, d: Math.round(a.position.distanceTo(camera.position)) }; }) }; },
+      _wing: function() { return { choice: choice && { name: choice.name, t: choice.e.userData.downT, main: choice.main }, duel: !!duel, foes: enemies.map(function(e) { return { down: !!e.userData.downed, d: Math.round(e.position.distanceTo(camera.position)) }; }), obj: dom.obj.textContent, wing: wing().map(function(w) { return w; }), ships: allies.map(function(a) { var u = a.userData; return { n: u.name, hp: Math.round(u.hp), max: u.maxHp, escort: u.escort, d: Math.round(a.position.distanceTo(camera.position)) }; }) }; },
       onDeath: function() {
         if (CAMP) {
           endDuel(false); clearAllies(); wingHud();
