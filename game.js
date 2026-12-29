@@ -13239,6 +13239,7 @@
       }
       if (B.stage === 2 && camera.position.z < OP.door1 - 20) {
         B.stage = 3; spawnGuards(4, OP.door1 - 260, OP.z1 + 300);
+        alive = enemies.length;                              // (counted before they came: the exit used to open at once)
         _acx.radio('SYNDICATE GUARD', 'He\'s through door one. All guards, kill him before the exit!', true);
       }
       if (B.stage === 3 && alive === 0) {
