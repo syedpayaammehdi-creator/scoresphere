@@ -7596,7 +7596,7 @@
                         wings: 'WINGS', claw: 'CLAW', spade: 'ACE', reticle: 'RETICLE',
                         arrowhead: 'ARROWHEAD', planet: 'PLANET', diamond: 'DIAMOND', sword: 'SWORD',
                         phoenix: 'PHOENIX', dragon: 'DRAGON', crown: 'CROWN', wolf: 'WOLF', viper: 'VIPER', comet: 'COMET', eye: 'ALL-SEEING', atom: 'ATOM' };
-  var PAINT_NOSE = { shark: 'SHARK MOUTH', eyes: 'WAR EYE', flames: 'FLAMES', tally: 'KILL TALLY', checker: 'CHECKER',
+  var PAINT_NOSE = { shark: 'SHARK MOUTH', flames: 'FLAMES', tally: 'KILL TALLY', checker: 'CHECKER',
                      speed: 'SPEED LINES', tribal: 'TRIBAL', storm: 'STORM BOLT', comet: 'COMET TAIL', fangs: 'VAMPIRE' };
   var PAINT_PRESETS = [
     ['FACTORY', {}],
@@ -7604,7 +7604,7 @@
     ['BLACK OPS', { hull: '#2a2c31', accent: '#111316', stripe: '#c0392b', trim: '#6c757f', glow: '#e5484d', finish: 'matte', emblem: 'skull', emblemCol: '#b5bac1', num: 13, numCol: '#6c757f' }],
     ['DESERT RAT', { hull: '#c8b48a', accent: '#7a5c3a', stripe: '#7a5c3a', trim: '#3f5a3a', finish: 'matte', pattern: 'camo', patternCol: '#7a5c3a', emblem: 'roundel', emblemCol: '#3f5a3a' }],
     ['ARCTIC', { hull: '#e7eaee', accent: '#6c757f', stripe: '#5aa9d6', trim: '#b5bac1', glow: '#4fd1c5', pattern: 'digital', patternCol: '#b5bac1', emblem: 'star', emblemCol: '#5aa9d6' }],
-    ['HORNET', { hull: '#f2d23c', accent: '#111316', stripe: '#111316', trim: '#111316', glow: '#f0a83a', finish: 'gloss', pattern: 'hazard', patternCol: '#111316', nose: 'eyes', emblem: 'bolt', emblemCol: '#e7eaee' }],
+    ['HORNET', { hull: '#f2d23c', accent: '#111316', stripe: '#111316', trim: '#111316', glow: '#f0a83a', finish: 'gloss', pattern: 'hazard', patternCol: '#111316', nose: 'speed', emblem: 'bolt', emblemCol: '#e7eaee' }],
     ['CRIMSON ACE', { hull: '#8e1b1b', accent: '#2a2c31', stripe: '#e7eaee', trim: '#f0a83a', glow: '#f0a83a', finish: 'gloss', nose: 'shark', emblem: 'spade', emblemCol: '#e7eaee', num: 1, numCol: '#e7eaee' }],
     ['NEBULA', { hull: '#5a2a82', accent: '#1b2a4a', stripe: '#4fd1c5', trim: '#9d8cd9', glow: '#4fd1c5', finish: 'metal', pattern: 'splinter', patternCol: '#1b2a4a', emblem: 'wings', emblemCol: '#4fd1c5' }],
     ['TIGER', { hull: '#f0a83a', accent: '#2a2c31', stripe: '#111316', trim: '#111316', glow: '#f2d23c', pattern: 'tiger', patternCol: '#111316', nose: 'shark', emblem: 'claw', emblemCol: '#111316' }],
@@ -7941,27 +7941,31 @@
   function _q(t, a, b, c) { var u = 1 - t; return u * u * a + 2 * u * t * b + t * t * c; }
   var NOSE_DRAW = {
     shark: function(x) {
-      var ux = [18, 210, 410], uy = [92, 62, 128], ly = [184, 214, 128];
-      x.beginPath(); x.moveTo(ux[0], uy[0]); x.quadraticCurveTo(ux[1], uy[1], ux[2], uy[2]); x.quadraticCurveTo(ux[1], ly[1], ux[0], ly[0]); x.closePath();
-      x.fillStyle = '#4a0b0b'; x.fill(); x.lineWidth = 8; x.strokeStyle = _INK; x.stroke();
-      x.fillStyle = '#f4f1ea'; x.strokeStyle = _INK; x.lineWidth = 2.5;
-      for (var i = 0; i < 11; i++) {
-        var t0 = i / 12, t1 = (i + 1) / 12, sz = 30 * (1 - t0 * 0.7);
-        var a = [_q(t0, ux[0], ux[1], ux[2]), _q(t0, uy[0], uy[1], uy[2])], b = [_q(t1, ux[0], ux[1], ux[2]), _q(t1, uy[0], uy[1], uy[2])];
-        _poly(x, [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + sz]]); x.fill(); x.stroke();
-        a = [_q(t0, ux[0], ux[1], ux[2]), _q(t0, ly[0], ly[1], ly[2])]; b = [_q(t1, ux[0], ux[1], ux[2]), _q(t1, ly[0], ly[1], ly[2])];
-        _poly(x, [a, b, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - sz]]); x.fill(); x.stroke();
+      // A huge cartoon grin: flat upper lip, deep lower jaw, corners curling up,
+      // two rows of jagged teeth, heavy ink outline. Nose on the left edge.
+      var U = [[2, 98], [250, 122], [486, 50]], D = [[2, 170], [250, 282], [486, 50]];
+      function pt(C, t) { return [_q(t, C[0][0], C[1][0], C[2][0]), _q(t, C[0][1], C[1][1], C[2][1])]; }
+      function mouth() {
+        x.beginPath(); x.moveTo(U[0][0], U[0][1]); x.quadraticCurveTo(U[1][0], U[1][1], U[2][0], U[2][1]);
+        x.quadraticCurveTo(D[1][0], D[1][1], D[0][0], D[0][1]); x.closePath();
       }
-      x.fillStyle = '#f4f1ea'; x.beginPath(); x.arc(440, 66, 22, 0, Math.PI * 2); x.fill(); x.lineWidth = 6; x.stroke();
-      x.fillStyle = _INK; x.beginPath(); x.arc(434, 68, 10, 0, Math.PI * 2); x.fill();
-      x.lineWidth = 9; x.beginPath(); x.moveTo(412, 38); x.lineTo(468, 52); x.stroke();
-    },
-    eyes: function(x) {
-      x.beginPath(); x.moveTo(40, 136); x.quadraticCurveTo(150, 50, 270, 120); x.quadraticCurveTo(150, 200, 40, 136); x.closePath();
-      x.fillStyle = '#f4f1ea'; x.fill(); x.lineWidth = 9; x.strokeStyle = _INK; x.stroke();
-      x.fillStyle = '#c0392b'; x.beginPath(); x.arc(146, 128, 40, 0, Math.PI * 2); x.fill();
-      x.fillStyle = _INK; x.beginPath(); x.arc(146, 128, 20, 0, Math.PI * 2); x.fill();
-      x.fillStyle = _INK; _poly(x, [[24, 96], [290, 70], [296, 96], [30, 118]]); x.fill();
+      var gr = x.createLinearGradient(0, 90, 0, 220); gr.addColorStop(0, '#7a0c18'); gr.addColorStop(0.55, '#2a0208'); gr.addColorStop(1, '#5a0812');
+      mouth(); x.fillStyle = gr; x.fill();
+      x.save(); mouth(); x.clip();
+      x.fillStyle = '#c2182e'; x.beginPath(); x.ellipse(230, 214, 120, 30, 0.08, 0, Math.PI * 2); x.fill();   // tongue
+      x.fillStyle = '#f7f4ec'; x.strokeStyle = _INK; x.lineWidth = 4; x.lineJoin = 'miter';
+      function row(C, n, dir) {
+        for (var i = 0; i < n; i++) {
+          var t0 = i / n, t1 = (i + 1) / n, a = pt(C, t0), b = pt(C, t1), m = pt(C, (t0 + t1) / 2);
+          var sz = 16 + 34 * Math.sin(Math.PI * (t0 + t1) / 2);
+          _poly(x, [[a[0], a[1] - dir * 8], [b[0], b[1] - dir * 8], [m[0] + 4, m[1] + dir * sz]]); x.fill(); x.stroke();
+        }
+      }
+      row(U, 13, 1); row(D, 12, -1);
+      x.restore();
+      mouth(); x.lineWidth = 13; x.strokeStyle = _INK; x.lineJoin = 'round'; x.stroke();
+      x.lineCap = 'round'; x.lineWidth = 11; x.beginPath(); x.moveTo(470, 58); x.quadraticCurveTo(498, 44, 504, 16); x.stroke();   // grin curl
+      x.lineWidth = 8; x.beginPath(); x.moveTo(462, 78); x.quadraticCurveTo(486, 84, 500, 74); x.stroke();                        // cheek
     },
     flames: function(x) {
       [['#c0392b', 1], ['#f0a83a', 0.74], ['#f2d23c', 0.48]].forEach(function(L, k) {
@@ -8571,6 +8575,35 @@
       return g;
     });
   }
+  // Nose art that hugs the nose: a patch of the loft itself (stations t0..t1,
+  // a band of the section around the flank), lifted a hair off the skin.
+  // UVs match the old flat decal: u runs nose->tail on the right side and
+  // tail->nose on the left, v runs up.
+  function _noseDecalGeo(st, id, side) {
+    return _geo('nd|' + id + '|' + side, function() {
+      // all the way to the tip, like real nose art
+      // plated noses start in front of the armour cheeks
+      var t0 = st.plates ? 0.46 : 0.14, t1 = 1, hw = st.sec === 'chine' ? 1.0 : 1.2, dn = 0.22, R = 14, M = 18, pos = [], uv = [], idx = [];
+      for (var i = 0; i <= R; i++) {
+        var t = t0 + (t1 - t0) * i / R, at = _noseAt(st, t);
+        for (var j = 0; j <= M; j++) {
+          var ph = -hw - dn + 2 * hw * j / M,   // wraps round the flank, sitting a little toward the chin
+          th = side > 0 ? ph : Math.PI - ph, sc = _noseSec(st, th, t);
+          pos.push(sc[0] * at.rx * 1.012, sc[1] * at.ry * 1.012 + at.yc, t);
+          uv.push(side > 0 ? (t1 - t) / (t1 - t0) : (t - t0) / (t1 - t0), j / M);
+        }
+      }
+      for (i = 0; i < R; i++) for (j = 0; j < M; j++) {
+        var k = i * (M + 1) + j, a = k, b = k + 1, c = k + M + 2, d = k + M + 1;
+        if (side > 0) idx.push(a, b, c, a, c, d); else idx.push(a, c, b, a, d, c);   // face outward on both sides
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+      g.setIndex(idx); g.computeVertexNormals();
+      return g;
+    });
+  }
   function _buildNose(g, id, W, H, L, hull, dark, trim, glowMat) {
     if (id === 'canard') return _buildNoseFrustum(g, id, W, H, L, hull, dark, trim, glowMat);
     var st = NOSE_SHAPE[id] || NOSE_SHAPE.nosecone;
@@ -8605,11 +8638,11 @@
     }
     if (st.rings) for (var r = 0; r < 3; r++) {
       var ra = at(0.25 + r * 0.2);
-      _part(G.ring(), glowMat || trim, 0, ra.yc, ra.z, 0, 0, 0, ra.x * 2.12, ra.y * 2.12, sx * 0.5, g);
+      _part(G.ring(), glowMat || trim, 0, ra.yc, ra.z, 0, 0, 0, ra.x * 2.12, ra.y * 2.12, sx * 0.5, g).renderOrder = 2;   // over the nose art
     }
     // nose-art spot: low on the flank near the base, where the skin is flattest
     var d0 = at(0.12), d1 = at(0.36);
-    return { sx: sx, sy: sy, len: len, z0: z0, decal: { x: (d0.x + d1.x) / 2, z: (d0.z + d1.z) / 2, y: (d0.yc + d1.yc) / 2,
+    return { sx: sx, sy: sy, len: len, z0: z0, conform: { st: st, id: id }, decal: { x: (d0.x + d1.x) / 2, z: (d0.z + d1.z) / 2, y: (d0.yc + d1.yc) / 2,
              h: Math.min(d0.y, d1.y) * (st.sec === 'chine' ? 0.7 : 1.3), w: (d1.z - d0.z) * 1.05, ang: Math.atan2(d0.x - d1.x, d1.z - d0.z) } };
   }
   function buildShipFromBuild(b, stripeCol, sk, iff) {
@@ -8689,7 +8722,12 @@
       d.scale.set(es, es, 1);
     });
     // Nose art on the nose itself: on its flat flanks, tilted to the taper
-    if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.decal) {
+    if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.conform) {
+      [-1, 1].forEach(function(s) {
+        var d = new THREE.Mesh(_noseDecalGeo(nz.conform.st, nz.conform.id, s), _decalMat(_noseTex(sk.nose, s < 0)));
+        d.position.set(0, 0, nz.z0); d.scale.set(nz.sx, nz.sy, nz.len); g.add(d);
+      });
+    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.decal) {
       var nd = nz.decal, ht2 = nd.h, wid2 = Math.min(nd.w, ht2 * 2.4);
       [-1, 1].forEach(function(s) {
         var d = _decal(_noseTex(sk.nose, s < 0), g);
