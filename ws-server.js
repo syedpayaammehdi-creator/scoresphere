@@ -187,7 +187,8 @@ function userStatus(u) {
 const social = createSocial({
   social: socialData, dms: dmData,
   send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
-  exists: function (u) { return !!accounts[u]; },
+  // Own keys only: names like "__proto__" would otherwise count as accounts
+  exists: function (u) { return Object.prototype.hasOwnProperty.call(accounts, u); },
   display: function (u) { return accounts[u] ? accounts[u].user : u; },
   status: userStatus,
   checkText: function (u, text) {
@@ -704,6 +705,8 @@ function onClose(socket) {
   const room=socket._room, player=socket._player;
   if (!room||!player) return;
   player.socket=null;
+  // Left before the match started: free the slot so another pilot or a bot takes it
+  if (room.state==='lobby') room.players.splice(room.players.indexOf(player),1);
   broadcast(room,{type:'left',slot:player.slot});
   if (!room.players.some(p=>p.socket)) {
     room.players.forEach(p=>{if(p.timer){clearTimeout(p.timer);p.timer=null;}});
