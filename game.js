@@ -728,14 +728,19 @@
     var b = !heavy && rnd() < 0.5 ? a : pick(WEAPONS, function(w) { return !(heavy && isSpecialWeapon(w)); });
     return { hull: pick(HULLS), core: pick(CORES), wings: pick(WINGS), engine: pick(ENGINES), nose: pick(NOSES), missile: pick(MISSILES), weapons: [a, b], levels: levels };
   }
-  function botSkin(rnd) {
+  // [hull, accent, stripe/trim, engine glow]: a fixed set, so match after match reuses the same paint
+  var BOT_PAINT = [
+    ['#6c757f', '#2a2c31', '#f0a83a', '#ffb35a'], ['#3f5a3a', '#23301f', '#c8b48a', '#ffd774'], ['#2756a8', '#1b2a4a', '#e7eaee', '#5fe8ff'],
+    ['#8e1b1b', '#2a2c31', '#f2d23c', '#ff8a3a'], ['#e7eaee', '#4a4f57', '#c0392b', '#ff6a4a'], ['#5a2a82', '#1d1530', '#ff7ab8', '#c25bff'],
+    ['#1f6f6b', '#12302f', '#ffd65a', '#4fd1c5'], ['#b5672a', '#3a2412', '#e7eaee', '#ffb347'], ['#c8b48a', '#5b4a30', '#2a2c31', '#9fe8ff'],
+    ['#17191c', '#2a2c31', '#7dff5a', '#7dff5a'], ['#7a8fa6', '#2c3947', '#ff7a2a', '#ff7a2a'], ['#d4a62a', '#3a2f10', '#17191c', '#fff0a0'],
+  ];
+  function botSkin(rank, rnd) {
     rnd = rnd || Math.random;
-    function hsl(h, s, l) {                                      // -> '#rrggbb'
-      var c = function(n) { var k = (n + h * 12) % 12, v = l - s * Math.min(l, 1 - l) * Math.max(-1, Math.min(k - 3, 9 - k, 1)); return ('0' + Math.round(v * 255).toString(16)).slice(-2); };
-      return '#' + c(0) + c(8) + c(4);
-    }
-    var h = rnd(), h2 = (h + 0.35 + rnd() * 0.3) % 1;
-    return { hull: hsl(h, 0.15 + rnd() * 0.4, 0.3 + rnd() * 0.4), accent: hsl(h, 0.15, 0.16 + rnd() * 0.15), trim: hsl(h2, 0.65, 0.55), glow: hsl(h2, 0.9, 0.62), stripe: hsl(h2, 0.7, 0.55), num: Math.floor(rnd() * 100) };
+    if (rank >= 11 && rnd() < 0.2) return { wrap: ['stream', 'aurora', 'nebula', 'molten'][Math.floor(rnd() * 4)] };
+    if (rank >= 5 && rnd() < 0.2 + (rank - 5) * 0.05) return Object.assign({}, PREMIUM_LIVERIES[Math.floor(rnd() * PREMIUM_LIVERIES.length)][1]);
+    var p = BOT_PAINT[Math.floor(rnd() * BOT_PAINT.length)];
+    return { hull: p[0], accent: p[1], trim: p[2], stripe: p[2], glow: p[3] };
   }
   // A full squad slot: `taken` holds the names already in the lobby
   function botPilot(rank, rnd, taken) {
@@ -744,24 +749,36 @@
     var name = (free.length ? free : PILOT_NAMES)[Math.floor(rnd() * (free.length || PILOT_NAMES.length))];
     if (taken) taken.push(name);
     var t = _clampRank(rank + (rnd() - 0.5) * 2.4);              // a lobby around your rank, not a row of clones
-    return { name: name, isBot: true, tier: t, build: botBuild(t, rnd), skin: botSkin(rnd) };
+    return { name: name, isBot: true, tier: t, build: botBuild(t, rnd), skin: botSkin(t, rnd) };
   }
   // The ranked tier whose bots fly about as strong a ship as this one, for
   // pilots who haven't played a ranked match yet
-  var _rankPower = null;
-  function rankForPower(power) {
-    if (!(power > 0)) return 0;
-    if (!_rankPower) {
-      _rankPower = [];
-      for (var t = 0; t < BOT_RANKS; t++) {
-        var s = 7 + t * 131, sum = 0, n = 24;
+  var _rankAvg = null;
+  // Average ship of a rank: { power, ehp, speed, agility, dps }
+  function rankAverage(t) {
+    if (!_rankAvg) {
+      _rankAvg = [];
+      for (var k = 0; k < BOT_RANKS; k++) {
+        var s = 7 + k * 131, n = 24, a = { power: 0, ehp: 0, speed: 0, agility: 0, dps: 0 };
         var rnd = function() { s = (s * 16807) % 2147483647; return s / 2147483647; };
-        for (var i = 0; i < n; i++) { var b = botBuild(t, rnd); sum += compileBuild(b, function(id) { return b.levels[id] || 1; }).power; }
-        _rankPower.push(sum / n);
+        for (var i = 0; i < n; i++) {
+          var c = botStats(botBuild(k, rnd));
+          Object.keys(a).forEach(function(f) { a[f] += c[f] / n; });
+        }
+        _rankAvg.push(a);
       }
     }
+    return _rankAvg[_clampRank(t)];
+  }
+  function botStats(b) {
+    var c = compileBuild(b, function(id) { return (b.levels && b.levels[id]) || 1; });
+    c.dps = Math.sqrt(c.burst * c.sustained);
+    return c;
+  }
+  function rankForPower(power) {
+    if (!(power > 0)) return 0;
     var best = 0;
-    for (var k = 1; k < BOT_RANKS; k++) if (Math.abs(_rankPower[k] - power) < Math.abs(_rankPower[best] - power)) best = k;
+    for (var k = 1; k < BOT_RANKS; k++) if (Math.abs(rankAverage(k).power - power) < Math.abs(rankAverage(best).power - power)) best = k;
     return best;
   }
   // </PARTS>
@@ -1883,6 +1900,8 @@
   var _allyHudThrottle  = 0;   // throttle ally HUD DOM updates to ~2/sec
   var teamPlayerKills  = 0;    // our team (player+allies) kill count
   var teamEnemyKills   = 0;    // enemy team kill count
+  var _wingKills       = 0;    // kills your AI wingmen made (part of teamPlayerKills)
+  var _allyShot        = false; // the damage being dealt right now is a wingman's
   // ── Online state ──────────────────────────────────────────────────────────
   var _stellarWS       = null;
   var _stellarReportT  = null;   // interval sending our match stats to the server
@@ -1891,7 +1910,6 @@
   var _stellarRoomId   = null;
   var _blockedNames    = {};    // lowercase names you've blocked (filled by the friends system)
   var _sunRefs = null;             // { light, sphere } of the main sun (explore tints it per system)
-  var _onlineNames     = {};   // slot → display name for ally HUD
   var teamMatchTimer   = 120;  // seconds remaining in team deathmatch
   var playerRespawning = false;
   var playerRespTimer  = 0;
@@ -1909,19 +1927,13 @@
     hp: 220, speed: 17, fireInt: 1.35, fireDmg: 14, fireSpd: 50, fireSpread: 0.18,
     tierName: 'ENEMY SQUAD'
   };
-  // Ally ship configs
-  var _allyConfig = [
-    { name: 'VIPER',  col: 0x00ccff },
-    { name: 'HAWK',   col: 0x00ff88 },
-    { name: 'FALCON', col: 0xff8800 },
-    { name: 'COBRA',  col: 0xff44cc }
-  ];
-  var _ALLY_NAMES  = ['VIPER','HAWK','FALCON','COBRA','GHOST','RAZOR','STORM','NOVA','BLADE','TITAN'];
-  var _ALLY_COLORS = [0x00ccff,0x00ff88,0xff8800,0xff44cc,0xffcc00,0x8844ff,0x00ffff,0xff4488,0xcc88ff,0x44ffcc];
+  // The AI pilots of a 5v5, straight from the lobby: { name, tier, build, skin }
+  var _allyConfig = [];   // your wingmen
+  var _foeConfig  = [];   // the bots on the other team
 
-  // AI squad roles for 5v5 (allies and enemies alike). Each trades HP, speed and
+  // Squad roles for exploration's legion pilots. Each trades HP, speed and
   // firepower so hp x dmg / fire-interval stays close to 1.0 -- no role is
-  // simply better. eCol tints the hostile version of the role.
+  // simply better. (5v5 bots get their stats from their workshop build.)
   var AI_ROLES = [
     { role:'STRIKER',  hp:0.90, spd:1.15, dmg:1.00, fire:1.00, spread:1.0, eCol:0xff3300 },
     { role:'SNIPER',   hp:0.80, spd:1.00, dmg:1.45, fire:1.25, spread:0.6, eCol:0xff0066 },
@@ -1945,14 +1957,6 @@
     };
   }
 
-  function _randomizeAllyConfig() {
-    var names = _ALLY_NAMES.slice(), cols = _ALLY_COLORS.slice();
-    for (var k = 0; k < 4; k++) {
-      var ni = Math.floor(Math.random() * names.length), ci = Math.floor(Math.random() * cols.length);
-      _allyConfig[k] = { name: names.splice(ni, 1)[0], col: cols.splice(ci, 1)[0], role: _randRole() };
-    }
-  }
-
   function _partLevel(id) { return ownedParts[id] || 1; }
   function _lvLabel(id) { var l = _partLevel(id); return 'R' + partRank(l) + ' · ' + partPips(l) + '/' + PIPS; }
 
@@ -1964,41 +1968,25 @@
     [build.hull || 'frame', build.core, build.wings, build.engine, build.nose || 'nosecone', build.missile || 'stdmsl'].concat(build.weapons || []).forEach(function(id) { if (id) lv[id] = _partLevel(id); });
     return { hull: build.hull || 'frame', core: build.core, wings: build.wings, engine: build.engine, nose: build.nose || 'nosecone', missile: build.missile || 'stdmsl', weapons: (build.weapons || []).slice(0, 2), levels: lv };
   }
-  // Ship power, 0 at the starter build up to ~1 for a maxed legendary ship
-  // Called every frame by the AI (via _teamTier), so cache it for a second
-  // instead of compiling two builds 60 times a second
-  var _spfC = { t: -1e9, v: 0 };
-  function _shipPowerFrac() {
-    var now = performance.now();
-    if (now - _spfC.t < 1000) return _spfC.v;
-    _spfC.t = now; _spfC.v = _shipPowerFracRaw();
-    return _spfC.v;
+  // The rank 5v5 bots are drawn from: your ranked tier, or if you haven't played
+  // ranked yet, the tier whose ships are about as strong as yours
+  function _myRank() {
+    var r = _ranked.scores().standing;
+    if (r && r.wins + r.losses + (r.draws || 0) > 0) return r.tier;
+    var c = build && compileBuild(build, _partLevel);
+    return c ? rankForPower(c.power) : 0;
   }
-  function _shipPowerFracRaw() {
-    if (!build) return 0;
-    var c = compileBuild(build, _partLevel), s = compileBuild(STARTER_BUILD);
-    if (!c || !s) return 0;
-    return Math.max(0, Math.min(1, (c.power - s.power) / (s.power * 1.1)));
-  }
-
-  // Unranked 5v5 difficulty 4-10, from ship power alone (rarity and upgrades):
-  // a stronger ship meets stronger bots. No hidden skill rating any more.
-  function _teamTier() {
-    return Math.max(1, Math.min(10, 4 + Math.round(_shipPowerFrac() * 6)));
-  }
-
-  // Returns a scaled enemy config for the adaptive team battle
-  function _adaptedTeamEnemyCfg() {
-    var t = (_teamTier() - 1) / 9; // 0 (easiest) → 1 (hardest)
+  // A bot pilot's strength by rank (0-14): 0 is a gentle opponent, 1 the hardest
+  function _botT(tier) { return 0.33 + 0.67 * (tier || 0) / 14; }
+  function _botBase(tier) {
+    var t = _botT(tier);
     return {
-      col: 0xbb1100, emit: 0x3a0000, fireCol: 0xff3300,
-      hp:         Math.round(90  + t * 400),   // 90 → 490
-      speed:      11  + t * 15,                // 11 → 26
-      fireInt:    2.2 - t * 1.3,              // 2.2 → 0.9
-      fireDmg:    Math.round(7  + t * 34),     // 7  → 41
-      fireSpd:    38  + t * 34,               // 38 → 72
-      fireSpread: 0.32 - t * 0.20,            // 0.32 → 0.12
-      tierName: 'ENEMY SQUAD'
+      hp:         90  + t * 400,               // 222 -> 490
+      speed:      11  + t * 15,
+      fireInt:    2.2 - t * 1.3,
+      fireDmg:    7   + t * 34,
+      fireSpd:    38  + t * 34,
+      fireSpread: 0.32 - t * 0.20
     };
   }
 
@@ -2971,7 +2959,7 @@
   // Compiles a build into the live combat state (mounts, primary weapon, HP, ability...).
   // useLevels=false flies every part at level 1 (training lessons, for fairness).
   function applyBuild(b, useLevels) {
-    _spfC.t = _fitC.t = -1e9;          // ship power changed: drop the cached fight scaling
+    _fitC.t = -1e9;          // ship power changed: drop the cached fight scaling
     _removeBeamMeshes(); _removeApexBeam();
     _revokerActive = false;
     for (var ri = pBullets.length-1; ri >= 0; ri--) {
@@ -6119,7 +6107,7 @@
     venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0;
     lockTarget = null; lockTimer = 0; lockAcquired = false;
     burstQueue = [];
-    teamPlayerKills = 0; teamEnemyKills = 0;
+    teamPlayerKills = 0; teamEnemyKills = 0; _wingKills = 0;
     teamMatchTimer  = 120;
     playerRespawning = false; playerRespTimer = 0;
     _respawnQueue = [];
@@ -6130,16 +6118,15 @@
     allObjs.forEach(function(o) { var m=o.mesh||o; if(m.parent) m.parent.remove(m); });
     enemies=[]; pBullets=[]; eBullets=[]; particles=[]; allies=[]; allyBullets=[];
 
-    _randomizeAllyConfig();
-    levelCfg = _adaptedTeamEnemyCfg();
+    levelCfg = null;
+    _squad.muster();         // the line-up from the lobby (or a fresh one) takes its seats
     var _seed = _teamSeed !== null ? _teamSeed : ((Math.random() * 4294967296) >>> 0);
     _teamSeed = null;
     var _map = _buildPlanetMap(_seed);
     _placePlayerAtSpawn();
-    for (var i = 0; i < 4; i++) spawnAlly(i);
+    for (var i = 0; i < Math.min(4, _allyConfig.length); i++) spawnAlly(i);
     spawnQ = 5; spawnCd = 0.4; spawnInt = 0.5;
     _pvp.begin();            // online: real players take their slots; AI fills the rest
-    var _tier = _teamTier();
     showWaveMsg(_map.name + (_map.biome.title ? '  ·  ' + _map.biome.title : ''));
     if (_map.biome.brief) setTimeout(function() { if (gameMode === 'team' && _planet) _acx.radio('OVERWATCH', _map.biome.brief); }, 2600);
     allyHudEl.style.display = 'flex';
@@ -6160,10 +6147,16 @@
   }
   document.getElementById('sa-battle-ai').addEventListener('click', function() {
     document.getElementById('sa-battle-dialog').style.display = 'none';
-    _stellarOnline = false; _onlineNames = {};
+    _stellarOnline = false;
     _pvp.end();
-    startTeamBattle();
+    _localTeamBattle();
   });
+  // Against AI: your squad and theirs line up in the lobby, then the match starts
+  function _localTeamBattle(note) {
+    var L = _squad.local();
+    _lobby.show({ title: 'TEAM BATTLE', sub: note || '5 V 5 · AGAINST AI', pilots: L, launchIn: 6000, skippable: true,
+                  onCancel: function() {}, onLaunch: function() { _squad.set(L, 'a'); startTeamBattle(); } });
+  }
   document.getElementById('sa-battle-cancel').addEventListener('click', function() {
     document.getElementById('sa-battle-dialog').style.display = 'none';
   });
@@ -6171,59 +6164,36 @@
     document.getElementById('sa-battle-dialog').style.display = 'none';
     _stellarConnectOnline();
   });
-  document.getElementById('sa-lobby-cancel').addEventListener('click', function() {
-    document.getElementById('sa-lobby').style.display = 'none';
-    if (_stellarWS) { try { _stellarWS.close(); } catch(e){} _stellarWS = null; }
+  function _stellarHangUp() {
+    if (_stellarReportT) { clearInterval(_stellarReportT); _stellarReportT = null; }
+    if (_stellarWS) { _stellarWS.onclose = _stellarWS.onerror = null; try { _stellarWS.close(); } catch(e) {} _stellarWS = null; }
     _stellarOnline = false;
-  });
+  }
 
   // ── Online WS networking ───────────────────────────────────────────────────
   function _stellarConnectOnline() {
-    var lobbyEl    = document.getElementById('sa-lobby');
-    var lobbyList  = document.getElementById('sa-lobby-list');
-    var lobbyStatus= document.getElementById('sa-lobby-status');
-    var roomIdEl   = document.getElementById('sa-room-id');
-    lobbyEl.style.display = 'flex';
-    roomIdEl.textContent  = 'CONNECTING…';
-    lobbyStatus.textContent = 'CONNECTING TO SERVER…';
-    _onlineNames = {};
+    _stellarHangUp();
+    var opts = { title: 'ONLINE 5 V 5', sub: 'CONNECTING TO SERVER…', pilots: [], onCancel: _stellarHangUp };
+    _lobby.show(opts);
 
-    var wsUrl = _serverWsUrl();
-
-    // Two teams of 5: even slots are team A, odd slots team B (same rule as the server)
-    function renderLobby(players) {
-      var html = '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;">';
-      var order = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
-      html += '<div style="font-size:.66em;letter-spacing:.2em;color:#7cc4ff;">TEAM A</div><div style="font-size:.66em;letter-spacing:.2em;color:#ff8a7a;">TEAM B</div>';
-      for (var oi = 0; oi < order.length; oi++) {
-        var i = order[oi];
-        var p = null;
-        for (var k = 0; k < players.length; k++) if (players[k].slot === i) { p = players[k]; break; }
-        if (p) {
-          var you = p.slot === _stellarMySlot;
-          html += '<div style="padding:6px 12px;border:1px solid '+(you?'#ff4':'#0df6')+';font-size:.72em;letter-spacing:.12em;color:'+(you?'#ff4':'#0df')+';">'+(you?'▶ YOU — ':'')+(p.isBot?'AI · ':'')+p.name+'</div>';
-        } else {
-          html += '<div style="padding:6px 12px;border:1px solid #1a2a3a;font-size:.72em;letter-spacing:.12em;color:#1a2a3a;">[ WAITING… ]</div>';
-        }
-      }
-      lobbyList.innerHTML = html + '</div>';
-    }
-
-    try { _stellarWS = new WebSocket(wsUrl); } catch(e) { _stellarFallbackLocal(); return; }
+    try { _stellarWS = new WebSocket(_serverWsUrl()); } catch(e) { _stellarFallbackLocal(); return; }
+    var ws = _stellarWS;
 
     // Sign this socket in first; the server only lets verified accounts join and
     // uses the account name (players can't pick someone else's)
-    _stellarWS.onopen = function() {
-      _stellarWS.send(JSON.stringify({ type:'login_token', user:_currentUser, token:_sessionToken() }));
+    ws.onopen = function() {
+      ws.send(JSON.stringify({ type:'login_token', user:_currentUser, token:_sessionToken() }));
     };
-    _stellarWS.onerror = function() { _stellarFallbackLocal(); };
-    _stellarWS.onclose = function() { if (_stellarOnline && gameState !== 'playing') _stellarFallbackLocal(); };
+    ws.onerror = ws.onclose = function() {
+      if (_stellarWS !== ws || (gameState === 'playing' && gameMode === 'team')) return;
+      if (_lobby.isOpen()) _stellarFallbackLocal();
+    };
 
-    _stellarWS.onmessage = function(ev) {
+    ws.onmessage = function(ev) {
       var msg; try { msg = JSON.parse(ev.data); } catch(e) { return; }
       switch (msg.type) {
         case 'auth_ok':
-          _stellarWS.send(JSON.stringify({ type:'join', game:'stellar', build:_buildForServer(), skin:skin }));
+          ws.send(JSON.stringify({ type:'join', game:'stellar', build:_buildForServer(), skin:skin }));
           break;
         case 'auth_err':
           _stellarFallbackLocal();
@@ -6231,73 +6201,306 @@
         case 'suspended':
           // The main connection signs the player out; just drop the lobby quietly
           // (falling back to a local match here would start a game after sign-out)
-          _stellarWS.onclose = null;
-          try { _stellarWS.close(); } catch(e) {}
-          _stellarWS = null; _stellarOnline = false;
-          if (_stellarReportT) { clearInterval(_stellarReportT); _stellarReportT = null; }
-          document.getElementById('sa-lobby').style.display = 'none';
+          _stellarHangUp(); _lobby.hide();
           break;
-        case 'lobby':
-          _stellarMySlot = msg.yourSlot;
-          _stellarRoomId = msg.roomId;
-          roomIdEl.textContent = 'ROOM: ' + msg.roomId.toUpperCase();
-          renderLobby(msg.players);
-          lobbyStatus.textContent = 'WAITING… (' + msg.players.length + '/10)  ·  EMPTY SLOTS FILL WITH AI';
-          break;
-        case 'joined':
-          lobbyStatus.textContent = 'PLAYER JOINED…';
+        case 'lobby':                                 // sent again whenever someone joins or leaves
+          _stellarMySlot = msg.yourSlot; _stellarRoomId = msg.roomId;
+          opts.pilots = _squad.fromServer(msg.players, msg.yourSlot);
+          opts.sub = msg.players.length + ' OF 10 PILOTS · BOTS TAKE THE EMPTY SEATS';
+          opts.fillIn = msg.startsIn;
+          _lobby.show(opts);
           break;
         case 'start':
-          _stellarOnline = true;
-          _onlineNames = {}; _roomScore = null;
+          _stellarOnline = true; _roomScore = null;
+          _stellarMySlot = msg.yourSlot;
           _pvp.prepare(function(m) { if (_stellarWS && _stellarWS.readyState === 1) _stellarWS.send(JSON.stringify(m)); }, msg.yourTeam);
-          msg.players.forEach(function(p) {
-            if (p.slot !== _stellarMySlot) _onlineNames[p.slot - (_stellarMySlot > 0 ? 1 : 0)] = p.name;
-          });
-          lobbyEl.style.display = 'none';
-          _teamSeed = 'room:' + _stellarRoomId;
-          startTeamBattle();
-          // Report our kills/hull every 2s: feeds teammates' scoreboards and lets
-          // the server sanity-check the numbers (impossible kill rates = cheating)
-          if (_stellarReportT) clearInterval(_stellarReportT);
-          _stellarReportT = setInterval(function() {
-            if (!_stellarOnline || gameMode !== 'team' || !_stellarWS || _stellarWS.readyState !== 1) return;
-            _stellarWS.send(JSON.stringify({ type:'ally_kills', kills: kills, hp: Math.max(0, Math.round(hp)) }));
-          }, 2000);
-          break;
-        case 'ally_kills':
-          // Update team score from real player relay (add their kills to our running total)
-          if (_stellarOnline && gameMode === 'team') {
-            teamPlayerKills = Math.max(teamPlayerKills, msg.kills || 0);
-            updateTeamMatchHUD();
-          }
+          var L = _squad.fromServer(msg.players, msg.yourSlot), seed = 'room:' + _stellarRoomId;
+          _lobby.show({ title: 'ONLINE 5 V 5', sub: 'EVERY SEAT IS TAKEN', pilots: L, launchIn: msg.startsIn || 0,
+                        onCancel: function() { _pvp.end(); _stellarHangUp(); },
+                        onLaunch: function() {
+                          _teamSeed = seed; _squad.set(L, msg.yourTeam);
+                          startTeamBattle();
+                          // Report every 2 s: feeds the room score and lets the server
+                          // sanity-check the numbers (impossible kill rates = cheating)
+                          if (_stellarReportT) clearInterval(_stellarReportT);
+                          _stellarReportT = setInterval(function() {
+                            if (!_stellarOnline || gameMode !== 'team' || !_stellarWS || _stellarWS.readyState !== 1) return;
+                            _stellarWS.send(JSON.stringify(_squad.report('ally_kills')));
+                          }, 2000);
+                        } });
           break;
         case 'room_score': _roomScore = { a: msg.a, b: msg.b }; updateTeamMatchHUD(); break;
         case 'pvp_hello': case 'pvp_roster': case 'pvp_snap': case 'pvp_hurt': case 'pvp_kill':
           _pvp.onMsg(msg); break;
-        case 'ping': _stellarWS.send(JSON.stringify({type:'pong'})); break;
+        case 'ping': ws.send(JSON.stringify({type:'pong'})); break;
       }
     };
   }
 
   function _stellarFallbackLocal() {
-    document.getElementById('sa-lobby').style.display = 'none';
-    if (_stellarReportT) { clearInterval(_stellarReportT); _stellarReportT = null; }
-    _stellarOnline = false;
-    _onlineNames = {};
-    if (_stellarWS) { try { _stellarWS.close(); } catch(e){} _stellarWS = null; }
-    startTeamBattle();
+    _stellarHangUp(); _pvp.end();
+    _localTeamBattle("COULDN'T REACH THE SERVER · AGAINST AI INSTEAD");
   }
 
+  // ── 5v5 squads ─────────────────────────────────────────────────────────────
+  // Two teams, the same names everywhere: Milky Way (team a) and Andromeda
+  // (team b). AI pilots fly the workshop build the lobby showed: hull, wings and
+  // thrusters set how tough, fast and nimble they are, their guns decide what
+  // they shoot, and they use their core's ability in the fight.
+  var TEAM_NAMES = { a: 'MILKY WAY', b: 'ANDROMEDA' };
+  var _squad = (function() {
+    var pending = null, tv = new THREE.Vector3(), stunCd = 0;
+    function me() { return { name: _getDisplayName(), you: true, tier: _myRank(), build: _buildForServer() || STARTER_BUILD, skin: skin }; }
+    // Seats run a, b, a, b… like the server's slots
+    function local(tier) {                       // tier: test hook
+      var you = me(); if (tier !== undefined) you.tier = tier;
+      var taken = [you.name], out = [];
+      for (var i = 0; i < 10; i++) {
+        var p = i ? botPilot(you.tier, Math.random, taken) : you;
+        p.slot = i; p.team = i % 2 ? 'b' : 'a'; out.push(p);
+      }
+      return out;
+    }
+    function fromServer(list, mySlot) {
+      return (list || []).map(function(p) {
+        var o = { slot: p.slot, name: String(p.name || '?').slice(0, 24), team: p.team === 'b' ? 'b' : 'a', isBot: !!p.isBot, you: p.slot === mySlot,
+                  tier: Math.max(0, Math.min(14, p.tier | 0)), build: p.build, skin: _cleanSkin(p.skin) };
+        if (o.isBot && !o.build) o.build = botBuild(o.tier);
+        return o;
+      });
+    }
+    // Everything drawn in a team's colour. The Basic (legacy) HUD keeps its blue and red
+    function hex(ours) {
+      if (document.body.classList.contains('hud-basic')) return ours ? 0x4aa8ff : 0xff4a3a;
+      return (_pvp.team() === 'a') === ours ? 0xffcf6b : 0xb48cff;
+    }
+
+    var ABILITY_KIND = { aegis: 'shield', mirror: 'shield', magnetar: 'shield', afterburner: 'dash', refuel: 'dash', blink: 'blink', transpose: 'blink', decoy: 'cloak', cloak: 'cloak',
+                         repair: 'heal', triage: 'heal', siphon: 'heal', rewind: 'heal', restock: 'missile', cryo: 'fury', overdrive: 'fury', overclock: 'fury', drones: 'fury',
+                         designate: 'fury', cataclysm: 'stun', emp: 'stun', arc: 'stun', stasis: 'stun', vortex: 'stun', upheaval: 'stun', sacrifice: 'stun', mines: 'stun', skyfall: 'fury' };
+    var KIND_DUR = { shield: 3.5, dash: 3, cloak: 3.5, fury: 4.5 };
+    // A workshop weapon as an AI gun (the campaign's FIGHT_GUNS, in the weapon's own colour)
+    function gunFor(id) {
+      var w = PART_BY_ID[id] && PART_BY_ID[id].wep, G, st = (w && w.style) || '';
+      if (!w) return _GUN_BY_ID.twin;
+      if (/^(gatling|stream)/.test(st)) G = _GUN_BY_ID.gatling;
+      else if (/^(spread|quad|flak|shot|nova)/.test(st)) G = _GUN_BY_ID.scatter;
+      else if (/^railgun/.test(st)) G = _GUN_BY_ID.rail;
+      else if (/^(plasma|venom)/.test(st)) G = _GUN_BY_ID.plasma;
+      else if (/^burst/.test(st)) G = _GUN_BY_ID.burst;
+      else if (/^(precision|hyper|pierce|beam|apex|zap)/.test(st)) G = { id: 'needle', spd: 1.9, dmg: 1.2, int: 1.25, burst: 0.9, spread: 0.6 };
+      else G = _GUN_BY_ID.twin;
+      G = Object.assign({}, G, { col: w.col || G.col });
+      if (w.homing) G.homing = 0.012;
+      return G;
+    }
+    function clamp(x, a, b) { return Math.max(a, Math.min(b, x)); }
+    // Combat numbers for a bot: its rank's base, bent by how its build differs from that rank's average ship
+    function stats(cfg) {
+      if (cfg.stats) return cfg.stats;
+      var b = _botBase(cfg.tier), avg = rankAverage(cfg.tier), sb = _safeBuild(cfg.build);
+      sb.levels = (cfg.build && cfg.build.levels) || {};
+      var c = compileBuild(sb, function(id) { return clamp(sb.levels[id] | 0, 1, MAX_PART_LEVEL); });
+      if (!c) { sb = STARTER_BUILD; c = botStats(sb); }
+      return (cfg.stats = { build: sb, base: b, hpK: clamp(c.ehp / avg.ehp, 0.7, 1.4), spdK: clamp(c.speed / avg.speed, 0.8, 1.25), dmgK: clamp(Math.sqrt(c.burst * c.sustained) / avg.dps, 0.75, 1.35),
+                            style: { turn: clamp(c.agility / avg.agility, 0.8, 1.25) }, guns: [gunFor(sb.weapons[0]), gunFor(sb.weapons[1])],
+                            mslK: clamp((c.missile.frac || 1) / (PART_BY_ID.stdmsl.msl.frac * DPS_SCALE), 0.6, 1.8), ability: c.ability, abCd: Math.max(12, c.abilityCd * 1.2) });
+    }
+    // Shared by both sides: gun, ability and skill fields on a new bot's userData
+    function arm(ud, cfg) {
+      var s = stats(cfg);
+      ud.squad = true; ud.guns = s.guns; ud.gun = s.guns[0]; ud.gunT = 3 + Math.random() * 3; ud.style = s.style; ud.mslK = s.mslK;
+      ud.abKind = ABILITY_KIND[s.ability]; ud.abCd = s.abCd; ud.abWait = 4 + Math.random() * s.abCd * 0.6; ud.abOn = 0; ud.abHp = ud.hp;
+      ud.botSkill = 0.08 + 0.72 * _botT(cfg.tier); ud.voiceName = ud.name = cfg.name; ud.tier = cfg.tier;
+      return ud;
+    }
+    function abEnd(ship, ud) {
+      if (ud.abOn && ud.abKind === 'cloak') { ship.visible = true; _pulseFx(ship.position, 5, ud.col, 0.35); }
+      if (ud.abOn && ud.abKind === 'shield') ud.shield.material.opacity = 0;
+      ud.abOn = 0;
+    }
+    // target: { pos, player: bool, ud } the ship it's fighting
+    function tick(ship, ud, target, dt, ours) {
+      if ((ud.gunT -= dt) <= 0) { ud.gunT = 3 + Math.random() * 3; ud.gun = ud.gun === ud.guns[0] ? ud.guns[1] : ud.guns[0]; }
+      var K = ud.abKind, hurt = ud.abHp - ud.hp;
+      if (ud.abOn > 0) {
+        if (K === 'shield') {
+          if (hurt > 0 && ud.hp > 0) { ud.hp += hurt * 0.55; if (ud._hpPrev !== undefined) ud._hpPrev = ud.hp; }
+          ud.shield.material.opacity = 0.22;
+        }
+        if ((ud.abOn -= dt) <= 0 || (K === 'cloak' && ud.firedT > 0)) abEnd(ship, ud);
+      }
+      ud.firedT = 0; ud.abHp = ud.hp;
+      if (!K || (ud.abWait -= dt) > 0) return;
+      var frac = ud.hp / ud.maxHp, dist = ship.position.distanceTo(target.pos), onTgt = ud.ai && ud.ai.inCone > 0 && dist < 230, state = ud.ai && ud.ai.state, use = false;
+      if (K === 'heal') use = frac < 0.55;
+      else if (K === 'shield') use = hurt > 0 && frac < 0.85;
+      else if (K === 'dash' || K === 'blink' || K === 'cloak') use = state === 'break' || state === 'evade' || state === 'retreat' || (hurt > 0 && frac < 0.6);
+      else if (K === 'fury' || K === 'missile') use = onTgt;
+      else if (K === 'stun') use = dist < 95;
+      if (!use) return;
+      ud.abWait = ud.abCd;
+      _pulseFx(ship.position, K === 'stun' ? 60 : 8, hex(ours), K === 'stun' ? 0.7 : 0.5);
+      if (KIND_DUR[K]) { ud.abOn = KIND_DUR[K]; if (K === 'cloak') ship.visible = false; }
+      else if (K === 'heal') { ud.hp = Math.min(ud.maxHp, ud.hp + ud.maxHp * 0.3); ud.abHp = ud.hp; if (ud._hpPrev !== undefined) ud._hpPrev = ud.hp; }
+      else if (K === 'missile') ud.mslCd = 0;
+      else if (K === 'blink') {
+        tv.copy(ud.ai && ud.ai.fwd ? ud.ai.fwd : ship.position).normalize().multiplyScalar(55);
+        ship.position.add(tv); ship.position.y += 12;
+        _pulseFx(ship.position, 8, hex(ours), 0.5);
+      }
+      else if (K === 'stun') {
+        if (target.player) { if (stunCd <= performance.now() && !_abActive('aegis') && !_abActive('mirror')) { stunCd = performance.now() + 12000; _playerStun(0.8); } }
+        else if (ours) { if (!target.ud.isRemote) { target.ud.stunned = true; target.ud.stunTimer = 1.6; } }
+        else target.ud.stunT = 1.6;
+      }
+    }
+    return {
+      local: local, fromServer: fromServer, hex: hex, stats: stats, arm: arm, tick: tick,
+      // The line-up shown in the lobby is the line-up that flies
+      set: function(list, team) { pending = { list: list, team: team || 'a' }; },
+      muster: function() {
+        var L = pending || { list: local(), team: 'a' }; pending = null;
+        _allyConfig = L.list.filter(function(p) { return p.isBot && p.team === L.team; });
+        _foeConfig  = L.list.filter(function(p) { return p.isBot && p.team !== L.team; });
+        document.body.classList.toggle('side-b', L.team === 'b');
+      },
+      // Seats can outnumber the line-up's bots when a human drops out mid-match
+      seat: function(list, idx) {
+        while (list.length <= idx) list.push(botPilot(_myRank(), Math.random, _allyConfig.concat(_foeConfig).map(function(p) { return p.name; })));
+        return list[idx];
+      },
+      freeFoe: function() {
+        var used = {};
+        enemies.forEach(function(e) { if (e.userData.foeIdx !== undefined) used[e.userData.foeIdx] = 1; });
+        _respawnQueue.forEach(function(q) { if (q.type === 'enemy') used[q.foeIdx] = 1; });
+        for (var i = 0; used[i]; i++) {}
+        return i;
+      },
+      speedK: function(ud) { return ud.abOn > 0 && ud.abKind === 'dash' ? 1.7 : 1; },
+      fireK: function(ud) { return ud.abOn > 0 && ud.abKind === 'fury' ? 0.6 : 1; },
+      report: function(type) { return { type: type, kills: kills, wing: _wingKills, lost: teamEnemyKills, hp: Math.max(0, Math.round(hp)) }; }
+    };
+  }());
+
+  function _cssHex(ours) { return _css(_squad.hex(ours)); }
+
+  // ── Lobby viewer: five seats a side, everyone's name and ship ──────────────
+  var _lobby = (function() {
+    var el = function(id) { return document.getElementById(id); };
+    var root = el('lineup'), O = null, timer = null, endAt = 0, fillAt = 0, seats = {}, rig = null, queue = [], drawing = false;
+    var cache = {}, cacheN = 0;
+    ['a', 'b'].forEach(function(t) {
+      var col = el('lu-' + t);
+      for (var i = 0; i < 5; i++) {
+        var c = document.createElement('div');
+        c.className = 'lu-cell'; c.innerHTML = '<canvas width="460" height="230"></canvas><div class="lu-info"><b></b><span></span></div>';
+        col.appendChild(c);
+        seats[t + i] = { el: c, cv: c.firstChild, name: c.querySelector('b'), tag: c.querySelector('span'), key: null };
+      }
+    });
+    // Same camera, light and tone as the workshop's turntable
+    function shoot(p) {
+      if (!rig) {
+        var cv = document.createElement('canvas'); cv.width = 460; cv.height = 230;
+        var r = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+        r.setSize(460, 230, false);
+        r.outputEncoding = THREE.sRGBEncoding; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1.1;
+        var sc = new THREE.Scene();
+        sc.add(new THREE.HemisphereLight(0xbfd8ff, 0x20150a, 0.9));
+        var key = new THREE.DirectionalLight(0xffffff, 1.4); key.position.set(4, 6, 5); sc.add(key);
+        var rim = new THREE.DirectionalLight(0xff9a50, 0.8); rim.position.set(-5, 2, -6); sc.add(rim);
+        var cam = new THREE.PerspectiveCamera(26, 460 / 230, 0.1, 100); cam.position.set(7.5, 4.2, 7.5); cam.lookAt(0, 0, 0);
+        rig = { cv: cv, r: r, sc: sc, cam: cam };
+      }
+      var ship = buildShipFromBuild(_safeBuild(p.build), 0xc0392b, _cleanSkin(p.skin)).group;
+      ship.rotation.y = 0.45;
+      // Fit: long noses and wide wings all fill the frame without touching its edge
+      ship.updateMatrixWorld(true);
+      var v = new THREE.Vector3(), x0 = 9, x1 = -9, y0 = 9, y1 = -9;
+      rig.cam.updateMatrixWorld();
+      ship.traverse(function(o) {
+        if (!o.isMesh) return;
+        var P = o.geometry.attributes.position;
+        for (var i = 0; i < P.count; i += 2) {
+          v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).project(rig.cam);
+          x0 = Math.min(x0, v.x); x1 = Math.max(x1, v.x); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y);
+        }
+      });
+      var k = Math.max(0.6, Math.min(2.2, 1.8 / Math.max(x1 - x0, y1 - y0)));
+      rig.cam.clearViewOffset(); rig.cam.zoom = k; rig.cam.updateProjectionMatrix();
+      rig.cam.setViewOffset(460, 230, (x0 + x1) / 2 * k * 230, -(y0 + y1) / 2 * k * 115, 460, 230);
+      rig.sc.add(ship); rig.r.render(rig.sc, rig.cam); rig.cam.clearViewOffset(); rig.cam.zoom = 1; rig.cam.updateProjectionMatrix(); rig.sc.remove(ship); disposeGroup(ship);
+      var out = document.createElement('canvas'); out.width = 460; out.height = 230;
+      out.getContext('2d').drawImage(rig.cv, 0, 0);
+      return out;
+    }
+    function pump() {                                     // one ship a frame, so the lobby never hitches
+      if (!queue.length || !O) { drawing = false; return; }
+      drawing = true;
+      var q = queue.shift();
+      if (q.seat.key === q.key) {
+        try {
+          if (!cache[q.key]) { if (++cacheN > 40) { cache = {}; cacheN = 1; } cache[q.key] = shoot(q.p); }
+          var x = q.seat.cv.getContext('2d'); x.clearRect(0, 0, 460, 230); x.drawImage(cache[q.key], 0, 0);
+        } catch (e) { console.warn('lobby ship picture skipped', e); }
+      }
+      requestAnimationFrame(pump);
+    }
+    function fill() {
+      var n = { a: 0, b: 0 }, by = {};
+      O.pilots.slice().sort(function(p, q) { return p.slot - q.slot; }).forEach(function(p) { if (n[p.team] < 5) by[p.team + n[p.team]++] = p; });
+      Object.keys(seats).forEach(function(k) {
+        var s = seats[k], p = by[k];
+        s.el.className = 'lu-cell' + (p ? p.you ? ' you' : p.isBot ? ' bot' : '' : ' empty');
+        s.name.textContent = p ? p.name : 'WAITING FOR A PILOT';
+        s.tag.innerHTML = p ? (p.you ? '<em>YOU</em>' : p.isBot ? '<i>BOT</i>' : '') + '<span class="rk-' + p.tier + '">' + RANK_TIERS[p.tier] + '</span>' : '';
+        var key = p ? JSON.stringify([_safeBuild(p.build), _cleanSkin(p.skin)]) : null;
+        if (key === s.key) return;
+        s.key = key;
+        s.cv.getContext('2d').clearRect(0, 0, 460, 230);
+        if (p) queue.push({ seat: s, key: key, p: p });
+      });
+      if (!drawing) pump();
+    }
+    function tick() {
+      if (!O) return;
+      var t = Date.now();
+      if (endAt) {
+        el('lu-count').textContent = 'LAUNCHING IN ' + Math.max(0, Math.ceil((endAt - t) / 1000));
+        if (t >= endAt) launch();
+      } else el('lu-count').textContent = fillAt ? 'STARTS IN ' + Math.max(0, Math.ceil((fillAt - t) / 1000)) : '';
+    }
+    function launch() { var f = O && O.onLaunch; hide(); if (f) f(); }
+    function hide() { O = null; queue = []; root.style.display = 'none'; clearInterval(timer); timer = null; }
+    el('lu-go').addEventListener('click', launch);
+    el('lu-cancel').addEventListener('click', function() { var f = O && O.onCancel; hide(); if (f) f(); });
+    return {
+      isOpen: function() { return !!O; }, hide: hide,
+      // o: { title, sub, pilots, launchIn (ms) | fillIn (ms), skippable, onLaunch, onCancel }
+      show: function(o) {
+        O = o;
+        endAt = o.launchIn !== undefined ? Date.now() + o.launchIn : 0;
+        fillAt = o.fillIn ? Date.now() + o.fillIn : 0;
+        el('lu-title').textContent = o.title; el('lu-sub').textContent = o.sub;
+        el('lu-go').style.display = o.skippable ? '' : 'none';
+        el('lu-cancel').style.display = o.onCancel ? '' : 'none';
+        root.style.display = 'flex';
+        fill(); tick();
+        clearInterval(timer); timer = setInterval(tick, 200);
+      }
+    };
+  }());
+
   function spawnAlly(idx) {
-    var cfg = _allyConfig[idx];
-    var col = cfg.col;
-    // Wingmen fly random builds from the workshop catalogue, in their squadron colour
+    // 5v5: the bot from the lobby. Exploration: a legion pilot in a random build
+    var cfg = gameMode === 'team' ? _squad.seat(_allyConfig, idx) : null, st = cfg && _squad.stats(cfg);
+    var col = cfg ? _squad.hex(true) : _WING_COLS[idx % 4];
     var g = new THREE.Group();
-    var model = buildShipFromBuild(cfg.build || (cfg.build = _randomAllyBuild()), col);
+    var model = cfg ? buildShipFromBuild(st.build, col, _cleanSkin(cfg.skin), true) : buildShipFromBuild(_randomAllyBuild(), col);
     g.add(model.group);
     var eng = model.eng;
-    eng.material.color.setHex(col);
+    if (!cfg) eng.material.color.setHex(col);
 
     var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 10),
       new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 }));
@@ -6309,17 +6512,21 @@
     ];
     g.position.copy(offsets[idx]);
     if (_planet) { var _sa = _planet.map.spawnPoint(_pvp.side()); g.position.add(_tempV.set(_sa.x, _sa.y, _sa.z)); }
-    var _as = _roleStats(ALLY_BASE, cfg.role || AI_ROLES[0], col);
+    // Wingmen's numbers grow with rank exactly as fast as the enemy bots' do, so the match stays even
+    var _as = cfg ? { hp: ALLY_BASE.hp * Math.pow(_botT(cfg.tier) / _botT(0), 1.1) * st.hpK, fireInt: ALLY_BASE.fireInt * st.base.fireInt / _botBase(0).fireInt, speed: ALLY_BASE.speed * st.base.speed / _botBase(0).speed * st.spdK }
+                  : _roleStats(ALLY_BASE, _randRole(), col);
     g.userData = {
       hp: _as.hp, maxHp: _as.hp, isAlly: true, allyIdx: idx,
-      col: col, name: cfg.name, eng: eng, shield: shield,
-      fireTimer: 0.5 + idx * 0.25, fireInt: _as.fireInt, spd: _as.speed,
-      fireDmg: _as.fireDmg, fireSpd: _as.fireSpd, fireSpread: _as.fireSpread,
-      strafeAngle: idx * Math.PI * 0.5
+      col: col, name: cfg ? cfg.name : 'WINGMAN', eng: eng, shield: shield,
+      fireInt: _as.fireInt, spd: _as.speed, dmgK: cfg ? SQUAD_DMG * st.base.hp / _botBase(0).hp * st.dmgK : 1
     };
+    if (cfg) _squad.arm(g.userData, cfg);
     scene.add(g);
     allies.push(g);
   }
+  // How hard bots hit each other in 5v5 (not how hard they hit you): enough that both sides score
+  var SQUAD_DMG = 3.5, SQUAD_DMG_FOE = 2;
+  var _WING_COLS = [0x00ccff, 0x00ff88, 0xff8800, 0xff44cc];
 
   // ── 5v5 planet battlefields (terrain from js/terrain.js) ──────────────────
   // A seeded planet surface: mountains, a river valley, rock tunnels, crash
@@ -6572,17 +6779,30 @@
   }
 
   // aimAt: the point the wingman's pilot brain chose (lead + its own error)
-  function fireAllyBullet(ally, aimAt) {
-    _tempV.subVectors(aimAt, ally.position).normalize();
-    _tempV.x += (Math.random()-0.5) * 0.06;
-    _tempV.y += (Math.random()-0.5) * 0.06;
-    _tempV.normalize();
-    var dir = _tempV.clone();
-    var m = _poolMesh(_geoCache.cannon, _getMat(ally.userData.col));
-    m.quaternion.setFromUnitVectors(_yUp, dir);
-    m.position.copy(ally.position).addScaledVector(dir, 1.5);
+  function fireAllyBullet(ally, aimAt, target) {
+    var ud = ally.userData, G = ud.gun || _GUN_BY_ID.twin, n = G.pellets || 1, sp = 0.06 * (G.spread || 1) + (G.cone || 0), col = G.col || ud.col;
+    for (var k = 0; k < n; k++) {
+      _tempV.subVectors(aimAt, ally.position).normalize();
+      _tempV.x += (Math.random()-0.5) * sp;
+      _tempV.y += (Math.random()-0.5) * sp;
+      _tempV.normalize();
+      var dir = _tempV.clone();
+      var m = _poolMesh(G.orb ? _eOrbGeo : _geoCache.cannon, _getMat(col));
+      if (G.orb) m.scale.setScalar(G.orb); else if (G.scale) m.scale.x = m.scale.z = G.scale;
+      m.quaternion.setFromUnitVectors(_yUp, dir);
+      m.position.copy(ally.position).addScaledVector(dir, 1.5);
+      scene.add(m);
+      allyBullets.push({ mesh: m, dir: dir, life: 2.0 / Math.min(1, G.spd || 1), spd: 75 * (G.spd || 1), dmg: 8 * DPS_SCALE * (ud.dmgK || 1) * (G.dmg || 1), col: col, homing: G.homing, tgt: target });
+    }
+    ud.firedT = 1;
+  }
+  // A wingman's missile: slower than a bolt, follows its target, hits hard
+  function _fireAllyMissile(ally, target) {
+    var ud = ally.userData, dir = new THREE.Vector3().subVectors(target.position, ally.position).normalize();
+    var m = _poolMesh(_geoCache.cannon, _getMat(0xffb060));
+    m.scale.set(3.4, 2.2, 3.4); m.quaternion.setFromUnitVectors(_yUp, dir); m.position.copy(ally.position).addScaledVector(dir, 2);
     scene.add(m);
-    allyBullets.push({ mesh: m, dir: dir, life: 2.0, spd: 75, dmg: 8 * DPS_SCALE });
+    allyBullets.push({ mesh: m, dir: dir, life: 5, spd: 62, dmg: 8 * DPS_SCALE * (ud.dmgK || 1) * 5 * ud.mslK, col: 0xffb060, homing: 0.05, tgt: target });
   }
 
   function updateAllies(dt) {
@@ -6592,9 +6812,12 @@
       var nearest = null, nearestDist = Infinity;
       for (var j = 0; j < enemies.length; j++) {
         var d = a.position.distanceTo(enemies[j].position);
+        if (enemies[j].visible === false && !enemies[j].userData.isRemote) d += 400;   // cloaked: last one they'd pick
         if (d < nearestDist) { nearestDist = d; nearest = enemies[j]; }
       }
       if (!nearest) continue;
+      if (ud.stunT > 0) { ud.stunT -= dt; if (ud.vel) ud.vel.multiplyScalar(0.9); continue; }
+      if (ud.squad) _squad.tick(a, ud, { pos: nearest.position, player: false, ud: nearest.userData }, dt, true);
       // Wingmen fly the same pilot brain, hunting the nearest enemy. Their threat
       // is whichever enemy pilot has them in its sights.
       ud.speed = ud.spd;
@@ -6609,9 +6832,10 @@
       _aiOpts.target = nearest.position; _aiOpts.targetVel = nearest.userData.vel || _aiZero;
       _aiOpts.threat = thr; _aiOpts.missile = false;
       _aiOpts.fireRange = 230; _aiOpts.bulletSpd = 75; _aiOpts.fireInt = ud.fireInt;
-      _aiOpts.difficulty = 0.55; _aiOpts.hostile = false;
+      if (ud.gun) { _aiOpts.fireRange *= (ud.gun.range || 1); _aiOpts.bulletSpd *= (ud.gun.spd || 1); _aiOpts.fireInt *= (ud.gun.int || 1) * _squad.fireK(ud); }
+      _aiOpts.difficulty = ud.botSkill || 0.55; _aiOpts.hostile = false;
       _aiOpts.ground = _planet ? _aiGround : null;
-      _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = 1; _aiOpts.style = _aiOpts.gun = null;
+      _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = _squad.speedK(ud); _aiOpts.style = ud.style || null; _aiOpts.gun = ud.gun || null;
       var aimAt = _ai.step(a, ud, _aiOpts, dt);
       if (_planet) {
         _planetPush(a, dt);
@@ -6619,23 +6843,27 @@
         var _ag = _planet.map.heightAt(a.position.x, a.position.z) + 4;
         if (a.position.y < _ag) a.position.y = _ag;
       }
-      if (aimAt) fireAllyBullet(a, aimAt);
+      if (aimAt) fireAllyBullet(a, aimAt, nearest);
+      if (ud.squad) {
+        if (ud.mslCd === undefined) ud.mslCd = 9 + Math.random() * 8;
+        if ((ud.mslCd -= dt) <= 0 && nearestDist < STDM.eRange && nearestDist > 40 && ud.ai && ud.ai.inCone > 0) { ud.mslCd = 14 + Math.random() * 8; _fireAllyMissile(a, nearest); }
+      }
     }
   }
 
   function refreshAllyHUD() {
     if (gameMode !== 'team') { allyHudEl.style.display = 'none'; return; }
     var html = '';
-    _allyConfig.forEach(function(cfg, idx) {
+    _allyConfig.slice(0, 5 - _pvp.humans()).forEach(function(cfg, idx) {
       var alive = null;
       for (var i = 0; i < allies.length; i++) {
         if (allies[i].userData.allyIdx === idx) { alive = allies[i]; break; }
       }
-      var hex = '#' + cfg.col.toString(16).padStart(6, '0');
+      var hex = 'var(--us)';
       if (alive) {
         var pct = Math.max(0, Math.round(alive.userData.hp / alive.userData.maxHp * 100));
         html += '<div class="ally-slot">' +
-          '<span class="ally-slot-name" style="color:' + hex + '">' + cfg.name + '</span>' +
+          '<span class="ally-slot-name" style="color:' + hex + '">' + _esc(cfg.name) + '</span>' +
           '<div class="ally-hp-bg"><div class="ally-hp-fill" style="width:' + pct + '%;background:' + hex + '"></div></div>' +
           '</div>';
       } else {
@@ -6649,11 +6877,15 @@
           }
         }
         html += '<div class="ally-slot ally-dead">' +
-          '<span class="ally-slot-name">✕ ' + cfg.name + respTimer + '</span>' +
+          '<span class="ally-slot-name">✕ ' + _esc(cfg.name) + respTimer + '</span>' +
           '<div class="ally-hp-bg"><div class="ally-hp-fill" style="width:0%"></div></div>' +
           '</div>';
       }
     });
+    html += _pvp.friends().map(function(f) {
+      return '<div class="ally-slot' + (f.alive ? '' : ' ally-dead') + '"><span class="ally-slot-name" style="color:var(--us)">' + (f.alive ? '' : '✕ ') + _esc(f.name) + '</span>' +
+        '<div class="ally-hp-bg"><div class="ally-hp-fill" style="width:' + (f.alive ? Math.round(f.hp * 100) : 0) + '%;background:var(--us)"></div></div></div>';
+    }).join('');
     allySlotsEl.innerHTML = html;
   }
 
@@ -6666,7 +6898,7 @@
     teamScoreOurEl.textContent   = rk ? _ranked.scores().ours   : os ? os.ours   : teamPlayerKills;
     teamScoreTheirEl.textContent = rk ? _ranked.scores().theirs : os ? os.theirs : teamEnemyKills;
     var lbls = teamMatchHudEl.querySelectorAll('.team-score-lbl');
-    if (lbls.length === 2) { lbls[0].textContent = rk || os ? 'YOUR TEAM' : 'OUR KILLS'; lbls[1].textContent = rk || os ? 'RIVALS' : 'ENEMY KILLS'; }
+    if (lbls.length === 2) { lbls[0].textContent = TEAM_NAMES[_pvp.team()]; lbls[1].textContent = TEAM_NAMES[_pvp.team() === 'a' ? 'b' : 'a']; }
     if (dt !== undefined) {
       _allyHudThrottle -= dt;
       if (_allyHudThrottle <= 0) { _allyHudThrottle = 0.5; refreshAllyHUD(); }
@@ -6688,6 +6920,7 @@
   }
 
   function teamMatchEnd() {
+    var _us = TEAM_NAMES[_pvp.team()], _them = TEAM_NAMES[_pvp.team() === 'a' ? 'b' : 'a'];
     _pvp.end();
     _clearTeamMap();
     gameState = 'levelcomplete';
@@ -6700,7 +6933,7 @@
       // The server decides ranked results from both teams' kills; it answers
       // a few seconds after the timer with a ranked_result message
       lcLevelEl.textContent = '🏆 RANKED — MATCH OVER';
-      lcChipsEl.textContent = 'YOUR TEAM ' + _ranked.scores().ours + '  ·  RIVALS ' + _ranked.scores().theirs + '  ·  YOUR KILLS ' + kills;
+      lcChipsEl.textContent = _us + ' ' + _ranked.scores().ours + '  ·  ' + _them + ' ' + _ranked.scores().theirs + '  ·  YOUR KILLS ' + kills;
       lcTotalEl.textContent = 'AWAITING FINAL SCORES…';
       document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
       lvlcompEl.style.display = 'flex';
@@ -6713,7 +6946,7 @@
     chips += earned; saveProgress();
     if (weWon && _os) gainSprays(SPR_TEAM, 'TEAM WIN');            // online team battles only
     lcLevelEl.textContent = weWon ? '⚔ TEAM BATTLE — VICTORY!' : '⚔ TEAM BATTLE — DEFEAT';
-    lcChipsEl.textContent = 'OUR KILLS: ' + teamPlayerKills + '   ENEMY KILLS: ' + teamEnemyKills + '   YOUR KILLS: ' + kills;
+    lcChipsEl.textContent = _us + ' ' + teamPlayerKills + '  ·  ' + _them + ' ' + teamEnemyKills + '  ·  YOUR KILLS ' + kills;
     lcTotalEl.textContent = '+' + earned.toLocaleString() + ' CHIPS';
     document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
     lvlcompEl.style.display = 'flex';
@@ -7501,8 +7734,8 @@
         g.fillRect(cx + _mfdV.x * k - 1, cy + _mfdV.z * k + (_mfdV.y > 0 ? -size : size / 2), 2, size / 2);
       }
     }
-    for (var i = 0; i < enemies.length; i++) blip(enemies[i].position, '#ff4d5e', enemies[i].userData.isBoss ? 9 : 5);
-    for (var j = 0; j < allies.length; j++) blip(allies[j].position, '#33ccff', 5);
+    for (var i = 0; i < enemies.length; i++) blip(enemies[i].position, gameMode === 'team' ? _cssHex(false) : '#ff4d5e', enemies[i].userData.isBoss ? 9 : 5);
+    for (var j = 0; j < allies.length; j++) blip(allies[j].position, gameMode === 'team' ? _cssHex(true) : '#33ccff', 5);
     g.fillStyle = '#5dff9c'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 5, cy + 5); g.lineTo(cx + 5, cy + 5); g.fill();
     g.fillStyle = '#ffb347'; g.font = '11px "Barlow Condensed", sans-serif'; g.textAlign = 'right';
     g.fillText('RNG ' + range * 10 + 'M', W - 10, 20);
@@ -8928,17 +9161,16 @@
   // ── Enemy factory ──────────────────────────────────────────────────────────
   function spawnEnemy() {
     var g   = new THREE.Group();
-    // In team mode each enemy gets a random squad role (stats + hostile tint)
-    var _role = (gameMode === 'team') ? _randRole() : null;
-    var eCol  = _role ? _role.eCol : (levelCfg ? levelCfg.col  : 0xcc1111);
+    // 5v5: the bot from the lobby, in its own workshop ship
+    var _fi = gameMode === 'team' ? _squad.freeFoe() : -1, _bot = _fi >= 0 ? _squad.seat(_foeConfig, _fi) : null, _bs = _bot && _squad.stats(_bot);
+    var eCol  = _bot ? _squad.hex(false) : (levelCfg ? levelCfg.col  : 0xcc1111);
     // Imperial-style hostiles: TIE-style interceptors and twin-tail strike jets
-    var engCol = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
+    var engCol = _bot ? eCol : (levelCfg ? levelCfg.fireCol : 0xff5500);
     var shipType;
-    if (_role) shipType = (_role.role === 'SNIPER' || _role.role === 'SKIRMISH') ? 'interceptor' : 'striker';
-    else if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|PHANTOM/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
+    if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|PHANTOM/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
     else shipType = Math.random() < 0.5 ? 'interceptor' : 'striker';
-    var _eSize = (!_role && levelCfg && levelCfg.size) || 1;   // campaign sectors: Marauders bigger, Void Reapers huge, Blades small
-    var model = buildEnemyShip(shipType, engCol, (_role && _role.role === 'TANK' ? 1.25 : 1) * _eSize);
+    var _eSize = (!_bot && levelCfg && levelCfg.size) || 1;   // campaign sectors: Marauders bigger, Void Reapers huge, Blades small
+    var model = _bot ? buildShipFromBuild(_bs.build, eCol, _cleanSkin(_bot.skin), true) : buildEnemyShip(shipType, engCol, _eSize);
     g.add(model.group);
     var eng = model.eng;
 
@@ -8958,21 +9190,20 @@
     }
 
     // Campaign: use level config. Survival: use wave formula.
-    // In team mode: adaptive difficulty (skill tier) shaped by the enemy's role
-    var _teamEStats = _role ? _roleStats(_adaptedTeamEnemyCfg(), _role, _role.eCol) : null;
-    var _eCfg = _teamEStats || levelCfg;
+    // 5v5: the bot's rank, shaped by its build
+    var _eCfg = _bot ? { hp: _bs.base.hp * _bs.hpK, speed: _bs.base.speed * _bs.spdK, fireInt: _bs.base.fireInt, fireDmg: _bs.base.fireDmg * _bs.dmgK, fireSpd: _bs.base.fireSpd, fireSpread: _bs.base.fireSpread } : levelCfg;
     var eHp      = (_eCfg ? _eCfg.hp      : (30 + wave * 12))                          * (_chActive ? _chMods.enemyHpMult       : 1);
     var eSpd     = (_eCfg ? _eCfg.speed   : (12 + wave * 1.8 + Math.random() * 4))     * (_chActive ? _chMods.enemySpeedMult    : 1);
     var eFireI   = (_eCfg ? _eCfg.fireInt : Math.max(0.9, 3.5 - wave * 0.18))         / (_chActive ? _chMods.enemyFireRateMult  : 1);
     var eFireDmg = (_eCfg ? _eCfg.fireDmg : 15)                                         * (_chActive ? _chMods.enemyDmgMult      : 1);
     var eFireSpd    = _eCfg ? _eCfg.fireSpd    : 45;
-    var eFireCol    = _role ? _role.eCol : (levelCfg ? levelCfg.fireCol : 0xff6600);
+    var eFireCol    = _bot ? _hx(_cleanSkin(_bot.skin).glow, eCol) : (levelCfg ? levelCfg.fireCol : 0xff6600);
     var eFireSpread = _eCfg ? _eCfg.fireSpread : 0.22;
 
     var _fid = (_campFight() && levelCfg && levelCfg.style) ? levelCfg : null;
     g.userData = {
       style: _fid ? _fid.style : null, gun: _fid ? _fid.gun : null,
-      role: _role ? _role.role : null, shipType: shipType, size: _eSize,
+      shipType: shipType, size: _eSize,
       hp: eHp, maxHp: eHp, state: 'approach',
       strafeDir: randVec(), strafeT: 1.5 + Math.random() * 2,
       fireCd: 1 + Math.random() * 1.5, fireInt: eFireI,
@@ -8984,6 +9215,7 @@
       engColG: eFireCol ? new THREE.Color(eFireCol).g : undefined,
       engColB: eFireCol ? new THREE.Color(eFireCol).b : undefined,
     };
+    if (_bot) { _squad.arm(g.userData, _bot); g.userData.foeIdx = _fi; g.userData.col = eCol; }
 
     scene.add(g);
     enemies.push(g);
@@ -9572,7 +9804,7 @@
     if (e.userData.isBoss && gameMode === 'campaign') { if (e.userData.dread) _l200.dreadDown(e); else _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
     // A ship out of hull goes down first; the next hit (after a short grace) finishes it
-    if (_wreck.canDown(e)) { _wreck.down(e); _juice.down(e); return false; }
+    if (_wreck.canDown(e)) { e.userData.byAlly = _allyShot; _wreck.down(e); _juice.down(e); return false; }
     if (e.userData.downed && e.userData.grace > 0 && how !== 'expired') { e.userData.hp = 0.5; return false; }
 
     _juice.kill(e, wasBoss);
@@ -9609,11 +9841,11 @@
     }
 
     score += 100 * wave;
-    kills++;
-    showKillFlash();
+    if (gameMode === 'team' && (how === 'expired' ? e.userData.byAlly : _allyShot)) _wingKills++;
+    else { kills++; showKillFlash(); }
     if (gameMode === 'team') {
       teamPlayerKills++;
-      _respawnQueue.push({ timer: 15, type: 'enemy' });
+      _respawnQueue.push({ timer: 15, type: 'enemy', foeIdx: e.userData.foeIdx });
       updateTeamMatchHUD();
     } else if (gameMode === 'training') {
       _trainingOnKill(e);
@@ -10919,7 +11151,6 @@
       var fr = levelCfg && levelCfg.fitR ? levelCfg.fitR : 1;    // stronger ship, sharper pilots
       return Math.max(0.05, Math.min(1, base + (fr - 1) * 0.22));
     }
-    if (gameMode === 'team') return 0.08 + 0.72 * (_teamTier() - 1) / 9;
     if (gameMode === 'explore') return 0.2 + 0.5 * _explore.danger();
     if (gameMode === 'training' && _trDiff != null) return _trDiff;
     return 0.4;
@@ -13332,12 +13563,13 @@
 
     // Collect targets: enemies always, allies in team mode
     var shown = 0;
-    var lists = [{ arr: enemies, cls: 'tar-arrow tar-enemy' }];
+    var lists = [{ arr: enemies, cls: 'tar-arrow ' + (gameMode === 'team' ? 'tar-team' : 'tar-enemy') }];
     if (gameMode === 'team') lists.push({ arr: allies, cls: 'tar-arrow tar-ally' });
 
     for (var li = 0; li < lists.length; li++) {
       var src = lists[li].arr, cls = lists[li].cls;
       for (var j = 0; j < src.length && shown < _arrowEls.length; j++) {
+        if (src[j].visible === false) continue;          // cloaked
         _projV.copy(src[j].position).project(_renderCam());
         var nx = _projV.x, ny = _projV.y;
         var behind = _projV.z > 1.0;
@@ -13686,7 +13918,7 @@
       if (!eBHit && _alliesOn()) {
         for (var ai = allies.length-1; ai >= 0; ai--) {
           if (b.mesh.position.distanceTo(allies[ai].position) < 2.5) {
-            allies[ai].userData.hp -= (b.dmg || 15) * DPS_SCALE;
+            allies[ai].userData.hp -= (b.dmg || 15) * DPS_SCALE * (gameMode === 'team' ? SQUAD_DMG_FOE : 1);
             flashAlly(allies[ai]);
             refreshAllyHUD();
             if (allies[ai].userData.hp <= 0) killAlly(ai);
@@ -13735,12 +13967,12 @@
       var edist = e.position.distanceTo(camera.position);
 
       // In team mode go for the nearest target (player or ally); otherwise the player
-      var teamTargetPos = camera.position, tgtVel = flight.vel, tgtIsPlayer = true;
+      var teamTargetPos = camera.position, tgtVel = flight.vel, tgtIsPlayer = true, tgtShip = null;
       if (_alliesOn() && allies.length > 0) {
         var nearestTgtDist = (playerRespawning || _abActive('cloak')) ? Infinity : edist;
         for (var ti = 0; ti < allies.length; ti++) {
           var td = e.position.distanceTo(allies[ti].position);
-          if (td < nearestTgtDist) { nearestTgtDist = td; teamTargetPos = allies[ti].position; tgtVel = allies[ti].userData.vel || _aiZero; tgtIsPlayer = false; }
+          if (td < nearestTgtDist) { nearestTgtDist = td; teamTargetPos = allies[ti].position; tgtVel = allies[ti].userData.vel || _aiZero; tgtIsPlayer = false; tgtShip = allies[ti]; }
         }
       }
       if (tgtIsPlayer) {                              // Holo Decoy / Phase Cloak fool the pilots
@@ -13757,11 +13989,15 @@
       _aiOpts.style = ud.style; _aiOpts.gun = ud.gun;
       if (ud.style) _aiOpts.fireRange *= (ud.style.fireRange || 1);
       if (ud.gun) { _aiOpts.fireRange *= (ud.gun.range || 1); _aiOpts.bulletSpd *= (ud.gun.spd || 1); _aiOpts.fireInt *= (ud.gun.int || 1); }
-      _aiOpts.difficulty = _aiDifficulty(); _aiOpts.hostile = true;
+      if (ud.squad) {
+        if (tgtShip || !playerRespawning) _squad.tick(e, ud, { pos: teamTargetPos, player: !tgtShip, ud: tgtShip && tgtShip.userData }, dt, false);
+        _aiOpts.fireInt *= _squad.fireK(ud);
+      }
+      _aiOpts.difficulty = ud.botSkill || _aiDifficulty(); _aiOpts.hostile = true;
       _aiOpts.ground = _planet ? _aiGround : null;
       _aiOpts.bound = gameMode === 'team' ? _teamMapBoundary : 0;
       _aiOpts.sphere = (gameMode === 'team' || gameMode === 'explore') ? 0 : ARENA_R - 40;
-      _aiOpts.speedMult = ud.slowTimer > 0 ? ud.slowMult : 1;
+      _aiOpts.speedMult = (ud.slowTimer > 0 ? ud.slowMult : 1) * _squad.speedK(ud);
       var _aimAt = _ai.step(e, ud, _aiOpts, dt * _stasisF());
       if (gameMode === 'team' && _teamMapBoundary > 0) {
         var bm = _teamMapBoundary - 4;
@@ -13804,7 +14040,7 @@
 
       // Missiles only when the pilot is actually pointed at you
       if (ud.ai && ud.ai.inCone > 0) _acx.enemyConsider(e, ud, edist, teamTargetPos, dt);
-      if (_aimAt) { if (ud.gun) _fireEnemyGun(e, ud, _aimAt); else fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt); }
+      if (_aimAt) { ud.firedT = 1; if (ud.gun) _fireEnemyGun(e, ud, _aimAt); else fireEnemyBullet(e, ud.fireDmg || 15, ud.fireSpd || 45, ud.fireCol || 0xff6600, (ud.fireSpread || 0.22) * 0.5, _aimAt); }
     }
   }
 
@@ -13984,6 +14220,10 @@
         var b = allyBullets[i];
         _plTracer(b);
         b.life -= dt;
+        if (b.homing && b.tgt && b.tgt.parent && enemies.indexOf(b.tgt) >= 0) {
+          _toTarget.subVectors(b.tgt.position, b.mesh.position).normalize();
+          b.dir.lerp(_toTarget, b.homing).normalize(); b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
+        }
         b.mesh.position.addScaledVector(b.dir, b.spd * dt);
         if (b.life <= 0 || (_planet && _bulletHitsMapCol(b.mesh.position))) { _freeMesh(b.mesh); allyBullets.splice(i,1); continue; }
         var abHit = false;
@@ -13993,7 +14233,7 @@
           if (enemies[j].userData._hpPrev !== undefined) enemies[j].userData._hpPrev -= b.dmg;   // wingmen's hits don't feed Siphon
           flashShield(enemies[j]);
           explode(b.mesh.position, b.col || 0x00ccff, 10);
-          if (enemies[j].userData.hp <= 0) killEnemy(j);
+          if (enemies[j].userData.hp <= 0) { _allyShot = true; killEnemy(j); _allyShot = false; }
           _freeMesh(b.mesh); allyBullets.splice(i,1); abHit = true; break;
         }
       }
@@ -14883,6 +15123,7 @@
     function autoTarget() {
       var best = null, bestScore = 1e9;
       for (var i = 0; i < enemies.length; i++) {
+        if (enemies[i].visible === false) continue;          // cloaked: nothing to lock
         var f = inFront(enemies[i]);
         var score = f.d * (2.2 - f.dot);                     // near the nose first, then close
         if (score < bestScore) { bestScore = score; best = enemies[i]; }
@@ -14976,7 +15217,7 @@
       mesh.quaternion.setFromUnitVectors(_yUp, dir);
       scene.add(mesh);
       st.eMsls.push({ mesh: mesh, dir: dir, spd: STDM.eSpd0, life: STDM.eLife, tracking: true, smoke: 0, src: e,
-                      dmg: Math.round((ud.fireDmg || 15) * 2.2 * DPS_SCALE) });
+                      dmg: Math.round((ud.fireDmg || 15) * 2.2 * DPS_SCALE * (ud.mslK || 1)) });
       if (st.eMsls.length === 1) radio('OVERWATCH', pick(['Missile, missile! Break!', 'Missile launch — break hard!', 'They fired on you, evade!']), true);
     }
 
@@ -19264,7 +19505,7 @@
     function send(m) { if (tx) { try { tx(m); } catch (e) {} } }
 
     function makeShip(r) {
-      var mine = r.team === myTeam(), col = mine ? 0x4aa8ff : 0xff4a3a;
+      var mine = r.team === myTeam(), col = _squad.hex(mine);
       var root = new THREE.Group();
       // Their own ship and paint when the server sent it; stripes stay in team colours
       var model = buildShipFromBuild(r.build ? _safeBuild(r.build) : _randomAllyBuild(), col, _cleanSkin(r.skin), true);
@@ -19388,21 +19629,24 @@
     function labels() {
       if (!labelsEl) labelsEl = document.getElementById('pvp-labels');
       var W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
-      Object.keys(ships).forEach(function(k) {
-        var s = ships[k];
-        if (!s.alive) return;
-        proj.copy(s.root.position); proj.y += 3.2; proj.project(rc);
+      function tag(pos, foe, name) {
+        proj.copy(pos); proj.y += 3.2; proj.project(rc);
         if (proj.z > 1 || Math.abs(proj.x) > 1.02 || Math.abs(proj.y) > 1.02) return;
         var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
         used++;
-        var cls = 'pvp-tag ' + (s.enemy ? 'foe' : 'friend');
+        var cls = 'pvp-tag ' + (foe ? 'foe' : 'friend');
         if (el.className !== cls) el.className = cls;
-        if (el.textContent !== s.name) el.textContent = s.name;
+        if (el.textContent !== name) el.textContent = name;
         el.style.transform = 'translate(' + Math.round((proj.x + 1) / 2 * W) + 'px,' + Math.round((1 - proj.y) / 2 * H) + 'px)';
         el.style.display = '';
-      });
-      for (var i = used; i < labelPool.length; i++) labelPool[i].style.display = 'none';
+      }
+      if (gameState !== 'playing') return hideFrom(0);
+      Object.keys(ships).forEach(function(k) { var s = ships[k]; if (s.alive) tag(s.root.position, s.enemy, s.name); });
+      enemies.forEach(function(e) { if (e.userData.squad && e.visible && !e.userData.downed) tag(e.position, true, e.userData.name); });
+      allies.forEach(function(a) { if (a.userData.squad && a.visible) tag(a.position, false, a.userData.name); });
+      hideFrom(used);
     }
+    function hideFrom(n) { for (var i = n; i < labelPool.length; i++) labelPool[i].style.display = 'none'; }
 
     return {
       // Called when a lobby/ranked match is about to start, with the socket to talk on
@@ -19410,6 +19654,8 @@
       active: function() { return live && !!hello; },
       team: myTeam,
       side: myTeam,
+      humans: function() { return live && hello ? humans(myTeam()) : 1; },
+      friends: function() { return Object.keys(ships).filter(function(k) { return !ships[k].enemy; }).map(function(k) { var s = ships[k], u = s.root.userData; return { name: s.name, alive: s.alive, hp: Math.max(0, Math.min(1, u.hp / u.maxHp)) }; }); },
       begin: function() { if (!tx) return; live = true; syncRoster(); },
       onMsg: function(m) {
         if (m.type === 'pvp_hello') { hello = { you: m.you, team: m.team, roster: m.roster }; if (live) syncRoster(); }
@@ -19438,9 +19684,9 @@
       // Your death (any cause) goes to the server so the last player who hit you gets the kill
       died: function() { if (live && hello) send({ type: 'pvp_died' }); },
       tick: function(dt) {
-        if (!live || !hello) return;
-        place(dt);
+        if (live && hello) place(dt);
         labels();
+        if (!live || !hello) return;
         if (gameState !== 'playing') return;
         // Damage our weapons did to enemy players -> server, batched to 10 reports/s
         if ((hitT -= dt) <= 0) {
@@ -19466,7 +19712,7 @@
       end: function() {
         Object.keys(ships).forEach(function(k) { dropShip(ships[k]); });
         ships = {}; live = false; hello = null; tx = null; clockOff = renderOff = null;
-        labelPool.forEach(function(l) { l.style.display = 'none'; });
+        hideFrom(0);
       },
       // test hook
       _ships: function() { return Object.keys(ships).map(function(k) { var s = ships[k]; return { nid: s.nid, name: s.name, enemy: s.enemy, alive: s.alive, buf: s.buf.length, pos: s.root.position.toArray() }; }); },
@@ -19594,7 +19840,7 @@
       // Enemies: an arrow above each one on screen, pointing down at it (off-screen ones use the edge arrows)
       ctx.shadowColor = 'rgba(255,60,60,0.6)';
       for (var i = 0; i < enemies.length; i++) {
-        var en = enemies[i], es = toScreen(en.position);
+        var en = enemies[i], es = en.visible !== false && toScreen(en.position);
         if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
         var tg = en === S.target, d = camera.position.distanceTo(en.position);
         var a = Math.max(6, Math.min(12, 260 / Math.max(d, 1))) * s * (tg ? 1.3 : 1), gap = tg && S.locked ? 26 * s : a * 1.6;   // clear of the lock ring
@@ -20098,8 +20344,8 @@
         if (kind === 'tgt') ctx.strokeRect(px - z - 3 * s, py - z - 3 * s, 2 * z + 6 * s, 2 * z + 6 * s);
         if (el > 25) line(px - 3 * s, py - z - 3 * s, px + 3 * s, py - z - 3 * s); else if (el < -25) line(px - 3 * s, py + z + 3 * s, px + 3 * s, py + z + 3 * s);
       }
-      for (var ai = 0; ai < allies.length; ai++) if (allies[ai].parent) blip(allies[ai].position, '#4fd1ff', 'ally');
-      for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
+      for (var ai = 0; ai < allies.length; ai++) if (allies[ai].parent) blip(allies[ai].position, gameMode === 'team' ? _cssHex(true) : '#4fd1ff', 'ally');
+      for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : gameMode === 'team' ? _cssHex(false) : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
       if ((performance.now() / 160 | 0) % 2) S.eMsls.forEach(function(em) { if (em.tracking) blip(em.mesh.position, '#ffffff', 'msl'); });
       text('RDR ' + (RNG / 100).toFixed(0) + ' KM', rx + rR + 6 * s, ry + rR - 2 * s, 'left', 9, GREEN_DIM);
       text('HDG ' + ('00' + Math.round(((Math.atan2(-fwd.x, -fwd.z) * 180 / Math.PI) + 360) % 360)).slice(-3), rx + rR + 6 * s, ry + rR - 14 * s, 'left', 9, GREEN_DIM);
@@ -20252,7 +20498,6 @@
     function show(mode) {
       ov.style.display = 'flex';
       el('rq-spin').style.display = mode === 'search' ? '' : 'none';
-      el('rq-teams').style.display = mode === 'found' ? 'flex' : 'none';
       el('rq-cancel').style.display = mode === 'search' ? '' : 'none';
     }
     function hide() { ov.style.display = 'none'; if (!state.active && !state.startT) state.lock = null; }
@@ -20278,38 +20523,36 @@
       var secs = Math.floor(q.waitedMs / 1000);
       el('rq-sub').textContent = secs + 's searching · ' + q.queued + ' in queue · ' +
         (q.power ? 'ship power ' + q.power + ' ±' + q.powerRange + '% · ' : '') +
-        (q.nextExpansionIn ? 'range widens in ' + q.nextExpansionIn + 's' : 'widest range (±3)');
+        (q.nextExpansionIn ? 'range widens in ' + q.nextExpansionIn + 's' : 'widest range (±3)') +
+        (q.botsIn ? ' · bots fill in after ' + q.botsIn + 's' : '');
     });
 
     _net.on('ranked_match', function(m) {
       _pvp.prepare(function(msg) { _net.send(msg); }, m.team);   // the server joins us to the match's ship sync now
-      show('found');
-      el('rq-title').textContent = 'MATCH FOUND';
-      el('rq-window').textContent = 'TEAM SCORE RACE · MOST COMBINED KILLS IN 2:00 WINS';
-      function roster(list) { return list.map(function(p) { return '<div class="rq-row"><span>' + _esc(p.name) + '</span>' + tierLabel(p.tier) + '</div>'; }).join(''); }
-      el('rq-ours').innerHTML = roster(m.teammates);
-      el('rq-theirs').innerHTML = roster(m.opponents);
-      el('rq-ours-h').textContent = 'YOUR TEAM · AVG ' + m.avgTier.toFixed(1);
-      el('rq-theirs-h').textContent = 'RIVALS · AVG ' + m.opponentAvgTier.toFixed(1);
-      var t0 = Date.now() + m.startsIn;
-      if (state.startT) clearInterval(state.startT);
-      state.startT = setInterval(function() {
-        var left = Math.ceil((t0 - Date.now()) / 1000);
-        el('rq-sub').textContent = left > 0 ? 'Launching in ' + left + '…' : '';
-        if (left > 0) return;
-        clearInterval(state.startT); state.startT = null;
-        state.active = true; state.ours = 0; state.theirs = 0;
-        hide();
-        // Changed since queueing (another tab, a cloud sync)? Fly the queued ship
-        if (state.lock && JSON.stringify(state.lock) !== JSON.stringify(_copyBuild(build))) { build = _copyBuild(state.lock); applyShip(); }
-        document.getElementById('hangar-screen').style.display = 'none';
-        _teamSeed = 'ranked:' + m.matchId;
-        startTeamBattle();
-        if (state.reportT) clearInterval(state.reportT);
-        state.reportT = setInterval(function() {
-          if (state.active && gameMode === 'team') _net.send({ type: 'ranked_report', kills: kills, hp: Math.max(0, Math.round(hp)) });
-        }, 2000);
-      }, 200);
+      ov.style.display = 'none';
+      function seats(list, team) {                 // you're always the first name on your side
+        return (list || []).map(function(p, i) { return Object.assign({}, p, { slot: i * 2 + (team === 'a' ? 0 : 1), team: team }); });
+      }
+      var mine = m.team === 'b' ? 'b' : 'a', other = mine === 'a' ? 'b' : 'a';
+      var ours = seats(m.teammates, mine), youAt = ours.filter(function(p) { return !p.isBot && p.name === _getDisplayName(); })[0];
+      // The server sends humans first, then bots; a full side needs no topping up
+      var L = _squad.fromServer(ours.concat(seats(m.opponents, other)), youAt ? youAt.slot : -1);
+      state.startT = true;
+      _lobby.show({ title: 'RANKED · MATCH FOUND', sub: 'MOST KILLS IN 2:00 WINS · AVERAGE RANK ' + RANK_TIERS[Math.round(m.avgTier)] + ' V ' + RANK_TIERS[Math.round(m.opponentAvgTier)],
+        pilots: L, launchIn: m.startsIn, onLaunch: function() {
+          state.startT = null;
+          state.active = true; state.ours = 0; state.theirs = 0;
+          // Changed since queueing (another tab, a cloud sync)? Fly the queued ship
+          if (state.lock && JSON.stringify(state.lock) !== JSON.stringify(_copyBuild(build))) { build = _copyBuild(state.lock); applyShip(); }
+          document.getElementById('hangar-screen').style.display = 'none';
+          _teamSeed = 'ranked:' + m.matchId;
+          _squad.set(L, mine);
+          startTeamBattle();
+          if (state.reportT) clearInterval(state.reportT);
+          state.reportT = setInterval(function() {
+            if (state.active && gameMode === 'team') _net.send(_squad.report('ranked_report'));
+          }, 2000);
+        } });
     });
 
     _net.on('ranked_score', function(m) { state.ours = m.ours; state.theirs = m.theirs; });
@@ -20326,13 +20569,14 @@
       chips += earned; saveProgress();
       if (won) gainSprays(SPR_RANKED, 'RANKED WIN');
       lcLevelEl.textContent = '🏆 RANKED — ' + (won ? 'VICTORY' : r.result === 'draw' ? 'DRAW' : 'DEFEAT');
-      lcChipsEl.textContent = 'YOUR TEAM ' + r.ours + '  ·  RIVALS ' + r.theirs + '  ·  YOUR KILLS ' + kills + '  ·  +' + earned.toLocaleString() + ' CHIPS';
+      lcChipsEl.textContent = TEAM_NAMES[document.body.classList.contains('side-b') ? 'b' : 'a'] + ' ' + r.ours + '  ·  ' + TEAM_NAMES[document.body.classList.contains('side-b') ? 'a' : 'b'] + ' ' + r.theirs + '  ·  YOUR KILLS ' + kills + '  ·  +' + earned.toLocaleString() + ' CHIPS';
       var line = (r.delta >= 0 ? '+' : '') + r.delta + ' RP';
       if (r.underdogBonus) line += won ? '  (+' + r.underdogBonus + ' underdog bonus)' : '  (' + r.underdogBonus + ' less: underdog)';
       line += '  →  ' + RANK_TIERS[r.tierAfter] + ' · ' + r.rpAfter + ' RP';
       if (r.promoted) line += '  ·  ▲ PROMOTED!';
       else if (r.demoted) line += '  ·  ▼ DEMOTED';
-      else if (r.floorSaved) line += '  ·  RANK FLOOR HELD';
+      if (r.vsBots) line += '  ·  HALF RP: NO HUMAN RIVALS';
+      if (r.floorSaved && !r.promoted && !r.demoted) line += '  ·  RANK FLOOR HELD';
       lcTotalEl.textContent = line;
       document.getElementById('lc-next-btn').textContent = '← BACK TO MENU';
       lvlcompEl.style.display = 'flex';
@@ -20349,7 +20593,7 @@
         if (state.reportT) { clearInterval(state.reportT); state.reportT = null; }
         _net.send({ type: 'ranked_forfeit' });
       },
-      reset: function() { state.standing = null; renderBadge(); state.active = false; if (state.startT) { clearInterval(state.startT); state.startT = null; } hide(); state.lock = null; },
+      reset: function() { state.standing = null; renderBadge(); state.active = false; if (state.startT) { state.startT = null; _lobby.hide(); } hide(); state.lock = null; },
     };
   }());
 
@@ -20966,7 +21210,7 @@
     function forceSignOut(reason) {
       if (gameState !== 'home') goHome();
       ['home-screen','hangar-screen','campaign-screen','lore-screen','training-screen','training-course-detail',
-       'training-intro','challenge-screen','sa-battle-dialog','sa-lobby'].forEach(function(id) {
+       'training-intro','challenge-screen','sa-battle-dialog'].forEach(function(id) {
         var el = document.getElementById(id); if (el) el.style.display = 'none';
       });
       signOutLocal();
@@ -21192,7 +21436,9 @@
       mounts: mounts.map(function(m) { return { id: m.w.partId, slot: m.slot, cd: m.cd }; }), primary: primaryMount,
       bullets: pBullets.length }; },
     social: _social,
-    skillTier: function() { return _teamTier(); },
+    skillTier: function() { return _myRank(); },
+    squad: function() { var f = function(o) { var u = o.userData; return { name: u.name, hp: Math.round(u.hp), max: Math.round(u.maxHp), ab: u.abKind, on: u.abOn, wait: Math.round(u.abWait), gun: u.gun && u.gun.id, skill: u.botSkill, vis: o.visible }; }; return { allies: allies.map(f), foes: enemies.map(f), score: [teamPlayerKills, teamEnemyKills], own: kills, wing: _wingKills, t: teamMatchTimer }; },
+    lobby: _lobby, lineup: _squad,
     build: function() { return build && _copyBuild(build); },
     setBuildRaw: function(b) { build = b; applyShip(); },
     grant: function(n, lvl, art) { chips += n; if (art) artifacts += art; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); _artUi(); return { chips: chips, campaign: campaignBestLevel, artifacts: artifacts }; },

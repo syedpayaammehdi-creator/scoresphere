@@ -94,11 +94,52 @@
       filter: drop-shadow(0 0 5px currentColor);
     }
     .tar-arrow.tar-enemy { color: #ff3333; }
-    .tar-arrow.tar-ally  { color: #00ff88; }
+    .tar-arrow.tar-ally  { color: var(--us); }
+    .tar-arrow.tar-team  { color: var(--them); }
     .btn-gold { border-color:#ffd700; color:#ffd700; background:rgba(255,215,0,0.05); text-shadow:0 0 8px #ffd700; box-shadow:0 0 20px rgba(255,215,0,0.18),inset 0 0 20px rgba(255,215,0,0.03); }
     .btn-gold:hover { background:rgba(255,215,0,0.14); box-shadow:0 0 40px rgba(255,215,0,0.55); }
     .btn-violet { border-color:#b388ff; color:#d1b3ff; background:rgba(150,100,255,0.07); text-shadow:0 0 8px #9d6bff; box-shadow:0 0 20px rgba(150,100,255,0.22),inset 0 0 20px rgba(150,100,255,0.04); }
     .btn-violet:hover { background:rgba(150,100,255,0.16); box-shadow:0 0 40px rgba(150,100,255,0.55); }
+    /* ── 5v5 lobby viewer: five seats a side ── */
+    :root { --mw: #ffcf6b; --an: #b48cff; }
+    body { --us: var(--mw); --them: var(--an); }
+    body.side-b { --us: var(--an); --them: var(--mw); }
+    body.hud-basic { --us: #4aa8ff; --them: #ff4a3a; }          /* the Basic HUD keeps its blue and red */
+    #lineup { position:fixed; inset:0; z-index:9400; display:none; flex-direction:column; gap:clamp(6px,1.6vh,16px); padding:clamp(8px,2.2vh,24px) clamp(10px,3vw,48px);
+      padding-left:max(clamp(10px,3vw,48px), env(safe-area-inset-left)); padding-right:max(clamp(10px,3vw,48px), env(safe-area-inset-right));
+      background:#0a0d11; color:var(--ink); font-family:'Barlow Condensed', sans-serif; }
+    .lu-top { display:flex; align-items:baseline; gap:18px; flex-wrap:wrap; }
+    #lu-title { font-size:clamp(20px,4.2vh,38px); font-weight:700; letter-spacing:.04em; line-height:1; }
+    #lu-sub { font-size:clamp(11px,2vh,16px); letter-spacing:.08em; color:var(--ink-2); }
+    .lu-teams { flex:1; min-height:0; display:grid; grid-template-columns:1fr 1fr; gap:clamp(10px,2vw,28px); }
+    .lu-teams section { display:flex; flex-direction:column; min-width:0; min-height:0; gap:clamp(4px,1vh,10px); }
+    .lu-teams h3 { margin:0; font-size:clamp(14px,3vh,26px); font-weight:700; letter-spacing:.12em; line-height:1; }
+    .lu-mw { --t: var(--mw); } .lu-an { --t: var(--an); } .lu-teams h3 { color:var(--t); }
+    .lu-an h3 { text-align:right; }
+    .lu-col { flex:1; min-height:0; display:grid; grid-template-rows:repeat(5, minmax(0,1fr)); gap:clamp(4px,1vh,10px); }
+    .lu-cell { display:flex; align-items:center; gap:clamp(8px,1.4vw,20px); min-width:0; min-height:0; background:#141a21; border-radius:6px; overflow:hidden; padding-right:clamp(8px,1.2vw,18px); }
+    .lu-cell canvas { height:100%; aspect-ratio:2/1; flex:none; max-width:58%; object-fit:contain; background:#1c242d; }
+    .lu-an .lu-cell { flex-direction:row-reverse; text-align:right; padding:0 0 0 clamp(8px,1.2vw,18px); }
+    .lu-an .lu-cell canvas { transform:scaleX(-1); }             /* the two squads face each other */
+    .lu-info { flex:1; min-width:0; }
+    .lu-info b { display:block; font-size:clamp(15px,3.4vh,30px); font-weight:600; line-height:1.1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .lu-info > span { font-size:clamp(10px,1.9vh,15px); font-weight:600; letter-spacing:.08em; }
+    .lu-info em, .lu-info i { font-style:normal; margin-right:8px; } .lu-info i { color:var(--ink-3); } .lu-info em { color:var(--t); }
+    .lu-an .lu-info em, .lu-an .lu-info i { margin-right:8px; }
+    .lu-cell { position:relative; } .lu-cell.you { background:#1d2530; }
+    .lu-cell.you::after { content:''; position:absolute; inset:0; border:2px solid var(--t); border-radius:6px; pointer-events:none; }
+    .lu-cell.empty { background:none; box-shadow:inset 0 0 0 1px var(--line); }
+    .lu-cell.empty canvas { visibility:hidden; } .lu-cell.empty b { font-size:clamp(11px,2vh,16px); font-weight:500; letter-spacing:.08em; color:var(--ink-3); }
+    @media (orientation: portrait) and (max-width: 720px) {
+      .lu-cell, .lu-an .lu-cell { flex-direction:column; align-items:stretch; padding:0 0 6px; gap:4px; }
+      .lu-cell canvas { height:auto; width:100%; max-width:none; flex:1 1 0; min-height:0; }
+      .lu-info { flex:none; padding:0 8px; } .lu-info b { font-size:18px; } .lu-info > span { font-size:12px; }
+    }
+    .lu-foot { display:flex; align-items:center; justify-content:space-between; gap:16px; min-height:40px; }
+    #lu-count { flex:1; text-align:center; font-size:clamp(14px,2.8vh,22px); font-weight:600; letter-spacing:.08em; font-variant-numeric:tabular-nums; }
+    .lu-btn { min-width:clamp(96px,14vw,170px); min-height:40px; padding:0 18px; border:1px solid var(--line-2); border-radius:4px; background:none; color:var(--ink); font:600 15px 'Barlow Condensed', sans-serif; letter-spacing:.08em; cursor:pointer; }
+    .lu-btn:hover { background:rgba(231,234,238,.08); }
+    .lu-btn.go { background:var(--accent); border-color:var(--accent); color:#14100a; } .lu-btn.go:hover { filter:brightness(1.1); }
     /* ── Ranked ── */
     #home-rank { display:flex; align-items:center; gap:12px; margin:2px 0 8px; font:11px 'Barlow Condensed', sans-serif; letter-spacing:2px; color:#ffffff99; }
     .rank-badge { padding:5px 12px; border:1px solid currentColor; border-radius:3px; font-weight:700; letter-spacing:3px; }
@@ -112,11 +153,6 @@
     #rq-title { font-size:22px; letter-spacing:8px; color:#d1b3ff; text-shadow:0 0 18px #7c4dff; }
     #rq-window { font-size:13px; letter-spacing:3px; color:#fff; }
     #rq-sub { font:13px/1.6 Arial,sans-serif; color:#ffffff88; min-height:21px; }
-    #rq-teams { display:none; gap:24px; flex-wrap:wrap; justify-content:center; }
-    .rq-team { min-width:220px; border:1px solid rgba(255,255,255,0.15); border-radius:6px; padding:12px 16px; text-align:left; }
-    .rq-team h4 { margin:0 0 8px; font-size:11px; letter-spacing:3px; }
-    .rq-row { font-size:11px; letter-spacing:1px; padding:3px 0; display:flex; justify-content:space-between; gap:14px; color:#e8f4ff; }
-    .rq-ours h4 { color:#00e5ff; } .rq-theirs h4 { color:#ff5577; }
     .rq-spin { width:44px; height:44px; border-radius:50%; border:3px solid rgba(179,136,255,0.2); border-top-color:#b388ff; animation:rqspin 1s linear infinite; }
     @keyframes rqspin { to { transform:rotate(360deg); } }
     .btn-orange { border-color:#ff6600; color:#ff6600; background:rgba(255,102,0,0.05); text-shadow:0 0 8px #ff6600; box-shadow:0 0 20px rgba(255,102,0,0.18),inset 0 0 20px rgba(255,102,0,0.03); }
@@ -562,7 +598,7 @@
     #hud-score, #hud-chips, #hud-wave, #hud-enemies, #hud-hp, #hud-enemy-hp, #hud-heat, #missile-hud, #venom-hud,
     #ability-hud, #ally-hud, #team-match-hud, #trial-banner, #wave-msg, #kill-msg, #speed-hint, #player-resp-overlay,
     #boss-hp-wrap, .screen > *, #touch-steer-hint,
-    #ranked-overlay > *, #sa-lobby > *, #sa-battle-dialog > * { zoom: var(--ui, 1); }
+    #ranked-overlay > *, #sa-battle-dialog > * { zoom: var(--ui, 1); }
     /* Screen tint while an ability is running */
     #ab-tint { position:fixed; inset:0; pointer-events:none; z-index:5; opacity:0; transition:opacity .25s; }
     body.ab-cloak #ab-tint { opacity:1; background:radial-gradient(ellipse at center, transparent 45%, rgba(90,140,200,0.35)); backdrop-filter:saturate(0.4); -webkit-backdrop-filter:saturate(0.4); }
@@ -1133,8 +1169,8 @@
     .team-score-lbl { font:7px/1 'Barlow Condensed', sans-serif; letter-spacing:2px; margin-bottom:2px; }
     #team-score-our-wrap { display:flex; flex-direction:column; align-items:center; }
     #team-score-their-wrap { display:flex; flex-direction:column; align-items:center; }
-    #team-score-our { font:18px/1 'Barlow Condensed', sans-serif; color:#00ff88; text-shadow:0 0 8px #00ff88; }
-    #team-score-their { font:18px/1 'Barlow Condensed', sans-serif; color:#ff3300; text-shadow:0 0 8px #ff3300; }
+    #team-score-our { font:18px/1 'Barlow Condensed', sans-serif; color:var(--us); }
+    #team-score-their { font:18px/1 'Barlow Condensed', sans-serif; color:var(--them); }
     #team-score-sep { font:12px/1 'Barlow Condensed', sans-serif; color:#ffffff33; margin-top:6px; }
     #player-resp-overlay { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%);
       display:none; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
@@ -1486,6 +1522,7 @@
     .pvp-tag { position: absolute; left: 0; top: 0; transform-origin: 0 0; margin: -18px 0 0 -40px; width: 80px; text-align: center;
       font: 600 11px/1 'Barlow Condensed', sans-serif; letter-spacing: 1px; white-space: nowrap; text-shadow: 0 1px 2px #000; }
     .pvp-tag.foe { color: #ff6a5a; } .pvp-tag.friend { color: #7cc4ff; }
+    #pvp-labels .pvp-tag.foe { color: var(--them); } #pvp-labels .pvp-tag.friend { color: var(--us); }
     /* ── Exploration mode ── */
     body.explore #hud-wave { display: none; }
     #ex-hud { display: none; position: fixed; inset: 0; pointer-events: none; z-index: 21; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); }
@@ -1919,12 +1956,11 @@
     </div>
   </div>
 
-  <div id="sa-battle-dialog" style="display:none;position:fixed;inset:0;background:rgba(0,0,16,.88);z-index:9000;flex-direction:column;align-items:center;justify-content:center;gap:20px;font-family:'Barlow Condensed', sans-serif;">
-    <div style="font-size:1.4em;letter-spacing:.22em;color:#ff4444;text-shadow:0 0 20px #ff4444;">⚔ 5v5 TEAM BATTLE</div>
-    <div style="font-size:.72em;letter-spacing:.14em;color:#668;margin-bottom:6px;">CHOOSE MODE</div>
-    <button id="sa-battle-ai"     class="btn btn-red"   style="min-width:220px;">▶ VS AI  (LOCAL)</button>
-    <button id="sa-battle-online" class="btn btn-cyan"  style="min-width:220px;">🌐 ONLINE  5v5</button>
-    <button id="sa-battle-cancel" class="btn"           style="min-width:220px;font-size:.8em;">✕ CANCEL</button>
+  <div id="sa-battle-dialog" style="display:none;position:fixed;inset:0;background:rgba(10,13,17,.94);z-index:9000;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:'Barlow Condensed', sans-serif;color:var(--ink);">
+    <div style="font-size:30px;font-weight:700;letter-spacing:.04em;margin-bottom:8px;">TEAM BATTLE 5 V 5</div>
+    <button id="sa-battle-ai"     class="lu-btn go" style="min-width:240px;">AGAINST AI</button>
+    <button id="sa-battle-online" class="lu-btn"    style="min-width:240px;">ONLINE</button>
+    <button id="sa-battle-cancel" class="lu-btn"    style="min-width:240px;border-color:transparent;color:var(--ink-2);">BACK</button>
   </div>
 
   <!-- ═══ RANKED QUEUE / MATCH FOUND ═══ -->
@@ -1933,21 +1969,17 @@
     <div id="rq-title">SEARCHING</div>
     <div id="rq-window"></div>
     <div id="rq-sub"></div>
-    <div id="rq-teams">
-      <div class="rq-team rq-ours"><h4 id="rq-ours-h">YOUR TEAM</h4><div id="rq-ours"></div></div>
-      <div class="rq-team rq-theirs"><h4 id="rq-theirs-h">RIVAL TEAM</h4><div id="rq-theirs"></div></div>
-    </div>
     <button class="btn" id="rq-cancel" style="min-width:200px;">✕ CANCEL SEARCH</button>
   </div>
 
-  <!-- ═══ ONLINE LOBBY ═══ -->
-  <div id="sa-lobby" style="display:none;position:fixed;inset:0;background:rgba(0,0,16,.92);z-index:9001;flex-direction:column;align-items:center;justify-content:center;gap:14px;font-family:'Barlow Condensed', sans-serif;">
-    <div style="font-size:1.3em;letter-spacing:.2em;color:#00ddff;text-shadow:0 0 16px #00ddff;">ONLINE LOBBY</div>
-    <div id="sa-room-id" style="font-size:.68em;color:#446;letter-spacing:.12em;">CONNECTING…</div>
-    <div id="sa-lobby-list" style="display:flex;flex-direction:column;gap:6px;min-width:280px;"></div>
-    <div id="sa-lobby-status" style="font-size:.68em;color:#00ddff;letter-spacing:.12em;animation:blink2 1.2s step-end infinite;">WAITING FOR PLAYERS…</div>
-    <button id="sa-lobby-cancel" class="btn" style="margin-top:8px;font-size:.78em;color:#f44;border-color:#f44;min-width:180px;">✕ CANCEL</button>
-    <style>@keyframes blink2{0%,100%{opacity:1;}50%{opacity:.28;}}</style>
+  <!-- ═══ 5v5 LOBBY VIEWER (vs AI, online, ranked) ═══ -->
+  <div id="lineup">
+    <div class="lu-top"><div id="lu-title"></div><div id="lu-sub"></div></div>
+    <div class="lu-teams">
+      <section class="lu-mw"><h3>MILKY WAY</h3><div class="lu-col" id="lu-a"></div></section>
+      <section class="lu-an"><h3>ANDROMEDA</h3><div class="lu-col" id="lu-b"></div></section>
+    </div>
+    <div class="lu-foot"><button class="lu-btn" id="lu-cancel">LEAVE</button><div id="lu-count"></div><button class="lu-btn go" id="lu-go">LAUNCH NOW</button></div>
   </div>
 
   <!-- ═══ GAME OVER SCREEN ═══ -->
@@ -2248,12 +2280,12 @@
       <div id="team-timer-val">2:00</div>
       <div id="team-score-row">
         <div id="team-score-our-wrap">
-          <div class="team-score-lbl" style="color:#00ff88">OUR KILLS</div>
+          <div class="team-score-lbl" style="color:var(--us)">MILKY WAY</div>
           <div id="team-score-our">0</div>
         </div>
         <div id="team-score-sep">vs</div>
         <div id="team-score-their-wrap">
-          <div class="team-score-lbl" style="color:#ff3300">ENEMY KILLS</div>
+          <div class="team-score-lbl" style="color:var(--them)">ANDROMEDA</div>
           <div id="team-score-their">0</div>
         </div>
       </div>
