@@ -148,6 +148,25 @@ function createSaveCheck(opts) {
     if (lvlGain > a.lvl) return { ok: false, reason: 'campaign levels gained too fast', severe: lvlGain > a.lvl + 20, detail: { levels: lvlGain, allowed: Math.floor(a.lvl) } };
     if (artGain > a.art) return { ok: false, reason: 'artifacts gained too fast', severe: artGain > a.art * 10 + 200, detail: { gain: artGain, allowed: Math.floor(a.art) } };
     if (sprGain > a.spr) return { ok: false, reason: 'sprays gained too fast', severe: sprGain > a.spr * 10 + 100, detail: { gain: sprGain, allowed: Math.floor(a.spr) } };
+    // Hangar tiers: every part bought since the last save must be on sale at the
+    // tier the player had reached. Parts bought earlier in the same sync can lift
+    // the tier for the next ones, so accept in rounds. Parts owned before tiers
+    // existed are never touched (only new ones are checked), and a first-ever
+    // upload has no earlier save to compare with.
+    if (prev && P.hangarTier && P.partTier) {
+      const pool = {}, pending = [];
+      Object.keys(nP).forEach(function (id) { if (own(bP, id)) pool[id] = nP[id]; else pending.push(id); });
+      let moved = true;
+      while (pending.length && moved) {
+        moved = false;
+        const tier = P.hangarTier(pool, next.campaignBestLevel || 0);
+        for (let i = pending.length - 1; i >= 0; i--) {
+          const id = pending[i];
+          if (P.partTier(P.PART_BY_ID[id]) <= tier) { pool[id] = nP[id]; pending.splice(i, 1); moved = true; }
+        }
+      }
+      if (pending.length) return { ok: false, reason: 'part above hangar tier', severe: false, detail: { parts: pending.slice(0, 5), tier: P.hangarTier(pool, next.campaignBestLevel || 0) } };
+    }
     a.chips -= Math.max(0, gain);
     a.spr -= Math.max(0, sprGain);
     a.art -= Math.max(0, artGain);

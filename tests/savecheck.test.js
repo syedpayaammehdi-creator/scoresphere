@@ -185,3 +185,47 @@ test('sprays: unlocks must be paid; a bundle counts once; unowned premium paint 
   // bundle math: buying a livery and one of its items separately never counts more than paid
   assert.strictEqual(P.spraysValue({ 'liv:GOLD RUSH': 1, 'fin:chrome': 1 }), P.spraysValue({ 'liv:GOLD RUSH': 1 }));
 });
+
+// ── Hangar tiers ──
+function cheapest(rarity, kind) {
+  return Object.keys(P.PART_BY_ID).map(function (k) { return P.PART_BY_ID[k]; })
+    .filter(function (p) { return p.rarity === rarity && !p.campaignReward && p.cost > 0 && (!kind || p.kind === kind) && !START.ownedParts[p.id]; })
+    .sort(function (a, b) { return a.cost - b.cost; })[0];
+}
+test('hangar tiers: a rare part at Tier I is refused (not as tampering)', function () {
+  const r = rig(), rare = cheapest('rare');
+  r.adv(3600e3);
+  const out = r.sc.checkMain(START, Object.assign({}, START, { chips: 0, ownedParts: Object.assign({}, START.ownedParts, { [rare.id]: 1 }) }), null, r.now() - 7200e3);
+  assert.strictEqual(out.ok, false);
+  assert.match(out.reason, /hangar tier/);
+  assert.strictEqual(out.severe, false);
+});
+test('hangar tiers: meeting Tier II in the same sync allows a rare part', function () {
+  const r = rig(), rare = cheapest('rare');
+  const weps = Object.keys(P.PART_BY_ID).map(function (k) { return P.PART_BY_ID[k]; })
+    .filter(function (p) { return p.kind === 'weapon' && p.rarity === 'common' && !START.ownedParts[p.id] && p.cost > 0; }).slice(0, 2);
+  const owned = Object.assign({}, START.ownedParts, { frame: 6, twin: 4 });   // 5 + 3 = 8 chip upgrades, no rank-ups
+  weps.forEach(function (w) { owned[w.id] = 1; });
+  owned[rare.id] = 1;
+  r.adv(3600e3);
+  const prev = Object.assign({}, START, { campaignBestLevel: 5, partsV: P.PARTS_V });
+  const out = r.sc.checkMain(prev, Object.assign({}, prev, { ownedParts: owned }), null, r.now() - 7200e3);
+  assert.ok(out.ok, JSON.stringify(out));
+  assert.strictEqual(P.hangarTier(owned, 5), 2);
+});
+test('hangar tiers: parts owned before tiers existed stay valid', function () {
+  const r = rig(), leg = cheapest('legendary');
+  const vet = Object.assign({}, START, { ownedParts: Object.assign({}, START.ownedParts, { [leg.id]: 1 }) });
+  r.adv(60e3);
+  const out = r.sc.checkMain(vet, Object.assign({}, vet, { chips: 1000 }), null, r.now() - 7200e3);
+  assert.ok(out.ok, JSON.stringify(out));
+});
+test('hangar tiers: every tier is reachable with the parts the tier below sells', function () {
+  const parts = Object.keys(P.PART_BY_ID).map(function (k) { return P.PART_BY_ID[k]; }).filter(function (p) { return !p.campaignReward; });
+  for (let i = 1; i < P.HANGAR_TIERS.length; i++) {
+    const T = P.HANGAR_TIERS[i], avail = parts.filter(function (p) { return P.partTier(p) < T.n; });
+    assert.ok(avail.filter(function (p) { return p.kind === 'weapon'; }).length >= (T.req.weapons || 0), T.name + ' weapons');
+    assert.ok(avail.length >= (T.req.parts || 0), T.name + ' parts');
+    assert.ok(avail.length * (P.MAX_PART_LEVEL - 4) >= (T.req.upgrades || 0), T.name + ' upgrades');
+  }
+});

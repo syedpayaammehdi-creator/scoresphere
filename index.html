@@ -890,6 +890,35 @@
     /* ── Ship Hangar ── */
     .hangar-header { flex-shrink:0; width:100%; padding:22px 32px 14px; display:flex; align-items:center; justify-content:space-between; border-bottom:1px solid rgba(255,215,0,0.15); }
     .hangar-title  { font-size:28px; color:#ffd700; letter-spacing:10px; text-shadow:0 0 20px #ffd700; }
+    .ws-tier { margin:0 auto 0 24px; background:rgba(255,215,0,0.06); border:1px solid rgba(255,215,0,0.35); color:#ffd700; font:700 14px 'Barlow Condensed', sans-serif; letter-spacing:3px; padding:7px 14px; cursor:pointer; }
+    .ws-tier small { font-size:11px; letter-spacing:2px; color:#ffd70099; margin-left:6px; }
+    .ws-tier:hover { background:rgba(255,215,0,0.14); }
+    .ws-btn-tier { cursor:pointer; pointer-events:auto; }
+    .home-tier { color:#ffd700; font-weight:700; letter-spacing:2px; }
+    #tier-modal { position:fixed; inset:0; z-index:95; display:none; align-items:center; justify-content:center; background:rgba(4,6,9,0.8); }
+    #tier-modal .tier-card { background:#0d1117; border:1px solid #2a3340; padding:20px 22px; width:min(560px, 94vw); max-height:92vh; overflow:auto; display:flex; flex-direction:column; gap:10px; }
+    #tier-modal .tier-head { font:700 22px 'Barlow Condensed', sans-serif; letter-spacing:0.14em; color:#ffd700; }
+    #tier-modal .tier-sub { font:400 14px 'Barlow', sans-serif; color:#9aa6b2; line-height:1.4; }
+    #tier-modal .tier-row { border:1px solid #232c37; padding:10px 12px; }
+    #tier-modal .tier-row.done { border-color:#2f5a3e; background:rgba(60,200,120,0.05); }
+    #tier-modal .tier-row.next { border-color:#ffd70066; background:rgba(255,215,0,0.04); }
+    #tier-modal .tier-row.later { opacity:0.55; }
+    #tier-modal .tier-name { font:600 16px 'Barlow Condensed', sans-serif; letter-spacing:0.1em; color:#e8ecf0; display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+    #tier-modal .tier-name b { color:#ffd700; }
+    #tier-modal .tier-name span { font-size:12px; letter-spacing:0.12em; }
+    #tier-modal .tier-name em { margin-left:auto; font-style:normal; font-size:12px; color:#5dff9c; }
+    #tier-modal .tier-reqs { margin-top:8px; display:flex; flex-direction:column; gap:6px; }
+    #tier-modal .tier-req { position:relative; display:flex; justify-content:space-between; font:500 13px 'Barlow', sans-serif; color:#cfd6df; padding:4px 8px 7px; background:#141a22; }
+    #tier-modal .tier-req b { font-family:'Barlow Condensed', sans-serif; letter-spacing:1px; }
+    #tier-modal .tier-req.ok b { color:#5dff9c; }
+    #tier-modal .tier-req i { position:absolute; left:0; bottom:0; height:3px; background:#ffd700; }
+    #tier-modal .tier-req.ok i { background:#5dff9c; }
+    #tier-modal .tier-up-tag { font:600 12px 'Barlow Condensed', sans-serif; letter-spacing:0.4em; color:#9aa6b2; text-align:center; }
+    #tier-modal .tier-up-big { font:800 34px 'Barlow Condensed', sans-serif; letter-spacing:0.12em; color:#ffd700; text-align:center; text-shadow:0 0 18px #ffd70066; }
+    #tier-modal .tier-up-sub { font:500 16px 'Barlow', sans-serif; color:#e8ecf0; text-align:center; }
+    #tier-modal .rar-common { color:#c8d0d8; } #tier-modal .rar-rare { color:#4fa8ff; } #tier-modal .rar-epic { color:#c06bff; } #tier-modal .rar-legendary { color:#ffb020; }
+    #tier-modal .btn { align-self:center; margin-top:4px; }
+    @media (max-height: 520px) { #tier-modal .tier-card { zoom: 0.6; max-height: 150vh; } }
     .hangar-chips-display { font-size:18px; color:#ffd700; letter-spacing:4px; text-shadow:0 0 10px #ffd700; }
     .hangar-chips-display span { font-size:22px; }
     /* Workshop: schematic + stats on the left, part list on the right */
@@ -1739,6 +1768,7 @@
       <div id="pilot-card">
         <div class="pc-row"><span class="pc-label">Pilot</span><span id="home-user-name">—</span></div>
         <div id="home-rank"></div>
+        <div class="pc-row"><span class="pc-label">Hangar</span><span id="home-tier" class="home-tier">TIER I · ROOKIE</span></div>
         <div class="pc-stats">
           <div><span class="pc-label">Credits</span><span id="home-chips"></span></div>
           <div><span class="pc-label">Artifacts</span><span id="home-artifacts" class="art-num"></span></div>
@@ -1936,6 +1966,7 @@
   <div id="hangar-screen" class="screen">
     <div class="hangar-header">
       <div class="hangar-title">⬡ WORKSHOP</div>
+      <button type="button" id="ws-tier" class="ws-tier" title="Hangar tiers: what you need for the next rarity">TIER I · ROOKIE</button>
       <div class="hangar-chips-display">CHIPS: <span id="hangar-chips-val">0</span> <span class="art-num" title="Artifacts: earned by completing puzzles in exploration">· ❖ <span id="hangar-art-val">0</span></span> <span class="spr-num" title="Sprays: premium paint. Earned from wins and milestones">· ✺ <span id="hangar-spr-val">0</span></span></div>
     </div>
     <div id="ws-body">

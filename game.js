@@ -613,6 +613,42 @@
     keys.forEach(function(k) { if (Object.prototype.hasOwnProperty.call(SPRAY_COST, k) && !covered[k]) v += SPRAY_COST[k]; });
     return v;
   }
+
+  // Hangar tiers: which rarities the Workshop sells. You start at Tier I (common
+  // parts); each tier asks for a collection and upgrade milestone before the next
+  // rarity opens. Everything you own stays yours and usable; tiers only gate
+  // buying. Every tier can be reached with the parts the tier below sells.
+  //   weapons  - different weapons owned
+  //   parts    - parts owned (any kind)
+  //   upgrades - chip upgrades bought across all parts (each pip; ranks count 5)
+  //   ranked   - parts at rank 2 or higher (rank-ups cost Artifacts, from exploration)
+  //   campaign - best campaign level cleared
+  var HANGAR_TIERS = [
+    { n: 1, name: 'ROOKIE',  rarity: 'common',    req: {} },
+    { n: 2, name: 'PILOT',   rarity: 'rare',      req: { weapons: 3, upgrades: 8, campaign: 5 } },
+    { n: 3, name: 'VETERAN', rarity: 'epic',      req: { weapons: 7, upgrades: 25, ranked: 1, campaign: 25 } },
+    { n: 4, name: 'ACE',     rarity: 'legendary', req: { weapons: 14, parts: 30, upgrades: 60, ranked: 3, campaign: 60 } }
+  ];
+  var TIER_OF_RARITY = { common: 1, rare: 2, epic: 3, legendary: 4, exotic: 1 };
+  function tierStats(owned, campaignBest) {
+    var st = { weapons: 0, parts: 0, upgrades: 0, ranked: 0, campaign: Math.max(0, Math.floor(campaignBest) || 0) };
+    Object.keys(owned || {}).forEach(function(id) {
+      var p = PART_BY_ID[id]; if (!p) return;
+      var lvl = Math.max(1, Math.min(MAX_PART_LEVEL, Math.floor(owned[id]) || 1)), r = partRank(lvl);
+      st.parts++; if (p.kind === 'weapon') st.weapons++;
+      st.upgrades += (r - 1) * PIPS + partPips(lvl);
+      if (r >= 2) st.ranked++;
+    });
+    return st;
+  }
+  function tierMet(T, st) { return Object.keys(T.req).every(function(k) { return (st[k] || 0) >= T.req[k]; }); }
+  // Highest tier whose requirements (and every tier below it) are met
+  function hangarTier(owned, campaignBest) {
+    var st = tierStats(owned, campaignBest), t = 1;
+    for (var i = 1; i < HANGAR_TIERS.length; i++) { if (!tierMet(HANGAR_TIERS[i], st)) break; t = HANGAR_TIERS[i].n; }
+    return t;
+  }
+  function partTier(p) { return p && !p.campaignReward ? (TIER_OF_RARITY[p.rarity] || 1) : 1; }
   // </PARTS>
 
   // ── Campaign config ────────────────────────────────────────────────────────
@@ -5502,6 +5538,7 @@
         ? '<button class="ws-btn ws-btn-equip" data-act="equip" data-id="' + p.id + '">EQUIP</button>'
         : '<button class="ws-btn ws-btn-locked" disabled>' + 'ONE SPECIAL PER SHIP' + '</button>';
       else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>BEAT THE CAMPAIGN</button>';
+      else if (partTier(p) > _myTier()) btns += '<button class="ws-btn ws-btn-locked ws-btn-tier" data-act="tiers" title="Climb the hangar tiers to buy ' + p.rarity + ' parts">🔒 TIER ' + _TIER_RN[partTier(p)] + ' · ' + HANGAR_TIERS[partTier(p) - 1].name + '</button>';
       else btns += '<button class="ws-btn ws-btn-buy" data-act="buy" data-id="' + p.id + '"' + (chips >= p.cost ? '' : ' disabled') + '>BUY ' + _fmt(p.cost) + '</button>';
       if (owned && lvl < MAX_PART_LEVEL) {
         if (isRankUp(lvl + 1)) {
@@ -5569,6 +5606,7 @@
 
   function renderHangar() {
     hangarChips.textContent = chips.toLocaleString();
+    _tierUi();
     _artUi(); _sprUi();
     if (_tryOn && _wsSel.kind !== 'paint') _tryOn = null;
     _renderPreview();
@@ -5764,6 +5802,7 @@
     });
   }());
 
+  document.getElementById('ws-tier').addEventListener('click', function() { _tierPanel(); });
   document.getElementById('ws-list').addEventListener('click', function(e) {
     var btn = e.target.closest('[data-act]');
     if (!btn || btn.disabled) return;
@@ -5775,7 +5814,9 @@
     } else if (act === 'equip' && p && ownedParts[id]) {
       var nb = _buildWith(id);
       if (nb) _equip(nb);
-    } else if (act === 'buy' && p && !ownedParts[id] && !p.campaignReward && chips >= p.cost) {
+    } else if (act === 'tiers') {
+      _tierPanel();
+    } else if (act === 'buy' && p && !ownedParts[id] && !p.campaignReward && chips >= p.cost && partTier(p) <= _myTier()) {
       chips -= p.cost;
       ownedParts[id] = 1;
       var bb = _buildWith(id);
@@ -12434,7 +12475,62 @@
     var top = getHS();
     homeHsEl.textContent    = top.length ? top[0].toLocaleString() : '—';
     homeChipsEl.textContent = chips.toLocaleString();
-    _artUi(); _sprUi();
+    _artUi(); _sprUi(); _tierUi();
+  }
+
+  // ── Hangar tiers (rules in the PARTS block: HANGAR_TIERS / hangarTier) ──
+  var _TIER_RN = ['', 'I', 'II', 'III', 'IV', 'V'];
+  var _TIER_REQ_NAME = { weapons: 'Own different weapons', parts: 'Own parts (any kind)', upgrades: 'Chip upgrades bought', ranked: 'Parts ranked up (rank 2+, Artifacts)', campaign: 'Campaign level cleared' };
+  function _myTier() { return hangarTier(ownedParts, campaignBestLevel); }
+  function _tierSeenKey() { return 'aegis_tier_seen_' + (_currentUser || '~guest'); }
+  function _tierUi() {
+    var t = _myTier(), T = HANGAR_TIERS[t - 1], txt = 'TIER ' + _TIER_RN[t] + ' · ' + T.name;
+    var hb = document.getElementById('ws-tier'); if (hb) hb.innerHTML = txt + (t < HANGAR_TIERS.length ? ' <small>' + _tierPct(t + 1) + '% TO ' + _TIER_RN[t + 1] + ' ▸</small>' : ' <small>MAX ▸</small>');
+    var ht = document.getElementById('home-tier'); if (ht) ht.textContent = txt;
+    // A tier reached since you last looked: celebrate it once (grandfathered tiers
+    // on the first run after this update are recorded quietly)
+    var seen = parseInt(localStorage.getItem(_tierSeenKey()) || '0', 10);
+    if (!seen) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} }
+    else if (t > seen && (gameState === 'home' || gameState === 'menu')) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} _tierUp(t); }
+  }
+  function _tierPct(n) {
+    var T = HANGAR_TIERS[n - 1], st = tierStats(ownedParts, campaignBestLevel), ks = Object.keys(T.req);
+    if (!ks.length) return 100;
+    return Math.floor(ks.reduce(function(a, k) { return a + Math.min(1, (st[k] || 0) / T.req[k]); }, 0) / ks.length * 100);
+  }
+  function _tierModal(html) {
+    var m = document.getElementById('tier-modal');
+    if (!m) {
+      m = document.createElement('div'); m.id = 'tier-modal';
+      m.addEventListener('click', function(e) { if (e.target === m || e.target.closest('[data-x]')) m.style.display = 'none'; });
+      document.body.appendChild(m);
+    }
+    m.innerHTML = '<div class="tier-card">' + html + '<button class="btn" type="button" data-x>CLOSE</button></div>';
+    m.style.display = 'flex';
+    return m;
+  }
+  function _tierPanel() {
+    var t = _myTier(), st = tierStats(ownedParts, campaignBestLevel);
+    var html = '<div class="tier-head">HANGAR TIERS</div><div class="tier-sub">Each tier opens a new rarity in the Workshop. Everything you own stays yours.</div>';
+    HANGAR_TIERS.forEach(function(T) {
+      var done = T.n <= t, next = T.n === t + 1;
+      html += '<div class="tier-row' + (done ? ' done' : next ? ' next' : ' later') + '"><div class="tier-name"><b>TIER ' + _TIER_RN[T.n] + '</b> ' + T.name +
+        '<span class="rar-' + T.rarity + '">' + T.rarity.toUpperCase() + ' PARTS</span>' + (done ? '<em>✓ ' + (T.n === t ? 'CURRENT' : 'REACHED') + '</em>' : '') + '</div>';
+      var ks = Object.keys(T.req);
+      if (!done && ks.length) html += '<div class="tier-reqs">' + ks.map(function(k) {
+        var have = st[k] || 0, need = T.req[k], ok = have >= need;
+        return '<div class="tier-req' + (ok ? ' ok' : '') + '"><span>' + _TIER_REQ_NAME[k] + '</span><b>' + Math.min(have, need) + ' / ' + need + '</b><i style="width:' + Math.min(100, have / need * 100) + '%"></i></div>';
+      }).join('') + '</div>';
+      html += '</div>';
+    });
+    _tierModal(html);
+  }
+  function _tierUp(t) {
+    var T = HANGAR_TIERS[t - 1];
+    _tierModal('<div class="tier-up-tag">HANGAR TIER UP</div><div class="tier-up-big">TIER ' + _TIER_RN[t] + ' · ' + T.name + '</div>' +
+      '<div class="tier-up-sub"><span class="rar-' + T.rarity + '">' + T.rarity.toUpperCase() + ' PARTS</span> are now on sale in the Workshop.</div>' +
+      (t < HANGAR_TIERS.length ? '<div class="tier-sub">Next: TIER ' + _TIER_RN[t + 1] + ' · ' + HANGAR_TIERS[t].name + ' (' + HANGAR_TIERS[t].rarity + ' parts).</div>' : '<div class="tier-sub">Top tier: the whole Workshop is open.</div>'));
+    try { _play('confirm', 0.8); } catch (e) {}
   }
 
   // ── Survival start ─────────────────────────────────────────────────────────
@@ -20627,6 +20723,7 @@
     chState: function() { return { active: _chActive, heatMult: _chMods.heatMult }; },
     home: function() { goHome(); return gameState; },
     sceneTraverse: function(fn) { scene.traverse(fn); },
+    tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: localStorage.getItem(_tierSeenKey()) }; },
     camAt: function(x, y, z) { camera.position.set(x, y, z); flight.vel.set(0, 0, 0); },
     std: function() {
       var S = _acx.state;
