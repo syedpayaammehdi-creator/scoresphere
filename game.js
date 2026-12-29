@@ -18110,7 +18110,7 @@
       var shield = new THREE.Mesh(new THREE.SphereGeometry(2.2 * size, 12, 10), new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: 0 })); g.add(shield);
       var hull = Math.round(cfg.fireDmg * fit.dmg * 16);
       g.userData = { hp: hull * w.h, maxHp: hull, isAlly: true, allyIdx: i, wing: w, col: col, name: w.n, voiceName: w.n, eng: model.eng, shield: shield,
-                     fireInt: 1.2, spd: cfg.speed * 1.1, botSkill: 0.6, dmgK: cfg.hp * fit.hp / 40 / (8 * DPS_SCALE) };
+                     fireInt: 1.2, spd: cfg.speed * 1.1, botSkill: 0.6, dmgK: cfg.hp * fit.hp / 18 / (8 * DPS_SCALE) };
       if (pos) { g.position.copy(pos); g.quaternion.copy(quat); } else { slotOf(i, g.position); g.quaternion.copy(camera.quaternion).multiply(peerFlip); }
       scene.add(g); allies.push(g);
       wingHud();
