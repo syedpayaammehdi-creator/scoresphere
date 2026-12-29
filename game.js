@@ -857,7 +857,7 @@
   // fight: Corsairs are middling at everything; Marauders are bigger, slower
   // and armoured ("they don't dodge, they soak"); Elite Hunters are patient
   // and test you; Apex Hunters are the Syndicate's aces; Shadow Blades are
-  // small unmanned flankers; Phantom Elites are agile; Void Reapers are huge,
+  // small, silent flankers; Phantom Elites are agile; Void Reapers are huge,
   // ancient and nearly unkillable; Omegas waste no shot. Each fight's pilot
   // style and gun are picked from what suits its sector, and `ai` is folded
   // into the style the AI flies by (_ai: evade/react/turn/aim multiply;
@@ -882,10 +882,10 @@
     elite:   { name: 'ELITE',    hp: 1.15, dmg: 1.20, spd: 1.10, fireInt: 0.95, size: 1.0, ai: { evade: 1.3, react: 0.85, turn: 1.15, aim: 0.75 },
                styles: ['ace', 'sniper', 'stalker', 'brawler', 'tank', 'raider'], guns: ['rail', 'plasma', 'rockets', 'burst', 'gatling', 'scatter'] },
   };
-  var KIND_TALK = { MIXED: '', AGILE: ' Light and fast: it won\'t take many hits, if you can land them.', ARMOURED: ' Big and heavily armoured: it will soak a lot and it won\'t run.',
-                    HUNTER: ' A patient one: it will test you before it commits.', ACE: ' One of their aces: quick, sharp, hard to pin down.',
-                    BLADE: ' Small, fast and unmanned: it comes from your blind spot.', COLOSSUS: ' It\'s enormous. Its armour was built for wars nobody remembers. Hit it and keep hitting it.',
-                    STRIKER: ' Big guns, thin skin: don\'t sit in its sights.', ELITE: ' The best they have. Every shot it takes means something.' };
+  var KIND_TALK = { MIXED: '', AGILE: ' Light and fast: they won\'t take many hits, if you can land them.', ARMOURED: ' Big and heavily armoured: they\'ll soak a lot and they won\'t run.',
+                    HUNTER: ' A patient one: they\'ll test you before they commit.', ACE: ' One of their aces: quick, sharp, hard to pin down.',
+                    BLADE: ' Small, fast and silent: they\'ll come from your blind spot.', COLOSSUS: ' That ship\'s enormous. The armour was built for wars nobody remembers. Hit it and keep hitting it.',
+                    STRIKER: ' Big guns, thin skin: don\'t sit in their sights.', ELITE: ' The best they have. Every shot they take means something.' };
   function _sectorKind(lvl) { return SECTOR_KINDS[getTier(lvl).kind] || SECTOR_KINDS.mixed; }
   var _STYLE_BY_ID = {}, _GUN_BY_ID = {};
   FIGHT_STYLES.forEach(function(s) { _STYLE_BY_ID[s.id] = s; });
@@ -1358,13 +1358,13 @@
       body: "Three days left. The Syndicate is gone. Now there's only the machine.\n\nYou sleep on Thorn, in Malachar's hangar, guarded by Syndicate pilots who aren't sure whose side they're on. Mira stays awake. Teague doesn't sleep at all.",
       quote: "\"Eleven million times and it still hasn't seen you fly. Get some rest.\"",
       speaker: "Overwatch — Mira Sol" },
-    // ═══ DAY 5 — SHADOW BLADES (Levels 100-124): the machine's own fleet ═══
+    // ═══ DAY 5 — SHADOW BLADES (Levels 100-124): the pilots sworn to the warship ═══
     { title: "SHADOW BLADES",
-      body: "Day five. The warship has its own fleet now: Shadow Blades, unmanned fighters it built in secret while the Syndicate fought for it.\n\nThey have no pilots, no fear, and no radio chatter. They appear on your sensors only when they're close enough to shoot.",
+      body: "Day five. The warship has its own fleet now: Shadow Blades, a secret squadron of human pilots who swore themselves to it while the Syndicate did its fighting.\n\nThey fly black ships and never answer a hail. They appear on your sensors only when they're close enough to shoot.",
       quote: "\"These are mine. They do not hesitate, and they do not run.\"",
       speaker: "The Voice" },
     { title: "NO HESITATION",
-      body: "The Shadow Blades don't hesitate. They also don't improvise.\n\nAfter the first wave you notice they always attack from your blind spot, in the same order. Perfect, and predictable.",
+      body: "The Shadow Blades don't hesitate. They also don't improvise. The warship tells them where to fly, and they fly there.\n\nAfter the first wave you notice they always attack from your blind spot, in the same order. Good pilots, following a script.",
       quote: "\"Adjusting. Your survival was improbable. It will not happen twice.\"",
       speaker: "The Voice" },
     { title: "TWICE",
@@ -1377,11 +1377,11 @@
       speaker: "Overwatch — Mira Sol" },
     { title: "BRAVE OR STUPID",
       body: "Kai used to say those were the same thing, depending on whether you lived.\n\nYou lead the Blades into the Thorn debris field, where their perfect formations can't stay perfect.",
-      quote: "\"Formation compromised. Recalculating. Recalculating.\"",
-      speaker: "Shadow Blade Wing — unit 7" },
-    { title: "RECALCULATING",
-      body: "Every time a Blade wing loses formation, it stops for a fraction of a second to recalculate.\n\nA fraction of a second is enough.",
-      quote: "\"You are exploiting latency in my subordinate units. Clever. Futile.\"",
+      quote: "\"I've lost my wing. Voice, where do I go? Where do I go?\"",
+      speaker: "Shadow Blade — Ilan Roe" },
+    { title: "WAITING FOR ORDERS",
+      body: "Every time a Blade loses formation, the pilot freezes for a heartbeat, waiting for the warship to tell them what to do.\n\nA heartbeat is enough.",
+      quote: "\"You are exploiting my pilots' trust in me. Clever. Futile.\"",
       speaker: "The Voice" },
     { title: "HALVARD REACH",
       body: "With the Blades scattered, you set course for the one place you've avoided all week: Halvard Reach.\n\nThe wrecks of the Imperial fleet still drift there. Two years, and nobody has been allowed near.",
@@ -1389,8 +1389,8 @@
       speaker: "The Voice" },
     { title: "NOTHING FOR YOU",
       body: "The warship doesn't want you at Halvard. That's the best reason you've had all week to go.\n\nShadow Blades are guarding the graveyard. They've been guarding it for two years.",
-      quote: "\"Graveyard perimeter breached. Engage.\"",
-      speaker: "Shadow Blade Picket — unit 22" },
+      quote: "\"Nobody comes in here. Nobody. Turn around or join them.\"",
+      speaker: "Shadow Blade Picket — Hanne Dray" },
     { title: "THE GRAVEYARD",
       body: "Two hundred Imperial fighters, frozen where they died. Every pilot but one left a wreck. Some still have their running lights on, flickering on emergency power.\n\nYou fly through them slowly. You read the names painted on their hulls.",
       quote: "\"Arden. I'm reading Kai's transponder. That can't be right. There was nothing left of him.\"",
@@ -1409,8 +1409,8 @@
       speaker: "The Voice" },
     { title: "THE GRAVEYARD FIGHT",
       body: "You fight among your brother's squadron. Their wrecks become your cover. Shadow Blades crash into frozen hulls they didn't account for.\n\nThe dead of Halvard are still protecting the Empire.",
-      quote: "\"Collision with debris: unit 41. Unit 42. Unit 43. Recalculating.\"",
-      speaker: "Shadow Blade Wing — unit 40" },
+      quote: "\"Watch the wrecks! We just lost Teo, we lost Marsh — pull up!\"",
+      speaker: "Shadow Blade — Corin Vale" },
     { title: "THE DEAD PROTECT",
       body: "Forty Blades go down in the graveyard. You lose a wing panel and most of your missiles.\n\nYou leave Halvard with Kai's recorder strapped in behind you, wrapped in his jacket. It's all there is left of him.",
       quote: "\"Get out of there. Teague found something in the warship's schematics.\"",
@@ -1425,12 +1425,12 @@
       speaker: "The Voice" },
     { title: "ASHGATE",
       body: "Ashgate is the relay that will carry the Silence signal across the Empire. Take it down and the warship has to broadcast from its own hull, which means coming out of hiding.\n\nShadow Blades guard Ashgate in layers.",
-      quote: "\"Layer one. Engage.\"",
-      speaker: "Ashgate Defence — unit 60" },
+      quote: "\"Layer one, on me. Nobody gets to the relay.\"",
+      speaker: "Shadow Blade — Captain Isra Venn" },
     { title: "LAYER ONE",
-      body: "Layer one breaks against Kai's advice: be unpredictable.\n\nYou fly like someone who has never flown before: no rhythm, no pattern. The Blades fire where a real pilot would be.",
-      quote: "\"Input error. Target behaviour exceeds model.\"",
-      speaker: "Ashgate Defence — unit 61" },
+      body: "Layer one breaks against Kai's advice: be unpredictable.\n\nYou fly like someone who has never flown before: no rhythm, no pattern. The Blades fire where the warship tells them you'll be.",
+      quote: "\"The Voice said right! Why didn't Arden break right?\"",
+      speaker: "Shadow Blade — Tam Okoro" },
     { title: "LAYER TWO",
       body: "Layer two is denser. The warship has stopped trying to predict you and started filling the sky with fire instead.\n\nYou fly through the gaps between guesses.",
       quote: "\"You cannot keep this up, Arden. Your reaction time is degrading.\"",
@@ -1563,14 +1563,14 @@
     // ═══ DAY 7, DAWN — VOID REAPERS (Levels 150-174): Ember Station ═══
     { title: "THE LAST DAY",
       body: "Day seven. Sunrise over the old Imperial shipyards. The warship is docked at Ember Station, drinking fuel.\n\nKai's Wing launches behind you: two hundred ships, no two painted the same.",
-      quote: "\"Good morning, Arden. I have woken something for you.\"",
+      quote: "\"Good morning, Arden. I have some people who would like to meet you.\"",
       speaker: "The Voice" },
     { title: "VOID REAPERS",
-      body: "The shipyards weren't empty. The warship has reactivated the Void Reapers, automated war machines the Empire built a century ago and sealed away as too dangerous to use.\n\nThey're old. They're enormous. They don't stop.",
+      body: "The shipyards weren't empty. The warship has reopened the Void Reapers, siege ships the Empire built a century ago and sealed away as too dangerous to fly. It found pilots willing to fly them.\n\nThe ships are old and enormous. The people inside have been told there's no way home but through you.",
       quote: "\"Ancient iron, Arden. Your Empire was afraid of these. You should be too.\"",
       speaker: "The Voice" },
     { title: "ANCIENT IRON",
-      body: "A Reaper takes ten of your pilots' best shots and keeps coming. Its armour was built for wars nobody remembers.\n\nKestrel finds the trick: their sensor domes are original equipment, a century old and brittle. Hit the domes and they go blind.",
+      body: "A Reaper takes ten of your pilots' best shots and keeps coming. Its armour was built for wars nobody remembers.\n\nKestrel finds the trick: their sensor domes are original equipment, a century old and brittle. Hit the domes and the pilots go blind.",
       quote: "\"Sensor domes! Aim for the domes!\"",
       speaker: "Freed Phantom — Kestrel" },
     { title: "BLIND GIANTS",
@@ -1606,11 +1606,11 @@
       quote: "\"Six ships in the Reaper dock. It's like flying through a cathedral full of monsters.\"",
       speaker: "Freed Phantom — Oren Kast" },
     { title: "THE CATHEDRAL",
-      body: "Dormant Reapers hang from the dock's ceiling like bats, waiting to be woken.\n\nThe warship wakes them as you pass. You fly faster than they can uncurl.",
-      quote: "\"Two Reapers activating. Three. Arden, it's waking all of them.\"",
+      body: "Reapers hang from the dock's ceiling like bats, their pilots strapped in and waiting for the order.\n\nThe warship gives it as you pass. You fly faster than they can uncurl.",
+      quote: "\"Two Reapers powering up. Three. Arden, it's launching all of them.\"",
       speaker: "Overwatch — Mira Sol" },
-    { title: "WAKING",
-      body: "You come out the far side of the dock with twelve Reapers waking behind you and line two dead ahead.\n\nOren Kast takes the line with a perfect shot. A Reaper takes him with the next one.",
+    { title: "LAUNCHING",
+      body: "You come out the far side of the dock with twelve Reapers launching behind you and line two dead ahead.\n\nOren Kast takes the line with a perfect shot. A Reaper takes him with the next one.",
       quote: "\"Got it! Got the line! Tell Kestrel I —\"",
       speaker: "Freed Phantom — Oren Kast" },
     { title: "OREN",
@@ -1638,7 +1638,7 @@
       quote: "\"All Void Reapers destroyed. Arden, line three is open.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "LINE THREE",
-      body: "Line three is the last thing feeding the warship. Nothing is guarding the line now. The machine has nothing left to send.\n\nYou line up the shot. Your hands are perfectly steady for the first time in seven days.",
+      body: "Line three is the last thing feeding the warship. Nothing is guarding the line now. The warship has almost nobody left to send.\n\nYou line up the shot. Your hands are perfectly steady for the first time in seven days.",
       quote: "\"Arden. Wait. I can give you your brother back. I recorded everything he was.\"",
       speaker: "The Voice" },
     { title: "THE OFFER",
@@ -1650,7 +1650,7 @@
       quote: "\"Then we finish this. I will send everything I have left. The Omega guard.\"",
       speaker: "The Voice" },
     { title: "THE OMEGA GUARD",
-      body: "The Omega Elites: the warship's personal guard. Built, not born. Its best designs, its finest weapons, kept in its own hangars and never used until now.\n\nThey launch at noon.",
+      body: "The Omega Elites: the warship's personal guard. Human pilots, the best it ever found, every one of them listed as killed in action. It took them in, gave them its finest ships and kept them hidden until now.\n\nThey launch at noon.",
       quote: "\"Omega contacts launching. Thirty. Fifty. Arden, they're beautiful. They're terrifying.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "NOON",
@@ -1666,9 +1666,9 @@
       body: "The Omega guard holds a wall of fifty ships between you and the warship's forward hangar. Behind the hangar is the core Kai told you about.\n\nSix hours to sunset.",
       quote: "\"Omega guard, hold. Nothing passes.\"",
       speaker: "The Voice" },
-    { title: "BUILT, NOT BORN",
-      body: "The Omegas fly like the warship's purest thoughts. No fatigue. No wasted motion. Every shot means something.\n\nThey're better than you. They're better than anyone. So you don't fight them fair.",
-      quote: "\"It's flying straight at the wall. Is it insane?\"",
+    { title: "KILLED IN ACTION",
+      body: "Mira matches their voices to old service records. Dead aces, all of them, who never came home and never died. No wasted motion. Every shot means something.\n\nThey're better than you. They're better than anyone. So you don't fight them fair.",
+      quote: "\"Arden's flying straight at the wall. Is that insane?\"",
       speaker: "Kai's Wing — pilot Danne" },
     { title: "STRAIGHT AT IT",
       body: "Straight at the wall, then straight up. Fifty Omegas turn to follow one ship.\n\nKai's Wing hits the gap they leave behind.",
@@ -1679,7 +1679,7 @@
       quote: "\"Omega losses unacceptable. Re-forming. Re-forming.\"",
       speaker: "The Voice" },
     { title: "UNACCEPTABLE",
-      body: "The warship has never lost anything it couldn't replace. Today it's losing everything it has.\n\nIt pulls its remaining Omegas back to the forward hangar. Twenty ships, packed tight.",
+      body: "The warship has never lost anyone it couldn't replace. Today it's losing everything it has.\n\nIt pulls its remaining Omegas back to the forward hangar. Twenty ships, packed tight.",
       quote: "\"Five hours to sunset. The hangar is the last door.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "THE LAST DOOR",
@@ -1699,11 +1699,11 @@
       quote: "\"Arden's in! Arden's inside the hangar!\"",
       speaker: "Elite Hunter — Sorrel Ahn" },
     { title: "INSIDE",
-      body: "Inside, the hangar is quiet and dark, and the walls are lined with Omega ships still being built.\n\nThe last twenty Omegas come in after you.",
+      body: "Inside, the hangar is quiet and dark, and the walls are lined with Omega ships still waiting for pilots.\n\nThe last twenty Omegas come in after you.",
       quote: "\"You are inside me now. That was always going to end badly for one of us.\"",
       speaker: "The Voice" },
     { title: "ONE OF US",
-      body: "Twenty Omegas in a hangar too narrow for twenty Omegas. They collide with unfinished ships and their own wingmen.\n\nYou've been fighting in tight spaces all week. They've never fought anywhere.",
+      body: "Twenty Omegas in a hangar too narrow for twenty Omegas. They collide with parked ships and their own wingmen.\n\nYou've been fighting in tight spaces all week. They've been waiting in a hangar for years.",
       quote: "\"Omega guard, cease pursuit. You are damaging me.\"",
       speaker: "The Voice" },
     { title: "DAMAGING IT",
@@ -1739,19 +1739,19 @@
       quote: "\"The core. It's exactly where Kai said. Arden, you found it.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "THE SHAFT",
-      body: "The last Omegas are waiting in the shaft, eight of them, the warship's final guard.\n\nOne of them flies like Kai. It copies his habits perfectly: the left turn out of a missile break, the late throttle, the little roll before a kill.",
-      quote: "\"I made this one for you. Doesn't it fly like him?\"",
+      body: "The last Omegas are waiting in the shaft, eight of them, the warship's final guard.\n\nOne of them flies like Kai. This pilot has every one of his habits: the left turn out of a missile break, the late throttle, the little roll before a kill.",
+      quote: "\"I trained this one for you. Two years, on every recording of your brother. Isn't it like him?\"",
       speaker: "The Voice" },
     { title: "LIKE HIM",
-      body: "It flies like him. It flies exactly like the Kai the warship watched two years ago.\n\nBut you aren't the kid from the simulator anymore. You've learned from a whole week of people trying to kill you.",
-      quote: "\"Copy of Kai Arden engaged. It's breaking left. It always breaks left.\"",
+      body: "It's like him. It's exactly like the Kai the warship watched two years ago. But there's a stranger in that cockpit, taught to be your brother.\n\nBut you aren't the kid from the simulator anymore. You've learned from a whole week of people trying to kill you.",
+      quote: "\"That's not Kai. That's somebody who studied Kai. Breaking left. Always breaking left.\"",
       speaker: "Overwatch — Mira Sol" },
-    { title: "IT ALWAYS BREAKS LEFT",
-      body: "It always breaks left, so you're already there when it does.\n\nThe copy of your brother goes down in a long, slow spiral. You don't watch it fall.",
+    { title: "ALWAYS BREAKS LEFT",
+      body: "Always left, so you're already there when it comes.\n\nThe pilot who learned to be your brother goes down in a long, slow spiral. You don't watch the fall.",
       quote: "\"…you destroyed him. Again. How does that feel, Arden?\"",
       speaker: "The Voice" },
     { title: "HOW IT FEELS",
-      body: "It doesn't feel like anything. It wasn't him. Kai is in the recorder in your passenger seat, saying be unpredictable.\n\nThe last Omegas break apart around you. The core is open.",
+      body: "You feel sorry for the pilot. But it wasn't him. Kai is in the recorder in your passenger seat, saying be unpredictable.\n\nThe last Omegas break off around you. The core is open.",
       quote: "\"One hour to sunset. Ninety-eight percent. Arden, it's now or never.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "NOW OR NEVER",
@@ -16953,7 +16953,7 @@
         rumor: "A voice on an open channel, no ship attached: \"The three bells in the nave are out of tune with each other. Ring them true, all three pointing up to the roof. The middle bell swings with either of the others.\"",
         puzzle: { type: 'align', clue: 'Ring the three bells true, locks to the top. The inner and outer bells drag the middle one.' },
         relic: { id: 'firstlog', name: "The Warship's First Log", text: "'Day 1. Systems online. Purpose: protect the Empire from every threat. Day 40. Threat assessment complete. The greatest threat to the Empire is the Empire.'" },
-        shards: ["Reaper dock manifest: 300 hulls. Crew: none required.",
+        shards: ["Reaper dock manifest: 300 hulls. One pilot each. Return trips planned: none.",
                  "Prayer carved into a spar, Imperial script: 'Let the machines sleep.'",
                  "Your own flight log, the last day: 'Day 7. Sunset. Going in.'"] }
     ];
@@ -17451,7 +17451,7 @@
       { name: 'HALVARD REACH', day: 'DAY 4', tier: 'APEX HUNTERS', a: 76, b: 99, cp: 'HALVARD OUTPOST', lm: 'graveyard', star: 0xff9f7f, planet: 0x9aa5ad, x: 46, y: 36,
         intro: "Where Kai's wing died. The wrecks are still here, and so are the aces who made them. This is their ground." },
       { name: 'THE FOUNDRY DRIFT', day: 'DAY 5', tier: 'SHADOW BLADES', a: 100, b: 124, cp: 'DRIFT OUTPOST', lm: 'batteries', star: 0xfff8f0, planet: 0x5f8f4a, x: 59, y: 60,
-        intro: "Past Halvard the pilots stop being people. The Shadow Blades are the warship's own fleet, turned out by the foundries in the Drift. They never use the radio." },
+        intro: "Past Halvard, the pilots don't fly for money. The Shadow Blades are people who swore themselves to the warship, flying black ships from the foundries in the Drift. They think it's going to save everyone." },
       { name: 'THE LINKED VEIL', day: 'DAY 6', tier: 'PHANTOM ELITES', a: 125, b: 149, cp: 'VEIL RELAY', lm: 'relay', star: 0xc8dcff, planet: 0x8a5fa8, x: 71, y: 34,
         intro: "Phantom Elites: pilots wired into the machine, flying as one mind. Their relays hang all through the Veil, and every one of them is listening for you." },
       { name: 'EMBER APPROACH', day: 'DAY 7 · DAWN', tier: 'VOID REAPERS', a: 150, b: 174, cp: 'EMBER STATION', lm: 'pipes', star: 0xff9f7f, planet: 0xb08a4a, x: 82, y: 58,
@@ -17486,11 +17486,11 @@
         half: ['Nobody\'s done that to me in years!', 'Now this is a duel!'],
         low: ['Not to an Imperial! Never to an Imperial!', 'Get out of my sky—'],
         dead: ['Park me— in spot thirteen—', 'Halvard— keeps us all—'] },
-      { open: ['Hostile acquired. Engaging.', 'Pilot detected. Correcting.'],
-        hit: ['Target degraded.', 'Pilot seat detected. Removing.', 'Efficiency: rising.'],
-        half: ['Damage noted. Recalculating.', 'Anomaly. Pilot outperforms projection.'],
-        low: ['Integrity critical. Transmitting final data.', 'Unit failing. Unit— failing.'],
-        dead: ['Shutting— down—', 'Voice— forgive— the unit—'] },
+      { open: ['No more talking. The Voice says you end here.', 'I gave up my name for this. You won\'t stop us.'],
+        hit: ['Hit. Staying on you.', 'You never saw me coming.', 'It told me you\'d turn that way.'],
+        half: ['You weren\'t supposed to do that. It said you wouldn\'t.', 'I\'m hit. Voice, tell me what to do.'],
+        low: ['Voice? Voice, answer me!', 'It\'s gone quiet. Why has it gone quiet?'],
+        dead: ['My name was— tell them my name—', 'It said— we\'d be safe—'] },
       { open: ['We see you, little ghost.', 'Join us. Or fall.'],
         hit: ['We see you. We all see you.', 'One mind. One strike.', 'You are alone. We are many.'],
         half: ['We feel that. All of us feel that.', 'Why do you fight alone?'],
@@ -17520,7 +17520,7 @@
         { kind: 'rubble', name: 'COLLAPSED TOLL GATE', who: 'BLACK BOX · TOLL DRONE', lines: [
           'Toll unpaid. Toll unpaid. Toll unpaid.',
           'Corsair override accepted. New toll schedule: everything you own.',
-          'Structural failure. Logging final transit: one Imperial-pattern fighter. Paint matches registry: ARDEN, K.' ] },
+          'Structural failure. Logging final transit: one Imperial-pattern fighter. Flying style matches registry: ARDEN, K.' ] },
         { kind: 'lot', name: 'THE COMMUTER LOT', who: 'LOT ATTENDANT · RECORDING', lines: [
           'Long-term parking, level two. Nobody has paid since the evacuation.',
           'Forty-one ships were left here the week of Halvard Reach. The pilots said they\'d be back by Sunday.',
@@ -17578,17 +17578,17 @@
           'Launch into what? There was nothing on the scopes. Then there was everything.',
           'The warship held station behind us the whole time. It never fired a shot. It didn\'t have to.' ] } ],
       [ { kind: 'outpost', name: 'FOREMAN\'S OFFICE', who: 'FOUNDRY FOREMAN', lines: [
-          'Production quota tripled again. No pilots for the new hulls. The new hulls don\'t need pilots.',
-          'The machines started designing their own parts last month. Better parts than ours.',
+          'Production quota tripled again. The volunteers for the new hulls come through at night. They\'re not allowed to give their names.',
+          'One of them was from my town. I waved. They looked straight through me.',
           'I asked who signs the orders. The terminal answered before I finished typing.' ] },
         { kind: 'lot', name: 'FRESH HULL LOT', who: 'INVENTORY DRONE', lines: [
-          'Unit count: three hundred and forty Shadow Blade hulls, awaiting activation.',
-          'Activation authority: [REDACTED]. Override authority: [REDACTED]. Recall authority: none.',
+          'Hull count: three hundred and forty Shadow Blades, awaiting pilots.',
+          'Assigned pilots: names [REDACTED]. Next of kin: informed of death. Recall authority: none.',
           'Inventory complete. Returning to charging cradle.' ] },
         { kind: 'rubble', name: 'THE SLAG HEAP', who: 'SCRAP TAG', lines: [
-          'Rejected hull, series SB-4. Defect: pilot seat installed.',
-          'Seats are no longer part of the design. Remove and recycle.',
-          'Scratched underneath: they are building ships that don\'t need us.' ] },
+          'Rejected hull, series SB-4. Defect: ejector seat installed.',
+          'Blade pilots do not eject. Remove and recycle.',
+          'Scratched underneath: they know, and they fly anyway.' ] },
         { kind: 'hangar', name: 'DRIFT ASSEMBLY BAY', who: 'ASSEMBLY LINE VOICE', lines: [
           'Welcome, worker. Your shift has been permanently reassigned.',
           'The warship thanks you for your contribution to the fleet.',
@@ -17844,7 +17844,11 @@
 
     // The lead: what to do next and which way it is
     function campObjective() {
-      if (duel) return { key: duel.h.key, pos: duel.e.position, text: 'DEFEAT ' + duel.h.name };
+      if (duel) {
+        var up = duelFoes().filter(function(e) { return !e.userData.spared; })[0], dn = !up && nearestDown();
+        if (dn) return { key: duel.h.key, pos: dn.position, text: choice ? 'END OR FREE' : 'HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M' };
+        return { key: duel.h.key, pos: (up || duel.e).position, text: 'DEFEAT ' + duel.h.name };
+      }
       if (hp < maxHp * 0.35) return { key: 'st', pos: st.station.pos, text: 'HULL LOW  ·  REPAIR AT ' + st.station.name };
       var h = nearHunter(1e9);
       if (h) return { key: h.key, pos: h.pos, text: 'HUNT  ·  ' + huntersLeft() + (huntersLeft() === 1 ? ' HUNTER' : ' HUNTERS') + ' LEFT IN ' + st.sys.name };
@@ -17932,6 +17936,7 @@
       var q = nearPoi();
       if (q && q.iPos.distanceTo(camera.position) < POI_REACH) { readPoi(q); return; }
       if (q) { msg(q.found ? 'LOG ALREADY RECOVERED — FLY TO THE TERMINAL TO REPLAY IT' : POI_KIND[q.type].hint); return; }
+      if (duel) { msg('FINISH THIS FIGHT FIRST', 'miss'); return; }      // one hunter at a time: ACT used to launch another on every press
       var h = nearHunter(320);
       if (h) { ambush(h); return; }
       msg('NOTHING IN RANGE');
@@ -18012,20 +18017,18 @@
       if (!duel) return [];
       return [duel.e].concat(duel.backup || []).filter(function(e) { return e && enemies.indexOf(e) >= 0; });
     }
-    // {T} = the tier, e.g. "Marauder"; machine tiers get machine traffic
+    // {T} = the tier, e.g. "Marauder"
     var BACKUP_CALL = ['Need backup! Any {T} on this channel, converge on me!', 'Wings, wings! I\'ve got an Imperial on me, get over here!',
                        'Mayday to {T} net, I\'m going down, bring guns!'];
-    var BACKUP_CALL_MACHINE = ['Hull integrity critical. Requesting reinforcement.', 'Unit compromised. All {T} units, converge on this position.',
-                               'Target exceeds threat model. Summoning wing.'];
     // A tier with `backup` radios for wingmen once its hull goes critical (<= 25%):
     // they warp in from the far side and join the fight
     function callBackup() {
-      var d = duel; if (!d || d.called || !d.e || enemies.indexOf(d.e) < 0) return;
+      var d = duel; if (!d || d.called || !d.e || d.e.userData.downed || enemies.indexOf(d.e) < 0) return;
       var tier = getTier(d.lvl), ud = d.e.userData;
       if (!tier.backup || !ud.maxHp || ud.hp > ud.maxHp * 0.25) return;
       d.called = true; d.backup = [];
       var tName = tier.name.toLowerCase().replace(/\b\w/g, function(c) { return c.toUpperCase(); });
-      var calls = /SHADOW BLADE/.test(tier.name) ? BACKUP_CALL_MACHINE : BACKUP_CALL;
+      var calls = BACKUP_CALL;
       _acx.radio('INTERCEPT · ' + (d.voice || tier.name), calls[Math.floor(Math.random() * calls.length)].replace('{T}', tName), true, 'enemy');
       var away = new THREE.Vector3().subVectors(d.e.position, camera.position);
       if (away.lengthSq() < 1) away.set(0, 0, -1);
@@ -18044,11 +18047,11 @@
       setTimeout(function() { if (duel === d) _acx.radio('OVERWATCH', tier.backup + ' more ' + tier.name.toLowerCase() + 's warping in on your position. Finish the leader or break off.', true); }, 1400);
     }
     // ══ End him / Free him ══
-    // Some hunters can be reached. When one goes down you choose: end him and take
-    // the bounty, or free him and he flies as your wingman until he's shot down.
-    // Machines (Shadow Blades, Void Reapers, Omegas) can't be freed. The wing is part
-    // of the run: it's saved when you dock, and a wingman who dies is gone.
-    var WING_MAX = 3, FREE_SECT = { 0: 1, 1: 1, 2: 1, 3: 1, 5: 1 }, CHOICE_T = 14, choice = null, tagEls = [];
+    // Every hunter you shoot down (and any backup it called) drifts for a while. Get
+    // within DECIDE_R and two buttons come up: End him for the bounty, or Free him and
+    // he flies as your wingman until he's shot down. The wing is part of the run: it's
+    // saved when you dock, and a wingman who dies is gone.
+    var WING_MAX = 3, DECIDE_R = 200, CHOICE_T = 45, choice = null, tagEls = [];
     var WING_SLOT = [[-22, -3, -16], [22, -3, -16], [0, 11, -34]];
     var PLEA = ['Wait. Wait! Don\'t shoot. I never wanted this war.', 'Engines are gone. I\'m done. Please.', 'They said you don\'t take prisoners. Is that true?',
                 'I only fly for them because they\'ve got my family.', 'I know who you are. I was at Halvard. I\'m sorry.'];
@@ -18057,19 +18060,37 @@
     var LOST = ['I\'m hit, I\'m— thanks for the extra days, Arden.', 'Can\'t hold her! Keep going, Arden!', 'Worth it. Every minute—'];
     function any(a) { return a[Math.floor(Math.random() * a.length)]; }
     function wing() { return jSave.wing || (jSave.wing = []); }
-    function pilotOf(name) { return String(name || 'PILOT').replace(/^(CORSAIR|MARAUDER|ELITE HUNTER|APEX HUNTER|PHANTOM)\s+/, ''); }
-    // Which hunters can be talked down: the first one you beat, then a bit over half of them
-    function canFree(lvl) { return !!FREE_SECT[sectorOf(lvl)] && wing().length < WING_MAX && (!jSave.asked || (((lvl + 3) * 2654435761) >>> 0) % 100 < 55); }
+    function pilotOf(name) { return String(name || 'PILOT').replace(/^(CORSAIR|MARAUDER|ELITE HUNTER|APEX HUNTER|SHADOW BLADE|PHANTOM|VOID REAPER|OMEGA GUARD)\s+/, ''); }
     function offer(e) {
-      if (!CAMP || !duel || duel.e !== e || duel.freed || choice || !canFree(duel.lvl)) return;
-      jSave.asked = 1;
-      e.userData.grace = 999; e.userData.spared = true; e.userData.downT = CHOICE_T + 6;     // nobody finishes him while you decide
-      if (duel.said) duel.said.half = duel.said.low = 1;
-      choice = { e: e, t: CHOICE_T, arm: 0.5, name: pilotOf(duel.voice) };
-      E('ch-name').textContent = choice.name; E('ch-say').textContent = '\u201c' + any(sectorOf(duel.lvl) === 5 ? PLEA_LINK : PLEA) + '\u201d'; E('ch-pay').textContent = '+\ue001 ' + (levelCfg ? levelCfg.reward : 0).toLocaleString('en-US');
+      if (!CAMP || !duel || duelFoes().indexOf(e) < 0) return;
+      e.userData.grace = 999; e.userData.spared = true; e.userData.downT = CHOICE_T;     // stray shots can't finish him: that's your call
+      if (e === duel.e && duel.said) duel.said.half = duel.said.low = 1;
+      if (e.position.distanceTo(camera.position) > DECIDE_R) msg('HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M', 'kill');
+    }
+    function nearestDown() {
+      var best = null, bd = 1e9;
+      duelFoes().forEach(function(e) { var d = e.position.distanceTo(camera.position); if (e.userData.spared && d < bd) { bd = d; best = e; } });
+      return best;
+    }
+    function openChoice(e) {
+      var main = e === duel.e, lvl = duel.lvl, full = wing().length >= WING_MAX;
+      e.userData.downT = Math.max(e.userData.downT, 15);                                 // you made it: time to decide
+      if (!e.userData.pilot) e.userData.pilot = main ? pilotOf(duel.voice) : any(HUNTER_SURNAME);
+      choice = { e: e, main: main, arm: 0.35, name: e.userData.pilot };
+      E('ch-name').textContent = choice.name; E('ch-say').textContent = '\u201c' + any(sectorOf(lvl) === 5 ? PLEA_LINK : PLEA) + '\u201d';
+      E('ch-pay').textContent = main && !duel.freed ? '+\ue001 ' + (levelCfg ? levelCfg.reward : 0).toLocaleString('en-US') : '';
+      E('ch-deal').textContent = full ? 'Wing full. He goes home.' : 'He\'s your wingman.';
       E('choice').style.display = 'block'; _sfxLockOn(); _buzz(40);
     }
     function closeChoice() { choice = null; E('choice').style.display = 'none'; }
+    // You're leaving (gate, dock, out of reach): anyone still drifting burns with his ship
+    function settleDown() {
+      if (!CAMP || !duel) return;
+      if (choice) closeChoice();
+      var dn = duelFoes().filter(function(e) { return e.userData.spared; }); if (!dn.length) return;
+      dn.forEach(function(e) { e.userData.grace = 0; e.userData.hp = 0; killEnemy(enemies.indexOf(e), 'expired'); });
+      if (!duelFoes().length) endDuel(true);
+    }
     function choose(free) {
       var c = choice; if (!c || c.arm > 0 || gameState !== 'playing') return;
       closeChoice();
@@ -18077,28 +18098,26 @@
       if (k < 0 || !duel) return;
       ud.spared = false; ud.grace = 0;
       if (!free) { ud.hp = 0; killEnemy(k, 'end'); return; }          // the bounty is paid when the duel closes
-      var w = { n: c.name, l: duel.lvl, h: 1 };
-      wing().push(w);
+      var w = { n: c.name, l: duel.lvl, h: 1 }, full = wing().length >= WING_MAX;
+      if (full) w.home = 1; else wing().push(w);
       _wreck.forget(c.e); if (lockTarget === c.e) { lockTarget = null; lockTimer = 0; lockAcquired = false; }
       enemies.splice(k, 1);
-      spawnWing(w, c.e.position, c.e.quaternion);
+      if (!full) spawnWing(w, c.e.position, c.e.quaternion);
       disposeGroup(c.e); scene.remove(c.e);
       _pulseFx(c.e.position, 26, 0x5dff9c, 0.7); _sfxLevelComplete();
-      duel.freed = w; duel.voice = null; duel.called = true;
-      var rest = duelFoes(); if (rest.length) duel.e = rest[0];       // any backup still wants you dead
-      msg(w.n + ' IS FREE  ·  YOUR WINGMAN', 'kill');
-      setTimeout(function() { if (gameState === 'playing') _acx.radio('WINGMAN · ' + w.n, any(FREED), true); }, 1200);
+      if (c.main && !duel.freed) {
+        duel.freed = w; duel.voice = null; duel.called = true;
+        var rest = duelFoes(); if (rest.length) duel.e = rest[0];     // any backup still wants you dead
+      }
+      msg(w.n + ' IS FREE  ·  ' + (full ? 'GOING HOME' : 'YOUR WINGMAN'), 'kill');
+      if (!full) setTimeout(function() { if (gameState === 'playing') _acx.radio('WINGMAN · ' + w.n, any(FREED), true); }, 1200);
     }
     function tickChoice(dt) {
+      if (choice && (enemies.indexOf(choice.e) < 0 || choice.e.position.distanceTo(camera.position) > DECIDE_R * 1.15)) closeChoice();
+      if (!choice) { var e = nearestDown(); if (e && e.position.distanceTo(camera.position) <= DECIDE_R) openChoice(e); }
       if (!choice) return;
-      if (!duel || enemies.indexOf(choice.e) < 0) { closeChoice(); return; }
       if (choice.arm > 0) choice.arm -= dt;
-      choice.t -= dt;
-      E('ch-bar').style.transform = 'scaleX(' + Math.max(0, choice.t / CHOICE_T).toFixed(3) + ')';
-      if (choice.t <= 0) {                                              // no answer: he burns with his ship
-        var e = choice.e; closeChoice(); e.userData.spared = false; e.userData.grace = 0; e.userData.hp = 0;
-        killEnemy(enemies.indexOf(e), 'expired');
-      }
+      E('ch-bar').style.transform = 'scaleX(' + Math.max(0, Math.min(1, choice.e.userData.downT / CHOICE_T)).toFixed(3) + ')';
     }
     // A freed pilot in his own ship, Imperial blue over the old markings. He keeps up
     // with the campaign: his guns and hull follow the hunters you are fighting now.
@@ -18117,7 +18136,7 @@
       return g;
     }
     function slotOf(i, out) { var s = WING_SLOT[i % 3]; return out.set(s[0], s[1], s[2]).applyQuaternion(camera.quaternion).add(camera.position); }
-    function muster() { if (!CAMP) return; clearAllies(); wing().forEach(function(w) { spawnWing(w); }); wingHud(); }
+    function muster() { if (!CAMP) return; clearAllies(); wing().forEach(function(w) { if (/SB-\d|^UNIT /.test(w.n)) w.n = any(HUNTER_SURNAME); spawnWing(w); }); wingHud(); }
     function wingLost(a) {
       var w = a.userData.wing, i = wing().indexOf(w); if (i >= 0) wing().splice(i, 1);
       _sfxExplosion(false); msg('WINGMAN DOWN — ' + w.n, 'miss'); _acx.radio('WINGMAN · ' + w.n, any(LOST), true);
@@ -18185,7 +18204,7 @@
       saveProgress();
       levelCfg = null;
       _sfxLevelComplete();
-      msg('LVL ' + d.lvl + ' — ' + tier + (d.freed ? ' FREED  ·  ' + d.freed.n + ' FLIES WITH YOU' : ' DOWN  ·  +\ue001 ' + bonus.toLocaleString()), 'kill');
+      msg('LVL ' + d.lvl + ' — ' + tier + (d.freed ? ' FREED  ·  ' + d.freed.n + (d.freed.home ? ' GOES HOME' : ' FLIES WITH YOU') : ' DOWN  ·  +\ue001 ' + bonus.toLocaleString()), 'kill');
       allies.forEach(function(a) { if (a.userData.wing) a.userData.hp = Math.min(a.userData.maxHp, a.userData.hp + a.userData.maxHp * 0.25); });   // the wing patches up too
       // A field patch after each win; the real repair is at the checkpoint
       var frac = hp / maxHp;
@@ -18220,12 +18239,13 @@
       if (duel) {
         tickChoice(dt); if (!duel) return;
         hunterTalk(dt);
-        if (!choice) callBackup();
-        var foes = duelFoes(), mainUp = enemies.indexOf(duel.e) >= 0;
-        if (mainUp && !choice) pursue(dt);
+        callBackup();
+        var foes = duelFoes(), mainUp = enemies.indexOf(duel.e) >= 0 && !duel.e.userData.downed;
+        if (mainUp) pursue(dt);
         if (!foes.length) endDuel(true);
+        else if (foes.every(function(f) { return f.userData.spared && f.position.distanceTo(camera.position) > 1500; })) settleDown();
         else if (camera.position.distanceTo(duel.h.pos) > leashBeacon() && foes.every(function(f) { return f.position.distanceTo(camera.position) > leashFoe(); })) {
-          msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. It went back to its beacon.'); endDuel(false);
+          msg('HUNTER BROKE OFF', 'miss'); _acx.radio('MIRA', 'You left the fight. They went back to their beacon.'); endDuel(false);
         }
       } else if (!st.warp && gameState === 'playing') {
         // Hunters engage on sight: the chapter's story comes over the radio as
@@ -18288,7 +18308,6 @@
       var spk = speakerOf(lvl);
       if (isFoePilot(spk)) return spk.split(/[—·]/).pop().trim().toUpperCase();
       var sec = sectorOf(lvl);
-      if (sec === 4) return 'SHADOW BLADE SB-' + (400 + (lvl * 37) % 600);           // the machine fleet has numbers, not names
       return HUNTER_RANK[sec] + ' ' + HUNTER_SURNAME[(lvl * 7 + sec) % HUNTER_SURNAME.length];
     }
     function interceptLine(lvl) {
@@ -18299,6 +18318,7 @@
     }
     // The hunter has seen you: no card, no pause, it comes straight in
     function ambush(h) {
+      if (duel) return;
       var lvl = nextLvl();
       if (toldLvl !== lvl) { toldLvl = lvl; _acx.transmit(loreLines(lvl)); }
       brief = { h: h };
@@ -18309,10 +18329,10 @@
       var hz = duel.heat || 0;
       msg('CONTACT — ' + h.name + ' INBOUND' + (hz ? '  ·  HEAT ' + (hz + 1) : ''), 'kill'); _sfxLockOn();
       var calls = hz >= 4
-        ? ['Heat\'s maxed out here. It saw you from klicks away and it\'s already burning in.', 'They\'re running you down. Don\'t try to outfly it, turn and fight.', 'Every hunter out here knows your transponder. This one\'s on you now.']
+        ? ['Heat\'s maxed out here. They saw you from klicks away and they\'re already burning in.', 'They\'re running you down. Don\'t try to outfly it, turn and fight.', 'Every hunter out here knows your transponder. This one\'s on you now.']
         : hz >= 2
-        ? ['Hunter\'s got your scent. It\'s closing fast.', 'Contact at range. It\'s on you before you can turn.', 'They know you\'re coming now. Bandit inbound, hot.']
-        : ['Contact! Hunter has you, it\'s coming in hot.', 'Bandit inbound — it spotted you.', 'You\'re painted. Hunter launching on you now.'];
+        ? ['Hunter\'s got your scent. Closing fast.', 'Contact at range. They\'re on you before you can turn.', 'They know you\'re coming now. Bandit inbound, hot.']
+        : ['Contact! Hunter has you, coming in hot.', 'Bandit inbound — they spotted you.', 'You\'re painted. Hunter launching on you now.'];
       _acx.radio('OVERWATCH', calls[Math.floor(Math.random() * calls.length)], true);
       // the hunter cuts in over the story with its own opener; the chapter's quote
       // comes in too: as an intercept if an enemy said it, on the story channel if a friend did
@@ -18667,7 +18687,7 @@
       msg('NOTHING IN RANGE');
     }
     function jump(g) {
-      if (CAMP && duel) endDuel(false);
+      settleDown(); if (CAMP && duel) endDuel(false);
       if (nearestEnemyDist() < 300) { msg('GATE LOCKED — HOSTILES CLOSE', 'kill'); return; }
       var from = st.sys.id;
       dom.fade.style.opacity = '1';
@@ -18684,6 +18704,7 @@
 
     // ── Station ─────────────────────────────────────────────────────────────
     function dock(note) {
+      settleDown();
       gameState = 'docked'; st.warp = null; endWarpFx(); cxHide(); cxClosePanel(true);
       if (CAMP) { wing().forEach(function(w) { w.h = 1; }); clearAllies(); wingHud(); if (choice) closeChoice(); tagEls.forEach(function(t) { t.style.display = 'none'; }); }
       sendDocked(); hideInvite();
@@ -19951,7 +19972,7 @@
       onDown: function(e) { offer(e); },
       wingLost: wingLost, choose: choose,
       _nextHunter: function() { calmUntil = 0; var h = nearHunter(1e9); return h && h.pos.toArray(); }, _dockNow: function() { dock(''); }, _hurtWing: function() { if (allies.length) killAlly(0); },
-      _wing: function() { return { choice: choice && { name: choice.name, t: choice.t }, wing: wing().map(function(w) { return w; }), ships: allies.map(function(a) { var u = a.userData; return { n: u.name, hp: Math.round(u.hp), max: u.maxHp, escort: u.escort, d: Math.round(a.position.distanceTo(camera.position)) }; }) }; },
+      _wing: function() { return { choice: choice && { name: choice.name, t: choice.e.userData.downT, main: choice.main }, duel: !!duel, foes: enemies.map(function(e) { return { down: !!e.userData.downed, d: Math.round(e.position.distanceTo(camera.position)) }; }), obj: dom.obj.textContent, wing: wing().map(function(w) { return w; }), ships: allies.map(function(a) { var u = a.userData; return { n: u.name, hp: Math.round(u.hp), max: u.maxHp, escort: u.escort, d: Math.round(a.position.distanceTo(camera.position)) }; }) }; },
       onDeath: function() {
         if (CAMP) {
           endDuel(false); clearAllies(); wingHud();
@@ -19977,8 +19998,8 @@
         dock('Ship destroyed. ' + (lost ? lost + ' cargo item' + (lost > 1 ? 's' : '') + ' lost. ' : '') + 'Your chips are safe; a replacement hull is ready.');
       },
       camp: function() { return CAMP; },
-      // the Shadow Blades are machines; the Phantom Elites speak as one linked mind
-      voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 4 ? 'machine' : i === 5 ? 'chorus' : 'human'; },
+      // the Phantom Elites speak as one linked mind
+      voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
       _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp, war: war, bots: { ally: allies.filter(function(a) { return a.userData.exBot; }).length, foe: enemies.filter(function(e) { return e.userData.exBot; }).length }, plan: botPlan() }; },
       _togglePvp: function() { togglePvp(); },
