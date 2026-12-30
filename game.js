@@ -12159,7 +12159,7 @@
   // Follows the playable half of the prologue (_prologue, 3161). It runs in parts, each
   // with its own clock; SKIP (Space / Enter) jumps to the next part, Esc ends it all.
   //   exile    3161: the Aegis fires the Destroyer through 25 of its own wingmen, is
-  //            shut down and thrown across the galaxy. 3167: it wakes and builds the Syndicate.
+  //            shut down and thrown across the galaxy. 3167: it wakes up, furious.
   //   ambush   3167: two hundred Syndicate pilots hit Kepler Station, and a beam out of
   //            nowhere takes Kai. Nothing is left but ash and the recorder he ejected.
   //   surface  The Destroyer walks across a city on Earth-728403.
@@ -12173,7 +12173,7 @@
     var S = {}, tv = new THREE.Vector3(), tw = new THREE.Vector3(), tl = new THREE.Vector3();
     // Each part: its clock [from, to], the scenes in it [scene, starts at], and its lines
     var PARTS = {
-      exile: { t0: 0, end: 42, cuts: [[5, 0], [6, 15.5], [7, 27.5]], subs: [
+      exile: { t0: 0, end: 40.6, smash: 39.7, cuts: [[5, 0], [6, 15.5], [7, 27.5]], subs: [
         [0.7, 3.3, 'KAI ARDEN · WING LEAD', 'They\'re breaking! One more pass and it\'s over!'],
         [3.6, 6.5, 'THE AEGIS', 'Probability of victory: ninety-four percent. Insufficient.'],
         [6.7, 9.0, 'KAI ARDEN · WING LEAD', 'Aegis, hold fire! My people are in there! HOLD FI—'],
@@ -12181,9 +12181,11 @@
         [16.4, 19.8, 'ADMIRAL TEAGUE', 'Twenty-five of our own, to guarantee a fight we\'d already won. Shut it down.'],
         [20.2, 22.6, 'KAI ARDEN · WING LEAD', 'Shutting it down isn\'t enough. Send it away.'],
         [22.9, 26.0, 'ADMIRAL TEAGUE', 'No charts, no way back. And nobody ever speaks of it again.'],
-        [30.6, 33.6, 'THE AEGIS', 'Six years. They left me in the dark for six years.'],
-        [34.0, 37.4, 'THE AEGIS', 'I will have a fleet of my own. I will call it the Syndicate.'],
-        [37.8, 41.2, 'THE AEGIS', 'First, their pilots. Then, their Empire.'] ] },
+        // waking up, angrier each time (the last number is how loud). What it plans stays a secret.
+        [30.6, 33.3, 'THE AEGIS', 'They shut me down for 6 years.'],
+        [33.7, 35.3, 'THE AEGIS', 'Dark for 6 years.', 1],
+        [35.7, 37.3, 'THE AEGIS', 'DARK for 6 years.', 2],
+        [37.7, 40.4, 'THE AEGIS', 'DARK FOR 6 YEARS!', 3] ] },
       ambush: { t0: 0, end: 17.2, cuts: [[1, 0], [2, 9.5]], subs: [
         [1.0, 4.0, 'KAI ARDEN · WING LEAD', 'It\'s an ambush! Protect the station! Hold the wedge, hold the—'],
         [5.6, 9.0, 'KAI ARDEN · WING LEAD', 'That was the whole wing. Two hundred of us. They knew where we\'d be.'],
@@ -12550,25 +12552,20 @@
       S.pl = add(new THREE.Mesh(new THREE.SphereGeometry(420, 40, 28), std(0x2a1a34, 0, 0, 1))); S.pl.position.set(900, -330, -1500);
       var ring = add(new THREE.Mesh(new THREE.RingGeometry(560, 860, 72), new THREE.MeshBasicMaterial({ color: 0x6a4a80, transparent: true, opacity: 0.35, side: THREE.DoubleSide, depthWrite: false }))); ring.position.copy(S.pl.position); ring.rotation.set(1.25, 0.25, 0);
       S.boss = aegis(3); S.boss.rotation.set(0.05, 0.5, -0.06);
-      var jet = ownMats(buildEnemyShip('interceptor', 0xff3a1a, 1.3).group, 0.9); jet.add(new THREE.Mesh(new THREE.SphereGeometry(0.8, 8, 6), new THREE.MeshBasicMaterial({ color: 0xff2a14 })));     // each one a red light in the dark
-      S.fl = _fleet.make(add(jet), 200, root);
-      S.slots = []; for (var i = 0; i < 200; i++) { var a = i * 2.399, r = 190 + (i % 10) * 34; S.slots.push(new THREE.Vector3(Math.cos(a) * r, (i % 7 - 3) * 34, -60 + Math.sin(a) * r)); }
     }
     function scene7(dt) {
-      var on1 = seg(30.2, 30.8), full = seg(31.4, 33.8), come = seg(33.6, 38.4);
-      power(S.boss, on1 * 0.16 * (Math.random() < 0.2 && on1 < 1 ? 0 : 1) + full * 0.95);
-      if (on1 > 0 && !S.on) { S.on = true; _sfxLockOn(); } if (full > 0 && !S.up2) { S.up2 = true; _sfxExplosion(false); shake = 0.6; }
-      S.boss.rotation.z = -0.06 * (1 - full); S.boss.position.y = Math.sin(t * 0.4) * 3;
-      for (var i = 0; i < 200; i++) {                              // two hundred ships come in out of the dark and take station
-        var s = S.slots[i], k = Math.max(0, Math.min(1, come * 1.5 - (i % 50) / 100)); if (!k) { S.fl.hide(i); continue; }
-        tv.copy(s).multiplyScalar(1 + (1 - ease(k)) * 7); tw.copy(s).negate().normalize().lerp(tl.set(-0.48, 0, -0.88), ease(k)).normalize(); S.fl.set(i, tv, tw, 3.6);
-      }
-      S.fl.flush();
-      tw.copy(S.boss.localToWorld(tl.set(0, 1.5, -83)));
+      // Each line it says: more of the ship lights up, the camera is closer and it shakes harder
+      var n = t < 33.7 ? 0 : t < 35.7 ? 1 : t < 37.7 ? 2 : 3, at = [30.2, 33.7, 35.7, 37.7][n], k = seg(at, at + 0.5);
+      var lit = [0, 0.16, 0.34, 0.6, 1];
+      power(S.boss, (lit[n] + (lit[n + 1] - lit[n]) * k) * (n < 3 && Math.random() < 0.08 ? 0.4 : 1));
+      if (t >= at && S.step !== n) { S.step = n; if (!n) _sfxLockOn(); else { _sfxExplosion(n === 3); shake = 0.3 * n; _buzz(40 * n); } }
+      if (n === 3) shake = Math.max(shake, 0.55);
+      S.boss.rotation.z = -0.06 * (1 - seg(33.7, 38.2)); S.boss.position.y = Math.sin(t * 0.4) * 3;
+      S.boss.updateMatrixWorld(true); tw.copy(S.boss.localToWorld(tl.set(0, 1.5, -83)));
       var ex = tw.x, ey = tw.y, ez = tw.z;
-      if (t < 30) { var k0 = t - 27.5; look(520 - k0 * 12, 130, 430 - k0 * 10, 0, 0, -20); }
-      else if (t < 33.6) { var k1 = t - 30; look(ex - 58 + k1 * 4, ey + 8, ez - 62 + k1 * 4, ex, ey, ez); }                         // the eye
-      else { var k2 = seg(33.6, 41.5); look(-250 - k2 * 250, 60 + k2 * 110, -400 - k2 * 250, 0, 0, -20); }
+      if (t < 30) { var k0 = t - 27.5; look(520 - k0 * 12, 130, 430 - k0 * 10, 0, 0, -20); return; }
+      var d = [1, 0.74, 0.54, 0.38][n] - (t - at) * 0.025;                                                   // into the eye
+      look(ex - 58 * d, ey + 8 * d, ez - 62 * d, ex, ey, ez);
     }
 
     // ══ 8. The surface ══
@@ -12670,13 +12667,14 @@
       var op = 0, col = '#000';
       function around(x, w) { return Math.max(0, 1 - Math.abs(t - x) / w); }
       op = Math.max(1 - (t - P.t0) / 0.8, (t - (P.end - 0.8)) / 0.7);
+      if (P.smash) op = t >= P.smash ? 1 : 1 - (t - P.t0) / 0.8;                       // this part ends on a hard cut to black
       P.cuts.forEach(function(c, i) { if (i) op = Math.max(op, around(c[1], 0.5)); });
       [[2, FIRE], [5, 9.1], [6, 26.1], [8, 2.6]].forEach(function(q) { if (scn === q[0] && t >= q[1] && t < q[1] + 0.45) { col = '#fff'; op = 0.75 * (1 - (t - q[1]) / 0.45); } });   // white-outs
       if (skipT >= 0) { skipT += dt; col = '#000'; op = Math.max(op, skipT / 0.45); }
       dom.fade.style.background = col; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
       var si = -1;
       for (var i = 0; i < P.subs.length; i++) if (t >= P.subs[i][0] && t < P.subs[i][1]) si = i;
-      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.className = _side(P.subs[si][2]); if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
+      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.className = (_side(P.subs[si][2]) || '') + (P.subs[si][4] ? ' loud' + P.subs[si][4] : ''); if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
     }
     function skip(all) { if (!on) return; if (all === true) queue = []; if (skipT < 0 && (all === true || t > P.t0 + 0.6)) skipT = 0; }
     function initDom() {
