@@ -120,6 +120,7 @@ function ownedBuild(u, build) {
   const P = loadParts();
   const main = saves[u] && saves[u].main;
   if (!P || !build || typeof build !== 'object') return { build: build };
+  build = P.retireParts({ build: build }).build;             // a game version from before a part was removed
   const owned = (main && main.ownedParts && typeof main.ownedParts === 'object') ? main.ownedParts : null;
   const ids = [build.hull, build.core, build.wings, build.engine, build.nose, build.missile].concat(Array.isArray(build.weapons) ? build.weapons.slice(0, 2) : []);
   const levels = {};
@@ -668,7 +669,8 @@ function handle(socket, raw) {
         }
         rec._ac = r.ac;
       }
-      rec[msg.part] = JSON.parse(json);
+      const kept = JSON.parse(json);
+      rec[msg.part] = msg.part === 'main' && loadParts() ? loadParts().retireParts(kept) : kept;
       saveSaves();
       break;
     }
@@ -857,6 +859,7 @@ async function main() {
   names.load();
   Object.assign(ranks, await store.loadMap('ranks'));
   Object.assign(saves, await store.loadMap('saves'));
+  if (loadParts()) Object.keys(saves).forEach(function (u) { if (saves[u] && saves[u].main) saves[u].main = loadParts().retireParts(saves[u].main); });
   Object.assign(socialData, await store.loadMap('social'));
   Object.assign(dmData, await store.loadMap('dms'));
   mod.load({ players: await store.loadMap('mod_players'), grudges: await store.loadMap('mod_grudges') });

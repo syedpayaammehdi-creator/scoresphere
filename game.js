@@ -44,8 +44,8 @@
       desc:'Freighter reactor wired to an onboard ammo loader. Missiles, whenever you need them.' },
     { id:'spectre',  name:'SPECTRE',  cost:12000, rarity:'rare',      output:1.10, ability:'afterburner',
       desc:'Built around a burst thruster. Hard to pin down.' },
-    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'repair',
-      desc:'Carries a nano-repair swarm.' },
+    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'firepower',
+      desc:'Feeds reactor power straight into the guns. Everything you fire hits harder.' },
     { id:'frost',    name:'FROST',    cost:16000, rarity:'epic',      output:0.90, ability:'cryo',
       desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
     { id:'inferno',  name:'INFERNO',  cost:20000, rarity:'epic',      output:0.95, ability:'overdrive',
@@ -89,9 +89,7 @@
     { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', output:0.92, ability:'magnetar',
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
     { id:'mender',   name:'MENDER',   cost:6000,  rarity:'common',    output:1.05, ability:'repair',
-      desc:'A salvaged repair rig. Slower to recharge than a Warden, but the guns run cooler.' },
-    { id:'comet',    name:'COMET',    cost:10000, rarity:'rare',      output:0.95, ability:'afterburner',
-      desc:'An oversized burst thruster on a lean reactor. The afterburner comes back fast.' },
+      desc:'A salvaged repair rig. Patches your hull mid-fight.' },
     { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse, reactor overdrive and an orbital strike in one.' },
   ];
@@ -382,6 +380,7 @@
     restock:     { id:'restock',     name:'RESTOCK', icon:'⟰', cd:36, dur:0, desc:'Reload every missile and clear 40% of your weapon heat.' },
     afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:10, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
     repair:      { id:'repair',      name:'REPAIR',  icon:'✚', cd:26, dur:3, desc:'Restore 30% hull over 3s.' },
+    firepower:   { id:'firepower',   name:'FIREPOWER',    icon:'⚔', cd:24, dur:8, desc:'+30% damage from guns and missiles for 8s. Your guns still heat up.' },
     cryo:        { id:'cryo',        name:'CRYO',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
     overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
     emp:         { id:'emp',         name:'EMP',    icon:'◎', cd:24, dur:0, desc:'Stun enemies within 45m for 2.5s.' },
@@ -683,6 +682,32 @@
     { n: 4, name: 'ELITE',   rarity: 'legendary', req: { weapons: 10, parts: 24, upgrades: 45, ranked: 2, campaign: 40 } }
   ];
   var TIER_OF_RARITY = { common: 1, rare: 2, epic: 3, legendary: 4, exotic: 1 };
+  // Parts taken out of the game. Whoever owned one gets the part that replaced it at the
+  // same level; with both owned they keep the higher level and are paid back in full for the
+  // other. The server runs this too, so its anti-cheat sees the same numbers.
+  var RETIRED = { comet: { kind: 'core', to: 'spectre', cost: Math.round(10000 * (RARITY_COST.rare || 1) / 500) * 500, rarity: 'rare' } };
+  function livePart(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(RETIRED, id) ? RETIRED[id].to : id; }
+  function retireParts(d) {
+    if (!d || typeof d !== 'object') return d;
+    var has = function(o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    var out = Object.assign({}, d), own = d.ownedParts;
+    if (d.build && typeof d.build === 'object' && has(RETIRED, d.build.core)) out.build = Object.assign({}, d.build, { core: livePart(d.build.core) });
+    if (!own || typeof own !== 'object' || Array.isArray(own)) return out;
+    Object.keys(RETIRED).forEach(function(id) {
+      if (!has(own, id)) return;
+      var r = RETIRED[id], a = own[id], b = has(own, r.to) ? own[r.to] : 0, ok = function(v) { return Math.floor(v) === v && v >= 1 && v <= MAX_PART_LEVEL; };
+      if (!ok(a) || (b && !ok(b))) return;              // damaged save: leave it for the usual checks
+      own = out.ownedParts = Object.assign({}, own);
+      delete own[id]; own[r.to] = Math.max(a, b);
+      if (!b) return;
+      var part = a > b ? PART_BY_ID[r.to] : r, lvl = Math.min(a, b), c = part.cost;
+      if (d.partsV !== PARTS_V) lvl = migrateLevel(lvl);
+      for (var l = 2; l <= lvl; l++) c += upgradeCost(part, l);
+      out.chips = (+out.chips || 0) + c;
+      if (rankValue(part, lvl)) out.artifacts = (+out.artifacts || 0) + rankValue(part, lvl);
+    });
+    return out;
+  }
   function tierStats(owned, campaignBest) {
     var st = { weapons: 0, parts: 0, upgrades: 0, ranked: 0, campaign: Math.max(0, Math.floor(campaignBest) || 0) };
     Object.keys(owned || {}).forEach(function(id) {
@@ -2850,7 +2875,7 @@
     b = b && typeof b === 'object' ? b : {};
     var w = (Array.isArray(b.weapons) ? b.weapons : []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
     while (w.length < 2) w.push('twin');
-    return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
+    return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(livePart(b.core), 'core') ? livePart(b.core) : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
              engine: ok(b.engine, 'engine') ? b.engine : S.engine, nose: ok(b.nose, 'nose') ? b.nose : S.nose,
              missile: ok(b.missile, 'missile') ? b.missile : S.missile, weapons: w };
   }
@@ -2896,6 +2921,7 @@
         if ((v1.ownedShips || []).indexOf(43) !== -1) d.ownedParts = { armageddon: 1 };
       }
     }
+    d = retireParts(d);
     chips             = typeof d.chips === 'number'             ? d.chips             : 0;
     artifacts         = typeof d.artifacts === 'number' && d.artifacts >= 0 ? Math.floor(d.artifacts) : 0;
     sprays            = typeof d.sprays === 'number' && d.sprays >= 0 ? Math.floor(d.sprays) : 0;
@@ -3207,7 +3233,7 @@
     if (_designate) { scene.remove(_designate.mark); _designate = null; }
     _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
     _clearWeird();
-    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-magnetar');
+    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-firepower', 'ab-magnetar');
   }
   // Keep a teleport / thrown effect inside the playable space
   function _clampToArena(p) {
@@ -3599,6 +3625,7 @@
     b.toggle('ab-mirror', _abActive('mirror'));
     b.toggle('ab-siphon', _abActive('siphon'));
     b.toggle('ab-overclock', _abActive('overclock'));
+    b.toggle('ab-firepower', _abActive('firepower'));
     b.toggle('ab-magnetar', _abActive('magnetar'));
     _flushKills();
   }
@@ -3648,9 +3675,10 @@
   // bonus that favoured many-pellet weapons (an 8-way spread got it 8 times).
   function _dmgScale() {
     var s = 1 + 0.08 * Math.max(0, wave - 1);
-    if (_abActive('overdrive')) s *= 1.35;
-    return s;
+    return s * _abDmg();
   }
+  // Damage boost from the core's ability
+  function _abDmg() { return _abActive('overdrive') ? 1.35 : _abActive('firepower') ? 1.30 : 1; }
   function _heatGainMult() {
     if (_abActive('overdrive')) return 0;
     var m = _chActive ? _chMods.heatMult : 1;
@@ -3837,7 +3865,7 @@
     u = 4;
     a('VANGUARD: SHIELD MASTERY',  M, 'volley', { n: 4, gap: 4.5, build: { core: 'vanguard' } }, 'core_aegis');
     a('SPECTRE: AFTERBURNER ESCAPE', M, 'msl',  { n: 4, gap: 5, simul: 2, fastAb: true, build: { core: 'spectre' } }, 'core_afterburner');
-    a('WARDEN: REPAIR UNDER FIRE', M, 'hell',   { turrets: 3, fi: 1.3, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 99, startHp: 0.35, endHp: 0.6, fastAb: true, build: { core: 'warden' } }, 'core_repair');
+    a('MENDER: REPAIR UNDER FIRE', M, 'hell',   { turrets: 3, fi: 1.3, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 99, startHp: 0.35, endHp: 0.6, fastAb: true, build: { core: 'mender' } }, 'core_repair');
     a('FROST: COOLANT DUMP',       P, 'duel',   { n: 3, diff: 0.5, noOverheat: true, fastAb: true, build: { core: 'frost', weapons: ['gatling', 'gatling'] } }, 'core_cryo');
     a('INFERNO: OVERDRIVE BURST',  P, 'duel',   { n: 1, diff: 0.45, style: 'tank', hp: 2600, time: 30, fastAb: true, build: { core: 'inferno' } }, 'core_overdrive');
     a('TEMPEST: EMP THE PACK',     P, 'duel',   { n: 4, simul: 4, diff: 0.5, hp: 500, style: 'brawler', time: 70, fastAb: true, build: { core: 'tempest' } }, 'core_emp');
@@ -4033,7 +4061,7 @@
       kbm: 'Weave with [F]/[C] for the bolts; when a red line locks on you, make one big move off it.', pad: 'Weave with {DUP}/{DDOWN} for the bolts; when a red line locks on you, make one big move off it.', mob: 'Weave with [UP]/[DN] for the bolts; when a red line locks on you, make one big move off it.' },
     core_aegis: { name: 'VANGUARD · SHIELD', why: 'The shield cuts damage by 55% for 4 s. Time it to the volley, not the countdown\'s start.', kbm: 'Press [G] half a second before impact.', pad: 'Press {X} half a second before impact.', mob: 'Tap [ABILITY] half a second before impact.' },
     core_afterburner: { name: 'SPECTRE · AFTERBURNER', why: 'Afterburner gives 2.2x thrust and +30% evasion for 3 s: fire it as the missiles close and outrun them.', kbm: 'Turn away from the missiles, then [G] to burn out of reach.', pad: 'Turn away from the missiles, then {X} to burn out of reach.', mob: 'Turn away from the missiles, then [ABILITY] to burn out of reach.' },
-    core_repair: { name: 'WARDEN · REPAIR', why: 'Repair restores 30% hull over 3 s. You start damaged: kill the turrets and finish above 60% hull by repairing at the right moments.', kbm: 'Use [G] whenever it is ready and you are not at full hull.', pad: 'Use {X} whenever it is ready and you are not at full hull.', mob: 'Use [ABILITY] whenever it is ready and you are not at full hull.' },
+    core_repair: { name: 'MENDER · REPAIR', why: 'Repair restores 30% hull over 3 s. You start damaged: kill the turrets and finish above 60% hull by repairing at the right moments.', kbm: 'Use [G] whenever it is ready and you are not at full hull.', pad: 'Use {X} whenever it is ready and you are not at full hull.', mob: 'Use [ABILITY] whenever it is ready and you are not at full hull.' },
     core_cryo: { name: 'FROST · CRYO', why: 'Cryo dumps all heat and cools 2.5x faster for 6 s. Twin gatlings overheat fast: dump just before the bar fills and never overheat.', kbm: 'Hold fire, watch the heat bar, press [G] at about 85%.', pad: 'Hold fire, watch the heat bar, press {X} at about 85%.', mob: 'Hold fire, watch the heat bar, tap [ABILITY] at about 85%.' },
     core_overdrive: { name: 'INFERNO · OVERDRIVE', why: '+35% damage and no heat for 5 s. Save it until you are on the target\'s tail, then unload.', kbm: 'Get behind it first, then [G] and hold both guns.', pad: 'Get behind it first, then {X} and hold both triggers.', mob: 'Get behind it first, then [ABILITY] and hold both fire buttons.' },
     core_emp: { name: 'TEMPEST · EMP', why: 'EMP stuns everything within 45 m for 2.5 s. Let the pack come close, pop it, and shoot the frozen ships.', kbm: 'Wait until they are all near, then [G] and fire.', pad: 'Wait until they are all near, then {X} and fire.', mob: 'Wait until they are all near, then [ABILITY] and fire.' },
@@ -5644,6 +5672,10 @@
       list = WEAPONS.filter(function(w) { return w.size === size; });
     }
 
+    // Common at the top, legendary at the bottom, cheapest first within a rarity
+    var RARITY_ORDER = ['common', 'rare', 'epic', 'legendary', 'exotic'];
+    list = list.slice().sort(function(a, b) { return RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity) || a.cost - b.cost; });
+
     var SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
     var titles = { core:'CORES — power output and ability', hull:'HULLS — hull HP and mass',
                    wings:'WINGS — agility and armour', engine:'THRUSTERS — speed, heave and evasion',
@@ -6290,7 +6322,7 @@
     }
 
     var ABILITY_KIND = { aegis: 'shield', mirror: 'shield', magnetar: 'shield', afterburner: 'dash', refuel: 'dash', blink: 'blink', transpose: 'blink', decoy: 'cloak', cloak: 'cloak',
-                         repair: 'heal', triage: 'heal', siphon: 'heal', rewind: 'heal', restock: 'missile', cryo: 'fury', overdrive: 'fury', overclock: 'fury', drones: 'fury',
+                         repair: 'heal', triage: 'heal', siphon: 'heal', rewind: 'heal', restock: 'missile', cryo: 'fury', overdrive: 'fury', firepower: 'fury', overclock: 'fury', drones: 'fury',
                          designate: 'fury', cataclysm: 'stun', emp: 'stun', arc: 'stun', stasis: 'stun', vortex: 'stun', upheaval: 'stun', sacrifice: 'stun', mines: 'stun', skyfall: 'fury' };
     var KIND_DUR = { shield: 3.5, dash: 3, cloak: 3.5, fury: 4.5 };
     // A workshop weapon as an AI gun (the campaign's FIGHT_GUNS, in the weapon's own colour)
@@ -8075,7 +8107,6 @@
     wake:       { len: 4.3, w: 0.62, h: 0.55, plates: false, trim: 0xff5533 },
     magnetar:   { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0x66e0ff, coils: true },
     mender:     { len: 4.2, w: 0.64, h: 0.58, plates: true,  trim: 0x88ff99 },
-    comet:      { len: 4.5, w: 0.58, h: 0.52, plates: false, trim: 0xffaa44, vents: 0xff7722 },
     herald:     { len: 4.7, w: 0.66, h: 0.6,  plates: true,  trim: 0xff3344, vents: 0xffaa55 },
   };
   // Hull -> fuselage armour detail
@@ -10757,8 +10788,8 @@
     }
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(wep.dmg * _chMods.playerDmgMult)) : wep.dmg;
-    // hull shares: part level and challenge modifiers still count (actualDmg / base), and overdrive
-    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1) * (_abActive('overdrive') ? 1.35 : 1);
+    // hull shares: part level and challenge modifiers still count (actualDmg / base), and ability boosts
+    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1) * _abDmg();
     var passDmg = ORB_PASS * k;
     var m = new THREE.Mesh(_getPlasmaGeo(4.5), _getPlasmaMat(wep.col));
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
@@ -15891,7 +15922,7 @@
     if (_planet) { _planet.built.update(dt, rc.position, _planetT); _wx.draw(dt, rc); }
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
-    _jetHud.draw(dt);
+    _jetHud.draw(dt); _jetHud.glow(dt);
   }
 
   window.addEventListener('resize', function() {
@@ -15920,11 +15951,12 @@
 
   // ── Inside the helmet ──────────────────────────────────────────────────────
   // Your HUD is projected on a visor, so the visor behaves like one: every breath
-  // fogs the glass and clears again (faster when you're hurt, boosting or pulling Gs,
-  // heavier in a cryo storm), the rim shifts as you turn, and a hit glitches the display.
+  // faintly fogs the glass and clears again (faster when you're hurt, boosting or pulling Gs).
+  // Only losing health fogs it up thick, for a few seconds after each hit (longer with a low
+  // hull). The rim shifts as you turn, and a hit glitches the display.
   var _visor = (function() {
     var box = document.getElementById('visor'), puff = document.getElementById('visor-puff'), rim = document.getElementById('visor-rim'), glare = document.getElementById('visor-glare'), back = document.getElementById('visor-back');
-    var ph = 0, haze = 0, lastHp = 0, hitT = 0, sx = 0, sy = 0, shown = false, painted = false;
+    var ph = 0, haze = 0, hurt = 0, lastHp = 0, hitT = 0, sx = 0, sy = 0, shown = false, painted = false;
     function paint() {                                          // the breath: soft blotches, thickest low in the middle, with a few beads
       painted = true;
       function tex(edge) {
@@ -15942,17 +15974,18 @@
     }
     function tick(dt) {
       var on = (gameState === 'playing') && !playerRespawning && !_killCam.camera() && !_l200.camera();
-      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; document.body.classList.remove('hud-glitch'); } }
+      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; hurt = haze = 0; document.body.classList.remove('hud-glitch'); } }
       if (!on) return;
       var frac = maxHp ? hp / maxHp : 1, effort = Math.max(frac < 0.35 ? 1 : frac < 0.6 ? 0.4 : 0, flight.boosting ? 0.8 : 0, Math.min(1, Math.max(0, Math.abs(flight.gLoad || 1) - 3) / 4));
-      var w = _wx._state(), cold = w.now && w.now.phase === 'on' && w.now.type === 'cryo' ? w.expo : 0;
+      var loss = maxHp ? Math.max(0, lastHp - hp) / maxHp : 0;
+      hurt = loss > 0 ? Math.min(1, Math.max(hurt, 0.4) + loss * 4) : Math.max(0, hurt - dt / (frac < 0.35 ? 9 : 5));
       ph += dt * (0.23 + effort * 0.27); if (ph > 1) ph -= 1;
       // out over the first third, then it slowly clears off the glass
       var out = ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI / 2) : Math.pow(1 - (ph - 0.3) / 0.7, 1.7);
-      haze += ((0.16 + effort * 0.3 + cold * 0.5) - haze) * Math.min(1, dt * 0.5);
+      haze += ((0.03 + hurt * 0.75) - haze) * Math.min(1, dt * (hurt > haze ? 4 : 1));
       var view = _isChase() ? 0.45 : 1;
-      puff.style.opacity = (out * (0.62 + effort * 0.25 + cold * 0.13) * view).toFixed(3); puff.style.transform = 'scale(' + (0.86 + 0.2 * Math.min(1, ph / 0.55)).toFixed(3) + ')';
-      document.getElementById('visor-edge').style.opacity = (Math.min(1, haze + out * 0.16) * view).toFixed(3);
+      puff.style.opacity = (Math.max(out, hurt * 0.6) * (0.1 + hurt * 0.85) * view).toFixed(3); puff.style.transform = 'scale(' + (0.86 + 0.2 * Math.min(1, ph / 0.55)).toFixed(3) + ')';
+      document.getElementById('visor-edge').style.opacity = (Math.min(1, haze + out * (0.02 + hurt * 0.14)) * view).toFixed(3);
       // the glass lags behind your head
       var k = Math.min(1, dt * 5); sx += (Math.max(-1, Math.min(1, flight.ang.y * 0.6)) - sx) * k; sy += (Math.max(-1, Math.min(1, flight.ang.x * 0.6)) - sy) * k;
       rim.style.transform = 'translate(' + (sx * 14).toFixed(1) + 'px,' + (sy * 10).toFixed(1) + 'px) scale(1.04)'; rim.style.opacity = view;
@@ -15961,7 +15994,7 @@
       if (hitT > 0) hitT -= dt; else if (frac < 0.25 && Math.random() < dt * 0.5) hitT = 0.14;      // a dying ship's display drops out now and then
       document.body.classList.toggle('hud-glitch', hitT > 0);
     }
-    return { tick: tick, _s: function() { return { ph: ph, haze: haze, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
+    return { tick: tick, _s: function() { return { ph: ph, haze: haze, hurt: hurt, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
   }());
 
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
@@ -16397,7 +16430,7 @@
           // x DPS_SCALE); bosses far less. The hull share already scales with the
           // target, so the sector damage bonus doesn't apply on top (it made one
           // missile a kill from level ~10 up).
-          var od = _abActive('overdrive') ? 1.35 : 1;
+          var od = _abDmg();
           var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * MD.bossFrac * _dmgScale() : Math.max(30, (ud.maxHp || 100) * MD.frac) * od;
           ud.hp -= dmg * _markMul(hit);
           flashShield(hit);
@@ -21129,6 +21162,29 @@
   var _jetHud = (function() {
     var cv = document.getElementById('jet-hud'), ctx = cv.getContext('2d');
     var W = 0, H = 0, dpr = 1;
+    // The glow: a small copy of the HUD, drawn over itself and stretched back to full size
+    // behind it. Shrinking does the blurring, so it costs next to nothing and every colour
+    // glows as itself. It flares when a shot lands, on lock-on and on a kill.
+    var gl = document.getElementById('jet-glow'), gx = gl.getContext('2d'), wide = document.createElement('canvas'), wx = wide.getContext('2d');
+    var flare = 0, wasLocked = false, calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function glow(dt) {
+      var on = cv.style.display !== 'none';
+      gl.style.display = on ? 'block' : 'none';
+      if (!on) { flare = 0; wasLocked = false; return; }
+      var S = _acx.state, locked = !!(S.locked && S.target && S.target.parent), tags = _juice.tags(), last = tags[tags.length - 1];
+      flare = Math.max(0, flare - dt * 2.2);
+      if (!calm) {
+        if (_juice.hitT() > 0) flare = Math.max(flare, 0.35);
+        if (locked && !wasLocked) flare = Math.max(flare, 0.7);
+        if (last && last.t < 0.1) flare = 1;
+      }
+      wasLocked = locked;
+      wx.clearRect(0, 0, wide.width, wide.height); wx.drawImage(cv, 0, 0, wide.width, wide.height);
+      gx.globalCompositeOperation = 'copy'; gx.globalAlpha = 0.8; gx.drawImage(cv, 0, 0, gl.width, gl.height);
+      gx.globalCompositeOperation = 'lighter'; gx.globalAlpha = 1;
+      gx.drawImage(wide, 0, 0, gl.width, gl.height); gx.drawImage(wide, 0, 0, gl.width, gl.height);
+      gl.style.opacity = (0.6 + 0.4 * flare).toFixed(2);
+    }
     var GREEN = '#5dff9c', GREEN_DIM = 'rgba(93,255,156,0.45)', AMBER = '#ffb347', RED = '#ff4d5e';
     var v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     var prevPos = new WeakMap(), estVel = new WeakMap();
@@ -21137,6 +21193,9 @@
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      gl.width = Math.max(1, Math.round(W / 3)); gl.height = Math.max(1, Math.round(H / 3));
+      wide.width = Math.max(1, Math.round(W / 9)); wide.height = Math.max(1, Math.round(H / 9));
+      gx.imageSmoothingQuality = wx.imageSmoothingQuality = 'medium';
     }
     resize();
     window.addEventListener('resize', resize);
@@ -21260,7 +21319,7 @@
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
       // No canvas shadowBlur: blurring every line and label each frame at Retina
-      // size held 5v5 at ~45 fps. The glow is one CSS drop-shadow on the layer.
+      // size held 5v5 at ~45 fps. glow() does it for the whole layer at once.
       ctx.shadowBlur = 0;
       if (document.body.classList.contains('hud-basic')) { drawBasic(s, cx, cy); ctx.shadowBlur = 0; return; }
 
@@ -21732,7 +21791,7 @@
       var foes = 0; for (var fi = 0; fi < enemies.length; fi++) if (!enemies[fi].userData.downed) foes++;
       text('TGT ' + foes + (allies.length ? '  ·  ALLY ' + allies.length : ''), lx, ly + 17 * s, 'right', 10, GREEN_DIM);
     }
-    return { draw: draw };
+    return { draw: draw, glow: glow };
   }());
 
   // ── Global pilot chat (lives on the home screen) ────────────────────────────
@@ -22691,7 +22750,7 @@
     mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
-    setHp: function(v) { hp = v; },
+    setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hpNow: function() { return hp; },
     frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,
