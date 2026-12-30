@@ -6543,6 +6543,7 @@
   // The planet pushes every ship the same way: low/heavy gravity, tides,
   // gravity wells and vents (see AegisTerrain worlds). Returns the push (m/s).
   function _planetPush(obj, dt) {
+    if (obj.userData && obj.userData.shelter) return;     // a bot holding station in cover flies against the drift
     var f = _planet.map.force(obj.position.x, obj.position.y, obj.position.z, _planetT, _qF);
     obj.position.x += f.x * dt; obj.position.y += f.y * dt; obj.position.z += f.z * dt;
     return f;
@@ -6554,6 +6555,179 @@
     if (side > 5) { _acx.callout('GRAVITY WELL', 'miss'); _quirkCd = 4; }
     else if (f.y > 30) { _acx.callout('VENT ERUPTING', 'miss'); _quirkCd = 4; }
   }
+
+  // ── 5v5 weather and the dome shield (js/weather.js has the forecast, cover and visuals) ──
+  // This half is what it does to ships: who is exposed, what it costs them, and what
+  // the pilot is told. Bots get the same storm: they run for cover too, and it hurts them.
+  var _wx = (function() {
+    var W = window.AegisWeather, map = null, built = null, D = null, list = [], fx = null, now = null, seen = null, spots = [];
+    var expo = 0, out = false, checkT = 0, tickT = 0, jolt = 0, grace = 0, wallT = 0, jamT = 0, base = null, wind = null;
+    var el = function(id) { return document.getElementById(id); }, v = new THREE.Vector3(), v2 = new THREE.Vector3(), col = new THREE.Color();
+    // Share of the hull a full second in the open costs (ion: per jolt)
+    var HURT = { ion: 0.075, cryo: 0.024, flare: 0.052, fog: 0 };
+    function solid(x, y, z) { v2.set(x, y, z); return _bulletHitsMapCol(v2); }
+    function active() { return !!map && gameMode === 'team'; }
+
+    function start(m, b) {
+      map = m; built = b; D = W.dome(m); list = W.forecast(m.seed); now = seen = null; spots = []; expo = 0; out = false; grace = 0; jolt = 1.5; wallT = 0; jamT = 0;
+      fx = W.build(THREE, m, D, hasTouchScreen);
+      fx.objects.forEach(function(o) { scene.add(o); _teamMapObjs.push(o); });
+      base = { near: b.fog.near, far: b.fog.far, col: b.fog.color.clone() };
+    }
+    function stop() {
+      map = built = fx = now = null; expo = 0; out = false; jamT = 0; hush();
+      el('wx').style.display = el('wx-cover').style.display = 'none'; el('wx-veil').style.opacity = 0;
+    }
+
+    // ── The shield: nothing leaves the map ──
+    function wall(pos, pad, vel) {
+      if (!D || !W.domeClamp(D, pos, pad)) return;
+      if (!vel) return;
+      v.set(pos.x / D.R, Math.max(0, pos.y) / D.H, pos.z / D.R).normalize();
+      var outward = vel.dot(v); if (outward > 0) vel.addScaledVector(v, -outward * 1.15);
+      if (wallT <= 0 && outward > 4) { wallT = 1.6; fx.hit(pos); _acx.callout('SHIELD WALL', 'miss'); _buzz(20); _tone(150, 60, 0.25, 0.16); }
+    }
+    function shot(p) { if (!D || W.domeF(D, p.x, p.y, p.z) < 1) return false; fx.hit(p); return true; }
+
+    // ── Sound: filtered noise for the storm, a two-tone horn for the warning ──
+    function _tone(f0, f1, len, g0) {
+      if (ssIsMuted()) return;
+      try { var ac = _getAC(), o = ac.createOscillator(), g = ac.createGain(), t = ac.currentTime; o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + len);
+        g.gain.setValueAtTime(g0, t); g.gain.exponentialRampToValueAtTime(0.001, t + len); o.connect(g); g.connect(_masterGain); o.start(t); o.stop(t + len); } catch (e) {}
+    }
+    function horn() { _tone(420, 410, 0.35, 0.12); setTimeout(function() { if (active()) _tone(315, 305, 0.5, 0.12); }, 380); }
+    function blow(level, id) {
+      try {
+        if (!wind && level > 0.02) {
+          var ac = _getAC(), n = ac.sampleRate * 2, bf = ac.createBuffer(1, n, ac.sampleRate), d = bf.getChannelData(0), l = 0;
+          for (var i = 0; i < n; i++) { l = l * 0.96 + (Math.random() * 2 - 1) * 0.04; d[i] = l * 5; }
+          for (i = 0; i < 2000; i++) { var k = i / 2000; d[i] = d[i] * k + d[n - 2000 + i] * (1 - k); }
+          wind = { src: ac.createBufferSource(), f: ac.createBiquadFilter(), g: ac.createGain(), ac: ac };
+          wind.src.buffer = bf; wind.src.loop = true; wind.src.loopEnd = (n - 2000) / ac.sampleRate; wind.f.type = 'bandpass'; wind.f.Q.value = 0.8; wind.g.gain.value = 0;
+          wind.src.connect(wind.f); wind.f.connect(wind.g); wind.g.connect(_masterGain); wind.src.start();
+        }
+        if (!wind) return;
+        wind.f.frequency.value = id === 'cryo' ? 900 : id === 'ion' ? 1700 : id === 'flare' ? 260 : 380;
+        wind.g.gain.setTargetAtTime(level * (0.12 + 0.2 * expo), wind.ac.currentTime, 0.2);
+      } catch (e) {}
+    }
+    function hush() { if (wind) { try { wind.src.stop(); } catch (e) {} wind = null; } }
+
+    // Exposed to this storm at this spot, right now?
+    function open(s, p) {
+      if (s.type === 'fog' && _planetT >= s.at && !W.inFog(s, D, p.x, p.z, _planetT)) return false;
+      return !W.covered(s, p.x, p.y, p.z, solid);
+    }
+    function hurt(d, soft) {
+      hp -= _takeDmg(d); _sfxHit(); if (soft) _buzz(12); else showDamage();       // soft: the veil already says it
+      if (_chActive && _chMods.instantDeath) hp = 0;
+      if (hp <= 0) { hp = 0; refreshHUD(); startPlayerRespawn(); return; }
+      refreshHUD();
+    }
+
+    function tick(dt) {
+      if (!active()) return;
+      wallT -= dt; jamT -= dt; now = W.at(list, _planetT);
+      var s = now && now.s;
+      if (s !== seen) {
+        seen = s; spots = []; expo = 0; out = false; checkT = 0; jolt = 1.2 + Math.random();
+        enemies.concat(allies).forEach(function(b) { b.userData.shelter = null; b.userData.wxT = 0; b.userData.wxRun = undefined; });
+        if (s) {
+          spots = W.shelters(map, D, s, solid);
+          horn(); _acx.radio('OVERWATCH', s.T.warn, true); _acx.callout(s.T.name + ' INBOUND', 'kill');
+        }
+      }
+      if (playerRespawning) { grace = 4; out = false; expo = 0; return; }      // fresh off the respawn: a moment to get moving
+      grace = Math.max(0, grace - dt);
+      if (!s) { expo = Math.max(0, expo - dt * 2); out = false; return; }
+      if ((checkT -= dt) <= 0) { checkT = 0.12; out = open(s, camera.position); }
+      var hit = now.phase === 'on' && out && !grace;
+      expo += ((hit ? 1 : 0) - expo) * Math.min(1, dt * 4);
+      if (now.phase !== 'on') return;
+      if (s.type === 'ion') {
+        if ((jolt -= dt) <= 0) {                                              // lightning: into you if you're in the open, into the hills if not
+          jolt = 1.5 + Math.random() * 0.9;
+          var p = camera.position, a = Math.random() * 6.28, d = 60 + Math.random() * 110;
+          if (hit) v.copy(p); else { v.set(p.x + Math.cos(a) * d, 0, p.z + Math.sin(a) * d); v.y = map.heightAt(v.x, v.z); }
+          fx.bolt(v2.set(v.x + s.from.x * 230, v.y + s.from.y * 230 + 60, v.z + s.from.z * 230), v);
+          _tone(hit ? 1400 : 700, 60, hit ? 0.3 : 0.5, hit ? 0.22 : 0.07);
+          if (hit) {
+            jamT = 1.1; flight.boostFuel = Math.max(0, flight.boostFuel - 0.35); _acx.state.locked = false; _acx.state.lockT = 0;
+            _acx.callout('SYSTEMS JOLTED', 'miss'); hurt(maxHp * HURT.ion); if (gameState !== 'playing') return;
+          } else explode(v, 0xb79cff, 10);
+        }
+      } else if (hit && HURT[s.type]) {
+        if (s.type === 'cryo') camera.position.addScaledVector(flight.vel, -0.45 * expo * dt);      // iced up: you crawl
+        if ((tickT -= dt) <= 0) { tickT = 0.5; hurt(maxHp * HURT[s.type] * 0.5, true); }
+      }
+    }
+
+    // A bot in the storm: better pilots are quicker to find cover. Weather wears a bot
+    // down but never finishes it, so nobody scores off the sky.
+    function bot(o, ud, dt) {
+      if (!active() || !now) { ud.shelter = null; return; }
+      var s = now.s, k = ud.botSkill || 0.5;
+      if (ud.wxRun === undefined) ud.wxRun = Math.random() < 0.45 + k * 0.5 ? W.WARN * (0.75 - k * 0.45) + Math.random() * 2 : 99;
+      if (!ud.shelter && spots.length && W.WARN - (now.phase === 'warn' ? now.left : 0) > ud.wxRun && !(s.type === 'fog' && k < 0.6)) ud.shelter = W.nearest(spots, o.position.x, o.position.y, o.position.z);
+      if (now.phase !== 'on') { ud.wxOut = false; return; }
+      if ((ud.wxT = (ud.wxT || Math.random() * 0.5) - dt) <= 0) {
+        ud.wxT = 0.5; ud.wxOut = open(s, o.position);
+        if (ud.wxOut && ud.maxHp && !ud.downed && !ud.spared) {
+          var h = ud.maxHp * (s.type === 'ion' ? HURT.ion / 2 : HURT[s.type]) * 0.5, floor = ud.maxHp * 0.12;
+          if (h && ud.hp > floor) { var was = ud.hp; ud.hp = Math.max(floor, ud.hp - h); if (ud._hpPrev !== undefined) ud._hpPrev -= was - ud.hp; if (s.type === 'ion' && Math.random() < 0.2 && fx) fx.bolt(v2.set(o.position.x + s.from.x * 200, o.position.y + s.from.y * 200 + 60, o.position.z + s.from.z * 200), o.position); }
+        }
+      }
+      if (ud.wxOut && s.type === 'cryo') _aiOpts.speedMult *= 0.6;
+      if (ud.wxOut && s.type === 'fog') _aiOpts.fireRange *= 0.4;
+    }
+
+    // ── What the pilot sees and is told ──
+    var VEIL = { ion: 'radial-gradient(ellipse at center, rgba(120,80,255,0) 45%, rgba(130,90,255,0.42) 100%)', cryo: 'radial-gradient(ellipse at center, rgba(200,238,255,0.05) 30%, rgba(214,242,255,0.62) 100%)',
+                 flare: 'radial-gradient(ellipse at center, rgba(255,150,40,0.06) 40%, rgba(255,120,20,0.48) 100%)', fog: 'none' };
+    var last = '', veil = '', barW = '';
+    function draw(dt, cam) {
+      if (!active() || !fx) return;
+      var lv = fx.update(gameState === 'playing' ? dt : 0, cam.position, _planetT, now, expo), s = fx.storm(), id = s && s.type, f = built.fog, inF = id === 'fog' && lv > 0.05 && now && now.phase === 'on' && W.inFog(s, D, cam.position.x, cam.position.z, _planetT);
+      // the air itself: tint and thicken it
+      var near = base.near, far = base.far, tint = 0;
+      if (lv && id === 'cryo') { near = 20; far = 420; tint = 0.6; col.setHex(0xc4dfee); }
+      else if (lv && id === 'ion') { near = 120; far = 800; tint = 0.4; col.setHex(0x3a2a66); }
+      else if (lv && id === 'flare') { tint = 0.35; col.setHex(0xe08a3a); }
+      else if (inF) { near = 2; far = out ? 85 : 210; tint = 0.5; col.setHex(0xa8c8ba); }
+      var q = Math.min(1, dt * 1.8), w = id === 'fog' ? (inF ? 1 : 0) : lv;
+      f.near += (base.near + (near - base.near) * w - f.near) * q; f.far += (base.far + (far - base.far) * w - f.far) * q;
+      v.set(base.col.r, base.col.g, base.col.b).lerp(v2.set(col.r, col.g, col.b), tint * w);
+      f.color.r += (v.x - f.color.r) * q; f.color.g += (v.y - f.color.g) * q; f.color.b += (v.z - f.color.b) * q;
+      if (scene.background && scene.background.isColor) scene.background.copy(f.color);
+      var sk = built.sky.material.color, dim = id === 'ion' ? 0.45 : id === 'cryo' ? 0.2 : inF ? 0.35 : 0; dim = 1 - dim * w; sk.setRGB(sk.r + (dim * (id === 'flare' ? 1 + 0.35 * w : 1) - sk.r) * q, sk.g + (dim - sk.g) * q, sk.b + (dim * (id === 'flare' ? 1 - 0.35 * w : 1) - sk.b) * q);
+      blow(gameState === 'playing' ? lv : 0, id);
+
+      var on = now && gameState === 'playing' && !playerRespawning, box = el('wx'), vl = el('wx-veil'), mk = el('wx-cover');
+      vl.style.opacity = on && id ? (expo * (id === 'ion' ? (jamT > 0 ? 1 : 0.45) : 0.9)).toFixed(2) : 0;
+      if (id && veil !== id) { veil = id; vl.style.background = VEIL[id]; }
+      document.body.classList.toggle('wx-jolt', !!on && jamT > 0);
+      if (!on) { box.style.display = mk.style.display = 'none'; last = ''; return; }
+      var warn = now.phase === 'warn', T = now.s.T, inb = id === 'fog' && !warn && !inF;
+      var t2 = !out ? (inb ? 'CLEAR' : 'IN COVER') : warn ? 'FIND COVER' : grace > 0 ? 'FIND COVER' : id === 'fog' ? 'SENSORS BLIND' : id === 'ion' ? 'EXPOSED' : id === 'cryo' ? 'ICING UP' : 'BURNING';
+      var key = T.name + warn + t2 + Math.ceil(now.left);
+      if (key !== last) {
+        last = key; box.style.display = 'block'; box.className = !out ? 'safe' : warn ? 'warn' : 'bad';
+        el('wx-name').textContent = T.name + (warn ? ' IN ' + Math.ceil(now.left) : ''); el('wx-name').style.color = T.css; el('wx-state').textContent = t2;
+      }
+      var bw = (now.left / (warn ? W.WARN : T.dur)).toFixed(3); if (bw !== barW) { barW = bw; el('wx-bar').style.transform = 'scaleX(' + bw + ')'; el('wx-bar').style.background = T.css; }
+      // the way to the nearest cover, held at the screen edge when it's behind you
+      var c = out && spots.length && W.nearest(spots, camera.position.x, camera.position.y, camera.position.z);
+      if (!c) { mk.style.display = 'none'; return; }
+      v.set(c.x, c.y, c.z); var dist = v.distanceTo(camera.position); v.project(cam);
+      var x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; var g = 1 / Math.max(0.01, Math.max(Math.abs(x), Math.abs(y))); x *= g; y *= g; }
+      x = Math.max(-0.8, Math.min(0.8, x)); y = Math.max(-0.62, Math.min(0.5, y));
+      mk.style.display = 'block'; mk.style.transform = 'translate(' + Math.round((x + 1) / 2 * window.innerWidth) + 'px,' + Math.round((1 - y) / 2 * window.innerHeight) + 'px) translate(-50%,-50%)';
+      el('wx-dist').textContent = 'COVER ' + Math.round(dist) + ' m';
+    }
+    return { start: start, stop: stop, wall: wall, shot: shot, tick: tick, bot: bot, draw: draw,
+             blind: function() { return active() && !!now && now.phase === 'on' && now.s.type === 'fog' && out && !playerRespawning; },
+             _state: function() { return { now: now && { type: now.s.type, phase: now.phase, left: now.left }, out: out, expo: expo, spots: spots, dome: D, list: list }; } };
+  }());
 
   function _buildPlanetMap(seed) {
     _clearTeamMap();
@@ -6568,6 +6742,7 @@
     map.ceiling = Math.max(map.ceiling, top + 45);
     _planet = { map: map, built: built };
     _planetT = 0; _quirkCd = 3;
+    _wx.start(map, built);
 
     _planetHidden = [];
     scene.children.forEach(function(o) {
@@ -6620,6 +6795,7 @@
     _teamMapObjs = []; _teamMapColliders = []; _packColliders(_teamMapColliders);
     _teamMapBoundary = 0;
     if (_teamMapFogSaved !== undefined) { scene.fog = _teamMapFogSaved; _teamMapFogSaved = undefined; }
+    _wx.stop();
     _planetHidden.forEach(function(o) { o.visible = true; });
     _planetHidden = [];
     if (_planetSaved) {
@@ -6720,7 +6896,7 @@
   }
   // World geometry that stops bullets and missiles in this mode
   function _solidAt(p) {
-    if (gameMode !== 'explore' && (gameMode === 'team' || _planet)) { if (_bulletHitsMapCol(p)) return true; }
+    if (gameMode !== 'explore' && (gameMode === 'team' || _planet)) { if (_bulletHitsMapCol(p) || (_planet && _wx.shot(p))) return true; }
     if (gameMode === 'explore' && _explore.solidAt(p)) return true;
     return false;
   }
@@ -6841,12 +7017,14 @@
       _aiOpts.difficulty = ud.botSkill || 0.55; _aiOpts.hostile = false;
       _aiOpts.ground = _planet ? _aiGround : null;
       _aiOpts.bound = _teamMapBoundary; _aiOpts.sphere = 0; _aiOpts.speedMult = _squad.speedK(ud); _aiOpts.style = ud.style || null; _aiOpts.gun = ud.gun || null;
+      if (_planet) _wx.bot(a, ud, dt);
       var aimAt = _ai.step(a, ud, _aiOpts, dt);
       if (_planet) {
         _planetPush(a, dt);
         _pushOutOfObstacles(a.position, 1.8);
         var _ag = _planet.map.heightAt(a.position.x, a.position.z) + 4;
         if (a.position.y < _ag) a.position.y = _ag;
+        _wx.wall(a.position, 6);
       }
       if (aimAt) fireAllyBullet(a, aimAt, nearest);
       if (ud.squad) {
@@ -10644,11 +10822,11 @@
     if (gameMode !== 'team' || !_teamMapBoundary) return maxLen;
     for (var d = 6; d <= maxLen; d += 6) {
       _beamProbe.copy(orig).addScaledVector(dir, d);
-      if (_bulletHitsMapCol(_beamProbe)) {
+      if (_bulletHitsMapCol(_beamProbe) || (_planet && _wx.shot(_beamProbe))) {
         // refine to ~1 unit so the beam visibly ends on the surface
         for (var r = d - 5; r <= d; r++) {
           _beamProbe.copy(orig).addScaledVector(dir, r);
-          if (_bulletHitsMapCol(_beamProbe)) return Math.max(0, r - 1);
+          if (_bulletHitsMapCol(_beamProbe) || (_planet && _wx.shot(_beamProbe))) return Math.max(0, r - 1);
         }
         return d - 3;
       }
@@ -11086,6 +11264,13 @@
         }
       }
       D.normalize();
+      // Bad weather: run for cover, then circle there until it passes
+      if (ud.shelter) {
+        tD.set(ud.shelter.x - pos.x, ud.shelter.y - pos.y, ud.shelter.z - pos.z);
+        var sd = tD.length() || 1;
+        if (sd > 9) D.lerp(tD.divideScalar(sd), 0.95).normalize();
+        spdK = sd > 50 ? 1.3 : sd > 16 ? 0.7 : 0.12;           // sit tight, guns still up
+      }
       // Stay inside the battlefield and above the ground
       if (o.bound) {
         var b = o.bound * 0.82;
@@ -11096,7 +11281,7 @@
       if (o.ground) {
         tE.copy(pos).addScaledVector(ai.fwd, 26);
         var gh = o.ground(tE.x, tE.z);
-        if (tE.y < gh + 16) { D.y += 1.6; D.normalize(); }
+        if (tE.y < gh + (ud.shelter ? 9 : 16)) { D.y += 1.6; D.normalize(); }
       }
 
       // ── Turn toward it at a limited rate, banking into the turn ──
@@ -13981,7 +14166,7 @@
 
   // ── Off-screen target arrows ──────────────────────────────────────────────
   function _updateTargetArrows() {
-    var active = gameState === 'playing' && !playerRespawning;
+    var active = gameState === 'playing' && !playerRespawning && !_wx.blind();
     if (!active) {
       for (var k = 0; k < _arrowEls.length; k++) _arrowEls[k].style.display = 'none';
       return;
@@ -14428,6 +14613,7 @@
       _aiOpts.bound = gameMode === 'team' ? _teamMapBoundary : 0;
       _aiOpts.sphere = (gameMode === 'team' || gameMode === 'explore') ? 0 : ARENA_R - 40;
       _aiOpts.speedMult = (ud.slowTimer > 0 ? ud.slowMult : 1) * _squad.speedK(ud);
+      if (_planet) _wx.bot(e, ud, dt);
       var _aimAt = _ai.step(e, ud, _aiOpts, dt * _stasisF());
       if (gameMode === 'team' && _teamMapBoundary > 0) {
         var bm = _teamMapBoundary - 4;
@@ -14437,7 +14623,7 @@
         if (e.position.z < -bm) { e.position.z = -bm; ud.strafeDir.z *= -1; }
         if (_planet) {
           _planetPush(e, dt);
-          e.position.y = Math.min(_planet.map.ceiling - 5, e.position.y);
+          _wx.wall(e.position, 6);
           _pushOutOfObstacles(e.position, 1.8);
           var _eg = _planet.map.heightAt(e.position.x, e.position.z) + 4;
           if (e.position.y < _eg) { e.position.y = _eg; ud.strafeDir.y = Math.abs(ud.strafeDir.y); if (ud.vel && ud.vel.y < 0) ud.vel.y = 0; }
@@ -14493,14 +14679,15 @@
     if (gameMode === 'tutorial') { _tut.tick(dt); if (gameState !== 'playing') return; }
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
-      if (_planet) { _planetT += dt; _planetQuirks(dt); _planetGroundCheck(dt); }
+      if (_planet) { _planetQuirks(dt); _planetGroundCheck(dt); }
       _pushOutOfObstacles(camera.position, 2.2);
       var pb = _teamMapBoundary - 2;
       if (camera.position.x >  pb) camera.position.x =  pb;
       if (camera.position.x < -pb) camera.position.x = -pb;
       if (camera.position.z >  pb) camera.position.z =  pb;
       if (camera.position.z < -pb) camera.position.z = -pb;
-      camera.position.y = _planet ? Math.min(_planet.map.ceiling, camera.position.y) : Math.max(-4, Math.min(55, camera.position.y));
+      if (_planet) _wx.wall(camera.position, 3, flight.vel);
+      else camera.position.y = Math.max(-4, Math.min(55, camera.position.y));
     } else if (gameMode !== 'explore') {
       var dist = camera.position.length();
       if (dist > ARENA_R - 30) {
@@ -14655,7 +14842,7 @@
           b.dir.lerp(_toTarget, b.homing).normalize(); b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
         }
         b.mesh.position.addScaledVector(b.dir, b.spd * dt);
-        if (b.life <= 0 || (_planet && _bulletHitsMapCol(b.mesh.position))) { _freeMesh(b.mesh); allyBullets.splice(i,1); continue; }
+        if (b.life <= 0 || (_planet && _solidAt(b.mesh.position))) { _freeMesh(b.mesh); allyBullets.splice(i,1); continue; }
         var abHit = false;
         for (var j = enemies.length-1; j >= 0; j--) {
           if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
@@ -14690,6 +14877,8 @@
     // ── Team deathmatch: match timer + respawn queue ───────────────────────
     if (gameMode === 'team') {
       teamMatchTimer -= dt;
+      // The planet runs on the match clock (it used to stop while you waited to respawn)
+      if (_planet) { _planetT = 120 - teamMatchTimer; _wx.tick(dt); if (gameState !== 'playing') return; }
       updateTeamMatchHUD(dt);
       if (teamMatchTimer <= 0) { teamMatchTimer = 0; teamMatchEnd(); return; }
 
@@ -15255,7 +15444,7 @@
     _updateViewCams(dt);
     if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
     var rc = _renderCam();
-    if (_planet) _planet.built.update(dt, rc.position, _planetT);
+    if (_planet) { _planet.built.update(dt, rc.position, _planetT); _wx.draw(dt, rc); }
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
     _jetHud.draw(dt);
@@ -15677,6 +15866,7 @@
       // Target + seeker lock
       if (st.target && (!st.target.parent || enemies.indexOf(st.target) < 0)) { st.target = null; st.locked = false; st.lockT = 0; }
       if (!st.target) st.target = autoTarget();
+      if (_wx.blind()) { st.target = null; st.locked = false; st.lockT = 0; }      // lost in a fog sweep
       if (st.target && !playerRespawning) {
         var f = inFront(st.target);
         if (f.dot > STDM.lockCone && f.d < STDM.lockRange) {
@@ -20235,8 +20425,9 @@
         el.style.display = '';
       }
       if (gameState !== 'playing') return hideFrom(0);
-      Object.keys(ships).forEach(function(k) { var s = ships[k]; if (s.alive) tag(s.root.position, s.enemy, s.name); });
-      enemies.forEach(function(e) { if (e.userData.squad && e.visible && !e.userData.downed) tag(e.position, true, e.userData.name); });
+      var blind = _wx.blind();                             // in a fog sweep you only get your own side's names
+      Object.keys(ships).forEach(function(k) { var s = ships[k]; if (s.alive && !(blind && s.enemy)) tag(s.root.position, s.enemy, s.name); });
+      if (!blind) enemies.forEach(function(e) { if (e.userData.squad && e.visible && !e.userData.downed) tag(e.position, true, e.userData.name); });
       allies.forEach(function(a) { if (a.userData.squad && a.visible) tag(a.position, false, a.userData.name); });
       hideFrom(used);
     }
@@ -20439,6 +20630,7 @@
       for (var i = 0; i < enemies.length; i++) {
         var en = enemies[i], es = en.visible !== false && toScreen(en.position);
         if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
+        if (_wx.blind()) continue;
         var tg = en === S.target, d = camera.position.distanceTo(en.position);
         var a = Math.max(6, Math.min(12, 260 / Math.max(d, 1))) * s * (tg ? 1.3 : 1), gap = tg && S.locked ? 26 * s : a * 1.6;   // clear of the lock ring
         ctx.fillStyle = tg ? RED : 'rgba(255,51,51,0.85)';
@@ -20646,7 +20838,7 @@
       ctx.shadowColor = 'rgba(255,179,71,0.6)';
       for (var mi2 = 0; mi2 < enemies.length; mi2++) {
         var en = enemies[mi2];
-        if (en === S.target) continue;
+        if (en === S.target || _wx.blind()) continue;
         var es = toScreen(en.position);
         if (!es || es.x < 0 || es.y < 0 || es.x > W || es.y > H) continue;
         var ed = camera.position.distanceTo(en.position), eb = Math.max(6, Math.min(16, 300 / Math.max(ed, 1))) * s;
@@ -20942,7 +21134,8 @@
         if (el > 25) line(px - 3 * s, py - z - 3 * s, px + 3 * s, py - z - 3 * s); else if (el < -25) line(px - 3 * s, py + z + 3 * s, px + 3 * s, py + z + 3 * s);
       }
       for (var ai = 0; ai < allies.length; ai++) if (allies[ai].parent) blip(allies[ai].position, gameMode === 'team' ? _cssHex(true) : '#4fd1ff', 'ally');
-      for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : gameMode === 'team' ? _cssHex(false) : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
+      if (_wx.blind()) { if ((performance.now() / 300 | 0) % 2) text('NO SIGNAL', rx, ry - 12 * s, 'center', 10, RED); }
+      else for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : gameMode === 'team' ? _cssHex(false) : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
       if ((performance.now() / 160 | 0) % 2) S.eMsls.forEach(function(em) { if (em.tracking) blip(em.mesh.position, '#ffffff', 'msl'); });
       text('RDR ' + (RNG / 100).toFixed(0) + ' KM', rx + rR + 6 * s, ry + rR - 2 * s, 'left', 9, GREEN_DIM);
       text('HDG ' + ('00' + Math.round(((Math.atan2(-fwd.x, -fwd.z) * 180 / Math.PI) + 360) % 360)).slice(-3), rx + rR + 6 * s, ry + rR - 14 * s, 'left', 9, GREEN_DIM);
@@ -21880,6 +22073,7 @@
     },
     // test-only: start a 5v5 on a given planet seed, inspect / pose the ship
     teamStart: function(seed) { _teamSeed = seed; startTeamBattle(); return _planet && _planet.map.name; },
+    wx: _wx, matchT: function(t) { if (t !== undefined) teamMatchTimer = 120 - t; return 120 - teamMatchTimer; }, look: function(x, y, z) { camera.lookAt(x, y, z); flight.ang.set(0, 0, 0); },
     planet: function() {
       if (!_planet) return null;
       var p = camera.position, m = _planet.map;

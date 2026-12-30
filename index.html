@@ -1163,6 +1163,20 @@
       background:rgba(0,0,0,0.55); border:1px solid rgba(255,255,255,0.13); border-radius:6px;
       padding:7px 22px 9px; display:none; flex-direction:column; align-items:center; gap:4px;
       z-index:50; pointer-events:none; }
+    /* 5v5 weather: the storm, whether you're in it, and the way to cover */
+    #wx-veil { position:fixed; inset:0; z-index:5; pointer-events:none; opacity:0; }
+    #wx { display:none; position:absolute; top:148px; left:50%; transform:translateX(-50%); z-index:50; pointer-events:none; text-align:center; min-width:190px;
+      padding:6px 16px 7px; background:rgba(4,8,14,0.72); border:1px solid rgba(255,255,255,0.18); font-family:'Barlow Condensed', sans-serif; }
+    #wx-name { font-size:15px; font-weight:700; letter-spacing:2px; line-height:1.1; white-space:nowrap; }
+    #wx-state { font-size:20px; font-weight:700; letter-spacing:3px; line-height:1.15; color:#fff; white-space:nowrap; }
+    #wx.bad { border-color:#ff5a4a; background:rgba(60,8,6,0.78); } #wx.bad #wx-state { color:#ff8a7c; }
+    #wx.safe #wx-state { color:#5dff9c; } #wx.safe { border-color:rgba(93,255,156,0.55); }
+    #wx-bar { display:block; height:3px; margin-top:5px; transform-origin:0 0; }
+    @media (max-height:560px) { #wx { top:46px; left:calc(50% + 62px); transform:none; min-width:0; padding:3px 9px 4px; } #wx-name { font-size:11px; letter-spacing:1px; } #wx-state { font-size:14px; letter-spacing:1px; } #wx-bar { margin-top:2px; } }
+    @media (max-width:560px) { #wx { top:148px; left:50%; transform:translateX(-50%); } }
+    #wx-cover { display:none; position:fixed; left:0; top:0; z-index:49; pointer-events:none; text-align:center; font:700 14px 'Barlow Condensed', sans-serif; letter-spacing:1px; color:#5dff9c; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    #wx-cover i { display:block; width:20px; height:20px; margin:0 auto 3px; border:3px solid #5dff9c; border-bottom:0; border-radius:12px 12px 0 0; box-shadow:0 0 10px rgba(93,255,156,0.6); }
+    body.wx-jolt #hud { animation:wxjolt 0.18s steps(2) infinite; } @keyframes wxjolt { 0% { opacity:1; } 50% { opacity:0.45; } 100% { opacity:0.9; } }
     #team-timer-label { font:8px/1 'Barlow Condensed', sans-serif; letter-spacing:3px; color:#ffffff44; }
     #team-timer-val { font:24px/1 'Barlow Condensed', sans-serif; color:#00eeff; text-shadow:0 0 12px #00eeff; letter-spacing:2px; }
     #team-score-row { display:flex; gap:10px; align-items:center; margin-top:2px; }
@@ -2296,6 +2310,7 @@
       TRIAL: <span id="trial-ship-name">SCOUT FIGHTER</span>
       <button id="trial-exit-btn">✕ EXIT TRIAL</button>
     </div>
+    <div id="wx"><div id="wx-name"></div><div id="wx-state"></div><i id="wx-bar"></i></div>
     <div id="team-match-hud">
       <div id="team-timer-label">MATCH TIME</div>
       <div id="team-timer-val">2:00</div>
@@ -2364,6 +2379,7 @@
     <div id="ex-race"></div>
     <div id="ex-race-cd"></div>
   </div>
+  <div id="wx-veil"></div><div id="wx-cover"><i></i><span id="wx-dist"></span></div>
   <div id="choice"><div class="ch-who"><b id="ch-name"></b> <span id="ch-say"></span></div>
     <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End<small>He dies. <span id="ch-pay"></span></small></button>
     <button id="ch-free" type="button"><kbd>2</kbd>Free<small id="ch-deal"></small></button></div><i id="ch-bar"></i></div>
@@ -2436,6 +2452,7 @@
   <script src="lib/ShaderPass.js"></script>
   <script src="config.js"></script>
   <script src="js/terrain.js"></script>
+  <script src="js/weather.js"></script>
   <script src="js/arcade.js"></script>
   <script src="game.js"></script>
 </body>
