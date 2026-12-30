@@ -44,8 +44,8 @@
       desc:'Freighter reactor wired to an onboard ammo loader. Missiles, whenever you need them.' },
     { id:'spectre',  name:'SPECTRE',  cost:12000, rarity:'rare',      output:1.10, ability:'afterburner',
       desc:'Built around a burst thruster. Hard to pin down.' },
-    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'repair',
-      desc:'Carries a nano-repair swarm.' },
+    { id:'warden',   name:'WARDEN',   cost:14000, rarity:'rare',      output:0.95, ability:'firepower',
+      desc:'Feeds reactor power straight into the guns. Everything you fire hits harder.' },
     { id:'frost',    name:'FROST',    cost:16000, rarity:'epic',      output:0.90, ability:'cryo',
       desc:'Cryogenic coolant loop. Dumps all weapon heat instantly.' },
     { id:'inferno',  name:'INFERNO',  cost:20000, rarity:'epic',      output:0.95, ability:'overdrive',
@@ -89,7 +89,7 @@
     { id:'magnetar', name:'MAGNETAR', cost:24000, rarity:'legendary', output:0.92, ability:'magnetar',
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
     { id:'mender',   name:'MENDER',   cost:6000,  rarity:'common',    output:1.05, ability:'repair',
-      desc:'A salvaged repair rig. Slower to recharge than a Warden, but the guns run cooler.' },
+      desc:'A salvaged repair rig. Patches your hull mid-fight.' },
     { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse, reactor overdrive and an orbital strike in one.' },
   ];
@@ -380,6 +380,7 @@
     restock:     { id:'restock',     name:'RESTOCK', icon:'⟰', cd:36, dur:0, desc:'Reload every missile and clear 40% of your weapon heat.' },
     afterburner: { id:'afterburner', name:'AFTERBURNER',  icon:'➤', cd:10, dur:3, desc:'2.2x thrust and +30% evasion for 3s.' },
     repair:      { id:'repair',      name:'REPAIR',  icon:'✚', cd:26, dur:3, desc:'Restore 30% hull over 3s.' },
+    firepower:   { id:'firepower',   name:'FIREPOWER',    icon:'⚔', cd:24, dur:8, desc:'+30% damage from guns and missiles for 8s. Your guns still heat up.' },
     cryo:        { id:'cryo',        name:'CRYO',    icon:'❄', cd:16, dur:6, desc:'Clear all heat, then cool 2.5x faster for 6s.' },
     overdrive:   { id:'overdrive',   name:'OVERDRIVE',    icon:'⚡', cd:26, dur:5, desc:'+35% damage and no heat buildup for 5s.' },
     emp:         { id:'emp',         name:'EMP',    icon:'◎', cd:24, dur:0, desc:'Stun enemies within 45m for 2.5s.' },
@@ -3232,7 +3233,7 @@
     if (_designate) { scene.remove(_designate.mark); _designate = null; }
     _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
     _clearWeird();
-    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-magnetar');
+    document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-firepower', 'ab-magnetar');
   }
   // Keep a teleport / thrown effect inside the playable space
   function _clampToArena(p) {
@@ -3624,6 +3625,7 @@
     b.toggle('ab-mirror', _abActive('mirror'));
     b.toggle('ab-siphon', _abActive('siphon'));
     b.toggle('ab-overclock', _abActive('overclock'));
+    b.toggle('ab-firepower', _abActive('firepower'));
     b.toggle('ab-magnetar', _abActive('magnetar'));
     _flushKills();
   }
@@ -3673,9 +3675,10 @@
   // bonus that favoured many-pellet weapons (an 8-way spread got it 8 times).
   function _dmgScale() {
     var s = 1 + 0.08 * Math.max(0, wave - 1);
-    if (_abActive('overdrive')) s *= 1.35;
-    return s;
+    return s * _abDmg();
   }
+  // Damage boost from the core's ability
+  function _abDmg() { return _abActive('overdrive') ? 1.35 : _abActive('firepower') ? 1.30 : 1; }
   function _heatGainMult() {
     if (_abActive('overdrive')) return 0;
     var m = _chActive ? _chMods.heatMult : 1;
@@ -3862,7 +3865,7 @@
     u = 4;
     a('VANGUARD: SHIELD MASTERY',  M, 'volley', { n: 4, gap: 4.5, build: { core: 'vanguard' } }, 'core_aegis');
     a('SPECTRE: AFTERBURNER ESCAPE', M, 'msl',  { n: 4, gap: 5, simul: 2, fastAb: true, build: { core: 'spectre' } }, 'core_afterburner');
-    a('WARDEN: REPAIR UNDER FIRE', M, 'hell',   { turrets: 3, fi: 1.3, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 99, startHp: 0.35, endHp: 0.6, fastAb: true, build: { core: 'warden' } }, 'core_repair');
+    a('MENDER: REPAIR UNDER FIRE', M, 'hell',   { turrets: 3, fi: 1.3, spd: 60, dmg: 8, kill: true, hp: 300, hitsOk: 99, startHp: 0.35, endHp: 0.6, fastAb: true, build: { core: 'mender' } }, 'core_repair');
     a('FROST: COOLANT DUMP',       P, 'duel',   { n: 3, diff: 0.5, noOverheat: true, fastAb: true, build: { core: 'frost', weapons: ['gatling', 'gatling'] } }, 'core_cryo');
     a('INFERNO: OVERDRIVE BURST',  P, 'duel',   { n: 1, diff: 0.45, style: 'tank', hp: 2600, time: 30, fastAb: true, build: { core: 'inferno' } }, 'core_overdrive');
     a('TEMPEST: EMP THE PACK',     P, 'duel',   { n: 4, simul: 4, diff: 0.5, hp: 500, style: 'brawler', time: 70, fastAb: true, build: { core: 'tempest' } }, 'core_emp');
@@ -4058,7 +4061,7 @@
       kbm: 'Weave with [F]/[C] for the bolts; when a red line locks on you, make one big move off it.', pad: 'Weave with {DUP}/{DDOWN} for the bolts; when a red line locks on you, make one big move off it.', mob: 'Weave with [UP]/[DN] for the bolts; when a red line locks on you, make one big move off it.' },
     core_aegis: { name: 'VANGUARD · SHIELD', why: 'The shield cuts damage by 55% for 4 s. Time it to the volley, not the countdown\'s start.', kbm: 'Press [G] half a second before impact.', pad: 'Press {X} half a second before impact.', mob: 'Tap [ABILITY] half a second before impact.' },
     core_afterburner: { name: 'SPECTRE · AFTERBURNER', why: 'Afterburner gives 2.2x thrust and +30% evasion for 3 s: fire it as the missiles close and outrun them.', kbm: 'Turn away from the missiles, then [G] to burn out of reach.', pad: 'Turn away from the missiles, then {X} to burn out of reach.', mob: 'Turn away from the missiles, then [ABILITY] to burn out of reach.' },
-    core_repair: { name: 'WARDEN · REPAIR', why: 'Repair restores 30% hull over 3 s. You start damaged: kill the turrets and finish above 60% hull by repairing at the right moments.', kbm: 'Use [G] whenever it is ready and you are not at full hull.', pad: 'Use {X} whenever it is ready and you are not at full hull.', mob: 'Use [ABILITY] whenever it is ready and you are not at full hull.' },
+    core_repair: { name: 'MENDER · REPAIR', why: 'Repair restores 30% hull over 3 s. You start damaged: kill the turrets and finish above 60% hull by repairing at the right moments.', kbm: 'Use [G] whenever it is ready and you are not at full hull.', pad: 'Use {X} whenever it is ready and you are not at full hull.', mob: 'Use [ABILITY] whenever it is ready and you are not at full hull.' },
     core_cryo: { name: 'FROST · CRYO', why: 'Cryo dumps all heat and cools 2.5x faster for 6 s. Twin gatlings overheat fast: dump just before the bar fills and never overheat.', kbm: 'Hold fire, watch the heat bar, press [G] at about 85%.', pad: 'Hold fire, watch the heat bar, press {X} at about 85%.', mob: 'Hold fire, watch the heat bar, tap [ABILITY] at about 85%.' },
     core_overdrive: { name: 'INFERNO · OVERDRIVE', why: '+35% damage and no heat for 5 s. Save it until you are on the target\'s tail, then unload.', kbm: 'Get behind it first, then [G] and hold both guns.', pad: 'Get behind it first, then {X} and hold both triggers.', mob: 'Get behind it first, then [ABILITY] and hold both fire buttons.' },
     core_emp: { name: 'TEMPEST · EMP', why: 'EMP stuns everything within 45 m for 2.5 s. Let the pack come close, pop it, and shoot the frozen ships.', kbm: 'Wait until they are all near, then [G] and fire.', pad: 'Wait until they are all near, then {X} and fire.', mob: 'Wait until they are all near, then [ABILITY] and fire.' },
@@ -6319,7 +6322,7 @@
     }
 
     var ABILITY_KIND = { aegis: 'shield', mirror: 'shield', magnetar: 'shield', afterburner: 'dash', refuel: 'dash', blink: 'blink', transpose: 'blink', decoy: 'cloak', cloak: 'cloak',
-                         repair: 'heal', triage: 'heal', siphon: 'heal', rewind: 'heal', restock: 'missile', cryo: 'fury', overdrive: 'fury', overclock: 'fury', drones: 'fury',
+                         repair: 'heal', triage: 'heal', siphon: 'heal', rewind: 'heal', restock: 'missile', cryo: 'fury', overdrive: 'fury', firepower: 'fury', overclock: 'fury', drones: 'fury',
                          designate: 'fury', cataclysm: 'stun', emp: 'stun', arc: 'stun', stasis: 'stun', vortex: 'stun', upheaval: 'stun', sacrifice: 'stun', mines: 'stun', skyfall: 'fury' };
     var KIND_DUR = { shield: 3.5, dash: 3, cloak: 3.5, fury: 4.5 };
     // A workshop weapon as an AI gun (the campaign's FIGHT_GUNS, in the weapon's own colour)
@@ -10785,8 +10788,8 @@
     }
     var actualDmg = (_chActive && _chMods.playerDmgMult && _chMods.playerDmgMult !== 1)
       ? Math.max(1, Math.floor(wep.dmg * _chMods.playerDmgMult)) : wep.dmg;
-    // hull shares: part level and challenge modifiers still count (actualDmg / base), and overdrive
-    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1) * (_abActive('overdrive') ? 1.35 : 1);
+    // hull shares: part level and challenge modifiers still count (actualDmg / base), and ability boosts
+    var k = actualDmg / (WEAPONS.filter(function(x) { return x.id === 'singularity'; })[0].wep.dmg || 1) * _abDmg();
     var passDmg = ORB_PASS * k;
     var m = new THREE.Mesh(_getPlasmaGeo(4.5), _getPlasmaMat(wep.col));
     m.position.copy(camera.position.clone().addScaledVector(_fwd, 5.0));
@@ -16427,7 +16430,7 @@
           // x DPS_SCALE); bosses far less. The hull share already scales with the
           // target, so the sector damage bonus doesn't apply on top (it made one
           // missile a kill from level ~10 up).
-          var od = _abActive('overdrive') ? 1.35 : 1;
+          var od = _abDmg();
           var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * MD.bossFrac * _dmgScale() : Math.max(30, (ud.maxHp || 100) * MD.frac) * od;
           ud.hp -= dmg * _markMul(hit);
           flashShield(hit);
@@ -22721,7 +22724,7 @@
     mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
-    setHp: function(v) { hp = v; },
+    setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hpNow: function() { return hp; },
     frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,
