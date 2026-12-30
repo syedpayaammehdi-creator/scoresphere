@@ -2957,6 +2957,7 @@
     build = _sanitizeBuild(d.build);
     skin = _ownedSkin(d.skin);
     applyShip(); _sprUi();
+    _tierSeen = _myTier();
     saveProgress(d.t || 0);          // normalise, but a fresh/empty save must not look newer than the cloud
   }
 
@@ -14108,16 +14109,16 @@
   var _TIER_RN = ['', 'I', 'II', 'III', 'IV', 'V'];
   var _TIER_REQ_NAME = { weapons: 'Own different weapons', parts: 'Own parts (any kind)', upgrades: 'Chip upgrades bought', ranked: 'Parts ranked up (rank 2+, Artifacts)', campaign: 'Campaign level cleared' };
   function _myTier() { return hangarTier(ownedParts, campaignBestLevel); }
-  function _tierSeenKey() { return 'aegis_tier_seen_' + (_currentUser || '~guest'); }
+  // The tier you're known to have. Loading a save sets it quietly (signing in starts from an
+  // empty save and then gets the real one, which isn't a tier up); only earning one celebrates.
+  var _tierSeen = 0;
   function _tierUi() {
     var t = _myTier(), T = HANGAR_TIERS[t - 1], txt = 'TIER ' + _TIER_RN[t] + ' · ' + T.name;
     var hb = document.getElementById('ws-tier'); if (hb) hb.innerHTML = txt + (t < HANGAR_TIERS.length ? ' <small>' + _tierPct(t + 1) + '% TO ' + _TIER_RN[t + 1] + ' ▸</small>' : ' <small>MAX ▸</small>');
     var ht = document.getElementById('home-tier'); if (ht) ht.textContent = txt;
-    // A tier reached since you last looked: celebrate it once (grandfathered tiers
-    // on the first run after this update are recorded quietly)
-    var seen = parseInt(localStorage.getItem(_tierSeenKey()) || '0', 10);
-    if (!seen) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} }
-    else if (t > seen && (gameState === 'home' || gameState === 'menu')) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} _tierUp(t); }
+    // A tier earned since the save was loaded: celebrate it once, back on the home screen
+    if (!_tierSeen) _tierSeen = t;
+    else if (t > _tierSeen && (gameState === 'home' || gameState === 'menu')) { _tierSeen = t; _tierUp(t); }
   }
   function _tierPct(n) {
     var T = HANGAR_TIERS[n - 1], st = tierStats(ownedParts, campaignBestLevel), ks = Object.keys(T.req);
@@ -22816,7 +22817,7 @@
     cam: function() { return camera; },
     chaseAt: function() { var e = _trS && _trS.targets[0]; return e ? e.position.toArray() : null; },
     sceneTraverse: function(fn) { scene.traverse(fn); },
-    tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: localStorage.getItem(_tierSeenKey()) }; },
+    tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: _tierSeen }; },
     camAt: function(x, y, z) { camera.position.set(x, y, z); flight.vel.set(0, 0, 0); },
     std: function() {
       var S = _acx.state;
