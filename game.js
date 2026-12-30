@@ -15922,7 +15922,7 @@
     if (_planet) { _planet.built.update(dt, rc.position, _planetT); _wx.draw(dt, rc); }
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
-    _jetHud.draw(dt); _jetHud.glow(dt);
+    _jetHud.draw(dt);
   }
 
   window.addEventListener('resize', function() {
@@ -15974,7 +15974,7 @@
     }
     function tick(dt) {
       var on = (gameState === 'playing') && !playerRespawning && !_killCam.camera() && !_l200.camera();
-      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; hurt = haze = 0; document.body.classList.remove('hud-glitch'); } }
+      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; hurt = haze = 0; } }
       if (!on) return;
       var frac = maxHp ? hp / maxHp : 1, effort = Math.max(frac < 0.35 ? 1 : frac < 0.6 ? 0.4 : 0, flight.boosting ? 0.8 : 0, Math.min(1, Math.max(0, Math.abs(flight.gLoad || 1) - 3) / 4));
       var loss = maxHp ? Math.max(0, lastHp - hp) / maxHp : 0;
@@ -15992,9 +15992,8 @@
       glare.style.transform = 'translateX(' + (-sx * 60).toFixed(1) + 'px) skewX(-18deg)'; glare.style.opacity = (view * (0.5 + Math.abs(sx) * 0.5)).toFixed(2);
       if (hp < lastHp - maxHp * 0.015) hitT = 0.32; lastHp = hp;
       if (hitT > 0) hitT -= dt; else if (frac < 0.25 && Math.random() < dt * 0.5) hitT = 0.14;      // a dying ship's display drops out now and then
-      document.body.classList.toggle('hud-glitch', hitT > 0);
     }
-    return { tick: tick, _s: function() { return { ph: ph, haze: haze, hurt: hurt, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
+    return { tick: tick, glitch: function() { return Math.max(0, hitT); }, _s: function() { return { ph: ph, haze: haze, hurt: hurt, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
   }());
 
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
@@ -21162,28 +21161,112 @@
   var _jetHud = (function() {
     var cv = document.getElementById('jet-hud'), ctx = cv.getContext('2d');
     var W = 0, H = 0, dpr = 1;
-    // The glow: a small copy of the HUD, drawn over itself and stretched back to full size
-    // behind it. Shrinking does the blurring, so it costs next to nothing and every colour
-    // glows as itself. It flares when a shot lands, on lock-on and on a kill.
-    var gl = document.getElementById('jet-glow'), gx = gl.getContext('2d'), wide = document.createElement('canvas'), wx = wide.getContext('2d');
-    var flare = 0, wasLocked = false, calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
-    function glow(dt) {
-      var on = cv.style.display !== 'none';
-      gl.style.display = on ? 'block' : 'none';
-      if (!on) { flare = 0; wasLocked = false; return; }
-      var S = _acx.state, locked = !!(S.locked && S.target && S.target.parent), tags = _juice.tags(), last = tags[tags.length - 1];
+    // ── The glow, baked into the drawing ──
+    // Nothing is filtered, blurred or layered on top while you fly. Letters use glow pictures
+    // made once while the game loads; lines and shapes are drawn with soft wider strokes under
+    // them. So the HUD costs the same on every frame, and brightens on a hit, a lock and a kill.
+    // The hit glitch swaps the glow strokes for a red and a blue copy, in one fixed pattern of
+    // [shift x, shift y, HUD strength, colour split], so taking damage adds no work either.
+    var GLITCH = [[-5, 2, 0.55, 4], [4, -2, 0.9, 3], [0, 1, 0.7, 5], [-3, -1, 0.95, 2], [5, 1, 0.6, 4], [-2, 0, 0.85, 3]], GLITCH_FPS = 18;
+    var GHOST = ['rgba(255,40,60,0.75)', 'rgba(40,190,255,0.75)'];
+    var flare = 0, wasLocked = false, gT = 0, lastG = 0, bright = 0.6, split = 0, calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    var P2 = CanvasRenderingContext2D.prototype, ops = [], strips = {}, CHARS = '';
+    for (var ci = 33; ci < 127; ci++) CHARS += String.fromCharCode(ci);
+    CHARS += '·°';
+    function strip(font, col) {                       // one picture with the glow of every letter, for a font and colour
+      var key = font + col, st = strips[key];
+      if (st) return st;
+      var px = parseInt(font.replace(/^\D+/, ''), 10) || 12, pad = Math.ceil(px * 0.7), c = document.createElement('canvas'), x = c.getContext('2d'), adv = {}, at = {}, n = 0;
+      x.font = font; adv[' '] = x.measureText(' ').width;
+      for (var i = 0; i < CHARS.length; i++) { var w = adv[CHARS[i]] = x.measureText(CHARS[i]).width; at[CHARS[i]] = n; n += Math.ceil(w) + pad * 2; }
+      c.width = n; c.height = Math.ceil(px * 1.3) + pad * 2;
+      x.font = font; x.fillStyle = '#fff'; x.shadowColor = col; x.shadowBlur = px * 0.65; x.shadowOffsetX = 20000;
+      for (i = 0; i < CHARS.length; i++) { x.fillText(CHARS[i], at[CHARS[i]] + pad - 20000, pad + px); x.fillText(CHARS[i], at[CHARS[i]] + pad - 20000, pad + px); }
+      return (strips[key] = { c: c, adv: adv, at: at, pad: pad, px: px });
+    }
+    function replay(dx) {                             // draw the current path again, moved sideways
+      P2.beginPath.call(ctx);
+      for (var i = 0; i < ops.length; i++) {
+        var o = ops[i];
+        if (o[0] === 0) P2.moveTo.call(ctx, o[1] + dx, o[2]); else if (o[0] === 1) P2.lineTo.call(ctx, o[1] + dx, o[2]);
+        else if (o[0] === 2) P2.arc.call(ctx, o[1] + dx, o[2], o[3], o[4], o[5], o[6]); else if (o[0] === 3) P2.closePath.call(ctx); else P2.rect.call(ctx, o[1] + dx, o[2], o[3], o[4]);
+      }
+    }
+    ctx.beginPath = function() { ops.length = 0; P2.beginPath.call(ctx); };
+    ctx.moveTo = function(x, y) { ops.push([0, x, y]); P2.moveTo.call(ctx, x, y); };
+    ctx.lineTo = function(x, y) { ops.push([1, x, y]); P2.lineTo.call(ctx, x, y); };
+    ctx.arc = function(x, y, rad, a, b, ccw) { ops.push([2, x, y, rad, a, b, !!ccw]); P2.arc.call(ctx, x, y, rad, a, b, !!ccw); };
+    ctx.closePath = function() { ops.push([3]); P2.closePath.call(ctx); };
+    ctx.rect = function(x, y, w, h) { ops.push([4, x, y, w, h]); P2.rect.call(ctx, x, y, w, h); };
+    // The soft strokes (or the two ghosts) under whatever path is current
+    function under(col, base) {
+      var a = ctx.globalAlpha, lw = ctx.lineWidth, ss = ctx.strokeStyle;
+      if (split) {
+        ctx.lineWidth = base || 1;
+        replay(split); ctx.strokeStyle = GHOST[0]; P2.stroke.call(ctx);
+        replay(-split); ctx.strokeStyle = GHOST[1]; P2.stroke.call(ctx);
+        replay(0);
+      } else {
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = a * bright * 0.11; ctx.lineWidth = base + 9 * _uiScale; P2.stroke.call(ctx);
+        ctx.globalAlpha = a * bright * 0.16; ctx.lineWidth = base + 5.5 * _uiScale; P2.stroke.call(ctx);
+        ctx.globalAlpha = a * bright * 0.26; ctx.lineWidth = base + 2.6 * _uiScale; P2.stroke.call(ctx);
+      }
+      ctx.globalAlpha = a; ctx.lineWidth = lw; ctx.strokeStyle = ss;
+    }
+    ctx.stroke = function() { under(ctx.strokeStyle, ctx.lineWidth); P2.stroke.call(ctx); };
+    ctx.strokeRect = function(x, y, w, h) { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.stroke(); };
+    ctx.fill = function() { under(ctx.fillStyle, 0); P2.fill.call(ctx); };
+    ctx.fillRect = function(x, y, w, h) { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill(); };
+    ctx.fillText = function(t, x, y) {
+      t = String(t);
+      var fs = ctx.fillStyle, i;
+      if (split) {
+        ctx.fillStyle = GHOST[0]; P2.fillText.call(ctx, t, x + split, y); ctx.fillStyle = GHOST[1]; P2.fillText.call(ctx, t, x - split, y); ctx.fillStyle = fs;
+      } else {
+        var st = strip(ctx.font, fs), w = 0, a = ctx.globalAlpha, h = st.c.height;
+        for (i = 0; i < t.length; i++) w += st.adv[t[i]] || 0;
+        var gx = ctx.textAlign === 'center' ? x - w / 2 : ctx.textAlign === 'right' ? x - w : x;
+        ctx.globalAlpha = a * bright;
+        for (i = 0; i < t.length; i++) {
+          var ch = t[i], ad = st.adv[ch] || 0, cw = Math.ceil(ad) + st.pad * 2;
+          if (st.at[ch] !== undefined) ctx.drawImage(st.c, st.at[ch], 0, cw, h, gx - st.pad, y - st.pad - st.px, cw, h);
+          gx += ad;
+        }
+        ctx.globalAlpha = a;
+      }
+      P2.fillText.call(ctx, t, x, y);
+    };
+    function hudFont(size) { return 'bold ' + Math.round(size * _uiScale) + 'px "Barlow Condensed", sans-serif'; }
+    // Make the letter glows ahead of time, one per idle moment, for this screen size
+    var bakeQ = [];
+    function bake() {
+      strips = {}; bakeQ = [];
+      [[9, BLUE], [9, BLUE_DIM], [11, BLUE], [12, BLUE], [9, 'rgba(255,179,71,0.75)'], [8, 'rgba(255,179,71,0.75)']].forEach(function(q) { bakeQ.push(q); });          // the Basic HUD
+      [GREEN, GREEN_DIM, AMBER, RED].forEach(function(col) { [8, 9, 10, 11, 12, 13, 14, 16, 18].forEach(function(sz) { bakeQ.push([sz, col]); }); });
+      idle(bakeNext);
+    }
+    function idle(f) { if (window.requestIdleCallback) requestIdleCallback(f, { timeout: 400 }); else setTimeout(f, 30); }
+    function bakeNext() {
+      var q = bakeQ.shift(); if (!q) return;
+      ctx.save(); ctx.font = hudFont(q[0]); ctx.fillStyle = q[1]; strip(ctx.font, ctx.fillStyle); ctx.restore();   // read back, so the key is spelled the way the browser spells it
+      idle(bakeNext);
+    }
+    // Before each frame: how bright the glow is, and the glitch step if you've just been hit
+    function pulse(dt) {
+      var S = _acx.state, locked = !!(S.locked && S.target && S.target.parent), tags = _juice.tags(), last = tags[tags.length - 1], hit = _visor.glitch();
       flare = Math.max(0, flare - dt * 2.2);
       if (!calm) {
         if (_juice.hitT() > 0) flare = Math.max(flare, 0.35);
         if (locked && !wasLocked) flare = Math.max(flare, 0.7);
         if (last && last.t < 0.1) flare = 1;
       }
-      wasLocked = locked;
-      wx.clearRect(0, 0, wide.width, wide.height); wx.drawImage(cv, 0, 0, wide.width, wide.height);
-      gx.globalCompositeOperation = 'copy'; gx.globalAlpha = 0.8; gx.drawImage(cv, 0, 0, gl.width, gl.height);
-      gx.globalCompositeOperation = 'lighter'; gx.globalAlpha = 1;
-      gx.drawImage(wide, 0, 0, gl.width, gl.height); gx.drawImage(wide, 0, 0, gl.width, gl.height);
-      gl.style.opacity = (0.6 + 0.4 * flare).toFixed(2);
+      wasLocked = locked; bright = 0.6 + 0.4 * flare;
+      gT = hit <= 0 || hit > lastG ? 0 : gT + dt; lastG = hit;            // a new hit starts the pattern over
+      var G = hit > 0 ? GLITCH[Math.floor(gT * GLITCH_FPS) % GLITCH.length] : null;
+      split = G ? G[3] : 0;
+      cv.style.opacity = G ? G[2] : 1;
+      cv.style.transform = G && !calm ? 'translate(' + G[0] + 'px,' + G[1] + 'px)' : 'translate(0px,0px)';
     }
     var GREEN = '#5dff9c', GREEN_DIM = 'rgba(93,255,156,0.45)', AMBER = '#ffb347', RED = '#ff4d5e';
     var v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
@@ -21193,12 +21276,10 @@
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-      gl.width = Math.max(1, Math.round(W / 3)); gl.height = Math.max(1, Math.round(H / 3));
-      wide.width = Math.max(1, Math.round(W / 9)); wide.height = Math.max(1, Math.round(H / 9));
-      gx.imageSmoothingQuality = wx.imageSmoothingQuality = 'medium';
     }
     resize();
-    window.addEventListener('resize', resize);
+    window.addEventListener('resize', function() { var was = _uiScale; resize(); setTimeout(function() { if (_uiScale !== was) bake(); }, 0); });
+    if (document.fonts && document.fonts.load) document.fonts.load('bold 12px "Barlow Condensed"').then(bake, bake); else setTimeout(bake, 0);
 
     // World point -> screen (CSS px); null if behind the camera
     function toScreen(p) {
@@ -21208,7 +21289,7 @@
     }
     function line(x1, y1, x2, y2) { ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); }
     function text(t, x, y, align, size, col) {
-      ctx.font = 'bold ' + Math.round(size * _uiScale) + 'px "Barlow Condensed", sans-serif';
+      ctx.font = hudFont(size);
       ctx.textAlign = align || 'center'; ctx.fillStyle = col || GREEN; ctx.fillText(t, x, y);
     }
 
@@ -21312,14 +21393,14 @@
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       if (gameState !== 'playing' && gameState !== 'paused') { cv.style.display = 'none'; return; }
-      cv.style.display = 'block';
+      cv.style.display = 'block'; pulse(dt);
       var s = _uiScale, cx = W / 2, cy = H / 2;
       fwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
       right.set(1, 0, 0).applyQuaternion(camera.quaternion);
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
       // No canvas shadowBlur: blurring every line and label each frame at Retina
-      // size held 5v5 at ~45 fps. glow() does it for the whole layer at once.
+      // size held 5v5 at ~45 fps. The glow is baked instead (see the top of _jetHud).
       ctx.shadowBlur = 0;
       if (document.body.classList.contains('hud-basic')) { drawBasic(s, cx, cy); ctx.shadowBlur = 0; return; }
 
@@ -21791,7 +21872,7 @@
       var foes = 0; for (var fi = 0; fi < enemies.length; fi++) if (!enemies[fi].userData.downed) foes++;
       text('TGT ' + foes + (allies.length ? '  ·  ALLY ' + allies.length : ''), lx, ly + 17 * s, 'right', 10, GREEN_DIM);
     }
-    return { draw: draw, glow: glow };
+    return { draw: draw, _g: function() { return { bright: bright, split: split, strips: Object.keys(strips).length, keys: Object.keys(strips), left: bakeQ.length }; } };
   }());
 
   // ── Global pilot chat (lives on the home screen) ────────────────────────────
@@ -22750,7 +22831,7 @@
     mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
-    setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hpNow: function() { return hp; },
+    setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hudGlow: function() { return _jetHud._g(); }, hpNow: function() { return hp; },
     frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,
