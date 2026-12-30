@@ -2038,7 +2038,7 @@
 
   // ── Audio engine — Kenney CC0 samples ─────────────────────────────────────
   var _ac = null;
-  var _masterGain = null;
+  var _masterGain = null, _muffle = null;
   var _beamOsc = null, _beamOsc2 = null, _beamLfo = null, _beamGain = null;
   var _beamHumActive = false;
   var _sfxBufs = {}; // decoded AudioBuffers keyed by filename
@@ -2048,32 +2048,49 @@
       _ac = new (window.AudioContext || window.webkitAudioContext)();
       _masterGain = _ac.createGain();
       _masterGain.gain.value = ssIsMuted()?0:0.7;
-      _masterGain.connect(_ac.destination);
-      // Pre-load all samples
+      // Effects run through a filter that's wide open until you're hurt, then muffles them (see _pain)
+      _muffle = _ac.createBiquadFilter(); _muffle.type = 'lowpass'; _muffle.frequency.value = 20000; _muffle.Q.value = 0.3;
+      _masterGain.connect(_muffle); _muffle.connect(_ac.destination);
+      // Pre-load all samples. WAV, not Ogg: many iPads and iPhones can't decode Ogg
       var files = {
-        laser:      'sounds/laserSmall_000.ogg',
-        laserHeavy: 'sounds/laserLarge_000.ogg',
-        laserRetro: 'sounds/laserRetro_000.ogg',
-        explosion:  'sounds/explosionCrunch_000.ogg',
-        explosionBig: 'sounds/explosionCrunch_004.ogg',
-        hit:        'sounds/impactMetal_000.ogg',
-        shield:     'sounds/forceField_000.ogg',
-        confirm:    'sounds/confirmation_001.ogg',
-        error:      'sounds/error_003.ogg',
+        laser:      'sounds/laserSmall_000.wav',
+        laserHeavy: 'sounds/laserLarge_000.wav',
+        laserRetro: 'sounds/laserRetro_000.wav',
+        explosion:  'sounds/explosionCrunch_000.wav',
+        explosionBig: 'sounds/explosionCrunch_004.wav',
+        hit:        'sounds/impactMetal_000.wav',
+        shield:     'sounds/forceField_000.wav',
+        confirm:    'sounds/confirmation_001.wav',
+        error:      'sounds/error_003.wav',
       };
       Object.keys(files).forEach(function(key) {
         // The download build runs from a folder, where browsers block fetch(): its sounds come embedded (sfx-data.js)
         var inl = window.SA_SFX && window.SA_SFX[files[key]];
         (inl ? Promise.resolve(Uint8Array.from(atob(inl), function(c) { return c.charCodeAt(0); }).buffer)
              : fetch(files[key]).then(function(r) { return r.arrayBuffer(); }))
-          .then(function(buf) { return _ac.decodeAudioData(buf); })
+          .then(function(buf) { return new Promise(function(ok, no) { var p = _ac.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); }); })
           .then(function(decoded) { _sfxBufs[key] = decoded; })
-          .catch(function() {});
+          .catch(function(e) { console.warn('sound ' + key + ' did not load', e); });
       });
     }
-    if (_ac.state === 'suspended') _ac.resume();
+    // 'suspended' before the first tap; iPads also say 'interrupted' after a call, Siri or an app switch
+    if (_ac.state !== 'running' && _ac.state !== 'closed') { var rs = _ac.resume(); if (rs && rs.catch) rs.catch(function() {}); }
     return _ac;
   }
+  // iPads and iPhones only start (or restart) effects from inside a tap, and firing happens
+  // on the next frame, not in the tap. So every finished tap checks that they're running.
+  function _wakeSfx() {
+    try {
+      // Silent Mode mutes effects but not music unless the page says it's playing media
+      if (navigator.audioSession) { var want = ssIsMuted() ? 'auto' : 'playback'; if (navigator.audioSession.type !== want) navigator.audioSession.type = want; }
+    } catch (e) {}
+    if (_ac && _ac.state === 'running') return;
+    try {
+      var ac = _getAC(), n = ac.createBufferSource();             // a silent blip in the tap unlocks older iOS versions
+      n.buffer = ac.createBuffer(1, 1, 22050); n.connect(ac.destination); n.start(0);
+    } catch (e) {}
+  }
+  ['touchend', 'pointerup', 'mousedown', 'keydown'].forEach(function(ev) { window.addEventListener(ev, _wakeSfx, true); });
 
   function _play(key, vol) {
     var ac = _getAC();
@@ -2942,6 +2959,7 @@
     build = _sanitizeBuild(d.build);
     skin = _ownedSkin(d.skin);
     applyShip(); _sprUi();
+    _tierSeen = _myTier();
     saveProgress(d.t || 0);          // normalise, but a fresh/empty save must not look newer than the cloud
   }
 
@@ -7570,7 +7588,7 @@
       composer.addPass(bloomPass);
       // FXAA anti-aliasing pass — eliminates jagged edges on ships and projectiles
       if (typeof THREE.ShaderPass === 'function' && typeof THREE.FXAAShader !== 'undefined') {
-        fxaaPass = new THREE.ShaderPass(THREE.FXAAShader);
+        fxaaPass = new THREE.ShaderPass(_pain.shader(THREE.FXAAShader));
         fxaaPass.material.uniforms['resolution'].value.set(
           1 / (window.innerWidth  * renderer.getPixelRatio()),
           1 / (window.innerHeight * renderer.getPixelRatio())
@@ -14093,16 +14111,16 @@
   var _TIER_RN = ['', 'I', 'II', 'III', 'IV', 'V'];
   var _TIER_REQ_NAME = { weapons: 'Own different weapons', parts: 'Own parts (any kind)', upgrades: 'Chip upgrades bought', ranked: 'Parts ranked up (rank 2+, Artifacts)', campaign: 'Campaign level cleared' };
   function _myTier() { return hangarTier(ownedParts, campaignBestLevel); }
-  function _tierSeenKey() { return 'aegis_tier_seen_' + (_currentUser || '~guest'); }
+  // The tier you're known to have. Loading a save sets it quietly (signing in starts from an
+  // empty save and then gets the real one, which isn't a tier up); only earning one celebrates.
+  var _tierSeen = 0;
   function _tierUi() {
     var t = _myTier(), T = HANGAR_TIERS[t - 1], txt = 'TIER ' + _TIER_RN[t] + ' · ' + T.name;
     var hb = document.getElementById('ws-tier'); if (hb) hb.innerHTML = txt + (t < HANGAR_TIERS.length ? ' <small>' + _tierPct(t + 1) + '% TO ' + _TIER_RN[t + 1] + ' ▸</small>' : ' <small>MAX ▸</small>');
     var ht = document.getElementById('home-tier'); if (ht) ht.textContent = txt;
-    // A tier reached since you last looked: celebrate it once (grandfathered tiers
-    // on the first run after this update are recorded quietly)
-    var seen = parseInt(localStorage.getItem(_tierSeenKey()) || '0', 10);
-    if (!seen) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} }
-    else if (t > seen && (gameState === 'home' || gameState === 'menu')) { try { localStorage.setItem(_tierSeenKey(), String(t)); } catch (e) {} _tierUp(t); }
+    // A tier earned since the save was loaded: celebrate it once, back on the home screen
+    if (!_tierSeen) _tierSeen = t;
+    else if (t > _tierSeen && (gameState === 'home' || gameState === 'menu')) { _tierSeen = t; _tierUp(t); }
   }
   function _tierPct(n) {
     var T = HANGAR_TIERS[n - 1], st = tierStats(ownedParts, campaignBestLevel), ks = Object.keys(T.req);
@@ -15915,7 +15933,7 @@
     if (gameMode === 'team') _pvp.tick(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
-    _acx.tick(dt); _pilot.tick(dt); _visor.tick(dt);
+    _acx.tick(dt); _pilot.tick(dt); _visor.tick(dt); _pain.tick(dt);
     _updateViewCams(dt);
     if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
     var rc = _renderCam();
@@ -15948,6 +15966,92 @@
   var camView = (function() { try { return localStorage.getItem('sa_cam2') || 'cockpit'; } catch (e) { return 'cockpit'; } }());
   var _cvFwd = new THREE.Vector3(), _cvUp = new THREE.Vector3(), _cvWant = new THREE.Vector3(), _cvLook = new THREE.Vector3();
   var _cvFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);  // model nose is +Z
+
+  // ── Being hurt ─────────────────────────────────────────────────────────────
+  // Hits drain the colour out of the world, down to black and white, from the edges in;
+  // the edges blur, the dark closes in with each heartbeat and sounds go dull. It clears
+  // over a few seconds without a hit. With a low hull some of it stays, and the heart keeps going.
+  // All of it is part of the picture's last drawing step, which runs every frame anyway: where
+  // it blurs it skips the edge smoothing instead of adding to it, so a hit causes no lag spike.
+  var _pain = (function() {
+    var U = null, shock = 0, grey = 0, blur = 0, beat = 0, beatT = 0, dub = false, lastHp = 0, lastMax = 0, live = false, thump = null, cut = 20000;
+    var calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function shader(F) {
+      var frag = F.fragmentShader, k = frag.lastIndexOf('void main()');
+      frag = frag.slice(0, k) + 'uniform float uGrey, uBlur, uBeat;\n' + frag.slice(k).replace('void main()', 'void sharp()') + [
+        'void main() {',
+        '  vec2 q = vUv - 0.5;',
+        '  float edge = smoothstep(0.12, 0.72, length(q * vec2(1.15, 1.0)) * 1.25);',            // 0 where you aim, 1 in the corners
+        '  float b = uBlur * edge;',
+        '  if (b > 0.04) {',
+        '    vec2 r = resolution * (b * 9.0) * (0.0011 / max(resolution.y, 0.0004));',              // same look on every screen size
+        '    vec3 c = texture2D(tDiffuse, vUv).rgb * 2.0;',
+        '    c += texture2D(tDiffuse, vUv + r * vec2( 1.0, 0.0)).rgb + texture2D(tDiffuse, vUv + r * vec2(-1.0, 0.0)).rgb;',
+        '    c += texture2D(tDiffuse, vUv + r * vec2( 0.0, 1.0)).rgb + texture2D(tDiffuse, vUv + r * vec2( 0.0,-1.0)).rgb;',
+        '    c += texture2D(tDiffuse, vUv + r * vec2( 0.5, 0.5)).rgb + texture2D(tDiffuse, vUv + r * vec2(-0.5, 0.5)).rgb;',
+        '    c += texture2D(tDiffuse, vUv + r * vec2( 0.5,-0.5)).rgb + texture2D(tDiffuse, vUv + r * vec2(-0.5,-0.5)).rgb;',
+        '    gl_FragColor = vec4(c * 0.1, 1.0);',
+        '  } else sharp();',
+        '  vec3 col = gl_FragColor.rgb;',
+        '  float l = dot(col, vec3(0.299, 0.587, 0.114));',
+        '  float g = clamp(uGrey * (0.75 + 0.9 * edge), 0.0, 1.0);',
+        '  col = mix(col, vec3(l + (l - 0.45) * 0.18 * g), g);',                                      // black and white with a bit more contrast
+        '  col *= 1.0 - edge * clamp(uGrey * 0.42 + uBeat * 0.3, 0.0, 0.8);',
+        '  gl_FragColor.rgb = max(col, 0.0);',
+        '}'].join('\n');
+      U = { uGrey: { value: 0 }, uBlur: { value: 0 }, uBeat: { value: 0 } };
+      // the picture swells very slightly on each beat
+      var vert = 'uniform float uBeat;\n' + F.vertexShader.replace('vUv = uv;', 'vUv = (uv - 0.5) * (1.0 - 0.012 * uBeat) + 0.5;');
+      return { uniforms: Object.assign({}, F.uniforms, U), vertexShader: vert, fragmentShader: frag };
+    }
+    // One "thump", made once: a deep note with enough mid in it for phone and tablet speakers
+    function heart(vol) {
+      if (ssIsMuted()) return;
+      try {
+        var ac = _getAC(); if (ac.state !== 'running') return;
+        if (!thump) {
+          var n = Math.floor(ac.sampleRate * 0.22), d; thump = ac.createBuffer(1, n, ac.sampleRate); d = thump.getChannelData(0);
+          for (var i = 0, p = 0; i < n; i++) { var t = i / ac.sampleRate, f = 48 + 62 * Math.exp(-t * 28); p += 6.2832 * f / ac.sampleRate; d[i] = (Math.sin(p) + 0.45 * Math.sin(p * 2) + 0.2 * Math.sin(p * 3)) * 0.6 * Math.min(1, t * 250) * Math.exp(-t * 19); }
+        }
+        var s = ac.createBufferSource(), g = ac.createGain(); s.buffer = thump; g.gain.value = vol;
+        s.connect(g); g.connect(ac.destination); s.start();               // past the filter: it's inside your head
+      } catch (e) {}
+    }
+    function show() {
+      if (!fxaaPass) return;
+      var u = fxaaPass.material.uniforms; if (!u.uGrey) return;
+      u.uGrey.value = grey; u.uBlur.value = blur; u.uBeat.value = calm ? 0 : beat * Math.min(1, grey * 1.4);
+      var c = Math.round(20000 * Math.pow(0.075, Math.max(0, grey - 0.25) / 0.75));             // 20 kHz (open) to 1.5 kHz
+      if (_muffle && Math.abs(c - cut) > cut * 0.04) { cut = c; _muffle.frequency.setTargetAtTime(c, _ac.currentTime, 0.08); }
+    }
+    function tick(dt) {
+      if (gameState === 'paused') return;                                  // hold the picture as it was
+      var on = gameState === 'playing' && !playerRespawning && !_killCam.camera() && !_l200.camera();
+      if (!on) { if (live || grey) { live = false; shock = grey = blur = beat = 0; show(); } return; }
+      if (!live || maxHp !== lastMax) { live = true; lastHp = hp; lastMax = maxHp; }
+      if (hp >= maxHp && lastHp < hp) shock = grey = blur = beat = 0;       // a restart, a new level or a dock: start clean
+      var loss = maxHp ? Math.max(0, lastHp - hp) / maxHp : 0, frac = maxHp ? Math.max(0, hp) / maxHp : 1; lastHp = hp;
+      var low = Math.max(0, Math.min(1, (0.35 - frac) / 0.3));
+      if (loss > 0.004) shock = Math.max(shock, 0.3);                       // a steady drain (a storm) builds up without the jolt
+      shock = loss > 0 ? Math.min(1, shock + loss * 3) : Math.max(0, shock - dt / (low > 0 ? 6 : 4));
+      var wantG = Math.max(shock, low > 0 ? 0.3 + 0.3 * low : 0), wantB = Math.max(shock, 0.25 * low);
+      grey += (wantG - grey) * Math.min(1, dt * (wantG > grey ? 9 : 2.5));
+      blur += (wantB - blur) * Math.min(1, dt * (wantB > blur ? 9 : 2.5));
+      if (grey < 0.004 && !wantG) grey = 0; if (blur < 0.004 && !wantB) blur = 0;
+      // lub-dub, faster the worse it is
+      beat = Math.max(0, beat - dt * 4.5);
+      if (grey > 0.22) {
+        beatT -= dt;
+        if (beatT <= 0) {
+          var v = Math.min(1, 0.35 + grey * 0.75);
+          if (!dub) { beat = 1; heart(v); if (shock > 0.3) { _buzz(18); _pad.rumble(0.16, 60); } dub = true; beatT = 0.17; }
+          else { beat = Math.max(beat, 0.6); heart(v * 0.65); dub = false; beatT = 0.72 - 0.34 * Math.max(shock, low); }
+        }
+      } else { beatT = 0; dub = false; }
+      show();
+    }
+    return { shader: shader, tick: tick, _s: function() { return { shock: shock, grey: grey, blur: blur, beat: beat, cut: cut }; } };
+  }());
 
   // ── Inside the helmet ──────────────────────────────────────────────────────
   // Your HUD is projected on a visor, so the visor behaves like one: every breath
@@ -22801,7 +22905,7 @@
     cam: function() { return camera; },
     chaseAt: function() { var e = _trS && _trS.targets[0]; return e ? e.position.toArray() : null; },
     sceneTraverse: function(fn) { scene.traverse(fn); },
-    tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: localStorage.getItem(_tierSeenKey()) }; },
+    tier: function() { return { tier: _myTier(), stats: tierStats(ownedParts, campaignBestLevel), seen: _tierSeen }; },
     camAt: function(x, y, z) { camera.position.set(x, y, z); flight.vel.set(0, 0, 0); },
     std: function() {
       var S = _acx.state;
@@ -22819,7 +22923,7 @@
     },
     // test-only: start a 5v5 on a given planet seed, inspect / pose the ship
     teamStart: function(seed) { _teamSeed = seed; startTeamBattle(); return _planet && _planet.map.name; },
-    visor: _visor, trig: function(on) { if (on) { _pullTrigger(0); _pullTrigger(1); } else _releaseTriggers(); }, rcam: function() { return _renderCam(); }, wx: _wx, matchT: function(t) { if (t !== undefined) teamMatchTimer = 120 - t; return 120 - teamMatchTimer; }, look: function(x, y, z) { camera.lookAt(x, y, z); flight.ang.set(0, 0, 0); },
+    visor: _visor, pain: _pain, trig: function(on) { if (on) { _pullTrigger(0); _pullTrigger(1); } else _releaseTriggers(); }, rcam: function() { return _renderCam(); }, wx: _wx, matchT: function(t) { if (t !== undefined) teamMatchTimer = 120 - t; return 120 - teamMatchTimer; }, look: function(x, y, z) { camera.lookAt(x, y, z); flight.ang.set(0, 0, 0); },
     planet: function() {
       if (!_planet) return null;
       var p = camera.position, m = _planet.map;
