@@ -16029,6 +16029,7 @@
       var on = gameState === 'playing' && !playerRespawning && !_killCam.camera() && !_l200.camera();
       if (!on) { if (live || grey) { live = false; shock = grey = blur = beat = 0; show(); } return; }
       if (!live || maxHp !== lastMax) { live = true; lastHp = hp; lastMax = maxHp; }
+      if (hp >= maxHp && lastHp < hp) shock = grey = blur = beat = 0;       // a restart, a new level or a dock: start clean
       var loss = maxHp ? Math.max(0, lastHp - hp) / maxHp : 0, frac = maxHp ? Math.max(0, hp) / maxHp : 1; lastHp = hp;
       var low = Math.max(0, Math.min(1, (0.35 - frac) / 0.3));
       if (loss > 0.004) shock = Math.max(shock, 0.3);                       // a steady drain (a storm) builds up without the jolt
