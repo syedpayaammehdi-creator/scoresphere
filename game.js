@@ -2776,7 +2776,7 @@
   // a session token, never the password.
   var SESSION_KEY  = 'stellar_session_v2';
   var LEGACY_ACCOUNTS_KEY = 'stellar_accounts_v1';  // pre-server local-only accounts, only read for a hint
-  var _currentUser = null;   // lowercase username, also the local save key
+  var _currentUser = null;   // account id: the lowercase name it was created with (a rename doesn't change it), also the local save key
   var _displayName = null;
   var _loggedIn    = false;
   var _guest       = false;  // offline guest: local saves, AI-only 5v5, no online features
@@ -22499,7 +22499,7 @@
 
     _net.on('auth_ok', function(m) {
       var wasLoggedIn = _loggedIn;
-      _currentUser = m.user.toLowerCase();
+      _currentUser = m.id || m.user.toLowerCase();
       _displayName = m.user;
       _loggedIn = true;
       if (m.token) _saveSession({ user: _currentUser, display: m.user, token: m.token });
@@ -22509,6 +22509,37 @@
       }
       _pending = null;
       setBusy(false);
+    });
+
+    // ── Change username ──
+    var rn = { box: document.getElementById('rename-panel'), input: document.getElementById('rename-input'), err: document.getElementById('rename-err'), save: document.getElementById('rename-save') }, rnT = null;
+    function rnBusy(b) { clearTimeout(rnT); rn.save.disabled = b; rn.save.textContent = b ? 'SAVING…' : 'SAVE'; if (b) rnT = setTimeout(function() { rnBusy(false); rn.err.textContent = 'No answer from the server. Try again.'; }, 15000); }
+    function rnClose() { rn.box.classList.remove('show'); rnBusy(false); }
+    document.getElementById('rename-btn').addEventListener('click', function() {
+      if (_guest) { document.getElementById('menu-desc').textContent = 'Guests don\'t have a username. Exit guest and create an account to pick one.'; return; }
+      rn.err.textContent = ''; rn.input.value = _getDisplayName(); rnBusy(false); rn.box.classList.add('show');
+      setTimeout(function() { rn.input.focus(); rn.input.select(); }, 30);
+    });
+    function rnSave() {
+      var n = rn.input.value.trim();
+      if (rn.save.disabled) return;
+      if (!/^[A-Za-z0-9_]{3,16}$/.test(n)) { rn.err.textContent = 'Use 3-16 letters, numbers or _.'; return; }
+      if (n === _displayName) { rnClose(); return; }
+      if (!_net.isReady()) { rn.err.textContent = 'Not connected to the server. Try again in a moment.'; _net.connect(); return; }
+      rn.err.textContent = ''; rnBusy(true);
+      _net.send({ type: 'rename', name: n });
+    }
+    rn.save.addEventListener('click', rnSave);
+    // A match can start while it's open (ranked queue, a friend's invite): don't cover the game
+    new MutationObserver(function() { if (homeEl.style.display === 'none') rnClose(); }).observe(homeEl, { attributes: true, attributeFilter: ['style'] });
+    document.getElementById('rename-cancel').addEventListener('click', rnClose);
+    rn.input.addEventListener('keydown', function(e) { e.stopPropagation(); if (e.key === 'Enter') rnSave(); else if (e.key === 'Escape') rnClose(); });
+    _net.on('rename_err', function(m) { rnBusy(false); rn.err.textContent = m.msg || 'Could not change it.'; });
+    _net.on('renamed', function(m) {
+      _displayName = m.user;
+      var s = _loadSession(); if (s) { s.display = m.user; _saveSession(s); }
+      document.getElementById('home-user-name').textContent = m.user;
+      if (rn.box.classList.contains('show')) { rnClose(); document.getElementById('menu-desc').textContent = 'You\'re now ' + m.user + '. Sign in with that name from now on; your password is the same.'; }
     });
 
     _net.on('auth_err', function(m) {
@@ -22550,6 +22581,7 @@
     }, true);
 
     function signOutLocal() {
+      rnClose();
       if (_guest) {
         _guest = false; document.body.classList.remove('guest');
         document.getElementById('signout-btn').textContent = 'Sign out';

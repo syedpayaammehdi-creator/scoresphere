@@ -22,6 +22,7 @@ function createSocial(deps) {
   const lastDm = new Map();                  // user -> time of last DM sent
   const invites = new Map();                 // invitee -> { from, at }
   const parties = new Map();                 // user -> { with, at }  (accepted invites, until both have joined)
+  const resolve = deps.resolve || function (n) { return String(n || '').trim().toLowerCase(); };   // typed name -> account key
   const changed = deps.onChange || function () {};
   const dmChanged = deps.onDmChange || function () {};
 
@@ -53,7 +54,7 @@ function createSocial(deps) {
 
   // ── Requests ───────────────────────────────────────────────────────────────
   function request(u, name) {
-    const to = String(name || '').trim().toLowerCase();
+    const to = resolve(name);
     if (!to || !deps.exists(to)) return err(u, 'No pilot called "' + String(name || '').slice(0, 16) + '".');
     if (to === u) return err(u, "You can't add yourself.");
     if (blockedEither(u, to)) return err(u, "You can't add that pilot.");
@@ -93,7 +94,7 @@ function createSocial(deps) {
 
   // ── Blocking ───────────────────────────────────────────────────────────────
   function block(u, name) {
-    const b = String(name || '').trim().toLowerCase();
+    const b = resolve(name);
     if (!b || b === u || !deps.exists(b)) return err(u, 'No pilot called "' + String(name || '').slice(0, 16) + '".');
     const ru = rec(u), rb = rec(b);
     if (ru.blocked.indexOf(b) >= 0) return true;
@@ -169,7 +170,10 @@ function createSocial(deps) {
   }
   function seated(u) { parties.delete(u); }
 
-  return { list, push, request, accept, decline, cancel, remove, block, unblock, blockedBy,
+  // Does u have o anywhere on their lists (so o's name is on u's screen)?
+  function knows(u, o) { const r = rec(u); return ['friends', 'incoming', 'outgoing', 'blocked'].some(function (k) { return r[k].indexOf(o) >= 0; }); }
+
+  return { knows, list, push, request, accept, decline, cancel, remove, block, unblock, blockedBy,
            dm, history, invite, answerInvite, partnerOf, seated, isFriend,
            friendsOf: function (u) { return rec(u).friends.slice(); } };
 }
