@@ -1491,6 +1491,20 @@
     /* ── Friends ── */
     #friends-badge { display: inline-block; min-width: 18px; padding: 1px 6px; margin-left: 6px; border-radius: 9px; background: var(--accent);
       color: #111; font: 700 12px/16px var(--cond, 'Barlow Condensed'); text-align: center; vertical-align: 2px; }
+    .pc-name { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    #rename-btn { font: 600 12px/1 var(--cond); letter-spacing: .08em; color: var(--ink-2); background: none; border: 1px solid var(--line-2); padding: 5px 8px; cursor: pointer; }
+    #rename-btn:hover { color: var(--accent); border-color: var(--accent); }
+    body.guest #rename-btn { opacity: .5; }
+    body.touch #rename-btn { padding: 9px 12px; }
+    #rename-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 100003; display: none; flex-direction: column; gap: 10px; width: 360px; max-width: calc(100vw - 32px); box-sizing: border-box;
+      padding: 20px; background: #0c0f14; border: 1px solid var(--line-2); border-top: 2px solid var(--accent); color: var(--ink); font-family: var(--body); }
+    #rename-panel.show { display: flex; }
+    .rn-head { font: 700 20px/1 var(--cond); letter-spacing: .04em; }
+    #rename-input { background: rgba(255,255,255,0.05); border: 1px solid var(--line-2); color: var(--ink); font: 500 18px var(--body); padding: 10px 12px; outline: none; user-select: text; }
+    #rename-input:focus { border-color: var(--accent); }
+    .rn-note { font-size: 13px; line-height: 1.4; color: var(--ink-2); } #rename-err { min-height: 17px; font-size: 13px; color: #ff8b8e; }
+    .rn-btns { display: flex; gap: 8px; } .rn-btns .btn { flex: 1; width: auto; min-width: 0; margin: 0; padding: 10px; font-size: 16px; }
+    @media (max-height: 480px) { #rename-panel { top: 8px; transform: translateX(-50%); padding: 12px 16px; gap: 7px; } }
     #friends-panel { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 75; display: none; flex-direction: column;
       width: min(560px, 94vw); height: min(560px, 88vh); background: rgba(10,13,17,0.97); border: 1px solid var(--line-2);
       border-top: 3px solid var(--accent); padding: 16px 18px; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); box-shadow: 0 18px 50px rgba(0,0,0,.6); }
@@ -1876,7 +1890,7 @@
       <div class="wordmark"><svg class="emblem" viewBox="0 0 64 72" aria-hidden="true"><path d="M32 3 60 13v22c0 17-12 28-28 34C16 63 4 52 4 35V13Z" fill="none" stroke="currentColor" stroke-width="3"/><path d="M14 30 32 44 50 30" fill="none" stroke="var(--accent)" stroke-width="5" stroke-linejoin="miter"/><path d="M14 20 32 33 50 20" fill="none" stroke="currentColor" stroke-width="3" opacity=".55"/></svg><div class="wm-text"><span class="wm-a">AEGIS</span><span class="wm-b">OPS</span><span class="wm-c">3169</span></div></div>
       <div class="home-right">
       <div id="pilot-card">
-        <div class="pc-row"><span class="pc-label">Pilot</span><span id="home-user-name">—</span></div>
+        <div class="pc-row"><span class="pc-label">Pilot</span><span class="pc-name"><span id="home-user-name">—</span><button id="rename-btn" class="foot-btn" title="Change username" aria-label="Change username">EDIT</button></span></div>
         <div id="home-rank"></div>
         <div class="pc-row"><span class="pc-label">Hangar</span><span id="home-tier" class="home-tier">TIER I · SCRAP</span></div>
         <div class="pc-stats">
@@ -2376,6 +2390,13 @@
     <button id="fin-skip">SKIP ›</button>
   </div>
   <div id="fin-fade"></div>
+  <div id="rename-panel" role="dialog" aria-label="Change username">
+    <div class="rn-head">Change username</div>
+    <input id="rename-input" type="text" maxlength="16" autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="New username" />
+    <div class="rn-note">3-16 letters, numbers or _. You can change it once a day. You keep your friends, rank and progress, and sign in with the new name.</div>
+    <div id="rename-err" role="alert"></div>
+    <div class="rn-btns"><button id="rename-cancel" class="btn">CANCEL</button><button id="rename-save" class="btn btn-yellow">SAVE</button></div>
+  </div>
   <div id="friends-panel" role="dialog" aria-label="Friends">
     <div class="fr-head"><span>Friends</span><button id="fr-close" class="foot-btn">Close</button></div>
     <div id="fr-main">

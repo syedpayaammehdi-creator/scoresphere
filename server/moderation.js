@@ -147,6 +147,7 @@ function maskProfanity(text) {
 function createModerator(opts) {
   opts = opts || {};
   const now = opts.now || Date.now;
+  const keyOf = function (name) { return (opts.resolve && opts.resolve(name)) || String(name).toLowerCase(); };   // shown name -> account
   // Persisted state. Keys are lowercase usernames.
   const state = { players: {}, grudges: {} };
   // Transient (per-process) state
@@ -231,7 +232,7 @@ function createModerator(opts) {
       return { allow: false, notice: 'Slow down — repeated or rapid-fire messages are blocked.', penalty: pen };
     }
 
-    const others = (knownUsers || []).filter(function (n) { return n.toLowerCase() !== u; });
+    const others = (knownUsers || []).filter(function (n) { return keyOf(n) !== u; });
     const c = classify(text, others);
     let penalty = null, allow = true, notice = null;
 
@@ -253,7 +254,7 @@ function createModerator(opts) {
 
     // Hostility aimed at named players feeds the grudge tracker
     if ((c.level === 'toxic' || c.level === 'severe') && c.targets.length) {
-      c.targets.forEach(function (target) {
+      c.targets.map(keyOf).forEach(function (target) {
         const g = grudge(u, target);
         let w = c.level === 'severe' ? 2 : 1;
         // Following someone: an existing grudge, the target leaves and comes back,

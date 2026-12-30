@@ -10,6 +10,7 @@ const { teamScores, noteSquad } = require('./server/ranked/score.js');
 const { createSync, SNAP_HZ } = require('./server/netsync.js');
 const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
+const { createNames } = require('./server/names.js');
 const { createStore } = require('./server/store.js');
 const { createExplore, SNAP_HZ: EX_HZ, LEGIONS: EX_LEGIONS } = require('./server/explore.js');
 const { powerOf, load: loadParts } = require('./server/power.js');
@@ -70,9 +71,11 @@ if (!adminToken) {
 }
 
 // ── Accounts ──────────────────────────────────────────────────────────────────
-// key (lowercase username) -> { user, salt, hash, created, sessions: [sha256(token)] }
+// key (lowercase of the name it was created with, never changes)
+//   -> { user: shown name, salt, hash, created, sessions: [sha256(token)], renamed: time }
 const accounts = {};             // filled in main()
 let saveAccounts = function () {};
+const names = createNames(accounts);
 
 function scrypt(pass, salt) {
   return new Promise(function (resolve, reject) {
@@ -98,7 +101,7 @@ function limited(ip, kind, max, windowMs) {
 function noteAttempt(ip, kind) { const k = kind + ':' + ip; (attempts.get(k) || attempts.set(k, []).get(k)).push(Date.now()); }
 
 // ── Moderation ────────────────────────────────────────────────────────────────
-const mod = createModerator();
+const mod = createModerator({ resolve: names.resolve });
 const saveCheck = loadParts() ? createSaveCheck({ parts: loadParts() }) : null;
 let saveModPlayers = function () {}, saveModGrudges = function () {};
 function saveMod() { saveModPlayers(); saveModGrudges(); }
@@ -197,6 +200,7 @@ const social = createSocial({
   send: function (u, msg) { socketsOf(u).forEach(function (s) { send(s, msg); }); },
   // Own keys only: names like "__proto__" would otherwise count as accounts
   exists: function (u) { return Object.prototype.hasOwnProperty.call(accounts, u); },
+  resolve: names.resolve,
   display: function (u) { return accounts[u] ? accounts[u].user : u; },
   status: userStatus,
   checkText: function (u, text) {
@@ -427,15 +431,15 @@ function joinRoom(socket, name) {
 }
 
 // ── Auth ──────────────────────────────────────────────────────
-function authOk(socket, acc, token) {
-  const key = acc.user.toLowerCase();
+function authOk(socket, key, token) {
+  const acc = accounts[key];
   if (socket._user && socket._user !== key) socketsOf(socket._user).delete(socket);
   socket._user = key;
   socket._display = acc.user;
   if (!userSockets.has(key)) userSockets.set(key, new Set());
   userSockets.get(key).add(socket);
   const st = mod.status(key);
-  send(socket, { type: 'auth_ok', user: acc.user, token: token || undefined, mutedUntil: st.mutedUntil || 0,
+  send(socket, { type: 'auth_ok', user: acc.user, id: key, token: token || undefined, mutedUntil: st.mutedUntil || 0,
                   rank: ranked.standing(key), legion: acc.legion == null ? null : acc.legion });
   if (userSockets.get(key).size === 1) presenceChanged(key);
 }
@@ -449,20 +453,22 @@ function loginBlocked(socket, key) {
 
 async function handleAuth(socket, msg) {
   const ip = socket._ip;
-  const uname = String(msg.user || '').trim(), key = uname.toLowerCase();
+  const uname = String(msg.user || '').trim();
   if (msg.type === 'signup') {
+    const key = uname.toLowerCase();
     if (limited(ip, 'signup', 5, 3600000)) return authErr(socket, 'Too many new accounts from this network. Try again later.');
     if (!/^[A-Za-z0-9_]{3,16}$/.test(uname)) return authErr(socket, 'Username: 3-16 letters, numbers or _.');
     const pass = String(msg.pass || '');
     if (pass.length < 6 || pass.length > 72) return authErr(socket, 'Password must be 6-72 characters.');
-    if (accounts[key]) return authErr(socket, 'That username is taken.');
+    if (names.taken(key)) return authErr(socket, 'That username is taken.');
     noteAttempt(ip, 'signup');
     const salt = crypto.randomBytes(16).toString('hex');
     const hash = (await scrypt(pass, salt)).toString('hex');
-    if (accounts[key]) return authErr(socket, 'That username is taken.');
+    if (names.taken(key)) return authErr(socket, 'That username is taken.');
     accounts[key] = { user: uname, salt: salt, hash: hash, created: Date.now(), sessions: [] };
-    return authOk(socket, accounts[key], newSession(accounts[key]));
+    return authOk(socket, key, newSession(accounts[key]));
   }
+  const key = names.resolve(uname);          // the name now, or the one it was created with
   if (msg.type === 'login') {
     if (limited(ip, 'login', 10, 600000)) return authErr(socket, 'Too many failed logins. Wait a few minutes.');
     const acc = accounts[key];
@@ -473,14 +479,14 @@ async function handleAuth(socket, msg) {
       return authErr(socket, 'Wrong username or password.');
     }
     if (loginBlocked(socket, key)) return;
-    return authOk(socket, acc, newSession(acc));
+    return authOk(socket, key, newSession(acc));
   }
   if (msg.type === 'login_token') {
     const acc = accounts[key];
     if (!acc || !msg.token || (acc.sessions || []).indexOf(sha256(String(msg.token))) === -1)
       return authErr(socket, 'Session expired, please sign in again.', { expired: true });
     if (loginBlocked(socket, key)) return;
-    return authOk(socket, acc, null);
+    return authOk(socket, key, null);
   }
   if (msg.type === 'logout') {
     const acc = socket._user && accounts[socket._user];
@@ -492,9 +498,29 @@ async function handleAuth(socket, msg) {
   }
 }
 
+// Shown name changed: every open window of this pilot, and everyone who has them on a list
+function rename(socket, wanted) {
+  const u = socket._user, old = accounts[u] && accounts[u].user;
+  const err = function (text) { send(socket, { type: 'rename_err', msg: text }); };
+  // A line-up already shows the old name to nine other people
+  let busy = !!ranked.inMatch(u) || !!ranked.queueStatus(u);
+  socketsOf(u).forEach(function (s) { if (s._room) busy = true; });
+  if (busy) return err('Finish your match or leave the queue first.');
+  const r = names.rename(u, wanted);
+  if (r.error) return err(r.error);
+  saveAccounts();
+  logLine({ kind: 'rename', user: u, from: old, to: r.name });
+  socketsOf(u).forEach(function (s) {
+    s._display = r.name;
+    if (s._chatName) { s._chatName = r.name; recentChatters.set(r.name, Date.now()); }
+    send(s, { type: 'renamed', user: r.name });
+  });
+  userSockets.forEach(function (set, v) { if (set.size && v !== u && social.knows(v, u)) social.push(v); });
+}
+
 // ── Message handler ───────────────────────────────────────────
 const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:1, ping:1, pong:1,
-                      signup:1, login:1, login_token:1, logout:1,
+                      signup:1, login:1, login_token:1, logout:1, rename:1,
                       ranked_queue_join:1, ranked_queue_leave:1, ranked_report:1, ranked_standing:1, ranked_forfeit:1,
                       pvp_state:1, pvp_hit:1, pvp_died:1, save_get:1, save_put:1,
                       friends_list:1, friend_add:1, friend_accept:1, friend_decline:1, friend_cancel:1, friend_remove:1,
@@ -599,6 +625,7 @@ function handle(socket, raw) {
     case 'ex_died':   explore.died('x' + socket._sid); break;
     case 'pz_solve':  explore.solve('x' + socket._sid, msg.id); break;
 
+    case 'rename':         rename(socket, msg.name); break;
     case 'friends_list':   send(socket, social.list(socket._user)); break;
     case 'friend_add':     social.request(socket._user, msg.name); break;
     case 'friend_accept':  social.accept(socket._user, String(msg.user || '')); break;
@@ -747,11 +774,11 @@ async function adminApi(req, res, url) {
     noteAttempt(ip, 'admin'); res.writeHead(404); res.end('404'); return;
   }
   const json = function (code, obj) { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(obj, null, 2)); };
-  const u = String(q.get('u') || '').toLowerCase();
+  const u = names.resolve(q.get('u')) || String(q.get('u') || '').toLowerCase();
   const route = req.method + ' ' + url.slice('/__admin/'.length);
   if (route === 'GET players') return json(200, mod.summary());
   if (route === 'GET player') return json(accounts[u] || mod.detail(u) ? 200 : 404,
-    { user: u, exists: !!accounts[u], status: mod.status(u), record: mod.detail(u) });
+    { user: u, name: accounts[u] ? accounts[u].user : null, exists: !!accounts[u], status: mod.status(u), record: mod.detail(u) });
   if (route === 'GET log') {
     const n = Math.max(1, Math.min(500, parseInt(q.get('n') || '30', 10)));
     return json(200, await store.readLog(n));
@@ -827,6 +854,7 @@ server.on('upgrade',(req,socket)=>{
 // Load every collection before accepting players, then track it for saving
 async function main() {
   Object.assign(accounts, await store.loadMap('accounts'));
+  names.load();
   Object.assign(ranks, await store.loadMap('ranks'));
   Object.assign(saves, await store.loadMap('saves'));
   Object.assign(socialData, await store.loadMap('social'));
