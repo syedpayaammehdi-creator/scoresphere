@@ -829,6 +829,11 @@
     #ac-radio.tx-log b { color:#ffc04a; }
     #ac-radio.tx-title { border-left-color:#ffc04a; background:rgba(26,18,4,.66); color:#ffc04a; letter-spacing:3px; }
     #ac-radio.tx-title b { color:#ffc04a; opacity:.7; }
+    /* you */
+    #ac-radio.tx-you { border-left-color:#4aa8ff; background:rgba(4,14,32,.66); color:#d9ecff; }
+    #ac-radio.tx-you b, #l2-sub.you b, #fin-sub.you b { color:#5ab4ff; }
+    #l2-sub.you, #fin-sub.you { color:#d9ecff; }
+    #l2-sub.enemy b, #fin-sub.enemy b { color:#ff6a5a; } #l2-sub.enemy, #fin-sub.enemy { color:#ffd9d4; }
     #ac-radio.tx-enemy { border-left-color:#ff4a3a; background:rgba(30,4,4,.66); color:#ffd9d4; font-style:italic; }
     #ac-radio.tx-enemy b { color:#ff6a5a; font-style:normal; }
     body.touch #ac-radio { bottom: calc(8px + env(safe-area-inset-bottom, 0px)); max-width: 40vw; font-size: 12px; }
@@ -1163,6 +1168,38 @@
       background:rgba(0,0,0,0.55); border:1px solid rgba(255,255,255,0.13); border-radius:6px;
       padding:7px 22px 9px; display:none; flex-direction:column; align-items:center; gap:4px;
       z-index:50; pointer-events:none; }
+    /* Inside the helmet: breath on the visor, its rim, a streak of light on the glass */
+    /* (the rim and streak sit under the HUD so nothing you read gets darker) */
+    #visor-back { z-index:18; } #visor { z-index:21; }
+    #visor, #visor-back { display:none; position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+    #visor div, #visor-back div { position:absolute; inset:0; background-size:100% 100%; will-change:opacity,transform; }
+    #visor-puff { transform-origin:50% 100%; opacity:0; } #visor-edge { opacity:0; }
+    #visor-rim { box-shadow:inset 0 0 80px 20px rgba(0,0,0,0.5), 0 0 0 200px rgba(2,4,7,0.6); border-radius:34% / 32%; border:1px solid rgba(160,205,230,0.13); }
+    #visor-back #visor-glare { inset:-10% auto -10% 62%; width:16%; background:linear-gradient(90deg, rgba(190,225,245,0), rgba(190,225,245,0.055) 45%, rgba(190,225,245,0.015) 60%, rgba(190,225,245,0)); }
+    body.hud-off #visor, body.hud-off #visor-back, body.killcam #visor, body.killcam #visor-back { display:none !important; }
+    body.hud-glitch #jet-hud { animation:hudglitch 0.11s steps(2) infinite; filter:drop-shadow(3px 0 0 rgba(255,40,60,0.75)) drop-shadow(-3px 0 0 rgba(40,190,255,0.75)); }
+    @keyframes hudglitch { 0% { transform:translate(0,0); opacity:1; } 35% { transform:translate(-5px,2px); opacity:0.55; } 70% { transform:translate(4px,-2px); opacity:0.9; } 100% { transform:translate(0,1px); opacity:0.7; } }
+    @media (prefers-reduced-motion: reduce) { body.hud-glitch #jet-hud { animation:none; } }
+    /* The prologue's objective */
+    #pro-obj { display:none; position:fixed; top:58px; left:50%; transform:translateX(-50%); z-index:50; pointer-events:none; text-align:center; font-family:'Barlow Condensed', sans-serif; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    #pro-title { font-size:12px; letter-spacing:3px; color:var(--accent); } #pro-text { font-size:21px; font-weight:700; letter-spacing:2px; color:#fff; }
+    #pro-skip-touch { display:none; pointer-events:auto; position:absolute; right:calc(100% + 14px); top:2px; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.3); color:#dde3e8; font:600 13px 'Barlow Condensed', sans-serif; letter-spacing:2px; padding:7px 14px; }
+    body.touch #pro-skip-touch { display:inline-block; }
+    @media (max-height:560px) { #pro-obj { top:6px; } #pro-text { font-size:16px; } #pro-title { font-size:10px; letter-spacing:2px; } }
+    /* 5v5 weather: the storm, whether you're in it, and the way to cover */
+    #wx-veil { position:fixed; inset:0; z-index:5; pointer-events:none; opacity:0; }
+    #wx { display:none; position:absolute; top:148px; left:50%; transform:translateX(-50%); z-index:50; pointer-events:none; text-align:center; min-width:190px;
+      padding:6px 16px 7px; background:rgba(4,8,14,0.72); border:1px solid rgba(255,255,255,0.18); font-family:'Barlow Condensed', sans-serif; }
+    #wx-name { font-size:15px; font-weight:700; letter-spacing:2px; line-height:1.1; white-space:nowrap; }
+    #wx-state { font-size:20px; font-weight:700; letter-spacing:3px; line-height:1.15; color:#fff; white-space:nowrap; }
+    #wx.bad { border-color:#ff5a4a; background:rgba(60,8,6,0.78); } #wx.bad #wx-state { color:#ff8a7c; }
+    #wx.safe #wx-state { color:#5dff9c; } #wx.safe { border-color:rgba(93,255,156,0.55); }
+    #wx-bar { display:block; height:3px; margin-top:5px; transform-origin:0 0; }
+    @media (max-height:560px) { #wx { top:46px; left:calc(50% + 62px); transform:none; min-width:0; padding:3px 9px 4px; } #wx-name { font-size:11px; letter-spacing:1px; } #wx-state { font-size:14px; letter-spacing:1px; } #wx-bar { margin-top:2px; } }
+    @media (max-width:560px) { #wx { top:148px; left:50%; transform:translateX(-50%); } }
+    #wx-cover { display:none; position:fixed; left:0; top:0; z-index:49; pointer-events:none; text-align:center; font:700 14px 'Barlow Condensed', sans-serif; letter-spacing:1px; color:#5dff9c; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    #wx-cover i { display:block; width:20px; height:20px; margin:0 auto 3px; border:3px solid #5dff9c; border-bottom:0; border-radius:12px 12px 0 0; box-shadow:0 0 10px rgba(93,255,156,0.6); }
+    body.wx-jolt #hud { animation:wxjolt 0.18s steps(2) infinite; } @keyframes wxjolt { 0% { opacity:1; } 50% { opacity:0.45; } 100% { opacity:0.9; } }
     #team-timer-label { font:8px/1 'Barlow Condensed', sans-serif; letter-spacing:3px; color:#ffffff44; }
     #team-timer-val { font:24px/1 'Barlow Condensed', sans-serif; color:#00eeff; text-shadow:0 0 12px #00eeff; letter-spacing:2px; }
     #team-score-row { display:flex; gap:10px; align-items:center; margin-top:2px; }
@@ -2026,6 +2063,7 @@
     <label class="sens-row hint-touch-block" for="tcsize-pause"><span>CONTROL SIZE</span>
       <input type="range" class="tcsize-slider sens-slider" id="tcsize-pause" min="0.6" max="1.3" step="0.05" value="1"><b class="sens-val">100%</b></label>
     <button class="btn btn-yellow" id="leave-campaign-btn" style="display:none">LEAVE CAMPAIGN</button>
+    <button class="btn btn-yellow" id="pro-skip-btn" style="display:none">SKIP THIS MISSION</button>
     <div id="pause-warn" style="display:none"></div>
     <button class="btn btn-red" id="quit-btn">QUIT TO MENU</button>
   </div>
@@ -2061,6 +2099,7 @@
     <div id="cp-rules">ROGUELIKE · YOUR SECTOR SAVES WHEN YOU DOCK OR CLEAR IT · DIE OR QUIT AND EVERYTHING SINCE YOUR LAST DOCK IS LOST · CLEARED SECTORS STAY UNTIL YOU BEAT THE GAME</div>
     <button class="btn-green btn" id="cp-continue-btn" style="display:none">CONTINUE</button>
     <button class="btn"           id="cp-new-btn">BEGIN THE JOURNEY</button>
+    <button class="btn"           id="cp-prologue-btn">PLAY THE PROLOGUE</button>
     <button class="btn btn-red"   id="cp-back-btn">← BACK</button>
   </div>
 
@@ -2296,6 +2335,7 @@
       TRIAL: <span id="trial-ship-name">SCOUT FIGHTER</span>
       <button id="trial-exit-btn">✕ EXIT TRIAL</button>
     </div>
+    <div id="wx"><div id="wx-name"></div><div id="wx-state"></div><i id="wx-bar"></i></div>
     <div id="team-match-hud">
       <div id="team-timer-label">MATCH TIME</div>
       <div id="team-timer-val">2:00</div>
@@ -2331,7 +2371,7 @@
   <div id="fin-overlay">
     <div class="fin-bar top"></div><div class="fin-bar bottom"></div>
     <div id="intro-card"></div>
-    <div id="intro-toll">CONFIRMED DEAD<b id="intro-toll-n">0</b></div>
+    <div id="intro-toll"><span id="intro-toll-l">CONFIRMED DEAD</span><b id="intro-toll-n">0</b></div>
     <div id="fin-sub"></div>
     <button id="fin-skip">SKIP ›</button>
   </div>
@@ -2364,6 +2404,10 @@
     <div id="ex-race"></div>
     <div id="ex-race-cd"></div>
   </div>
+  <div id="visor" aria-hidden="true"><div id="visor-edge"></div><div id="visor-puff"></div></div>
+  <div id="visor-back" aria-hidden="true"><div id="visor-glare"></div><div id="visor-rim"></div></div>
+  <div id="pro-obj"><div id="pro-title"></div><div id="pro-text"></div><button id="pro-skip-touch">SKIP ›</button></div>
+  <div id="wx-veil"></div><div id="wx-cover"><i></i><span id="wx-dist"></span></div>
   <div id="choice"><div class="ch-who"><b id="ch-name"></b> <span id="ch-say"></span></div>
     <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End<small>He dies. <span id="ch-pay"></span></small></button>
     <button id="ch-free" type="button"><kbd>2</kbd>Free<small id="ch-deal"></small></button></div><i id="ch-bar"></i></div>
@@ -2436,6 +2480,7 @@
   <script src="lib/ShaderPass.js"></script>
   <script src="config.js"></script>
   <script src="js/terrain.js"></script>
+  <script src="js/weather.js"></script>
   <script src="js/arcade.js"></script>
   <script src="game.js"></script>
 </body>
