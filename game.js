@@ -2049,31 +2049,46 @@
       _masterGain = _ac.createGain();
       _masterGain.gain.value = ssIsMuted()?0:0.7;
       _masterGain.connect(_ac.destination);
-      // Pre-load all samples
+      // Pre-load all samples. WAV, not Ogg: many iPads and iPhones can't decode Ogg
       var files = {
-        laser:      'sounds/laserSmall_000.ogg',
-        laserHeavy: 'sounds/laserLarge_000.ogg',
-        laserRetro: 'sounds/laserRetro_000.ogg',
-        explosion:  'sounds/explosionCrunch_000.ogg',
-        explosionBig: 'sounds/explosionCrunch_004.ogg',
-        hit:        'sounds/impactMetal_000.ogg',
-        shield:     'sounds/forceField_000.ogg',
-        confirm:    'sounds/confirmation_001.ogg',
-        error:      'sounds/error_003.ogg',
+        laser:      'sounds/laserSmall_000.wav',
+        laserHeavy: 'sounds/laserLarge_000.wav',
+        laserRetro: 'sounds/laserRetro_000.wav',
+        explosion:  'sounds/explosionCrunch_000.wav',
+        explosionBig: 'sounds/explosionCrunch_004.wav',
+        hit:        'sounds/impactMetal_000.wav',
+        shield:     'sounds/forceField_000.wav',
+        confirm:    'sounds/confirmation_001.wav',
+        error:      'sounds/error_003.wav',
       };
       Object.keys(files).forEach(function(key) {
         // The download build runs from a folder, where browsers block fetch(): its sounds come embedded (sfx-data.js)
         var inl = window.SA_SFX && window.SA_SFX[files[key]];
         (inl ? Promise.resolve(Uint8Array.from(atob(inl), function(c) { return c.charCodeAt(0); }).buffer)
              : fetch(files[key]).then(function(r) { return r.arrayBuffer(); }))
-          .then(function(buf) { return _ac.decodeAudioData(buf); })
+          .then(function(buf) { return new Promise(function(ok, no) { var p = _ac.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); }); })
           .then(function(decoded) { _sfxBufs[key] = decoded; })
-          .catch(function() {});
+          .catch(function(e) { console.warn('sound ' + key + ' did not load', e); });
       });
     }
-    if (_ac.state === 'suspended') _ac.resume();
+    // 'suspended' before the first tap; iPads also say 'interrupted' after a call, Siri or an app switch
+    if (_ac.state !== 'running' && _ac.state !== 'closed') { var rs = _ac.resume(); if (rs && rs.catch) rs.catch(function() {}); }
     return _ac;
   }
+  // iPads and iPhones only start (or restart) effects from inside a tap, and firing happens
+  // on the next frame, not in the tap. So every finished tap checks that they're running.
+  function _wakeSfx() {
+    try {
+      // Silent Mode mutes effects but not music unless the page says it's playing media
+      if (navigator.audioSession) { var want = ssIsMuted() ? 'auto' : 'playback'; if (navigator.audioSession.type !== want) navigator.audioSession.type = want; }
+    } catch (e) {}
+    if (_ac && _ac.state === 'running') return;
+    try {
+      var ac = _getAC(), n = ac.createBufferSource();             // a silent blip in the tap unlocks older iOS versions
+      n.buffer = ac.createBuffer(1, 1, 22050); n.connect(ac.destination); n.start(0);
+    } catch (e) {}
+  }
+  ['touchend', 'pointerup', 'mousedown', 'keydown'].forEach(function(ev) { window.addEventListener(ev, _wakeSfx, true); });
 
   function _play(key, vol) {
     var ac = _getAC();

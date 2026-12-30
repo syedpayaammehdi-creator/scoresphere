@@ -265,6 +265,10 @@
     } catch (e) { ac = null; }
     return ac;
   }
+  // iPads only (re)start sound from inside a tap, and pause it after a call or app switch
+  ['touchend', 'pointerup', 'mousedown', 'keydown'].forEach(function (ev) {
+    window.addEventListener(ev, function () { if (A.active && !muted() && actx() && ac.state !== 'running') { var r = ac.resume(); if (r && r.catch) r.catch(function () {}); } }, true);
+  });
   function snd(type, f0, f1, dur, vol) {
     if (muted() || !actx()) return;
     var t = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
@@ -1335,7 +1339,7 @@
     root.style.display = 'block';
     if (touch.el) touch.el.style.display = 'block';
     A.active = true; last = performance.now();
-    if (ac && ac.state === 'suspended') ac.resume();
+    if (ac && ac.state !== 'running') ac.resume();
     cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   };
   A.stop = function () {
