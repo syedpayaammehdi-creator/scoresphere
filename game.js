@@ -2502,6 +2502,13 @@
   });
   _refreshMuteBtn();
 
+  // Subtitle colours: you in blue, the enemy in red, everyone else as they were
+  function _side(who) {
+    who = String(who || '');
+    if (/^(YOU|KAI ARDEN|FLYNN ARDEN)\b/.test(who)) return 'you';
+    return /^(SYNDICATE|INTERCEPT)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue') ? 'enemy' : '';
+  }
+
   // ── Enemy voices: hunters (and any intercepted enemy chatter) speak their
   // radio lines out loud through the browser's speech synthesiser. Each pilot
   // keeps one voice (picked from their name); the Aegis's machine fleets sound
@@ -2521,10 +2528,10 @@
     if (ok) { load(); try { speechSynthesis.addEventListener('voiceschanged', load); } catch (e) {} }
     function hash(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
     function key(who) { return String(who || '').split(/[—·]/).pop().trim(); }
-    function say(text, who, style) {
+    function say(text, who, style, force) {          // force: also in a cutscene
       var k = key(who);
       log.push({ who: k, text: text, style: style || 'human' }); if (log.length > 40) log.shift();
-      if (!ok || ssIsMuted() || gameState !== 'playing') return;
+      if (!ok || ssIsMuted() || (gameState !== 'playing' && !force)) return;
       // automated test browsers (Playwright, the autopilot) never talk out loud
       if (navigator.webdriver && !window.__SA_VOICE_TEST) return;
       if (speechSynthesis.pending) speechSynthesis.cancel();          // never fall behind the fight
@@ -2534,6 +2541,7 @@
       else if (voices.length) u.voice = voices[h % voices.length];
       if (style === 'machine')     { u.pitch = robots.length ? 1 : 0.05 + (h % 8) / 100; u.rate = 0.88; }
       else if (style === 'chorus') { u.pitch = 0.35; u.rate = 0.8; }
+      else if (style === 'pilot')  { u.pitch = 1; u.rate = 1.12; }          // you: always the same voice
       else                         { u.pitch = 0.7 + (h % 55) / 100; u.rate = 0.95 + ((h >> 8) % 25) / 100; }
       u.volume = 0.95;
       try { speechSynthesis.speak(u); } catch (e) {}
@@ -12661,7 +12669,7 @@
       dom.fade.style.background = col; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
       var si = -1;
       for (var i = 0; i < P.subs.length; i++) if (t >= P.subs[i][0] && t < P.subs[i][1]) si = i;
-      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
+      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.className = _side(P.subs[si][2]); if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
     }
     function skip(all) { if (!on) return; if (all === true) queue = []; if (skipT < 0 && (all === true || t > P.t0 + 0.6)) skipT = 0; }
     function initDom() {
@@ -12766,6 +12774,7 @@
       });
     }
     function sub(who, line, secs) {
+      ui.sub.className = _side(who);
       ui.sub.innerHTML = who ? '<b>' + _esc(who) + '</b>' + _esc(line) : '';
       ui.sub.style.opacity = who ? '1' : '0';
       subUntil = who ? t + (secs || 3) : 0;
@@ -12775,6 +12784,11 @@
       ui.fade.style.background = col || '#000'; ui.fade.style.opacity = String(op);
     }
     function ask(label, fn) { _trigTap[0] = _trigTap[1] = false; actionWanted = fn; ui.act.innerHTML = label; ui.act.style.display = 'block'; }
+    // What you say in the fight: now and then, never over somebody else
+    function brag(lines, chance) {
+      if (!B || subUntil || B.T - (B.bragT || -9) < 6 || Math.random() > (chance || 1)) return;
+      B.bragT = B.T; var l = lines[Math.floor(Math.random() * lines.length)]; sub('YOU', l, 1.6); _voice.say(l, 'YOU', 'pilot', true);
+    }
     function pop(txt, cls) { ui.pop.textContent = txt; ui.pop.className = 'show ' + (cls || ''); clearTimeout(pop._t); pop._t = setTimeout(function() { ui.pop.className = ''; }, 700); }
     function hurtFlash(k) { ui.red.style.transition = 'none'; ui.red.style.opacity = String(k || 0.7); setTimeout(function() { ui.red.style.transition = 'opacity 500ms'; ui.red.style.opacity = '0'; }, 40); }
 
@@ -13238,7 +13252,7 @@
       sparkBurst(c, 46, 3.6, 0.9); flashAt(c, 0xffc83a, 3.5);
       _sfxHit(); _sfxExplosion(false); _buzz(160); B.stop = 0.14; shakeK(0.55);
       f.pos = 0;
-      if (!f.boss) { f.hp = 0; var gp = f.g.position; gp.x = Math.max(-RX, Math.min(RX, gp.x + P.dir.x * 1.3)); gp.z = Math.max(-RZ, Math.min(RZ, gp.z + P.dir.z * 1.3)); ko(f); pop('TAKEDOWN', 'big'); }
+      if (!f.boss) { f.hp = 0; var gp = f.g.position; gp.x = Math.max(-RX, Math.min(RX, gp.x + P.dir.x * 1.3)); gp.z = Math.max(-RZ, Math.min(RZ, gp.z + P.dir.z * 1.3)); ko(f); pop('TAKEDOWN', 'big'); brag(['One less.', 'Next!', 'Go to sleep.']); }
       else {
         f.hp -= f.maxHp * 0.4;
         if (f.hp <= 0 && !guardsUp() && B.wave2) { ko(f); pop('TAKEDOWN', 'big'); }
@@ -13286,7 +13300,7 @@
       if (d > A.reach + 0.25) { setSt(f, 'recover'); return; }                     // whiffed
       var hand = foeChest(f, new THREE.Vector3()).lerp(tv.set(P.x, 1.5, P.z), 0.6); hand.y = 1.5;
       if (B.T < P.iUntil) {
-        if (A.red) { setSt(f, 'stagger'); f.stagDur = 0.9; B.slow = 0.4; pop('DODGED — COUNTER!', 'good'); }
+        if (A.red) { setSt(f, 'stagger'); f.stagDur = 0.9; B.slow = 0.4; pop('DODGED — COUNTER!', 'good'); brag(['Missed me.', 'Over here.', 'Try again.'], 0.5); }
         else { setSt(f, 'recover'); pop('DODGED', 'good'); }
         return;
       }
@@ -13294,7 +13308,7 @@
         if (B.T - P.guardT0 < 0.24) {                                              // deflect
           f.pos += f.boss ? 24 : 32; setSt(f, 'stagger'); f.stagDur = 0.6;
           sparkBurst(hand, 22, 3, 0.7); flashAt(hand, 0xfff0b0, 2.6);
-          pop('DEFLECT!', 'good'); _play('hit', 0.6); _buzz(40); B.stop = 0.085; shakeK(0.12);
+          pop('DEFLECT!', 'good'); brag(['Too slow.', 'Saw that coming.', 'Is that all?'], 0.4); _play('hit', 0.6); _buzz(40); B.stop = 0.085; shakeK(0.12);
           checkBreak(f);
           return;
         }
@@ -13307,6 +13321,7 @@
         if (P.st !== 'stun') setP('hit', 0.32);
         hurtFlash(A.red ? 0.9 : 0.6); _sfxHit(); _buzz(120); shakeK(A.red ? 0.5 : 0.3);
         B.hits = 0; P.combo = 0;
+        if (P.hp > 0) brag(['I\'ve had worse.', 'That one hurt.', 'Kai hit harder than that.'], 0.35);
         if (P.hp <= 0) { B.st = 'youko'; B.koT = B.T; return; }
       }
       if (A.next) { f.atk = A.next; setSt(f, 'wind'); f.wind = 0.36 * (hasTouchScreen ? 1.2 : 1); showTell(f); }
@@ -13372,8 +13387,8 @@
       // ── You ──
       B.tgt = pickTarget();
       var tgt = B.tgt;
-      if (tgt) {                                   // auto lock-on: turn to face the target
-        tw.set(tgt.g.position.x - P.x, 0, tgt.g.position.z - P.z).normalize();
+      if (tgt || B.won) {                          // auto lock-on: turn to face the target (or him, trying to get up)
+        if (tgt) tw.set(tgt.g.position.x - P.x, 0, tgt.g.position.z - P.z).normalize(); else tw.set(_downAt.x - P.x, 0, _downAt.z - P.z).normalize();
         var a = Math.atan2(P.dir.x, P.dir.z), b = Math.atan2(tw.x, tw.z), da = ((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
         var rate = (B.attacker === tgt ? 9 : 5) * dt;
         a += Math.max(-rate, Math.min(rate, da));
@@ -13424,7 +13439,9 @@
         }
       }
       foes.forEach(function(f) { tickFoe(f, dt); });
-      if (B.won && B.T - B.wonT > 1.0 && !B.kickAsked) { B.kickAsked = 1; ask('STOMP <kbd>F</kbd>', function() { enter('kick'); }); }
+      if (B.won && B.T - B.wonT > 1.5 && !B.riseSaid) { B.riseSaid = 1; sub('SYNDICATE INTERROGATOR', 'You… think this is… over?', 3); }
+      if (B.won && B.T - B.wonT > 2.7 && !B.kickAsked) { B.kickAsked = 1;      // he's nearly up: now
+        ask('STOMP <kbd>F</kbd>', function() { enter('kick'); }); }
 
       // ── Camera + fists ──
       B.shake = Math.max(0, B.shake - rdt * 1.6);
@@ -13432,7 +13449,7 @@
       var eye = tv.set(P.x, 1.64 - (P.st === 'stun' ? 0.12 : 0) - Math.abs(dodgeTilt) * 0.1 - (P.guard ? 0.04 : 0), P.z).clone();
       if (P.st === 'takedown') eye.addScaledVector(P.dir, Math.sin(Math.min(1, pk) * Math.PI) * 0.35).y -= Math.sin(Math.min(1, pk) * Math.PI) * 0.25;
       eye.x += (Math.random() - 0.5) * B.shake * 0.12; eye.y += (Math.random() - 0.5) * B.shake * 0.12;
-      var look = eye.clone().addScaledVector(P.dir, 2); look.y = B.won ? 0.9 : (P.st === 'takedown' ? 1.1 : 1.5);
+      var look = eye.clone().addScaledVector(P.dir, 2); look.y = B.won ? 0.8 : (P.st === 'takedown' ? 1.1 : 1.5);
       camAt(eye, look, -dodgeTilt * 0.16 + (P.st === 'hit' ? (Math.random() - 0.5) * 0.08 : 0));
       poseFists(pk);
       bars();
@@ -13478,6 +13495,12 @@
       poseFoe(f, age);
     }
 
+    // Knocked out, but not finished: he pushes himself up, slips, and tries again (0 = flat, 1 = sitting up)
+    function riseAt(a) {
+      function s(x, y) { var k = Math.max(0, Math.min(1, (a - x) / (y - x))); return k * k * (3 - 2 * k); }
+      return s(1.2, 1.9) * 0.45 - s(1.95, 2.15) * 0.3 + s(2.4, 3.3) * 0.85 + (a > 2.4 ? Math.sin(a * 17) * 0.018 : 0);
+    }
+    function poseRise(g, k) { g.rotation.x = -1.48 + 0.12 * k; g.userData.torso.rotation.x = 0.85 * k; }
     function poseFoe(f, age) {
       var g = f.g, U = g.userData;
       var bob = Math.sin(B.T * 3.1 + (f.boss ? 0 : 1.7)) * 0.025;
@@ -13508,6 +13531,7 @@
         var fall = f.fall * f.fall;
         g.rotation.x = -1.48 * fall; g.position.y = 0.12 * fall;
         Lp.set(0.45, 0.6, -0.1); Rp.set(-0.45, 0.6, -0.1);
+        if (f.boss && B.won) { B.rise = riseAt(B.T - B.wonT); poseRise(f.g, B.rise); Lp.set(0.45, 0.6 - 0.15 * B.rise, -0.1 - 0.35 * B.rise); Rp.set(-0.45, 0.6 - 0.15 * B.rise, -0.1 - 0.35 * B.rise); }
         vis = f.boss ? 0.6 + Math.random() * 0.4 : Math.max(0, 0.8 - age);
       } else if (f.st === 'idle' && f !== B.next) { Lp.y -= 0.05; Rp.y -= 0.05; }
       U.visor.material.emissiveIntensity = vis;
@@ -13542,8 +13566,10 @@
       if (!B.T) { _downF.set(0, 0, 1); _downAt.set(0, 0.28, -1.75); }      // (jumped straight here in a test)
       // The boot comes down on his head: wherever it ended up when he fell
       if (B.T && guard && guard.userData.head) {
+        poseRise(guard, 0); guard.updateMatrixWorld(true);               // where it'll be once he's flat on the floor again
         var hp0 = guard.userData.head.getWorldPosition(new THREE.Vector3()).sub(ROOM);
         _downAt.set(hp0.x, Math.max(0.2, hp0.y), hp0.z);
+        poseRise(guard, B.rise || 0);
       }
       // Where to stand: next to his head with a clear view (not through the table, not
       // in a wall) and open floor on the far side to kick him into
@@ -13599,11 +13625,13 @@
       var up1 = Math.min(1, a / 0.4), dn1 = a < 0.5 ? 0 : Math.min(1, (a - 0.5) / 0.1);
       var up2 = a < 0.75 ? 0 : Math.min(1, (a - 0.75) / 0.35), dn2 = a < 1.25 ? 0 : Math.min(1, (a - 1.25) / 0.08);
       var lift = a < 0.75 ? up1 * (1 - dn1) : up2 * 1.25 * (1 - dn2);
-      var y = _downAt.y + 0.02 + lift * 0.62;
+      var rise = B.stomps ? 0 : (B.rise || 0) * (1 - dn1);                 // the first stomp drives him back down
+      if (!B.stomps && guard) poseRise(guard, rise);
+      var y = _downAt.y + 0.02 + lift * 0.62 + (a < 0.75 ? (B.rise || 0) * 0.5 * up1 * (1 - dn1) : 0);
       var fwd = a < 0.75 ? 0.45 - up1 * 0.35 : 0.1;
       fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _camD.x * fwd + _camD.z * 0.08, y, _downAt.z + _camD.z * fwd - _camD.x * 0.08));
       fists.leg.rotation.x = -0.25 * lift;
-      if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; stompImpact(1); }
+      if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; if (guard) poseRise(guard, 0); stompImpact(1); sub('YOU', 'And stay down!', 2.2); _voice.say('And stay down!', 'YOU', 'pilot', true); }
       if (dn2 >= 1 && B.stomps === 1) { B.stomps = 2; stompImpact(2); }
       if (guard && guard.userData.head) {
         var hd = guard.userData.head, hk = Math.max(0, B.headHit || 0) / 0.25;
@@ -13628,6 +13656,7 @@
       B.shake = Math.max(0, (B.shake || 0) - rdt * 1.4);
       // Standing over him, looking down
       var p = new THREE.Vector3(_downAt.x + _camD.x * (1.3 - Math.min(0.25, a * 0.5)), 1.66, _downAt.z + _camD.z * (1.3 - Math.min(0.25, a * 0.5)));
+      if (!B.stomps && B.rise) { p.x += _camD.x * 0.35 * B.rise; p.z += _camD.z * 0.35 * B.rise; }
       p.x += (Math.random() - 0.5) * B.shake * 0.15; p.y += (Math.random() - 0.5) * B.shake * 0.15;
       // Look at his head; once he's kicked, follow the body across the room
       if (!B.look) B.look = new THREE.Vector3(_downAt.x + _camD.x * 0.1, _downAt.y, _downAt.z + _camD.z * 0.1);
@@ -13987,6 +14016,7 @@
       phase: function() { return phase; },
       _jump: function(p) { initUi(); cleanup(); ui.root.style.display = 'block'; enter(p); },
       _brawl: function() { if (!B || !P) return null; var A = B.attacker; return { pHp: P.hp, gHp: B.gHp, st: B.st === 'ko' || B.st === 'youko' ? B.st : (A ? A.st : 'guard'), atk: A && A.atk, red: !!(A && ATK[A.atk] && ATK[A.atk].red), tImpact: A && A.st === 'wind' ? A.wind - (B.T - A.st0) : null, broken: !!B.tdFoe, pSt: P.st, pPos: Math.round(P.pos), foes: foes.map(function(f) { return { name: f.name, st: f.st, hp: Math.round(f.hp), pos: Math.round(f.pos) }; }), stage: B.stage, intro: !!B.intro }; },
+      _win: function() { if (!B.wave2) { callGuards(); return; } foes.forEach(function(f) { if (f.boss) ko(f); }); foes.forEach(function(f) { if (alive(f)) ko(f); }); },
       _act: function() { if (actionWanted) { var f = actionWanted; actionWanted = null; ui.act.style.display = 'none'; f(); return true; } return false; },
       _skip: function(x) { t = x; }
     };
@@ -15854,7 +15884,7 @@
     if (gameMode === 'team') _pvp.tick(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
-    _acx.tick(dt); _visor.tick(dt);
+    _acx.tick(dt); _pilot.tick(dt); _visor.tick(dt);
     _updateViewCams(dt);
     if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
     var rc = _renderCam();
@@ -16154,9 +16184,10 @@
       callEl.textContent = txt; callEl.className = 'show ' + (cls || ''); callT = txt === 'MISSED' ? 0.9 : 1.1;
     }
     var radioCur = null, radioHist = [];
-    function radio(who, line, prio, cls) {
+    // ttl: seconds a line stays worth saying; one that waits longer in the queue is dropped
+    function radio(who, line, prio, cls, ttl) {
       if (!prio && radioQ.filter(function(m) { return m.live; }).length > 2) return;
-      var m = { who: who, line: line, tx: cls || null, live: true };     // live: a combat call, not story (kept out of the story cap)
+      var m = { who: who, line: line, tx: cls || _side(who) || null, live: true, by: ttl ? performance.now() + ttl * 1000 : 0 };     // live: a combat call, not story (kept out of the story cap)
       // an enemy speaking mid-fight cuts straight in; the story line it interrupted plays again after
       if (prio && cls === 'enemy' && radioCur && !radioCur.live) { radioQ.unshift(radioCur); radioCur = null; radioQ.unshift(m); nextRadio(); return; }
       if (prio) radioQ.unshift(m); else radioQ.push(m);
@@ -16173,12 +16204,14 @@
     function nextRadio() {
       if (radioCur && radioCur.done) { var d = radioCur.done; radioCur.done = null; try { d(); } catch (e) {} }
       var m = radioCur = radioQ.shift();
+      while (m && m.by && performance.now() > m.by) m = radioCur = radioQ.shift();
       if (!m) { radioEl.className = ''; return; }
       radioHist.push(m.who + ': ' + m.line); if (radioHist.length > 60) radioHist.shift();
       radioEl.innerHTML = '<b></b><span></span>';
       radioEl.firstChild.textContent = m.who; radioEl.lastChild.textContent = m.line;
       radioEl.className = 'show' + (m.tx ? ' tx-' + m.tx : ''); radioT = 2.6 + m.line.length * (m.tx ? 0.045 : 0.03);
-      if (/^INTERCEPT/.test(m.who)) _voice.say(m.line, m.who, /VOICE|AEGIS|SYSTEM|RELAY|DEFENCE/.test(m.who) ? 'machine' : gameMode === 'explore' && _explore.camp() ? _explore.voiceStyle() : 'human');
+      if (m.tx === 'you') _voice.say(m.line, 'YOU', 'pilot');
+      else if (/^INTERCEPT/.test(m.who)) _voice.say(m.line, m.who, /VOICE|AEGIS|SYSTEM|RELAY|DEFENCE/.test(m.who) ? 'machine' : gameMode === 'explore' && _explore.camp() ? _explore.voiceStyle() : 'human');
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
@@ -16461,15 +16494,95 @@
     }
 
     function onKill(e, wasBoss) {
+      if (_pilot.kill(e, wasBoss)) return;
       if (wasBoss) radio('OVERWATCH', 'The flagship is going down! Outstanding!', true);
       else if (Math.random() < 0.45) radio(pick(['WINGMAN', 'OVERWATCH']), pick(['Splash one!', 'Good kill, good kill!', 'Target destroyed.', "That's one less bandit.", 'Nice shooting!']));
     }
 
-    return { tick: tick, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
+    // Nothing waiting, and no story line on screen: room for you to say something
+    function free() { return !radioQ.length && !(radioT > 0 && radioCur && !radioCur.live); }
+    return { tick: tick, free: free, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
              restock: function() { st.ammo = capacity(); },
              radioState: function() { return { cur: radioCur ? radioCur.who + ': ' + radioCur.line : null, tx: radioCur ? radioCur.tx || null : null, q: radioQ.map(function(m) { return m.who + ': ' + m.line; }), hist: radioHist.slice() }; },
              radioSkip: function() { for (var n = 0; n < 200 && (radioCur || radioQ.length); n++) nextRadio(); radioT = 0; },
              enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
+  }());
+
+  // ── Your pilot talks ───────────────────────────────────────────────────────
+  // What you say while flying and fighting: blue subtitles in the radio box, spoken
+  // like the enemy's lines. It watches the fight for moments worth a word, keeps quiet
+  // over the story, and never says the same line twice in a row.
+  var _pilot = (function() {
+    var L = {
+      start:   ['Alright. Let\'s go to work.', 'I see them. Going in.', 'Guns hot. Here we go.', 'Eyes open. Stay sharp.', 'Let\'s make this quick.'],
+      kill:    ['Got one!', 'Splash one!', 'He\'s done!', 'That\'s a kill!', 'Scratch another.', 'Down you go!', 'Should\'ve stayed home.'],
+      streak:  ['Who\'s next?', 'Two down! Keep them coming!', 'I can do this all day!', 'They\'re dropping like flies!'],
+      hit:     ['I\'m hit!', 'Taking fire!', 'Argh! That one landed!', 'Where did that come from?', 'Shake it off. Shake it off!'],
+      low:     ['She\'s coming apart! Hold together!', 'Not like this. Not today.', 'Come on, come on, stay in one piece!', 'One more hit and I\'m done!'],
+      missile: ['Missile on me! Breaking!', 'It\'s locked on! Break, break!', 'Come on, turn!', 'Missile! Hang on!'],
+      evade:   ['Ha! Missed me!', 'Too close!', 'Lost it. I\'m clear!', 'Nice try!'],
+      heat:    ['Guns are cooked! Cooling off!', 'Too hot! Too hot!', 'Easy on the trigger…'],
+      dry:     ['That\'s the last missile. Guns it is.', 'Racks are empty!'],
+      boost:   ['Punch it!', 'Full burn!', 'Hold on!'],
+      storm:   ['Weather\'s coming in. I need cover!', 'I don\'t like the look of that sky.', 'Storm! Where\'s the nearest shelter?'],
+      back:    ['Back in the fight!', 'Alright. Round two.', 'You\'ll have to do better than that!'],
+      boss:    ['That thing is huge…', 'So that\'s what we\'re up against.', 'Big target. Hard to miss.'],
+      bosskill:['It\'s going down! It\'s going down!', 'That\'s how it\'s done!'],
+      clear:   ['That\'s all of them. I think I can breathe again.', 'All clear. Nice and quiet.', 'Is that it? That\'s it.'],
+      fly:     ['It\'s almost peaceful out here.', 'Engines sound good today.', 'All this space, and they still want to fight over it.', 'Long way from home.', 'Fuel\'s good, guns are good. I could use a coffee.', 'Scope\'s quiet. I don\'t trust it.', 'Just me and the stars.']
+    };
+    // Flynn, on the campaign trail; and Kai, in the prologue
+    var CAMP = {
+      kill: ['That one\'s for Kai!', 'One closer to the end of this.'], low: ['Not yet. I promised Kai.'], start: ['For Kai. Let\'s go.'],
+      fly: ['Kai used to fly this route.', 'I was supposed to be a cadet this week.', 'What did you find out here, Kai?', 'Eight days. No pressure.', 'Mira, you still there? …Just checking.', 'This old Vanguard\'s got more heart than I thought.']
+    };
+    var KAI = { start: ['Wing, on me! Stay together!', 'Pick a target and stay on it!'], kill: ['That\'s how we do it, wing!', 'One down! Keep up, rookies!'], hit: ['I\'m hit! Still flying!', 'Taking fire! Somebody get him off me!'], fly: ['Hold formation. Easy does it.', 'Look at that view.'] };
+    // chance, and how long before you'd say that kind of thing again
+    var RULE = { start: [1, 60], kill: [0.45, 9], streak: [0.8, 20], hit: [0.4, 18], low: [1, 40], missile: [0.55, 16], evade: [0.6, 14], heat: [0.6, 30], dry: [1, 40], boost: [0.15, 45], storm: [1, 25], back: [1, 10], boss: [1, 90], bosskill: [1, 5], clear: [0.7, 30], fly: [1, 40] };
+    var T = 0, gapT = 0, last = {}, lastLine = '', on = false, foeT = -99, hadFoes = false, flyT = 25, killT = -99, p = {}, hist = [];
+    function set(k) { var a = L[k]; if (gameMode === 'prologue') return KAI[k] || a; if (gameMode === 'explore' ? _explore.camp() : gameMode === 'campaign') return a.concat(CAMP[k] || []); return a; }
+    function quiet() { return gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'trial' || playerRespawning; }
+    function say(k, urgent) {
+      var R = RULE[k];
+      if (quiet() || !_acx.free() || T < gapT - (urgent ? 4 : 0) || (last[k] !== undefined && T - last[k] < R[1]) || Math.random() > R[0]) return false;
+      var a = set(k); if (a.length > 1) a = a.filter(function(x) { return x !== lastLine; });
+      var line = a[Math.floor(Math.random() * a.length)];
+      last[k] = T; gapT = T + 7; lastLine = line; hist.push(k + ': ' + line); if (hist.length > 60) hist.shift();
+      _acx.radio(gameMode === 'prologue' ? 'KAI ARDEN' : 'YOU', line, !!urgent, 'you', 3.5);
+      return true;
+    }
+    function snap() { return { hp: hp, m: _acx.state.eMsls.filter(function(m) { return m.tracking; }).length, heat: overheated, ammo: _acx.state.ammo, resp: playerRespawning, boost: flight.boosting, boss: !!bossRef }; }
+    function tick(dt) {
+      if (gameState !== 'playing') { if (gameState !== 'paused') on = false; return; }
+      T += dt;
+      if (!on) { on = true; p = snap(); hadFoes = false; foeT = -99; flyT = 20 + Math.random() * 20; gapT = T + 1.5; last.start = undefined; return; }
+      var n = snap(), foes = 0;
+      for (var i = 0; i < enemies.length; i++) if (!enemies[i].userData.downed) foes++;
+      if (foes) { if (!hadFoes && T - foeT > 12) p.go = T + 2; hadFoes = true; foeT = T; }
+      n.go = p.go;
+      if (p.go && T > p.go) { n.go = 0; if (foes) say(n.boss ? 'boss' : 'start'); }
+      var frac = maxHp ? n.hp / maxHp : 1, was = maxHp ? p.hp / maxHp : 1;
+      if (n.hp > 0 && was >= 0.28 && frac < 0.28) say('low', true);
+      else if (n.hp > 0 && p.hp - n.hp > maxHp * 0.045) say('hit');
+      if (n.m && !p.m) say('missile', true); else if (!n.m && p.m && n.hp >= p.hp) say('evade');
+      if (n.heat && !p.heat) say('heat');
+      if (n.ammo <= 0 && p.ammo > 0) say('dry');
+      if (n.boost && !p.boost) say('boost');
+      if (!n.resp && p.resp) say('back', true);
+      var w = _wx._state().now; n.wx = w ? w.phase + w.type : '';
+      if (w && w.phase === 'warn' && n.wx !== p.wx) say('storm', true);
+      if (hadFoes && !foes && T - foeT > 3) { hadFoes = false; flyT = 25 + Math.random() * 25; if (gameMode === 'explore') say('clear'); }
+      if (!foes && !n.m && (flyT -= dt) <= 0) { flyT = say('fly') ? 45 + Math.random() * 45 : 6; }      // nothing going on: thinking out loud
+      p = n;
+    }
+    // true if you called it, so Overwatch doesn't as well. Only your own kills.
+    function kill(e, boss) {
+      if (_allyShot || (e.userData && e.userData.byAlly)) return false;
+      if (boss) return say('bosskill', true);
+      var two = T - killT < 9; killT = T;
+      return (two && say('streak')) || say('kill');
+    }
+    return { tick: tick, kill: kill, say: say, _hist: function() { return hist.slice(); }, _all: function() { return [L, CAMP, KAI]; } };
   }());
 
   // ── Exploration mode ───────────────────────────────────────────────────────
@@ -22571,6 +22684,8 @@
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    l200Win: function() { _l200._win(); }, l200Sub: function() { return document.getElementById('l2-sub').innerText; },
+    pilot: _pilot,
     l200Act: function() { return _l200._act(); },
     bossHitTest: function(weak) { var b = bossRef; if (!b) return null; var W = b.userData.weakBox; var before = b.userData.hp; var lp = W && weak ? new THREE.Vector3(W.c[0], W.c[1], W.c[2]) : new THREE.Vector3(0, 0, 30); b.localToWorld(lp); var hitB = _bossHit(b, lp, 0.5); b.userData.hp -= 1000; return { hit: hitB, dmg: before - b.userData.hp }; },
     aiInfo: function() { return enemies.filter(function(e) { return e.userData.ai; }).map(function(e) { var a = e.userData.ai;
