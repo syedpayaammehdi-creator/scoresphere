@@ -1560,7 +1560,13 @@
     .fin-bar { position: absolute; left: 0; right: 0; height: 11vh; background: #000; }
     .fin-bar.top { top: 0; } .fin-bar.bottom { bottom: 0; }
     #fin-sub { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%); width: min(760px, 90vw); text-align: center;
-      font: 500 20px/1.35 'Barlow', sans-serif; color: #f2f4f6; text-shadow: 0 2px 6px #000; opacity: 0; transition: opacity .3s; }
+      font: 500 20px/1.35 'Barlow', sans-serif; color: #f2f4f6; text-shadow: 0 0 3px #000, 0 0 5px #000, 0 2px 10px #000, 0 0 18px #000; opacity: 0; transition: opacity .3s; }
+    #fin-sub.loud1 { font-size: 28px; } #fin-sub.loud2 { font-size: 34px; } #fin-sub.loud3 { font-size: 44px; font-weight: 800; }
+    #fin-sub i { font-style: italic; font-weight: 800; font-size: 1.25em; padding: 0 0.06em; }
+    #fin-sub.loud4 { font-size: clamp(40px, 7.6vw, 88px); font-weight: 900; line-height: 1; color: #ff4a3a; width: 96vw; animation: subShout 0.09s linear infinite alternate; }
+    #fin-sub.you.loud4 { color: #8fcbff; }
+    @keyframes subShout { from { margin-left: -4px; margin-bottom: -2px; } to { margin-left: 4px; margin-bottom: 3px; } }
+    @media (prefers-reduced-motion: reduce) { #fin-sub.loud4 { animation: none; } }
     #fin-sub b { display: block; font: 700 13px 'Barlow Condensed', sans-serif; letter-spacing: 4px; color: var(--accent); margin-bottom: 4px; }
     #fin-skip { position: absolute; right: 22px; bottom: calc(11vh + 14px); pointer-events: auto; background: rgba(0,0,0,0.4); border: 1px solid var(--line-2);
       color: var(--ink-2); font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 2px; padding: 8px 14px; cursor: pointer; }
