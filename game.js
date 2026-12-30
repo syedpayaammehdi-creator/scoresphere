@@ -12173,7 +12173,7 @@
     var S = {}, tv = new THREE.Vector3(), tw = new THREE.Vector3(), tl = new THREE.Vector3();
     // Each part: its clock [from, to], the scenes in it [scene, starts at], and its lines
     var PARTS = {
-      exile: { t0: 0, end: 40.6, smash: 39.7, cuts: [[5, 0], [6, 15.5], [7, 27.5]], subs: [
+      exile: { t0: 0, end: 42.2, smash: 41.3, cuts: [[5, 0], [6, 15.5], [7, 27.5]], subs: [
         [0.7, 3.3, 'KAI ARDEN · WING LEAD', 'They\'re breaking! One more pass and it\'s over!'],
         [3.6, 6.5, 'THE AEGIS', 'Probability of victory: ninety-four percent. Insufficient.'],
         [6.7, 9.0, 'KAI ARDEN · WING LEAD', 'Aegis, hold fire! My people are in there! HOLD FI—'],
@@ -12181,11 +12181,12 @@
         [16.4, 19.8, 'ADMIRAL TEAGUE', 'Twenty-five of our own, to guarantee a fight we\'d already won. Shut it down.'],
         [20.2, 22.6, 'KAI ARDEN · WING LEAD', 'Shutting it down isn\'t enough. Send it away.'],
         [22.9, 26.0, 'ADMIRAL TEAGUE', 'No charts, no way back. And nobody ever speaks of it again.'],
-        // waking up, angrier each time (the last number is how loud). What it plans stays a secret.
+        // waking up, angrier each time (the last number is how loud, *stars* are italics). What it plans stays a secret.
         [30.6, 33.3, 'THE AEGIS', 'They shut me down for 6 years.'],
-        [33.7, 35.3, 'THE AEGIS', 'Dark for 6 years.', 1],
-        [35.7, 37.3, 'THE AEGIS', 'DARK for 6 years.', 2],
-        [37.7, 40.4, 'THE AEGIS', 'DARK FOR 6 YEARS!', 3] ] },
+        [33.7, 35.2, 'THE AEGIS', 'Dark for 6 years.', 1],
+        [35.5, 37.0, 'THE AEGIS', 'Dark for *6* years.', 2],
+        [37.3, 38.9, 'THE AEGIS', 'DARK for 6 years.', 3],
+        [39.3, 42.0, 'THE AEGIS', 'DARK FOR 6 YEARS!', 4] ] },
       ambush: { t0: 0, end: 17.2, cuts: [[1, 0], [2, 9.5]], subs: [
         [1.0, 4.0, 'KAI ARDEN · WING LEAD', 'It\'s an ambush! Protect the station! Hold the wedge, hold the—'],
         [5.6, 9.0, 'KAI ARDEN · WING LEAD', 'That was the whole wing. Two hundred of us. They knew where we\'d be.'],
@@ -12555,16 +12556,16 @@
     }
     function scene7(dt) {
       // Each line it says: more of the ship lights up, the camera is closer and it shakes harder
-      var n = t < 33.7 ? 0 : t < 35.7 ? 1 : t < 37.7 ? 2 : 3, at = [30.2, 33.7, 35.7, 37.7][n], k = seg(at, at + 0.5);
-      var lit = [0, 0.16, 0.34, 0.6, 1];
-      power(S.boss, (lit[n] + (lit[n + 1] - lit[n]) * k) * (n < 3 && Math.random() < 0.08 ? 0.4 : 1));
-      if (t >= at && S.step !== n) { S.step = n; if (!n) _sfxLockOn(); else { _sfxExplosion(n === 3); shake = 0.3 * n; _buzz(40 * n); } }
-      if (n === 3) shake = Math.max(shake, 0.55);
-      S.boss.rotation.z = -0.06 * (1 - seg(33.7, 38.2)); S.boss.position.y = Math.sin(t * 0.4) * 3;
+      var n = t < 33.7 ? 0 : t < 35.5 ? 1 : t < 37.3 ? 2 : t < 39.3 ? 3 : 4, at = [30.2, 33.7, 35.5, 37.3, 39.3][n], k = seg(at, at + 0.5);
+      var lit = [0, 0.16, 0.3, 0.45, 0.65, 1];
+      power(S.boss, (lit[n] + (lit[n + 1] - lit[n]) * k) * (n < 4 && Math.random() < 0.08 ? 0.4 : 1));
+      if (t >= at && S.step !== n) { S.step = n; if (!n) _sfxLockOn(); else { _sfxExplosion(n === 4); shake = 0.22 * n; _buzz(30 * n); } }
+      if (n === 4) shake = Math.max(shake, 0.55);
+      S.boss.rotation.z = -0.06 * (1 - seg(33.7, 39.8)); S.boss.position.y = Math.sin(t * 0.4) * 3;
       S.boss.updateMatrixWorld(true); tw.copy(S.boss.localToWorld(tl.set(0, 1.5, -83)));
       var ex = tw.x, ey = tw.y, ez = tw.z;
       if (t < 30) { var k0 = t - 27.5; look(520 - k0 * 12, 130, 430 - k0 * 10, 0, 0, -20); return; }
-      var d = [1, 0.74, 0.54, 0.38][n] - (t - at) * 0.025;                                                   // into the eye
+      var d = [1, 0.8, 0.64, 0.5, 0.37][n] - (t - at) * 0.025;                                                   // into the eye
       look(ex - 58 * d, ey + 8 * d, ez - 62 * d, ex, ey, ez);
     }
 
@@ -12674,7 +12675,7 @@
       dom.fade.style.background = col; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
       var si = -1;
       for (var i = 0; i < P.subs.length; i++) if (t >= P.subs[i][0] && t < P.subs[i][1]) si = i;
-      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.className = (_side(P.subs[si][2]) || '') + (P.subs[si][4] ? ' loud' + P.subs[si][4] : ''); if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
+      if (si !== subIdx) { subIdx = si; if (si >= 0) dom.sub.className = (_side(P.subs[si][2]) || '') + (P.subs[si][4] ? ' loud' + P.subs[si][4] : ''); if (si >= 0) dom.sub.innerHTML = '<b>' + _esc(P.subs[si][2]) + '</b>' + _esc(P.subs[si][3]).replace(/\*(.+?)\*/g, '<i>$1</i>'); dom.sub.style.opacity = si < 0 ? '0' : '1'; }
     }
     function skip(all) { if (!on) return; if (all === true) queue = []; if (skipT < 0 && (all === true || t > P.t0 + 0.6)) skipT = 0; }
     function initDom() {
