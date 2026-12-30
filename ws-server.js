@@ -46,6 +46,10 @@ const store = createStore({ dataDir: DATA_DIR,
 const EXTRA_ORIGINS = (process.env.ALLOWED_ORIGINS || '').split(',').map(function (o) { return o.trim(); }).filter(Boolean);
 function originAllowed(origin) {
   if (!origin) return true;
+  // The downloadable version is opened from a folder, and browsers send one of these for a
+  // local file. Sign-in uses a token in the message, never a cookie, so another page
+  // connecting this way gets no more than any non-browser client already does.
+  if (origin === 'null' || origin === 'file://') return true;
   let host;
   try { host = new URL(origin).hostname; } catch (e) { return false; }
   return host === 'localhost' || host === '127.0.0.1' || /(^|\.)itch\.zone$/.test(host) || /(^|\.)itch\.io$/.test(host) ||

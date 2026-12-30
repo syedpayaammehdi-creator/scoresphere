@@ -16,7 +16,7 @@ cp "$ROOT/index.html" "$ROOT/game.js" "$STAGE/"
 # Build number: 1.9 at the commit that started numbering (commit #183), then
 # +0.1 for every commit after it (1.9, 2.0, 2.1 ...). Stamped into the menu tag.
 if N="$(git -C "$ROOT" rev-list --count HEAD 2>/dev/null)"; then
-  V=$(( 19 + N - 183 )); VER="$(( V / 10 )).$(( V % 10 ))"
+  V=$(( 19 + N - 183 )); VER="${BUILD:-$(( V / 10 )).$(( V % 10 ))}"      # BUILD=4.0 sets the number by hand
   sed -i.bak "s|<span class=\"build-tag\">build [0-9.]*</span>|<span class=\"build-tag\">build $VER</span>|" "$STAGE/index.html" && rm -f "$STAGE/index.html.bak"
   grep -q "build $VER<" "$STAGE/index.html" || { echo "build-itch: could not stamp the build number" >&2; exit 1; }
   echo "Build $VER"

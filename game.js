@@ -2036,8 +2036,10 @@
         error:      'sounds/error_003.ogg',
       };
       Object.keys(files).forEach(function(key) {
-        fetch(files[key])
-          .then(function(r) { return r.arrayBuffer(); })
+        // The download build runs from a folder, where browsers block fetch(): its sounds come embedded (sfx-data.js)
+        var inl = window.SA_SFX && window.SA_SFX[files[key]];
+        (inl ? Promise.resolve(Uint8Array.from(atob(inl), function(c) { return c.charCodeAt(0); }).buffer)
+             : fetch(files[key]).then(function(r) { return r.arrayBuffer(); }))
           .then(function(buf) { return _ac.decodeAudioData(buf); })
           .then(function(decoded) { _sfxBufs[key] = decoded; })
           .catch(function() {});
