@@ -1163,6 +1163,24 @@
       background:rgba(0,0,0,0.55); border:1px solid rgba(255,255,255,0.13); border-radius:6px;
       padding:7px 22px 9px; display:none; flex-direction:column; align-items:center; gap:4px;
       z-index:50; pointer-events:none; }
+    /* Inside the helmet: breath on the visor, its rim, a streak of light on the glass */
+    /* (the rim and streak sit under the HUD so nothing you read gets darker) */
+    #visor-back { z-index:18; } #visor { z-index:21; }
+    #visor, #visor-back { display:none; position:fixed; inset:0; pointer-events:none; overflow:hidden; }
+    #visor div, #visor-back div { position:absolute; inset:0; background-size:100% 100%; will-change:opacity,transform; }
+    #visor-puff { transform-origin:50% 100%; opacity:0; } #visor-edge { opacity:0; }
+    #visor-rim { box-shadow:inset 0 0 80px 20px rgba(0,0,0,0.5), 0 0 0 200px rgba(2,4,7,0.6); border-radius:34% / 32%; border:1px solid rgba(160,205,230,0.13); }
+    #visor-back #visor-glare { inset:-10% auto -10% 62%; width:16%; background:linear-gradient(90deg, rgba(190,225,245,0), rgba(190,225,245,0.055) 45%, rgba(190,225,245,0.015) 60%, rgba(190,225,245,0)); }
+    body.hud-off #visor, body.hud-off #visor-back, body.killcam #visor, body.killcam #visor-back { display:none !important; }
+    body.hud-glitch #jet-hud { animation:hudglitch 0.11s steps(2) infinite; filter:drop-shadow(3px 0 0 rgba(255,40,60,0.75)) drop-shadow(-3px 0 0 rgba(40,190,255,0.75)); }
+    @keyframes hudglitch { 0% { transform:translate(0,0); opacity:1; } 35% { transform:translate(-5px,2px); opacity:0.55; } 70% { transform:translate(4px,-2px); opacity:0.9; } 100% { transform:translate(0,1px); opacity:0.7; } }
+    @media (prefers-reduced-motion: reduce) { body.hud-glitch #jet-hud { animation:none; } }
+    /* The prologue's objective */
+    #pro-obj { display:none; position:fixed; top:58px; left:50%; transform:translateX(-50%); z-index:50; pointer-events:none; text-align:center; font-family:'Barlow Condensed', sans-serif; text-shadow:0 1px 4px #000; white-space:nowrap; }
+    #pro-title { font-size:12px; letter-spacing:3px; color:var(--accent); } #pro-text { font-size:21px; font-weight:700; letter-spacing:2px; color:#fff; }
+    #pro-skip-touch { display:none; pointer-events:auto; position:absolute; right:calc(100% + 14px); top:2px; background:rgba(0,0,0,0.45); border:1px solid rgba(255,255,255,0.3); color:#dde3e8; font:600 13px 'Barlow Condensed', sans-serif; letter-spacing:2px; padding:7px 14px; }
+    body.touch #pro-skip-touch { display:inline-block; }
+    @media (max-height:560px) { #pro-obj { top:6px; } #pro-text { font-size:16px; } #pro-title { font-size:10px; letter-spacing:2px; } }
     /* 5v5 weather: the storm, whether you're in it, and the way to cover */
     #wx-veil { position:fixed; inset:0; z-index:5; pointer-events:none; opacity:0; }
     #wx { display:none; position:absolute; top:148px; left:50%; transform:translateX(-50%); z-index:50; pointer-events:none; text-align:center; min-width:190px;
@@ -2040,6 +2058,7 @@
     <label class="sens-row hint-touch-block" for="tcsize-pause"><span>CONTROL SIZE</span>
       <input type="range" class="tcsize-slider sens-slider" id="tcsize-pause" min="0.6" max="1.3" step="0.05" value="1"><b class="sens-val">100%</b></label>
     <button class="btn btn-yellow" id="leave-campaign-btn" style="display:none">LEAVE CAMPAIGN</button>
+    <button class="btn btn-yellow" id="pro-skip-btn" style="display:none">SKIP THIS MISSION</button>
     <div id="pause-warn" style="display:none"></div>
     <button class="btn btn-red" id="quit-btn">QUIT TO MENU</button>
   </div>
@@ -2075,6 +2094,7 @@
     <div id="cp-rules">ROGUELIKE · YOUR SECTOR SAVES WHEN YOU DOCK OR CLEAR IT · DIE OR QUIT AND EVERYTHING SINCE YOUR LAST DOCK IS LOST · CLEARED SECTORS STAY UNTIL YOU BEAT THE GAME</div>
     <button class="btn-green btn" id="cp-continue-btn" style="display:none">CONTINUE</button>
     <button class="btn"           id="cp-new-btn">BEGIN THE JOURNEY</button>
+    <button class="btn"           id="cp-prologue-btn">PLAY THE PROLOGUE</button>
     <button class="btn btn-red"   id="cp-back-btn">← BACK</button>
   </div>
 
@@ -2346,7 +2366,7 @@
   <div id="fin-overlay">
     <div class="fin-bar top"></div><div class="fin-bar bottom"></div>
     <div id="intro-card"></div>
-    <div id="intro-toll">CONFIRMED DEAD<b id="intro-toll-n">0</b></div>
+    <div id="intro-toll"><span id="intro-toll-l">CONFIRMED DEAD</span><b id="intro-toll-n">0</b></div>
     <div id="fin-sub"></div>
     <button id="fin-skip">SKIP ›</button>
   </div>
@@ -2379,6 +2399,9 @@
     <div id="ex-race"></div>
     <div id="ex-race-cd"></div>
   </div>
+  <div id="visor" aria-hidden="true"><div id="visor-edge"></div><div id="visor-puff"></div></div>
+  <div id="visor-back" aria-hidden="true"><div id="visor-glare"></div><div id="visor-rim"></div></div>
+  <div id="pro-obj"><div id="pro-title"></div><div id="pro-text"></div><button id="pro-skip-touch">SKIP ›</button></div>
   <div id="wx-veil"></div><div id="wx-cover"><i></i><span id="wx-dist"></span></div>
   <div id="choice"><div class="ch-who"><b id="ch-name"></b> <span id="ch-say"></span></div>
     <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End<small>He dies. <span id="ch-pay"></span></small></button>
