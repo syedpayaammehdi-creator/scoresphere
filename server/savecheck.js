@@ -114,6 +114,7 @@ function createSaveCheck(opts) {
   // created: account creation time (ms) for a first upload.
   // Returns { ok:true, ac } or { ok:false, reason, severe }
   function checkMain(prev, next, ac, created) {
+    if (P.retireParts) { prev = P.retireParts(prev); next = P.retireParts(next); }   // parts no longer in the game
     const shape = badShape(next);
     // An unknown part can be an honest version mismatch (client updated before
     // the server), so only impossible numbers count as tampering

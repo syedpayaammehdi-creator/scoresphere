@@ -12,7 +12,7 @@ function load(file) {
   try {
     const src = fs.readFileSync(file || path.join(__dirname, '..', 'game.js'), 'utf8');
     const m = src.match(/\/\/ <PARTS>[^\n]*\n([\s\S]*?)\/\/ <\/PARTS>/);
-    if (m) P = new Function(m[1] + '\nreturn { compileBuild, STARTER_BUILD, MAX_PART_LEVEL, PART_BY_ID, upgradeCost, rankValue, migrateLevel, PARTS_V, cosmeticKeys, isCosmeticKey, spraysValue, HANGAR_TIERS, hangarTier, tierStats, partTier, botPilot, rankForPower, botBuild, liveryItems: function (k) { return LIVERY_BY_KEY[k] ? LIVERY_BY_KEY[k].items : null; } };')();
+    if (m) P = new Function(m[1] + '\nreturn { retireParts, livePart, compileBuild, STARTER_BUILD, MAX_PART_LEVEL, PART_BY_ID, upgradeCost, rankValue, migrateLevel, PARTS_V, cosmeticKeys, isCosmeticKey, spraysValue, HANGAR_TIERS, hangarTier, tierStats, partTier, botPilot, rankForPower, botBuild, liveryItems: function (k) { return LIVERY_BY_KEY[k] ? LIVERY_BY_KEY[k].items : null; } };')();
   } catch (e) { P = null; }
   return P;
 }
@@ -24,9 +24,10 @@ function id(s) { return typeof s === 'string' && /^[a-z0-9_-]{1,20}$/.test(s) ? 
 function powerOf(build) {
   const p = load();
   if (!p || !build || typeof build !== 'object') return null;
-  const b = { hull: id(build.hull) || 'frame', core: id(build.core), wings: id(build.wings), engine: id(build.engine), nose: id(build.nose) || 'nosecone', missile: id(build.missile) || 'stdmsl',
+  const b = { hull: id(build.hull) || 'frame', core: p.livePart(id(build.core)), wings: id(build.wings), engine: id(build.engine), nose: id(build.nose) || 'nosecone', missile: id(build.missile) || 'stdmsl',
               weapons: Array.isArray(build.weapons) ? build.weapons.slice(0, 2).map(id) : [] };
-  const lv = build.levels && typeof build.levels === 'object' ? build.levels : {};
+  const lv0 = build.levels && typeof build.levels === 'object' ? build.levels : {};
+  const lv = p.retireParts({ ownedParts: lv0, partsV: p.PARTS_V }).ownedParts;
   const c = p.compileBuild(b, function (pid) {
     const v = Math.floor(+lv[pid] || 1);
     return Math.max(1, Math.min(p.MAX_PART_LEVEL || 5, v));

@@ -90,8 +90,6 @@
       desc:'A magnetic field strong enough to catch bullets out of the air and throw them back.' },
     { id:'mender',   name:'MENDER',   cost:6000,  rarity:'common',    output:1.05, ability:'repair',
       desc:'A salvaged repair rig. Slower to recharge than a Warden, but the guns run cooler.' },
-    { id:'comet',    name:'COMET',    cost:10000, rarity:'rare',      output:0.95, ability:'afterburner',
-      desc:'An oversized burst thruster on a lean reactor. The afterburner comes back fast.' },
     { id:'armageddon', name:'ARMAGEDDON', cost:0, rarity:'exotic', output:0.90, ability:'cataclysm', campaignReward:true,
       desc:'Campaign victory reward. EMP pulse, reactor overdrive and an orbital strike in one.' },
   ];
@@ -683,6 +681,32 @@
     { n: 4, name: 'ELITE',   rarity: 'legendary', req: { weapons: 10, parts: 24, upgrades: 45, ranked: 2, campaign: 40 } }
   ];
   var TIER_OF_RARITY = { common: 1, rare: 2, epic: 3, legendary: 4, exotic: 1 };
+  // Parts taken out of the game. Whoever owned one gets the part that replaced it at the
+  // same level; with both owned they keep the higher level and are paid back in full for the
+  // other. The server runs this too, so its anti-cheat sees the same numbers.
+  var RETIRED = { comet: { kind: 'core', to: 'spectre', cost: Math.round(10000 * (RARITY_COST.rare || 1) / 500) * 500, rarity: 'rare' } };
+  function livePart(id) { return typeof id === 'string' && Object.prototype.hasOwnProperty.call(RETIRED, id) ? RETIRED[id].to : id; }
+  function retireParts(d) {
+    if (!d || typeof d !== 'object') return d;
+    var has = function(o, k) { return Object.prototype.hasOwnProperty.call(o, k); };
+    var out = Object.assign({}, d), own = d.ownedParts;
+    if (d.build && typeof d.build === 'object' && has(RETIRED, d.build.core)) out.build = Object.assign({}, d.build, { core: livePart(d.build.core) });
+    if (!own || typeof own !== 'object' || Array.isArray(own)) return out;
+    Object.keys(RETIRED).forEach(function(id) {
+      if (!has(own, id)) return;
+      var r = RETIRED[id], a = own[id], b = has(own, r.to) ? own[r.to] : 0, ok = function(v) { return Math.floor(v) === v && v >= 1 && v <= MAX_PART_LEVEL; };
+      if (!ok(a) || (b && !ok(b))) return;              // damaged save: leave it for the usual checks
+      own = out.ownedParts = Object.assign({}, own);
+      delete own[id]; own[r.to] = Math.max(a, b);
+      if (!b) return;
+      var part = a > b ? PART_BY_ID[r.to] : r, lvl = Math.min(a, b), c = part.cost;
+      if (d.partsV !== PARTS_V) lvl = migrateLevel(lvl);
+      for (var l = 2; l <= lvl; l++) c += upgradeCost(part, l);
+      out.chips = (+out.chips || 0) + c;
+      if (rankValue(part, lvl)) out.artifacts = (+out.artifacts || 0) + rankValue(part, lvl);
+    });
+    return out;
+  }
   function tierStats(owned, campaignBest) {
     var st = { weapons: 0, parts: 0, upgrades: 0, ranked: 0, campaign: Math.max(0, Math.floor(campaignBest) || 0) };
     Object.keys(owned || {}).forEach(function(id) {
@@ -2850,7 +2874,7 @@
     b = b && typeof b === 'object' ? b : {};
     var w = (Array.isArray(b.weapons) ? b.weapons : []).filter(function(id) { return ok(id, 'weapon'); }).slice(0, 2);
     while (w.length < 2) w.push('twin');
-    return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(b.core, 'core') ? b.core : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
+    return { hull: ok(b.hull, 'hull') ? b.hull : S.hull, core: ok(livePart(b.core), 'core') ? livePart(b.core) : S.core, wings: ok(b.wings, 'wings') ? b.wings : S.wings,
              engine: ok(b.engine, 'engine') ? b.engine : S.engine, nose: ok(b.nose, 'nose') ? b.nose : S.nose,
              missile: ok(b.missile, 'missile') ? b.missile : S.missile, weapons: w };
   }
@@ -2896,6 +2920,7 @@
         if ((v1.ownedShips || []).indexOf(43) !== -1) d.ownedParts = { armageddon: 1 };
       }
     }
+    d = retireParts(d);
     chips             = typeof d.chips === 'number'             ? d.chips             : 0;
     artifacts         = typeof d.artifacts === 'number' && d.artifacts >= 0 ? Math.floor(d.artifacts) : 0;
     sprays            = typeof d.sprays === 'number' && d.sprays >= 0 ? Math.floor(d.sprays) : 0;
@@ -5644,6 +5669,10 @@
       list = WEAPONS.filter(function(w) { return w.size === size; });
     }
 
+    // Common at the top, legendary at the bottom, cheapest first within a rarity
+    var RARITY_ORDER = ['common', 'rare', 'epic', 'legendary', 'exotic'];
+    list = list.slice().sort(function(a, b) { return RARITY_ORDER.indexOf(a.rarity) - RARITY_ORDER.indexOf(b.rarity) || a.cost - b.cost; });
+
     var SIZE_NAME = { L:'LIGHT', M:'MEDIUM', H:'HEAVY' };
     var titles = { core:'CORES — power output and ability', hull:'HULLS — hull HP and mass',
                    wings:'WINGS — agility and armour', engine:'THRUSTERS — speed, heave and evasion',
@@ -8075,7 +8104,6 @@
     wake:       { len: 4.3, w: 0.62, h: 0.55, plates: false, trim: 0xff5533 },
     magnetar:   { len: 4.4, w: 0.62, h: 0.56, plates: false, trim: 0x66e0ff, coils: true },
     mender:     { len: 4.2, w: 0.64, h: 0.58, plates: true,  trim: 0x88ff99 },
-    comet:      { len: 4.5, w: 0.58, h: 0.52, plates: false, trim: 0xffaa44, vents: 0xff7722 },
     herald:     { len: 4.7, w: 0.66, h: 0.6,  plates: true,  trim: 0xff3344, vents: 0xffaa55 },
   };
   // Hull -> fuselage armour detail
@@ -15920,11 +15948,12 @@
 
   // ── Inside the helmet ──────────────────────────────────────────────────────
   // Your HUD is projected on a visor, so the visor behaves like one: every breath
-  // fogs the glass and clears again (faster when you're hurt, boosting or pulling Gs,
-  // heavier in a cryo storm), the rim shifts as you turn, and a hit glitches the display.
+  // faintly fogs the glass and clears again (faster when you're hurt, boosting or pulling Gs).
+  // Only losing health fogs it up thick, for a few seconds after each hit (longer with a low
+  // hull). The rim shifts as you turn, and a hit glitches the display.
   var _visor = (function() {
     var box = document.getElementById('visor'), puff = document.getElementById('visor-puff'), rim = document.getElementById('visor-rim'), glare = document.getElementById('visor-glare'), back = document.getElementById('visor-back');
-    var ph = 0, haze = 0, lastHp = 0, hitT = 0, sx = 0, sy = 0, shown = false, painted = false;
+    var ph = 0, haze = 0, hurt = 0, lastHp = 0, hitT = 0, sx = 0, sy = 0, shown = false, painted = false;
     function paint() {                                          // the breath: soft blotches, thickest low in the middle, with a few beads
       painted = true;
       function tex(edge) {
@@ -15942,17 +15971,18 @@
     }
     function tick(dt) {
       var on = (gameState === 'playing') && !playerRespawning && !_killCam.camera() && !_l200.camera();
-      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; document.body.classList.remove('hud-glitch'); } }
+      if (on !== shown) { shown = on; box.style.display = back.style.display = on ? 'block' : 'none'; if (on && !painted) paint(); lastHp = hp; if (!on) { hitT = 0; hurt = haze = 0; document.body.classList.remove('hud-glitch'); } }
       if (!on) return;
       var frac = maxHp ? hp / maxHp : 1, effort = Math.max(frac < 0.35 ? 1 : frac < 0.6 ? 0.4 : 0, flight.boosting ? 0.8 : 0, Math.min(1, Math.max(0, Math.abs(flight.gLoad || 1) - 3) / 4));
-      var w = _wx._state(), cold = w.now && w.now.phase === 'on' && w.now.type === 'cryo' ? w.expo : 0;
+      var loss = maxHp ? Math.max(0, lastHp - hp) / maxHp : 0;
+      hurt = loss > 0 ? Math.min(1, Math.max(hurt, 0.4) + loss * 4) : Math.max(0, hurt - dt / (frac < 0.35 ? 9 : 5));
       ph += dt * (0.23 + effort * 0.27); if (ph > 1) ph -= 1;
       // out over the first third, then it slowly clears off the glass
       var out = ph < 0.3 ? Math.sin(ph / 0.3 * Math.PI / 2) : Math.pow(1 - (ph - 0.3) / 0.7, 1.7);
-      haze += ((0.16 + effort * 0.3 + cold * 0.5) - haze) * Math.min(1, dt * 0.5);
+      haze += ((0.03 + hurt * 0.75) - haze) * Math.min(1, dt * (hurt > haze ? 4 : 1));
       var view = _isChase() ? 0.45 : 1;
-      puff.style.opacity = (out * (0.62 + effort * 0.25 + cold * 0.13) * view).toFixed(3); puff.style.transform = 'scale(' + (0.86 + 0.2 * Math.min(1, ph / 0.55)).toFixed(3) + ')';
-      document.getElementById('visor-edge').style.opacity = (Math.min(1, haze + out * 0.16) * view).toFixed(3);
+      puff.style.opacity = (Math.max(out, hurt * 0.6) * (0.1 + hurt * 0.85) * view).toFixed(3); puff.style.transform = 'scale(' + (0.86 + 0.2 * Math.min(1, ph / 0.55)).toFixed(3) + ')';
+      document.getElementById('visor-edge').style.opacity = (Math.min(1, haze + out * (0.02 + hurt * 0.14)) * view).toFixed(3);
       // the glass lags behind your head
       var k = Math.min(1, dt * 5); sx += (Math.max(-1, Math.min(1, flight.ang.y * 0.6)) - sx) * k; sy += (Math.max(-1, Math.min(1, flight.ang.x * 0.6)) - sy) * k;
       rim.style.transform = 'translate(' + (sx * 14).toFixed(1) + 'px,' + (sy * 10).toFixed(1) + 'px) scale(1.04)'; rim.style.opacity = view;
@@ -15961,7 +15991,7 @@
       if (hitT > 0) hitT -= dt; else if (frac < 0.25 && Math.random() < dt * 0.5) hitT = 0.14;      // a dying ship's display drops out now and then
       document.body.classList.toggle('hud-glitch', hitT > 0);
     }
-    return { tick: tick, _s: function() { return { ph: ph, haze: haze, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
+    return { tick: tick, _s: function() { return { ph: ph, haze: haze, hurt: hurt, puff: +puff.style.opacity, on: shown, hitT: hitT }; } };
   }());
 
   function _isChase() { return camView === 'chase' && (gameState === 'playing' || gameState === 'paused') && !!_chaseCam; }
