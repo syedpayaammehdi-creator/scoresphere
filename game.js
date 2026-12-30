@@ -15922,7 +15922,7 @@
     if (_planet) { _planet.built.update(dt, rc.position, _planetT); _wx.draw(dt, rc); }
     if (_renderPass) _renderPass.camera = rc;
     if (composer) composer.render(); else renderer.render(scene, rc);
-    _jetHud.draw(dt);
+    _jetHud.draw(dt); _jetHud.glow(dt);
   }
 
   window.addEventListener('resize', function() {
@@ -21162,6 +21162,29 @@
   var _jetHud = (function() {
     var cv = document.getElementById('jet-hud'), ctx = cv.getContext('2d');
     var W = 0, H = 0, dpr = 1;
+    // The glow: a small copy of the HUD, drawn over itself and stretched back to full size
+    // behind it. Shrinking does the blurring, so it costs next to nothing and every colour
+    // glows as itself. It flares when a shot lands, on lock-on and on a kill.
+    var gl = document.getElementById('jet-glow'), gx = gl.getContext('2d'), wide = document.createElement('canvas'), wx = wide.getContext('2d');
+    var flare = 0, wasLocked = false, calm = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    function glow(dt) {
+      var on = cv.style.display !== 'none';
+      gl.style.display = on ? 'block' : 'none';
+      if (!on) { flare = 0; wasLocked = false; return; }
+      var S = _acx.state, locked = !!(S.locked && S.target && S.target.parent), tags = _juice.tags(), last = tags[tags.length - 1];
+      flare = Math.max(0, flare - dt * 2.2);
+      if (!calm) {
+        if (_juice.hitT() > 0) flare = Math.max(flare, 0.35);
+        if (locked && !wasLocked) flare = Math.max(flare, 0.7);
+        if (last && last.t < 0.1) flare = 1;
+      }
+      wasLocked = locked;
+      wx.clearRect(0, 0, wide.width, wide.height); wx.drawImage(cv, 0, 0, wide.width, wide.height);
+      gx.globalCompositeOperation = 'copy'; gx.globalAlpha = 0.8; gx.drawImage(cv, 0, 0, gl.width, gl.height);
+      gx.globalCompositeOperation = 'lighter'; gx.globalAlpha = 1;
+      gx.drawImage(wide, 0, 0, gl.width, gl.height); gx.drawImage(wide, 0, 0, gl.width, gl.height);
+      gl.style.opacity = (0.6 + 0.4 * flare).toFixed(2);
+    }
     var GREEN = '#5dff9c', GREEN_DIM = 'rgba(93,255,156,0.45)', AMBER = '#ffb347', RED = '#ff4d5e';
     var v = new THREE.Vector3(), fwd = new THREE.Vector3(), right = new THREE.Vector3(), up = new THREE.Vector3();
     var prevPos = new WeakMap(), estVel = new WeakMap();
@@ -21170,6 +21193,9 @@
       dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = window.innerWidth; H = window.innerHeight;
       cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+      gl.width = Math.max(1, Math.round(W / 3)); gl.height = Math.max(1, Math.round(H / 3));
+      wide.width = Math.max(1, Math.round(W / 9)); wide.height = Math.max(1, Math.round(H / 9));
+      gx.imageSmoothingQuality = wx.imageSmoothingQuality = 'medium';
     }
     resize();
     window.addEventListener('resize', resize);
@@ -21293,7 +21319,7 @@
       up.set(0, 1, 0).applyQuaternion(camera.quaternion);
       ctx.lineWidth = Math.max(1, 1.6 * s); ctx.strokeStyle = GREEN; ctx.lineCap = 'round';
       // No canvas shadowBlur: blurring every line and label each frame at Retina
-      // size held 5v5 at ~45 fps. The glow is one CSS drop-shadow on the layer.
+      // size held 5v5 at ~45 fps. glow() does it for the whole layer at once.
       ctx.shadowBlur = 0;
       if (document.body.classList.contains('hud-basic')) { drawBasic(s, cx, cy); ctx.shadowBlur = 0; return; }
 
@@ -21765,7 +21791,7 @@
       var foes = 0; for (var fi = 0; fi < enemies.length; fi++) if (!enemies[fi].userData.downed) foes++;
       text('TGT ' + foes + (allies.length ? '  ·  ALLY ' + allies.length : ''), lx, ly + 17 * s, 'right', 10, GREEN_DIM);
     }
-    return { draw: draw };
+    return { draw: draw, glow: glow };
   }());
 
   // ── Global pilot chat (lives on the home screen) ────────────────────────────
