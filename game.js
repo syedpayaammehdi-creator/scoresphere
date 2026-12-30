@@ -2551,48 +2551,6 @@
     return /^(SYNDICATE|INTERCEPT)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue') ? 'enemy' : '';
   }
 
-  // ── Enemy voices: hunters (and any intercepted enemy chatter) speak their
-  // radio lines out loud through the browser's speech synthesiser. Each pilot
-  // keeps one voice (picked from their name); the Aegis's machine fleets sound
-  // like machines. Follows the sound mute.
-  var _voice = (function() {
-    var ok = typeof window.speechSynthesis !== 'undefined' && typeof window.SpeechSynthesisUtterance !== 'undefined';
-    var voices = [], robots = [], log = [];
-    // macOS ships joke voices (singing, bubbling, whispering): keep them away from human pilots
-    var NOVELTY = /Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Hysterical|Deranged|Pipe Organ/i;
-    function load() {
-      if (!ok) return;
-      var all = speechSynthesis.getVoices(), en = all.filter(function(v) { return /^en/i.test(v.lang); });
-      voices = en.filter(function(v) { return !NOVELTY.test(v.name); });
-      if (!voices.length) voices = en.length ? en : all;
-      robots = en.filter(function(v) { return /Zarvox|Trinoids/i.test(v.name); });
-    }
-    if (ok) { load(); try { speechSynthesis.addEventListener('voiceschanged', load); } catch (e) {} }
-    function hash(t) { var h = 2166136261; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
-    function key(who) { return String(who || '').split(/[—·]/).pop().trim(); }
-    function say(text, who, style, force) {          // force: also in a cutscene
-      var k = key(who);
-      log.push({ who: k, text: text, style: style || 'human' }); if (log.length > 40) log.shift();
-      if (!ok || ssIsMuted() || (gameState !== 'playing' && !force)) return;
-      // automated test browsers (Playwright, the autopilot) never talk out loud
-      if (navigator.webdriver && !window.__SA_VOICE_TEST) return;
-      if (speechSynthesis.pending) speechSynthesis.cancel();          // never fall behind the fight
-      var u = new SpeechSynthesisUtterance(String(text).replace(/[“”"]/g, ''));
-      var h = hash(k);
-      if (style === 'machine' && robots.length) u.voice = robots[h % robots.length];
-      else if (voices.length) u.voice = voices[h % voices.length];
-      if (style === 'machine')     { u.pitch = robots.length ? 1 : 0.05 + (h % 8) / 100; u.rate = 0.88; }
-      else if (style === 'chorus') { u.pitch = 0.35; u.rate = 0.8; }
-      else if (style === 'pilot')  { u.pitch = 1; u.rate = 1.12; }          // you: always the same voice
-      else                         { u.pitch = 0.7 + (h % 55) / 100; u.rate = 0.95 + ((h >> 8) % 25) / 100; }
-      u.volume = 0.95;
-      try { speechSynthesis.speak(u); } catch (e) {}
-    }
-    function stop() { if (ok) try { speechSynthesis.cancel(); } catch (e) {} }
-    window.addEventListener('pagehide', stop);
-    return { say: say, stop: stop, key: key, log: function() { return log.slice(); }, available: function() { return ok; } };
-  })();
-
   // ── Music: the original soundtrack ─────────────────────────────────────────
   // Every track is original, composed and rendered by tools/make-music.js
   // (dubstep for the game, chiptune for the arcade) into plain AAC files, so
@@ -12836,7 +12794,7 @@
     // What you say in the fight: now and then, never over somebody else
     function brag(lines, chance) {
       if (!B || subUntil || B.T - (B.bragT || -9) < 6 || Math.random() > (chance || 1)) return;
-      B.bragT = B.T; var l = lines[Math.floor(Math.random() * lines.length)]; sub('YOU', l, 1.6); _voice.say(l, 'YOU', 'pilot', true);
+      B.bragT = B.T; var l = lines[Math.floor(Math.random() * lines.length)]; sub('YOU', l, 1.6);
     }
     function pop(txt, cls) { ui.pop.textContent = txt; ui.pop.className = 'show ' + (cls || ''); clearTimeout(pop._t); pop._t = setTimeout(function() { ui.pop.className = ''; }, 700); }
     function hurtFlash(k) { ui.red.style.transition = 'none'; ui.red.style.opacity = String(k || 0.7); setTimeout(function() { ui.red.style.transition = 'opacity 500ms'; ui.red.style.opacity = '0'; }, 40); }
@@ -13680,7 +13638,7 @@
       var fwd = a < 0.75 ? 0.45 - up1 * 0.35 : 0.1;
       fists.leg.position.copy(ROOM).add(tv.set(_downAt.x + _camD.x * fwd + _camD.z * 0.08, y, _downAt.z + _camD.z * fwd - _camD.x * 0.08));
       fists.leg.rotation.x = -0.25 * lift;
-      if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; if (guard) poseRise(guard, 0); stompImpact(1); sub('YOU', 'And stay down!', 2.2); _voice.say('And stay down!', 'YOU', 'pilot', true); }
+      if (dn1 >= 1 && B.stomps === 0) { B.stomps = 1; if (guard) poseRise(guard, 0); stompImpact(1); sub('YOU', 'And stay down!', 2.2); }
       if (dn2 >= 1 && B.stomps === 1) { B.stomps = 2; stompImpact(2); }
       if (guard && guard.userData.head) {
         var hd = guard.userData.head, hk = Math.max(0, B.headHit || 0) / 0.25;
@@ -16346,8 +16304,6 @@
       radioEl.innerHTML = '<b></b><span></span>';
       radioEl.firstChild.textContent = m.who; radioEl.lastChild.textContent = m.line;
       radioEl.className = 'show' + (m.tx ? ' tx-' + m.tx : ''); radioT = 2.6 + m.line.length * (m.tx ? 0.045 : 0.03);
-      if (m.tx === 'you') _voice.say(m.line, 'YOU', 'pilot');
-      else if (/^INTERCEPT/.test(m.who)) _voice.say(m.line, m.who, /VOICE|AEGIS|SYSTEM|RELAY|DEFENCE/.test(m.who) ? 'machine' : gameMode === 'explore' && _explore.camp() ? _explore.voiceStyle() : 'human');
     }
     function pick(a) { return a[Math.floor(Math.random() * a.length)]; }
 
@@ -16356,7 +16312,6 @@
     function capacity() { return _chActive && _chMods.noMissiles ? 0 : _mslDef().ammo; }
 
     function reset(keepStory) {
-      if (!keepStory) _voice.stop();
       var story = keepStory ? (radioCur && radioCur.tx && !radioCur.live ? [radioCur] : []).concat(radioQ.filter(function(m) { return m.tx && !m.live; })) : [];
       st.msls.concat(st.eMsls).forEach(function(m) { scene.remove(m.mesh); });
       if (typeof _wreck !== 'undefined') _wreck.clear();
@@ -16645,8 +16600,8 @@
   }());
 
   // ── Your pilot talks ───────────────────────────────────────────────────────
-  // What you say while flying and fighting: blue subtitles in the radio box, spoken
-  // like the enemy's lines. It watches the fight for moments worth a word, keeps quiet
+  // What you say while flying and fighting: blue subtitles in the radio box, never
+  // spoken (browser speech froze the game). It watches the fight for moments worth a word, keeps quiet
   // over the story, and never says the same line twice in a row.
   var _pilot = (function() {
     var L = {
@@ -20900,8 +20855,6 @@
         dock('Ship destroyed. ' + (lost ? lost + ' cargo item' + (lost > 1 ? 's' : '') + ' lost. ' : '') + 'Your chips are safe; a replacement hull is ready.');
       },
       camp: function() { return CAMP; },
-      // the Phantom Elites speak as one linked mind
-      voiceStyle: function() { var i = st && st.sys ? st.sys.id : 0; return i === 5 ? 'chorus' : 'human'; },
       _sight: function() { return sightRange(); },
       _pvp: function() { return { on: pvp.on, offAt: pvp.offAt, legion: myLegion, enemies: enemies.length, hp: hp, war: war, bots: { ally: allies.filter(function(a) { return a.userData.exBot; }).length, foe: enemies.filter(function(e) { return e.userData.exBot; }).length }, plan: botPlan() }; },
       _togglePvp: function() { togglePvp(); },
@@ -23014,7 +22967,6 @@
     foeHpI: function(i) { var e = enemies[i || 0]; return e ? e.userData.hp : null; },
     solidAt: function(x, y, z) { return _solidAt(new THREE.Vector3(x, y, z)); },
     radio: function() { return _acx.radioState(); },
-    voiceLog: function() { return _voice.log(); },
     foeSetHp: function(i, frac) { var e = enemies[i || 0]; if (!e) return false; e.userData.hp = e.userData.maxHp * frac; return true; },
     radioSkip: function() { _acx.radioSkip(); },
     padCands: function() { return _pad.cands(); },
