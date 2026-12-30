@@ -12187,11 +12187,15 @@
         [35.5, 37.0, 'THE AEGIS', 'Dark for *6* years.', 2],
         [37.3, 38.9, 'THE AEGIS', 'DARK for 6 years.', 3],
         [39.3, 42.0, 'THE AEGIS', 'DARK FOR 6 YEARS!', 4] ] },
-      ambush: { t0: 0, end: 17.2, cuts: [[1, 0], [2, 9.5]], subs: [
+      ambush: { t0: 0, end: 20.4, cuts: [[1, 0], [2, 9.5]], subs: [
         [1.0, 4.0, 'KAI ARDEN · WING LEAD', 'It\'s an ambush! Protect the station! Hold the wedge, hold the—'],
         [5.6, 9.0, 'KAI ARDEN · WING LEAD', 'That was the whole wing. Two hundred of us. They knew where we\'d be.'],
-        [10.0, 12.7, 'KAI ARDEN · WING LEAD', 'Scope\'s empty. So what\'s that light? …No. We sent it away. It\'s the Ae—'],
-        [14.9, 17.0, 'IMPERIAL FLEET CONTROL', 'It went right through him. It\'s aimed at the planet!'] ] },
+        [9.9, 11.5, 'KAI ARDEN · WING LEAD', 'Scope\'s empty. So what\'s that light?'],
+        [11.6, 13.0, 'KAI ARDEN · WING LEAD', 'We sent it away. It\'s the—'],                      // cut off by the beam
+        [13.15, 15.0, 'IMPERIAL FLEET CONTROL', 'It went right through him. It\'s aimed at the planet!'],
+        [15.4, 16.3, 'FLYNN ARDEN', 'KAI!', 2],
+        [16.6, 17.4, 'FLYNN ARDEN', 'NO!', 3],
+        [17.6, 20.2, 'FLYNN ARDEN', 'NOOOOOOOOO!', 4] ] },
       surface: { t0: 0, end: 13.5, cuts: [[8, 0]], subs: [
         [0.6, 2.7, 'CIVIL DEFENCE · EARTH-728403', 'All citizens to the shelters. This is not a dr—'],
         [5.0, 7.8, 'IMPERIAL FLEET CONTROL', 'There\'s no ship up there! It\'s coming out of nowhere!'],
@@ -12298,7 +12302,7 @@
       S.feed(seg(11.0, 12.6), off ? 0 : 1);
       if (t > 11.3 && !S.hum) { S.hum = true; _sfxLockOn(); _flashAt(0xff5a2a, 5, 500, S.charge.position, 1700); }
       if (t >= FIRE - 0.75) {                                       // the recorder goes out a second before the beam lands
-        S.rec.visible = true; var r = t - (FIRE - 0.75);
+        S.rec.visible = true; var r = t - (FIRE - 0.75); if (r > 4.4) r = 4.4 + (r - 4.4) * 0.12;      // it slows to a drift while Flynn screams
         S.rec.position.set(-1.5 - r * 4.2, 1.2 + r * 2.4, -2 - r * 0.9); S.rec.rotation.set(r * 2, r * 1.3, 0); S.recL.visible = Math.floor(t * 4) % 2 === 0;
       }
       if (fired && !S.hit) { S.hit = true; shake = 1.6; _buzz(200); _sfxExplosion(true); _sfxBeamStart(); _flashAt(0xffc090, 9, 300, S.kai.position, 1700); }
@@ -12316,7 +12320,11 @@
       if (off && !S.quiet) { S.quiet = true; _sfxBeamStop(); S.kai.visible = false; for (var i = 0; i < 5; i++) ashes(tw.set(rnd(3), rnd(1), rnd(4)), 9); }
       if (t < 12.6) { var k1 = seg(T2, 12.6); look(-7 + k1 * 2, 1.8, -15 + k1 * 2, 6, 4 + k1 * 1.4, 60); }         // over his tail: nothing out there, then a light
       else if (t < 14.7) look(-13.5, 4.2, -8, 1.5, 0.4, 4);
-      else { var k2 = seg(14.7, T3); look(-13.5 + k2 * 2, 4.2 - k2 * 0.6, -8 - k2 * 2, 1.5 - 9 * k2, 0.4 + k2 * 6.4, 4 - k2 * 9); }       // nothing left but ash and one small light
+      else {                                                        // nothing left but ash and one small light: the camera finds it, and stays
+        var k2 = seg(14.7, 16.6), k3 = seg(15.6, 20.4), R = S.rec.position; tw.set(-13.5, 4.2, -8).lerp(tv.set(R.x + 3.2, R.y - 0.5, R.z - 7 + k3 * 3.4), k2);
+        if (t < 19.6 && t - lastA > 0.12) { lastA = t; ashes(tl.set(R.x + rnd(5), R.y + rnd(2.5), R.z + 1 + rnd(4)), 2); }
+        look(tw.x, tw.y, tw.z, 1.5 + (R.x - 1.5) * k2, 0.4 + (R.y - 0.4) * k2, 4 + (R.z - 4) * k2);
+      }
     }
     function embers(p, n, big, up) {
       for (var i = 0; i < n; i++) { var m = _getPoolMesh(i % 2 ? 0xffb070 : 0xffffff, (0.05 + Math.random() * 0.14) * (big || 1)); m.position.copy(p); scene.add(m); if (up) { _particle(m, rnd(60), 30 + Math.random() * 90, rnd(60), 0.7 + Math.random() * 0.7, 1.4, true); continue; } _particle(m, rnd(7), rnd(7), -26 - Math.random() * 40, 0.4 + Math.random() * 0.5, 0.9, true); }
