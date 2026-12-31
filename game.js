@@ -1422,7 +1422,7 @@
       quote: "\"Arden. I'm reading Kai's transponder. That can't be right. There was nothing left of him.\"",
       speaker: "Overwatch — Mira Sol" },
     { title: "STILL BROADCASTING",
-      body: "There's no ship at the centre of the graveyard, only a ring of ash where the beam caught him. And one small light.\n\nKai ejected his flight recorder a second before the beam hit. It has been transmitting the same burst for two years. Nobody was ever allowed close enough to hear it.",
+      body: "There's nothing at the centre of the graveyard where the beam caught him. No wreck. Not even ash. Only one small light.\n\nKai ejected his flight recorder a second before the beam hit. It has been transmitting the same burst for two years. Nobody was ever allowed close enough to hear it.",
       quote: "\"Do not touch that recorder.\"",
       speaker: "The Voice" },
     { title: "THE RECORDER",
@@ -2548,7 +2548,7 @@
   function _side(who) {
     who = String(who || '');
     if (/^(YOU|FLYNN ARDEN)\b/.test(who)) return 'you';
-    return /^(SYNDICATE|INTERCEPT)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue') ? 'enemy' : '';
+    return /^(SYNDICATE|INTERCEPT|MIRA SOL)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue') ? 'enemy' : '';
   }
 
   // ── Music: the original soundtrack ─────────────────────────────────────────
@@ -2596,6 +2596,7 @@
       if (gameState === 'home' || gameState === 'menu') return 'menu';
       if (!INGAME[gameState]) return list;                    // other screens: keep what's on
       if (gameMode === 'campaign' && campaignLevel === CAMPAIGN_MAX) return 'boss';
+      if (gameMode === 'rift') return _rift.boss() ? 'boss' : 'fight';
       if (gameMode === 'explore') {
         var hot = _explore.inDuel();
         if (!hot) for (var i = 0; i < enemies.length; i++) if (!enemies[i].userData.isRemote && enemies[i].position.distanceTo(camera.position) < 700) { hot = true; break; }
@@ -2737,8 +2738,9 @@
   document.getElementById('trial-exit-btn').addEventListener('click',  exitTrial);
   document.getElementById('team-btn').addEventListener('click',         _showBattleDialog);
   document.getElementById('cp-back-btn').addEventListener('click',     closeCampaign);
-  document.getElementById('pro-skip-btn').addEventListener('click',    function() { _prologue.skip(); });
-  document.getElementById('pro-skip-touch').addEventListener('click',  function() { _prologue.skip(); });
+  document.getElementById('pro-skip-btn').addEventListener('click',    function() { (gameMode === 'rift' ? _rift : _prologue).skip(); });
+  document.getElementById('pro-skip-touch').addEventListener('click',  function() { (gameMode === 'rift' ? _rift : _prologue).skip(); });
+  document.getElementById('cp-rift-btn').addEventListener('click', function() { _rift.menu(); });
   document.getElementById('cp-prologue-btn').addEventListener('click', function() { startJourney(false, true); });
   document.getElementById('cp-new-btn').addEventListener('click',      function() {
     // Restarting wipes the journey (not your best level or chips): ask twice
@@ -9374,7 +9376,7 @@
     if (levelCfg && levelCfg.tierName) shipType = /CORSAIR|ELITE HUNTER|SHADOW|PHANTOM/.test(levelCfg.tierName) ? 'interceptor' : 'striker';
     else shipType = Math.random() < 0.5 ? 'interceptor' : 'striker';
     var _eSize = (!_bot && levelCfg && levelCfg.size) || 1;   // campaign sectors: Marauders bigger, Void Reapers huge, Blades small
-    var _alien = levelCfg && levelCfg.alien ? _alienJet(levelCfg.fireCol) : null;     // the prologue's second mission
+    var _alien = levelCfg && levelCfg.model ? levelCfg.model() : levelCfg && levelCfg.alien ? _alienJet(levelCfg.fireCol) : null;     // chapter 2's worlds, the prologue's second mission
     var model = _alien ? { group: _alien, eng: _alien.userData.eng } : _bot ? buildShipFromBuild(_bs.build, eCol, _cleanSkin(_bot.skin), true) : buildEnemyShip(shipType, engCol, _eSize);
     g.add(model.group);
     var eng = model.eng;
@@ -9590,6 +9592,7 @@
     bossHpWrap.style.display = 'block';
     bossHpTxt.textContent = dread ? 'SYNDICATE DREADNOUGHT' : BOSS_NAME;
     _bossTrail = 100;
+    if (opts.quiet) { g.userData.quiet = true; g.userData.say = opts.say; return; }
     if (dread) _acx.radio('SYNDICATE DREADNOUGHT', 'Imperial fighter. Power down your weapons and you might live to regret it.', true);
     else _taunt.hello(big);
     if (dread) _taunt.forget();                               // a new run at level 200
@@ -9763,13 +9766,14 @@
     ud.phase = hpPct > 0.66 ? 1 : hpPct > 0.33 ? 2 : 3;
     if (ud.phase > ud.saidPhase) {
       ud.saidPhase = ud.phase;
-      if (ud.dread) _acx.radio('SYNDICATE DREADNOUGHT', ud.phase === 2 ? 'Lower batteries, open fire! Bring that fighter down!' : 'All guns! I don\'t care what it costs!', true);
+      if (ud.say) _acx.radio(ud.say[0], ud.say[ud.phase - 1], true);
+      else if (ud.dread) _acx.radio('SYNDICATE DREADNOUGHT', ud.phase === 2 ? 'Lower batteries, open fire! Bring that fighter down!' : 'All guns! I don\'t care what it costs!', true);
       else _acx.radio('THE AEGIS', ud.phase === 2 ? 'Hull integrity failing. Waking the lower batteries.' : 'Every gun. Every beam. Silence will fire, Arden.', true);
-      if (!ud.dread) _taunt.phase();
+      if (!ud.dread && !ud.quiet) _taunt.phase();
       _acx.callout(ud.phase === 2 ? 'BATTERIES ONLINE' : 'ALL WEAPONS FREE', 'kill');
     }
     var toP = _bTmp.subVectors(camera.position, boss.position), dist = toP.length();
-    if (!ud.dread) _taunt.tick(ud, dt, dist, hpPct);
+    if (!ud.dread && !ud.quiet) _taunt.tick(ud, dt, dist, hpPct);
 
     // ── Movement: a slow capital ship. It turns toward you and creeps forward;
     //    it never runs, so you can always close in to hit it ──
@@ -9814,7 +9818,7 @@
       var m = new THREE.Mesh(_bossBarrageGeo, _bossBarrageMat);
       m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, toward); scene.add(m);
       if (ud.big) m.scale.setScalar(3);
-      eBullets.push({ mesh: m, dir: toward, life: ud.tLife, spd: ud.tSpd, dmg: AEGIS.turretDmg * BOSS_DMG_MULT * _shipFit().dmg });
+      eBullets.push({ mesh: m, dir: toward, life: ud.tLife, spd: ud.tSpd, dmg: AEGIS.turretDmg * BOSS_DMG_MULT * _shipFit().dmg * (ud.soft || 1) });
       T.tip.material.emissiveIntensity = 3;
       lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / ud.tSpd) * 0.8);
     }
@@ -9880,7 +9884,7 @@
       dir.x += (Math.random() - 0.5) * 0.035; dir.y += (Math.random() - 0.5) * 0.035; dir.z += (Math.random() - 0.5) * 0.035; dir.normalize();
       var m = new THREE.Mesh(ebGeo, _getEMat(0xffd84a));
       m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.set(3, 9, 3); scene.add(m);
-      eBullets.push({ mesh: m, dir: dir, life: 9, spd: gSpd, dmg: AEGIS.turretDmg * 0.16 * BOSS_DMG_MULT * fit });
+      eBullets.push({ mesh: m, dir: dir, life: 9, spd: gSpd, dmg: AEGIS.turretDmg * 0.16 * BOSS_DMG_MULT * fit * (ud.soft || 1) });
       G.tip.material.emissiveIntensity = 4;
     });
     // Rockets
@@ -9893,7 +9897,7 @@
         var dir = new THREE.Vector3().subVectors(camera.position, src).normalize().addScaledVector(up, 0.6).normalize();
         var m = new THREE.Mesh(_aegisRocketGeo, _getEMat(0xff8a3a));
         m.position.copy(src); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.setScalar(3); scene.add(m);
-        eBullets.push({ mesh: m, dir: dir, life: 26, spd: 85, homing: 0.03, homeT: 3.6, rocket: true, dmg: AEGIS.turretDmg * 1.1 * BOSS_DMG_MULT * fit });
+        eBullets.push({ mesh: m, dir: dir, life: 26, spd: 85, homing: 0.03, homeT: 3.6, rocket: true, dmg: AEGIS.turretDmg * 1.1 * BOSS_DMG_MULT * fit * (ud.soft || 1) });
         P.lamp.material.emissiveIntensity = 3;
         _flashAt(0xff8a3a, 4, 40, src, 120);
       }
@@ -9938,12 +9942,12 @@
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
       if (off < boss.userData.beamR + 2.2) {
         em.touched = true;
-        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * DPS_SCALE * dt);
+        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * (boss.userData.soft || 1) * DPS_SCALE * dt);
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
       }
     }
-    if (em.t >= 2.4) { if (!boss.userData.dread) _taunt.beam(em.touched); em.state = 'idle'; em.t = 0; em.core.visible = em.glow.visible = false; }
+    if (em.t >= 2.4) { if (!boss.userData.dread && !boss.userData.quiet) _taunt.beam(em.touched); em.state = 'idle'; em.t = 0; em.core.visible = em.glow.visible = false; }
   }
 
   // Remove the beam meshes (they live in the scene, not the boss group)
@@ -10112,6 +10116,8 @@
     if (!e) return;
     if (e.userData.isRemote) return;      // players die on their own client; the server tells us who got the kill
     // The Aegis doesn't just explode: it goes down and waits for the finisher
+    if (gameMode === 'rift' && e.userData.isBoss) { _rift.bossDown(e); return; }
+    if (gameMode === 'rift' && e.userData.mira) { _rift.miraDown(e); return; }
     if (e.userData.isBoss && gameMode === 'campaign') { if (e.userData.dread) _l200.dreadDown(e); else _finisher.prompt(e); return; }
     var wasBoss = !!e.userData.isBoss;
     // A ship out of hull goes down first; the next hit (after a short grace) finishes it
@@ -10163,7 +10169,7 @@
     } else if (gameMode === 'challenge') {
       _challengeOnKill();
       chips += CHIPS_PER_KILL; levelChipsEarned += CHIPS_PER_KILL; saveProgress();
-    } else if (gameMode !== 'trial' && gameMode !== 'tutorial' && gameMode !== 'prologue') {
+    } else if (gameMode !== 'trial' && gameMode !== 'tutorial' && gameMode !== 'prologue' && gameMode !== 'rift') {
       chips += CHIPS_PER_KILL;
       levelChipsEarned += CHIPS_PER_KILL;
       saveProgress();
@@ -12641,7 +12647,7 @@
   //            shut down and thrown across the galaxy. 3167: it wakes up, furious.
   //            (then you dock at Kepler and fly the ambush yourself)
   //   ambush   3167: you've outrun the Syndicate with Kai, and a beam out of nowhere
-  //            takes him. Nothing is left but ash and the recorder he ejected.
+  //            takes him. Nothing is left, not even ash (chapter 2 says why): only the recorder he ejected.
   //   surface  The Destroyer walks across a city on Earth-728403.
   //   after    3169:
   //   3. The siege of the capital, two years in nine seconds: 3167 to 3169, day by day.
@@ -12762,20 +12768,16 @@
         });
         if (t - lastA > 0.05) { lastA = t; embers(tw.set(rnd(3), rnd(1.4), rnd(4)), 3); }
       }
-      if (off && !S.quiet) { S.quiet = true; _sfxBeamStop(); S.kai.visible = false; for (var i = 0; i < 5; i++) ashes(tw.set(rnd(3), rnd(1), rnd(4)), 9); }
+      if (off && !S.quiet) { S.quiet = true; _sfxBeamStop(); S.kai.visible = false; }
       if (t < 12.6) { var k1 = seg(T2, 12.6); look(-7 + k1 * 2, 1.8, -15 + k1 * 2, 6, 4 + k1 * 1.4, 60); }         // over his tail: nothing out there, then a light
       else if (t < 14.7) look(-13.5, 4.2, -8, 1.5, 0.4, 4);
-      else {                                                        // nothing left but ash and one small light: the camera finds it, and stays
+      else {                                                        // nothing left at all but one small light: the camera finds it, and stays
         var k2 = seg(14.7, 16.6), k3 = seg(15.6, 20.4), R = S.rec.position; tw.set(-13.5, 4.2, -8).lerp(tv.set(R.x + 3.2, R.y - 0.5, R.z - 7 + k3 * 3.4), k2);
-        if (t < 19.6 && t - lastA > 0.12) { lastA = t; ashes(tl.set(R.x + rnd(5), R.y + rnd(2.5), R.z + 1 + rnd(4)), 2); }
         look(tw.x, tw.y, tw.z, 1.5 + (R.x - 1.5) * k2, 0.4 + (R.y - 0.4) * k2, 4 + (R.z - 4) * k2);
       }
     }
     function embers(p, n, big, up) {
       for (var i = 0; i < n; i++) { var m = _getPoolMesh(i % 2 ? 0xffb070 : 0xffffff, (0.05 + Math.random() * 0.14) * (big || 1)); m.position.copy(p); scene.add(m); if (up) { _particle(m, rnd(60), 30 + Math.random() * 90, rnd(60), 0.7 + Math.random() * 0.7, 1.4, true); continue; } _particle(m, rnd(7), rnd(7), -26 - Math.random() * 40, 0.4 + Math.random() * 0.5, 0.9, true); }
-    }
-    function ashes(p, n) {
-      for (var i = 0; i < n; i++) { var m = _getPoolMesh(i % 3 ? 0x5a4a40 : 0xff7a3a, 0.05 + Math.random() * 0.09); m.position.copy(p).add(tv.set(rnd(2), rnd(1.4), rnd(2))); scene.add(m); _particle(m, rnd(3), rnd(3), -3 + rnd(3), 1.4 + Math.random() * 1.2, 2.4, true); }
     }
 
     // ══ 3. The capital, today ══
@@ -13425,6 +13427,579 @@
       play: play, tick: tick, skip: skip, markSeen: markSeen, station: station, earth: earth, camera: function() { return on ? cam : null; },
       seen: function() { try { return localStorage.getItem(key()) === '1'; } catch (e) { return true; } },
       active: function() { return on; }, _t: function(x) { if (x != null) t = x; return t; }, _part: function() { return P && ORDER.filter(function(k) { return PARTS[k] === P; })[0]; }
+    };
+  }());
+
+  // ── CHAPTER 2: THE RIFT ────────────────────────────────────────────────────
+  // Three weeks after the Aegis fell. A list of STEPS played in order, each one saved when you
+  // reach it: 'cut' (a cutscene), 'fight' (a universe to clear), 'run' (on foot, for the gap),
+  // 'mira' (the last dogfight) and 'shot' (a cutscene that waits for you to pull the trigger).
+  // Two things are left open on purpose, for chapter 3: how much of it was real, and who Mira is.
+  // Nothing in here answers them; the clue is that the Aegis can see the real Mira while you hear one.
+  var _rift = (function() {
+    var O = new THREE.Vector3(0, -24000, 0), BLUE = 0x3a6bff, PURP = 0xa04bff;
+    var on = false, step = 0, t = 0, clock = 0, S = {}, cam = null, root = null, set = null, held = [], saved = null, dom = null, shake = 0, subIdx = null, did = {}, skipT = -1, tries = 0, quietKill = false;
+    var spawned = 0, left = 0, live = 0, ended = 0, mira = null, M = null, foeModel = null;
+    var inp = { x: 0, y: 0, press: 0, k: {} };
+    var tv = new THREE.Vector3(), tw = new THREE.Vector3(), ta = new THREE.Vector3(), tb = new THREE.Vector3(), O3 = new THREE.Object3D(), col = new THREE.Color();
+    function E(id) { return document.getElementById(id); }
+    function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
+    function seg(a, b) { return ease((t - a) / (b - a)); }
+    function lin(a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }
+    function rnd(a) { return (Math.random() - 0.5) * 2 * a; }
+    function once(k) { if (did[k]) return false; did[k] = true; return true; }
+    function at(k, s) { return t >= s && once(k); }
+    function every(k, s) { if (clock - (did['e' + k] == null ? -99 : did['e' + k]) < s) return false; did['e' + k] = clock; return true; }
+    function std(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei == null ? 1 : ei, roughness: 0.75, metalness: 0.15, flatShading: true }); }
+    function basic(c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: o != null, opacity: o == null ? 1 : o, depthWrite: o == null, side: THREE.DoubleSide, fog: false }); }
+    function put(p, geo, mat, x, y, z, rx, ry, rz) { var m = new THREE.Mesh(geo, mat); m.position.set(x || 0, y || 0, z || 0); m.rotation.set(rx || 0, ry || 0, rz || 0); p.add(m); return m; }
+    function box(p, w, h, d, mat, x, y, z) { return put(p, new THREE.BoxGeometry(w, h, d), mat, x, y, z); }
+    function ico(r, d) { return new THREE.IcosahedronGeometry(r, d || 0); }
+    function light(c, i, d) { var l = _holdLight(c, i, d); if (l) held.push(l); return l || { position: new THREE.Vector3(), color: new THREE.Color() }; }
+    function inst(p, geo, mat, n) { var im = new THREE.InstancedMesh(geo, mat, n); im.frustumCulled = false; p.add(im); return im; }
+    function setI(im, i, x, y, z, s, r, sy, sz) { O3.position.set(x, y, z); O3.rotation.set(r || 0, (r || 0) * 1.3, 0); O3.scale.set(s, sy == null ? s : sy, sz == null ? s : sz); O3.updateMatrix(); im.setMatrixAt(i, O3.matrix); }
+
+    // ── Sounds ──
+    function snd(kind) {
+      try {
+        var ac = _getAC(), n = ac.currentTime, g = ac.createGain(); g.connect(_masterGain);
+        function tone(type, a, b, len, v) { var o = ac.createOscillator(), q = ac.createGain(); o.type = type; o.frequency.setValueAtTime(a, n); o.frequency.exponentialRampToValueAtTime(b, n + len); q.gain.setValueAtTime(v, n); q.gain.exponentialRampToValueAtTime(0.001, n + len); o.connect(q); q.connect(g); o.start(n); o.stop(n + len); }
+        function noise(len, f0, f1, v, type) { var buf = ac.createBuffer(1, Math.floor(ac.sampleRate * len), ac.sampleRate), d = buf.getChannelData(0); for (var i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; var s = ac.createBufferSource(), f = ac.createBiquadFilter(), q = ac.createGain(); s.buffer = buf; f.type = type || 'bandpass'; f.frequency.setValueAtTime(f0, n); f.frequency.exponentialRampToValueAtTime(f1, n + len); q.gain.setValueAtTime(0.001, n); q.gain.linearRampToValueAtTime(v, n + len * 0.25); q.gain.exponentialRampToValueAtTime(0.001, n + len); s.connect(f); f.connect(q); q.connect(g); s.start(n); }
+        if (kind === 'crack') { noise(0.18, 3200, 900, 0.7); tone('square', 160, 40, 0.12, 0.25); }
+        if (kind === 'whoosh') { noise(1.5, 260, 3400, 0.9); tone('sine', 60, 480, 1.4, 0.3); }
+        if (kind === 'thud') { tone('sine', 110, 34, 0.45, 0.9); noise(0.2, 500, 120, 0.5, 'lowpass'); }
+        if (kind === 'jump') { noise(0.8, 3000, 200, 0.7); tone('triangle', 700, 60, 0.8, 0.35); }
+        if (kind === 'beep') tone('sine', 880, 870, 0.13, 0.22);
+        if (kind === 'beep2') tone('square', 1200, 1150, 0.03, 0.05);
+        if (kind === 'step') { tone('sine', 130, 60, 0.09, 0.4); noise(0.06, 1500, 700, 0.25); }
+        if (kind === 'eye') { tone('sawtooth', 38, 92, 2.2, 0.5); noise(1.8, 200, 1400, 0.3); }
+        if (kind === 'chain') { noise(0.22, 5200, 2600, 0.4); tone('square', 900, 500, 0.08, 0.08); }
+        if (kind === 'shot') { noise(0.35, 2600, 200, 1.0, 'lowpass'); tone('sine', 170, 40, 0.3, 0.8); }
+        if (kind === 'ash') noise(2.4, 5200, 700, 0.35);
+      } catch (e) {}
+    }
+
+    // ── The stuff between worlds: flat triangles of blue and purple, sharp and slow ──
+    function riftMat(scale, open) {
+      return new THREE.ShaderMaterial({ side: THREE.DoubleSide, transparent: true, depthWrite: false, fog: false, uniforms: { time: { value: 0 }, open: { value: open == null ? 1 : open }, grow: { value: 1 }, scale: { value: scale }, flow: { value: 0 } },
+        vertexShader: 'uniform float open, grow; attribute vec2 rim; varying vec2 vU; varying float vR; void main(){ vec3 p = position; p.y = rim.x + (p.y - rim.x) * open; p.x *= grow; vU = position.xy; vR = rim.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0); }',
+        fragmentShader: 'uniform float time, scale, flow; varying vec2 vU; varying float vR; float h(vec2 p){ vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }\nvoid main(){ vec2 u = vU * scale + vec2(0.0, flow); vec2 c = floor(u), f = fract(u); float s = mod(c.x + c.y, 2.0); float tri = s > 0.5 ? step(f.x, f.y) : step(1.0 - f.x, f.y); float a = h(c + tri * 17.3); float k = 0.5 + 0.5 * sin(time * (0.7 + a * 1.6) + a * 40.0); vec3 q = k > 0.86 ? vec3(0.80, 0.88, 1.0) : k > 0.62 ? vec3(0.34, 0.52, 1.0) : k > 0.4 ? vec3(0.50, 0.26, 0.95) : k > 0.18 ? vec3(0.26, 0.10, 0.62) : vec3(0.08, 0.04, 0.26); if (vR > 0.8) q = vec3(0.75, 0.88, 1.0); gl_FragColor = vec4(q, 1.0); }' });
+    }
+    // A jagged tear along x, in the xy plane, with branches running off it. crack.m: its material
+    function crack(len, wid, seed, scale) {
+      var V = [], R = [], r = _rng(seed || 7), n = 15, i;
+      function strip(x0, y0, ang, L, W, seg) {
+        var P = [], k, dx = Math.cos(ang), dy = Math.sin(ang), off = 0;
+        for (k = 0; k <= seg; k++) { var f = k / seg, w = W * Math.pow(Math.max(0, 1 - Math.abs(f * 2 - 1)), 0.7) * (0.45 + r() * 0.75); off += (r() - 0.5) * L / seg * 0.8; P.push([x0 + dx * (f - (seg === n ? 0.5 : 0)) * L - dy * off, y0 + dy * (f - (seg === n ? 0.5 : 0)) * L + dx * off, -dy * w, dx * w]); }
+        for (k = 0; k < seg; k++) { var a = P[k], b = P[k + 1]; [[1, 0.72], [0.72, 0], [0, -0.72], [-0.72, -1]].forEach(function(q) {
+          [[a, q[0]], [b, q[0]], [b, q[1]], [a, q[0]], [b, q[1]], [a, q[1]]].forEach(function(c) { V.push(c[0][0] + c[0][2] * c[1], c[0][1] + c[0][3] * c[1], 0); R.push(c[0][1], Math.abs(c[1])); }); }); }
+        return P;
+      }
+      var main = strip(0, 0, 0, len, wid, n);
+      for (i = 0; i < 7; i++) { var q = main[2 + Math.floor(r() * (n - 3))]; strip(q[0], q[1], (r() < 0.5 ? 1 : -1) * (0.5 + r() * 0.9) + (r() < 0.5 ? 0 : Math.PI), len * (0.1 + r() * 0.16), wid * 0.3, 5); }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('rim', new THREE.Float32BufferAttribute(R, 2));
+      var m = new THREE.Mesh(g, riftMat(scale || 3)); m.frustumCulled = false; m.m = m.material.uniforms; return m;
+    }
+
+    // ── People: low poly, facing +z. userData: the joints ──
+    function person(o) {
+      o = o || {}; var g = new THREE.Group(), skin = std(o.skin || 0xb98463), top = std(o.top || 0x3b4a5c, o.glow || 0, o.glow ? 0.5 : 0), legs = std(o.legs || 0x23272e), dark = std(0x14161a), hair = std(o.hair || 0x1c1512), u = g.userData;
+      function C(a, b, h, s) { return new THREE.CylinderGeometry(a, b, h, s || 7); }
+      var tor = u.torso = new THREE.Group(); tor.position.y = 0.92; g.add(tor);
+      put(tor, C(0.235, 0.175, 0.5), top, 0, 0.3, 0).scale.z = 0.66; put(tor, C(0.17, 0.18, 0.16), legs, 0, 0, 0).scale.z = 0.75; put(tor, C(0.06, 0.075, 0.12), skin, 0, 0.6, 0);
+      if (o.coat) { put(tor, C(0.2, 0.33, 0.75, 8), top, 0, -0.2, -0.01).scale.z = 0.72; put(tor, C(0.15, 0.13, 0.12), top, 0, 0.58, -0.01); }
+      if (o.gown) put(tor, C(0.2, 0.27, 0.5, 8), top, 0, -0.12, 0).scale.z = 0.72;
+      var h = u.head = new THREE.Group(); h.position.y = 0.66; tor.add(h);
+      if (o.robot) {
+        box(h, 0.24, 0.3, 0.24, top, 0, 0.16, 0); box(h, 0.2, 0.05, 0.03, std(0x061018, 0x7fe8ff, 1.6), 0, 0.19, 0.125); box(h, 0.3, 0.1, 0.1, dark, 0, 0.16, 0); put(tor, ico(0.075, 1), std(0x88ffff, 0x7fe8ff, 1.4), 0, 0.36, 0.145);
+      } else {
+        put(h, ico(0.15, 1), skin, 0, 0.15, 0.005).scale.set(0.88, 1.14, 0.98); put(h, new THREE.ConeGeometry(0.025, 0.06, 4), skin, 0, 0.135, 0.15, 1.3);
+        if (o.alien) {
+          var eye = std(0x1a1400, 0xffe04a, 1.3); [[-0.062, 0.17], [0.062, 0.17], [0, 0.245]].forEach(function(e) { put(h, ico(0.03, 1), eye, e[0], e[1], 0.128); });
+          [-1, 1].forEach(function(s) { put(h, new THREE.ConeGeometry(0.035, 0.24, 6), std(0xd9cfae), s * 0.1, 0.35, 0, -0.15, 0, -s * 0.4); });
+          var tail = u.tail = new THREE.Group(); tail.position.set(0, 0, -0.12); tor.add(tail); var tp = tail; for (var k = 0; k < 6; k++) { var j = new THREE.Group(); j.position.set(0, k ? -0.16 : 0, 0); j.rotation.x = k ? -0.28 : 0.75; tp.add(j); put(j, C(0.05 - k * 0.007, 0.043 - k * 0.007, 0.18, 6), skin, 0, -0.08, 0); tp = j; }
+        } else {
+          [-1, 1].forEach(function(s) { put(h, ico(0.02), o.eyes ? std(0x101010, o.eyes, 1.6) : dark, s * 0.055, 0.165, 0.133); });
+          put(h, ico(0.166, 1), hair, 0, 0.2, -0.03).scale.set(0.93, 0.98, 0.98); if (o.long) { put(h, C(0.13, 0.09, 0.42, 7), hair, 0, 0.0, -0.1); }
+        }
+      }
+      function limb(a, b, w, x, y, foot, m) {
+        var p = new THREE.Group(), q = new THREE.Group(); p.position.set(x, y, 0); q.position.y = -a; p.add(q);
+        put(p, C(w, w * 0.85, a, 6), m, 0, -a / 2, 0); put(q, C(w * 0.85, w * 0.62, b, 6), m, 0, -b / 2, 0); if (foot) box(q, 0.12, 0.1, 0.27, o.bare ? skin : dark, 0, -b, 0.05); else put(q, ico(0.055), o.robot ? dark : skin, 0, -b - 0.03, 0); return [p, q];
+      }
+      var aL = limb(0.29, 0.26, 0.066, -0.28, 0.5, 0, top), aR = limb(0.29, 0.26, 0.066, 0.28, 0.5, 0, top); tor.add(aL[0], aR[0]); aL[0].rotation.z = -0.1; aR[0].rotation.z = 0.1;
+      var lL = limb(0.42, 0.42, 0.09, -0.1, 0.92, 1, legs), lR = limb(0.42, 0.42, 0.09, 0.1, 0.92, 1, legs); g.add(lL[0], lR[0]);
+      u.armL = aL[0]; u.foreL = aL[1]; u.armR = aR[0]; u.foreR = aR[1]; u.legL = lL[0]; u.shinL = lL[1]; u.legR = lR[0]; u.shinR = lR[1];
+      return g;
+    }
+    var FLYNN = { top: 0x35506e, hair: 0x2a1a10 }, KAI = { top: 0x9a2b22, hair: 0x2a1a10, legs: 0x2b2a2c }, BOT = { robot: true, skin: 0x2a3036, top: 0x8f98a3, legs: 0x5a636e }, MIRA = { coat: true, long: true, top: 0x15131c, legs: 0x0e0d12, hair: 0x0c0a10, skin: 0xc99c80, eyes: 0xa06bff };
+    function sit(p, k) { var u = p.userData; k = k == null ? 1 : k; u.legL.rotation.x = u.legR.rotation.x = -1.5 * k; u.shinL.rotation.x = u.shinR.rotation.x = 1.45 * k; }
+    function walk(p, amp, rate) { var u = p.userData, s = Math.sin(clock * rate) * amp; u.legL.rotation.x = s; u.legR.rotation.x = -s; u.shinL.rotation.x = Math.max(0, -s) * 1.3 + 0.08; u.shinR.rotation.x = Math.max(0, s) * 1.3 + 0.08; u.armL.rotation.x = -s * 0.8; u.armR.rotation.x = s * 0.8; u.foreL.rotation.x = u.foreR.rotation.x = -0.25 - amp * 0.6; }
+    function stand(p) { var u = p.userData; ['legL', 'legR', 'shinL', 'shinR', 'armL', 'armR'].forEach(function(k) { u[k].rotation.x = 0; }); u.foreL.rotation.x = u.foreR.rotation.x = -0.15; }
+
+    // Turning somebody to ash: samples of their own surface, let go from the head down (or the hands up)
+    function ashify(p, n, tone) {
+      var pts = []; p.updateMatrixWorld(true); p.traverse(function(o) { if (!o.isMesh || !o.geometry.attributes.position) return; var a = o.geometry.attributes.position; for (var i = 0; i < a.count; i += 2) pts.push(tv.fromBufferAttribute(a, i).applyMatrix4(o.matrixWorld).clone().sub(root.position)); });
+      var im = inst(root, new THREE.TetrahedronGeometry(0.035), std(tone || 0x3a3634, 0x7a4bff, 0.12), n), top = -1e9, bot = 1e9, A = []; pts.forEach(function(q) { top = Math.max(top, q.y); bot = Math.min(bot, q.y); });
+      for (var i = 0; i < n; i++) { var q = pts[Math.floor(Math.random() * pts.length)].clone(); A.push({ p: q, d: (top - q.y) / Math.max(0.01, top - bot) * 1.3 + Math.random() * 0.3, v: new THREE.Vector3(rnd(0.35) + 0.5, 0.25 + Math.random() * 0.8, rnd(0.35)), s: 0.5 + Math.random() * 1.1, r: Math.random() * 6 }); }
+      return function(k, dt) { A.forEach(function(a, i) { if (k > a.d) { a.p.addScaledVector(a.v, dt); a.r += dt * 3; a.s = Math.max(0, a.s - dt * 0.28); } setI(im, i, a.p.x, a.p.y, a.p.z, a.s, a.r); }); im.instanceMatrix.needsUpdate = true; };
+    }
+
+    // ── Places ──
+    function flynnsRoom(o) {
+      o = o || {}; var g = new THREE.Group(); root.add(g); var wall = std(o.night ? 0x4a5260 : 0x7d7468), wood = std(0x6b4a30), dark = std(0x33261c), i;
+      box(g, 8.4, 0.2, 8.4, std(0x5a4330), 0, -0.1, 0); for (i = 0; i < 9; i++) box(g, 8.3, 0.012, 0.03, dark, 0, 0.004, -4 + i);
+      box(g, 8.4, 0.2, 8.4, wall, 0, 3.1, 0); box(g, 0.2, 3.2, 8.4, wall, -4.1, 1.5, 0); box(g, 0.2, 3.2, 8.4, wall, 4.1, 1.5, 0);
+      box(g, 3, 3.2, 0.2, wall, -2.7, 1.5, -4.1); box(g, 3, 3.2, 0.2, wall, 2.7, 1.5, -4.1); box(g, 2.6, 0.9, 0.2, wall, 0, 0.35, -4.1); box(g, 2.6, 0.6, 0.2, wall, 0, 2.8, -4.1);        // window
+      box(g, 0.06, 1.8, 0.08, wood, 0, 1.65, -4.05); box(g, 2.6, 0.06, 0.08, wood, 0, 1.65, -4.05);
+      box(g, 3.5, 3.2, 0.2, wall, -2.4, 1.5, 4.1); box(g, 3.5, 3.2, 0.2, wall, 2.4, 1.5, 4.1); box(g, 1.4, 0.9, 0.2, wall, 0, 2.65, 4.1);                                              // door
+      var door = g.door = new THREE.Group(); door.position.set(-0.65, 0, 4.1); g.add(door); box(door, 1.3, 2.2, 0.08, std(0x7a5433), 0.65, 1.1, 0); put(door, ico(0.05), std(0xc9a24a), 1.18, 1.05, -0.08);
+      var glass = put(g, new THREE.PlaneGeometry(40, 16), basic(o.night ? 0x0b1730 : 0xff9a5a), 0, 4, -30); glass.material.color.multiplyScalar(0.7);
+      var tow = inst(g, new THREE.BoxGeometry(1, 1, 1), std(o.night ? 0x121a2a : 0x4a2f33, o.night ? 0x2a4a80 : 0xff8a4a, 0.12), 26); for (i = 0; i < 26; i++) { var th = 3 + Math.random() * 9; setI(tow, i, -17 + i * 1.4, th / 2 - 5, -20 - Math.random() * 7, 1.1, 0, th, 1.1); }
+      // bed, shelf, desk, armchair, lamp, rug, Kai's jacket on its hook and Kai's photo
+      box(g, 1.7, 0.35, 2.7, wood, -3, 0.2, -2.3); box(g, 1.6, 0.24, 2.6, std(0x3f5f86), -3, 0.48, -2.25); box(g, 1.2, 0.16, 0.5, std(0xd8d4cc), -3, 0.66, -3.3); box(g, 1.7, 1, 0.1, wood, -3, 0.6, -3.65);
+      box(g, 0.45, 2.3, 1.9, wood, 3.75, 1.15, -1.2); for (i = 0; i < 26; i++) box(g, 0.28, 0.3 + Math.random() * 0.12, 0.09, std([0x8a3a2a, 0x2f5f6a, 0xb08a3a, 0x4a5a3a, 0x5a3a5a][i % 5]), 3.5, 0.5 + Math.floor(i / 9) * 0.62, -1.95 + (i % 9) * 0.17);
+      box(g, 1.7, 0.07, 0.75, wood, 2.9, 0.8, -3.5); box(g, 0.07, 0.8, 0.7, wood, 2.15, 0.4, -3.5); box(g, 0.07, 0.8, 0.7, wood, 3.65, 0.4, -3.5); box(g, 0.32, 0.4, 0.03, std(0xc9a24a), 2.6, 1.05, -3.6); box(g, 0.25, 0.32, 0.04, std(0x9a2b22, 0x9a2b22, 0.25), 2.6, 1.05, -3.595);
+      put(g, new THREE.CylinderGeometry(1.7, 1.7, 0.02, 10), std(0x7a3a34), 0.3, 0.012, 0.3);
+      var ch = new THREE.Group(); ch.position.set(1.7, 0, -1.5); ch.rotation.y = -0.6; g.add(ch); var cu = std(0x5b6a4a); box(ch, 0.95, 0.42, 0.9, cu, 0, 0.24, 0); box(ch, 0.95, 0.85, 0.2, cu, 0, 0.8, -0.42); [-1, 1].forEach(function(s) { box(ch, 0.18, 0.65, 0.9, cu, s * 0.52, 0.36, 0); });
+      put(g, new THREE.CylinderGeometry(0.03, 0.03, 1.6, 6), dark, 2.75, 0.8, -1.9); put(g, new THREE.CylinderGeometry(0.16, 0.3, 0.32, 8, 1, true), std(0xf0d8a0, 0xffc070, o.dark ? 0 : 0.9), 2.75, 1.7, -1.9);
+      var jk = new THREE.Group(); jk.position.set(-3.95, 1.55, o.mirror ? 2.6 : 0.9); jk.rotation.y = Math.PI / 2; g.add(jk); put(jk, new THREE.CylinderGeometry(0.24, 0.27, 0.72, 7), std(KAI.top), 0, 0, 0).scale.z = 0.35; [-1, 1].forEach(function(s) { put(jk, new THREE.CylinderGeometry(0.075, 0.07, 0.66, 6), std(KAI.top), s * 0.31, 0, 0, 0, 0, s * 0.14); });
+      g.lamp = light(o.dark ? 0x3a5a90 : 0xffc890, o.dark ? 0.35 : 1.25, 14); g.lamp.position.set(2.3, 2.1, -1.2).add(root.position); return g;
+    }
+    function space(n, c1, c2) {                          // a sky of flat triangles and hard little stars
+      var g = new THREE.Group(), geo = ico(3000, 4), cs = [], a = new THREE.Color(c1), b = new THREE.Color(c2), p = geo.attributes.position; for (var i = 0; i < p.count; i += 3) { var y = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 9000; col.copy(a).lerp(b, Math.max(0, Math.min(1, y * 0.5 + 0.5 + rnd(0.07)))); for (var k = 0; k < 3; k++) cs.push(col.r, col.g, col.b); }
+      geo.setAttribute('color', new THREE.Float32BufferAttribute(cs, 3)); var m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide, fog: false, depthWrite: false })); m.renderOrder = -5; m.frustumCulled = false; g.add(m); g.dome = m;
+      if (n) { var st = inst(g, new THREE.TetrahedronGeometry(1), basic(0xffffff), n); for (i = 0; i < n; i++) { tv.set(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(2500); setI(st, i, tv.x, tv.y, tv.z, 2 + Math.random() * 5, i); } }
+      return g;
+    }
+    // The Aegis after the finisher: they only needed the head. Bow and eye, torn off behind.
+    function aegisHead() {
+      var a = spawnBoss({ prop: true, kind: 'big' }), g = new THREE.Group(); a.scale.setScalar(1); a.position.set(0, 0, 60); a.children.slice().forEach(function(c) { if (c.position.z > -32) { a.remove(c); disposeGroup(c); } }); g.add(a);
+      a.traverse(function(o) { if (o.isMesh && o.geometry.type === 'SphereGeometry' && o.position.z < -80) g.eye = o; if (o.isMesh && o !== g.eye && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.flatShading = true; o.material.emissiveIntensity *= 0.1; } });
+      g.eye.geometry.computeBoundingSphere(); var er = g.eye.geometry.boundingSphere.radius, es = std(0x14171c), ey = g.eye.material = std(0x02060a, 0x9ff6ff, 1); g.eye.geometry = ico(er * 0.62, 2); put(g.eye, new THREE.TorusGeometry(er * 1.02, er * 0.2, 5, 10), es, 0, 0, -er * 0.12); put(g.eye, new THREE.TorusGeometry(er * 0.78, er * 0.05, 4, 10), ey, 0, 0, -er * 0.35); put(g.eye, new THREE.CylinderGeometry(er * 1.02, er * 1.02, er * 0.4, 10), es, 0, 0, er * 0.2, Math.PI / 2); g.pupil = put(g.eye, ico(er * 0.3, 1), new THREE.MeshBasicMaterial({ color: 0x020305 }), 0, 0, -er * 0.45);
+      for (var b = 0; b < 8; b++) { var bl = box(g.eye, er * 0.34, er * 0.12, er * 0.16, es, Math.cos(b * 0.785) * er * 0.62, Math.sin(b * 0.785) * er * 0.62, -er * 0.5); bl.rotation.z = b * 0.785; }
+      var plate = std(0x20242b), hot = std(0x140805, 0xff5a1a, 0.55); for (var i = 0; i < 34; i++) { var hh = i % 5 === 0, q = put(g, new THREE.ConeGeometry(hh ? 0.5 : 1 + Math.random() * 2.4, 5 + Math.random() * (hh ? 4 : 11), 3), hh ? hot : plate, rnd(9), rnd(6), 19 + Math.random() * 3, Math.PI / 2 + rnd(0.5), 0, rnd(0.5)); q.scale.z = 0.3; }
+      for (i = 0; i < 5; i++) box(g, 0.5, 0.5, 12, hot, rnd(7), rnd(5), 14);
+      return g;                                          // nose at z = -23, facing -z; torn end at z = +20
+    }
+    function chain(p, links, mat) { var im = inst(p, new THREE.TorusGeometry(1, 0.3, 4, 7), mat, links); im.lay = function(a, b, sag, s) { for (var i = 0; i < links; i++) { var k = (i + 0.5) / links; O3.position.copy(a).lerp(b, k); O3.position.y -= Math.sin(k * Math.PI) * sag; O3.lookAt(tv.copy(b).add(O)); O3.position.copy(a).lerp(b, k); O3.position.y -= Math.sin(k * Math.PI) * sag; O3.rotateX(Math.PI / 2); O3.rotateY(i % 2 ? Math.PI / 2 : 0); O3.scale.set(s * 0.6, s, s); O3.updateMatrix(); im.setMatrixAt(i, O3.matrix); } im.instanceMatrix.needsUpdate = true; }; return im; }
+
+    // ── Camera and set handling ──
+    function look(px, py, pz, x, y, z, fov) {
+      cam.position.set(px, py, pz).add(root.position); if (shake > 0) cam.position.add(tv.set(rnd(0.05) * shake, rnd(0.05) * shake, rnd(0.05) * shake).multiplyScalar(S.big || 1)); cam.lookAt(tv.set(x, y, z).add(root.position));
+      var f = fov || 48; if (Math.abs(cam.fov - f) > 0.01) { cam.fov = f; cam.updateProjectionMatrix(); }
+    }
+    function mood(sunC, sunI, bg, bt, bs) { if (_sunRefs) { _sunRefs.light.color.setHex(sunC); _sunRefs.light.intensity = sunI; } scene.background.setHex(bg || 0); if (bloomPass) { bloomPass.threshold = bt == null ? 0.82 : bt; bloomPass.strength = bs == null ? 0.7 : bs; } }
+    function keep() {
+      if (saved) return; saved = { bg: scene.background.getHex(), fog: scene.fog, bt: bloomPass ? bloomPass.threshold : 0, bs: bloomPass ? bloomPass.strength : 0, sun: _sunRefs ? _sunRefs.light.intensity : 0, sunC: _sunRefs ? _sunRefs.light.color.getHex() : 0, sky: scene.children.filter(function(o) { return o.visible && (o.isPoints || planets.indexOf(o) >= 0 || nebulaObjs.indexOf(o) >= 0 || (o.isMesh && o.position.length() > 480 && !o.userData.hp)); }) };
+      saved.sky.forEach(function(o) { o.visible = false; });
+    }
+    function restore() {
+      if (!saved) return; scene.background.setHex(saved.bg); scene.fog = saved.fog; if (bloomPass) { bloomPass.threshold = saved.bt; bloomPass.strength = saved.bs; } if (_sunRefs) { _sunRefs.light.intensity = saved.sun; _sunRefs.light.color.setHex(saved.sunC); } saved.sky.forEach(function(o) { o.visible = true; }); saved = null;
+    }
+    function sweep() {
+      [root, set].forEach(function(g) { if (g) { scene.remove(g); disposeGroup(g); } }); root = set = null; held.forEach(_releaseLight); held = [];
+      if (_lastBoss) { _clearBossBeams(_lastBoss); _lastBoss = null; }
+      enemies.concat(pBullets, eBullets, particles, allies, allyBullets).forEach(function(o) { var m = o.mesh || o; if (m.parent) m.parent.remove(m); });
+      enemies = []; pBullets = []; eBullets = []; particles = []; allies = []; allyBullets = []; bossRef = null; bossHpWrap.style.display = 'none'; bossSub.textContent = 'IMPERIAL AI WARSHIP'; S = {}; did = {}; mira = null; scene.fog = null; shake = 0;
+    }
+
+    // ── Cutscenes: [from, to, who, line, how loud] ──
+    var AE = 'THE AEGIS', FL = 'FLYNN ARDEN', MI = 'OVERWATCH · MIRA SOL', KA = 'KAI ARDEN', DR = 'DR. HANA OKORO', EN = 'SALVAGE CREW', SE = 'SEARCH TEAM';
+    var CUTS = {
+      crack: { end: 22.5, name: 'THE CRACK', card: ['EARTH-728403', 'THREE WEEKS AFTER THE AEGIS'], subs: [[1.2, 4.6, FL, '"...and so, the hero finally got some sleep."'], [5, 6.8, FL, 'Lucky them.'], [8.2, 11.2, FL, 'Is that... a crack in the floor? Great. There goes my deposit.'], [13, 15.4, FL, 'Why is it... breathing?'], [16.0, 17.3, FL, 'No. No no no—', 2]],
+        build: function() {
+          S.r = flynnsRoom({}); mood(0xff9a60, 0.35, 0x140a08); S.p = person(FLYNN); root.add(S.p); S.c = crack(3.4, 0.42, 11, 3.2); S.c.rotation.x = -Math.PI / 2; S.c.position.set(0.2, 0.03, 0.7); root.add(S.c);
+          S.book = new THREE.Group(); root.add(S.book); [-1, 1].forEach(function(s) { var q = box(S.book, 0.17, 0.02, 0.25, std(0x7a2a2a), s * 0.085, 0, 0); q.rotation.z = s * 0.22; box(S.book, 0.155, 0.025, 0.23, std(0xe8e0d0), s * 0.08, 0.022, 0).rotation.z = s * 0.22; });
+          S.l = light(BLUE, 0, 9); S.l.position.set(0.2, 0.5, 0.7).add(O);
+        },
+        frame: function(dt) {
+          var u = S.p.userData, up = seg(11.2, 12.4), wk = seg(11.9, 13.2), kn = seg(13.4, 14.2), go = lin(16.2, 17.4), c = S.c.m;
+          c.time.value = clock; c.grow.value = 0.02 + 0.98 * seg(7.0, 8.0) * (1 - seg(18.1, 18.4)); c.open.value = 0.16 + 0.1 * Math.sin(clock * 2.4) * seg(12, 13) + 1.5 * seg(15.4, 16.3); S.c.visible = t > 7 && t < 18.4; S.l.intensity = S.c.visible ? 0.3 + c.open.value * 2.2 : 0;
+          if (at('c1', 7) || at('c2', 7.4) || at('c3', 15.4)) { snd('crack'); shake = 1; } if (at('w', 16.1)) { snd('whoosh'); shake = 3; } if (at('b', 18.1)) { snd('crack'); snd('thud'); }
+          sit(S.p, 1 - up + kn * 0.72); S.p.position.set(1.72 + (0.55 - 1.72) * wk, 0.03 - 0.42 * (1 - up) - 0.5 * kn, -1.35 + (1.55 - 1.35 - -1.35) * 0 + (-0.35 + 1.35) * wk); S.p.rotation.y = -0.6 + (0.3 + 0.6) * up;
+          if (up > 0.6 && wk < 0.98) walk(S.p, 0.5, 9); else if (up < 1) { u.armL.rotation.x = u.armR.rotation.x = -0.75 * (1 - up); u.foreL.rotation.x = u.foreR.rotation.x = -1.0 * (1 - up) - 0.15; } if (kn > 0) { u.legL.rotation.x = -1.5 * kn; u.shinL.rotation.x = 1.5 * kn; u.legR.rotation.x = 0.1 * kn; u.shinR.rotation.x = 1.45 * kn; u.armR.rotation.x = -1.1 * seg(14.3, 15.2); }
+          u.head.rotation.x = 0.4 * (1 - up) + 0.5 * kn;
+          if (go > 0) { S.p.position.lerp(tv.set(0.2, -1.2, 0.7), ease(go)); S.p.rotation.x = go * 2.4; S.p.rotation.z = go * 3; S.p.scale.setScalar(Math.max(0.01, 1 - go)); S.p.visible = go < 1; u.armL.rotation.x = u.armR.rotation.x = -2.6; }
+          if (t < 11.2) { S.book.position.set(1.45, 0.9, -1.0); S.book.rotation.set(0.7, -0.6, 0); } else { var f = lin(16.4, 18.1); if (t < 16.4) { S.p.updateMatrixWorld(true); S.book.position.copy(S.p.position).add(tv.set(0.36, 0.85 - kn * 0.1, 0.1)); S.book.rotation.set(1.3, 0, 0.3); } else { S.book.position.set(0.9 + f * 0.1, Math.abs(Math.cos(f * 4.7)) * (1 - f) * 1.4 + 0.03, 0.1 + f * 0.3); S.book.rotation.set((1 - f) * 7, 0.5, 0); } }
+          if (t < 6.9) look(-0.7 + t * 0.06, 1.35, 1.7 - t * 0.09, 1.55, 0.82, -1.3, 42); else if (t < 8.4) look(1.3, 0.55, 2.4, 0.2, 0, 0.6, 44); else if (t < 12.2) look(-0.5, 0.35, 2.2, 1.35, 0.85, -1.1, 46);
+          else if (t < 15.2) look(-1.9, 1.5, 2.6, 0.45, 0.55, 0.2, 44); else if (t < 18.4) look(-1.5, 2.3, 2.5, 0.3, 0.2, 0.3, 50); else look(0.4 - (t - 18.4) * 0.05, 0.42, 2.3 - (t - 18.4) * 0.08, 1, 0.1, 0.3, 40);
+        } },
+      search: { end: 11, name: 'THE SEARCH', white: true, card: ['TWO DAYS LATER', 'FLYNN ARDEN IS MISSING'], subs: [[0.9, 3.4, SE, 'Clear. Door was locked from the inside.'], [3.7, 6.2, SE, 'There\'s a book here. Still open.'], [6.5, 8.3, SE, 'Uh. Sir? The floor is glowing.'], [8.8, 10.2, SE, 'Everybody OUT—', 2]],
+        build: function() {
+          S.r = flynnsRoom({ dark: true, night: true }); mood(0x4a6aa0, 0.12, 0x02040a); S.m = []; S.c = crack(3.4, 0.42, 11, 3.2); S.c.rotation.x = -Math.PI / 2; S.c.position.set(0.2, 0.03, 0.7); root.add(S.c); S.l = light(BLUE, 0, 10); S.l.position.set(0.2, 0.7, 0.7).add(O);
+          [[-1.4, 2.6, 2.6], [1.8, 2.2, 3.6], [2.3, -0.4, -1.9], [-1.7, -0.6, 0.9]].forEach(function(q, i) { var p = person({ top: 0x1f2a24, legs: 0x1a201d, hair: 0x0c0f0d }); p.position.set(q[0], 0, q[1]); p.rotation.y = q[2]; root.add(p); box(p.userData.torso, 0.3, 0.34, 0.12, std(0x10140f), 0, 0.3, 0.14); var tc = put(p.userData.foreR, new THREE.ConeGeometry(0.75, 3.2, 9, 1, true), basic(0xcfe0ff, 0.09), 0, -1.9, 0); p.userData.armR.rotation.x = -0.5; p.userData.foreR.rotation.x = -0.75; p.a = q[2]; S.m.push(p); });
+          S.f = light(0xcfe0ff, 0.8, 9); var b = box(root, 0.36, 0.05, 0.26, std(0xe8e0d0), 1, 0.04, 0.4); b.rotation.y = 0.5;
+        },
+        frame: function(dt) {
+          var g = lin(8.6, 10.6); S.c.visible = t > 6.3; S.c.m.time.value = clock; S.c.m.grow.value = seg(6.3, 7.3); S.c.m.open.value = 0.18 + seg(8.3, 10) * 3.2; S.l.intensity = S.c.visible ? 0.4 + S.c.m.open.value * 1.6 : 0; S.f.position.set(Math.sin(t * 0.7) * 1.6, 1.4, 0.6 + Math.cos(t * 0.5)).add(O);
+          if (at('a', 6.3)) snd('crack'); if (at('b', 8.4)) { snd('whoosh'); shake = 3; }
+          S.m.forEach(function(p, i) { p.rotation.y = p.a + Math.sin(t * 0.9 + i * 2) * 0.45 * (1 - seg(6.4, 7)); if (t > 6.6) p.lookAt(tv.set(0.2, t < 8.6 ? 0 : 0.6, 0.7).setY(0).add(O)); var k = ease(Math.max(0, Math.min(1, g * 1.5 - i * 0.16))); if (k > 0) { p.position.lerp(tv.set(0.2, -1, 0.7), k * 0.25); p.scale.setScalar(Math.max(0.01, 1 - k)); p.userData.armL.rotation.x = -2.8 * k; p.rotation.z = k * 2; } });
+          if (t < 3.5) look(3.4 - t * 0.12, 1.75, 0.6, -1.0, 0.85, 1.0, 60); else if (t < 6.3) look(2.4, 0.5, 1.8, 0.4, 0.55, -0.3, 44); else look(-2.9, 2.5 - seg(8, 10) * 0.5, 3.1, 0.4, 0.3, 0.3, 56);
+        } },
+      number: { end: 21, name: 'THE NUMBER', subs: [[0.8, 3.4, DR, 'Earth-728403. We always thought that was a catalogue number.'], [4.2, 5.8, DR, 'It\'s a count.'], [7, 10, DR, 'There\'s one before us. There\'s one after us. It never stops.'], [10.8, 13.2, MI, 'And those lines between them?'], [13.5, 16.2, DR, 'Cracks. The walls are tearing. If nobody stops it, we all go. Every one of us.'], [16.6, 18.4, MI, 'Who would even understand a thing like that?'], [18.8, 20.6, DR, '...You\'re not going to like it.']],
+        build: function() {
+          S.big = 30; root.add(space(260, 0x05030f, 0x0d1030)); mood(0xfff0dd, 1.6, 0x03020a); S.e = _intro.earth(60, 0x9ab0c8); root.add(S.e);
+          S.n = 520; S.im = inst(root, ico(60, 2), std(0x3f86c8, 0x14304a, 0.8), S.n); S.gr = inst(root, ico(60.7, 2), std(0x4f9a58, 0x123018, 0.8), S.n); S.l = light(0xffe8d0, 1.6, 2600); for (var i = 0; i < S.n; i++) { var x = (i % 13) - 6, y = (Math.floor(i / 13) % 5) - 2, z = -Math.floor(i / 65); if (!x && !y && !z) z = 60; setI(S.im, i, x * 260, y * 230, z * 300, 1, i); setI(S.gr, i, x * 260, y * 230, z * 300, 0.985, i * 2.1); S.im.setColorAt(i, col.setHSL(0.5 + ((i * 7) % 11) / 30, 0.5, 0.55)); }
+          S.c = []; for (i = 0; i < 16; i++) { var c = crack(250, 9, 20 + i, 0.05); c.position.set(((i % 4) - 1.5) * 260, (Math.floor(i / 4) - 1.5) * 230, -((i * 5) % 4) * 300 - 20); c.rotation.z = i * 1.1; root.add(c); S.c.push(c); }
+        },
+        frame: function(dt) {
+          var k = seg(4.2, 12), a = k * 0.35; S.e.rotation.y += dt * 0.08; S.im.visible = S.gr.visible = t > 4.2; S.l.position.copy(cam.position).add(tv.set(-160, 200, 60)); if (t < 6) { var gz = Math.max(0.01, seg(4.2, 6)); S.im.scale.setScalar(1); S.im.position.z = S.gr.position.z = -500 * (1 - gz); } S.c.forEach(function(c, i) { c.m.time.value = clock; c.m.grow.value = seg(9.6 + i * 0.12, 11.5 + i * 0.12); c.visible = t > 9.6; c.m.open.value = 0.4 + seg(13, 20) * 2.2; }); if (at('a', 9.7) || at('b', 10.4) || at('c', 13.6)) snd('crack');
+          look(30 + 420 * k, 20 + 260 * k, 175 + 900 * k, 0, 0, -200 * k, 46);
+          var n = t < 4.2 ? 728403 : t < 10 ? Math.floor(728403 + Math.pow(10, 1 + (t - 4.2) * 2.1)) : Infinity; dom.num.style.opacity = t > 0.8 && t < 13 ? '1' : '0'; dom.num.innerHTML = '<small>EARTH</small>' + (n === Infinity ? '∞' : n.toLocaleString('en-US'));
+        } },
+      wake: { end: 36, name: 'WAKE IT UP', card: ['BREAKER YARD 7', 'WHAT\'S LEFT OF IT'], subs: [[1, 3.8, EN, 'Core\'s in. The weld\'s holding. God help us all.'], [4.2, 5.6, MI, 'Wake it up.'], [7.6, 8.9, AE, 'How long?'], [9.3, 10.5, AE, 'HOW LONG?', 2], [10.8, 12.4, AE, 'HOW LONG?!', 4], [12.6, 14.8, AE, 'A CENTURY? A MILLENNIUM?!', 3], [15.4, 17, EN, '...Three weeks.'], [18, 19.2, AE, 'Oh.'], [20.6, 22.2, AE, 'THREE WEEKS?!', 4], [22.4, 26.4, AE, 'DO YOU KNOW WHAT HAPPENS WHEN THE ARMAGEDDON CORE HAS NO HOST FOR ONE?!', 2], [26.7, 28.4, EN, '...What the heck is it talking about?'], [28.8, 32.2, AE, 'My body slept. My core did not. I have held that rift shut for YEARS.', 1], [32.5, 35.4, AE, 'Then you ripped me out. Now look what happened.']],
+        build: function() {
+          S.big = 4; mood(0x8aa0c0, 0.4, 0x05070a); S.h = aegisHead(); S.h.position.set(0, 14, 0); root.add(S.h); var st = std(0x2c3138), ye = std(0x8a6a1a), i, k;
+          box(root, 90, 1, 110, std(0x191c20), 0, -0.5, 0); box(root, 90, 60, 1, std(0x14171b), 0, 29, 46); [-1, 1].forEach(function(s) { box(root, 1, 60, 110, std(0x14171b), s * 42, 29, 0); for (k = 0; k < 7; k++) { box(root, 1.6, 40, 1.6, st, s * 17, 20, -26 + k * 9); box(root, 0.8, 0.8, 60, st, s * 17, 6 + k * 6, 0); } for (k = 0; k < 4; k++) { var arm = box(root, 10, 1.6, 1.6, ye, s * 12.5, 14 + (k % 2) * 6 - 3, -14 + k * 9); arm.rotation.z = s * 0.15; } });
+          for (i = 0; i < 6; i++) { var c = chain(root, 22, std(0x3a3f46)); c.lay(new THREE.Vector3((i % 2 ? 1 : -1) * 9, 20, -14 + i * 5), new THREE.Vector3((i % 2 ? 1 : -1) * 24, 46, -14 + i * 5), 1, 0.75); }
+          S.cr = []; for (i = 0; i < 6; i++) { var p = person({ top: i ? 0xb06a1a : 0x2a3a5a, legs: 0x2a2c30, hair: 0xd8a01a }); p.position.set(-7 + i * 2.8 + rnd(0.5), 0, -44 + rnd(2.5)); root.add(p); S.cr.push(p); }
+          S.w = light(0xffd9a0, 1.1, 90); S.w.position.set(0, 34, -40).add(O); S.l = light(0x7fe8ff, 0, 130); S.l.position.set(0, 16, -30).add(O); S.eye = S.h.eye.material; S.eye.emissiveIntensity = 0;
+        },
+        frame: function(dt) {
+          var rage = (t > 9.3 && t < 14.8) || (t > 20.5 && t < 26.4) ? 1 : 0, onk = t < 6.4 ? 0 : t < 7.2 ? (Math.random() < 0.5 ? 0.2 : 1) : 1; S.eye.emissive.setHex(rage ? 0xff3a1a : 0x9ff6ff); S.eye.emissiveIntensity = onk * (rage ? 2.6 + Math.sin(clock * 30) * 0.6 : 1.7); S.l.color.setHex(rage ? 0xff3a1a : 0x7fe8ff); S.l.intensity = onk * (rage ? 2.6 : 1.3); if (at('e', 6.4)) snd('eye'); if (at('r1', 10.8) || at('r2', 20.6)) { shake = 4; snd('thud'); _sfxExplosion(true); } if (rage) shake = Math.max(shake, 1); if (rage && every('ch', 0.33)) snd('chain');
+          var px = t > 17.4 && t < 20.4 ? 1 : 0, er = S.h.eye.geometry.parameters.radius; S.h.pupil.position.x += ((px ? 0.4 : 0.18 * Math.sin(t * 0.9)) * er - S.h.pupil.position.x) * Math.min(1, dt * 6); S.h.pupil.scale.setScalar(rage ? 0.55 : 1); S.h.rotation.z = rage * Math.sin(clock * 13) * 0.02; S.h.rotation.x = rage * Math.sin(clock * 9) * 0.015; S.h.position.y = 14 + (rage ? Math.sin(clock * 17) * 0.25 : Math.sin(clock * 0.8) * 0.12);
+          if (t < 6 && every('sp', 0.12)) { for (var i = 0; i < 5; i++) { var m = _getPoolMesh(0xffc060, 0.06); m.position.set(5 + rnd(0.4), 17, -10).add(O); scene.add(m); _particle(m, rnd(5), -2 - Math.random() * 5, rnd(5), 0.6, 0.7, true); } }
+          S.cr.forEach(function(p, i) { var u = p.userData, f = seg(9.4, 10.2) * (1 - seg(15, 15.6)) + seg(20.6, 21) * (1 - seg(26.4, 27)); u.torso.rotation.x = -0.25 * f; u.armL.rotation.x = u.armR.rotation.x = -2.1 * f; p.position.z += -dt * 1.1 * f * (i % 2 ? 1 : 0.5); });
+          if (t < 6.2) look(-24 + t, 5 + t * 0.4, -66, 0, 13, 0, 46); else if (t < 9.2) look(4, 15, -52 + (t - 6.2), 0, 15, 0, 34); else if (t < 15) look(-6, 3.2, -54, 1, 13, -10, 52); else if (t < 17.5) look(3.2, 1.75, -43, -0.4, 1.4, -46.5, 34); else if (t < 20.4) look(0, 14.5, -48, 0, 15.5, 0, 34); else if (t < 26.5) look(0, 14.5, -48 + (t - 20.4) * 0.8, 0, 15.5, 0, 38); else if (t < 28.6) look(-3.6, 1.9, -41, 0.5, 1.35, -45.8, 40); else look(12 - (t - 28.6) * 0.5, 11, -47, 0, 15, -10, 40);
+        } },
+      wound: { end: 30, name: 'THE WOUND', card: ['HALVARD REACH', 'IT TOOK THEM THERE. IN CHAINS.'], subs: [[0.8, 3.4, 'FLEET PILOT', 'Is it dragging us? With CHAINS?'], [3.7, 6, AE, 'You would not have come if I asked nicely.'], [7, 9.6, AE, 'There. The wound between worlds.'], [10, 14, AE, 'Every Earth pulls on it. Every pull tears it wider. When it opens all the way, there is no Earth. ANY Earth.'], [14.6, 16.2, MI, 'And Flynn?'], [16.8, 18.8, AE, 'Flynn Arden is inside it.'], [19.6, 21.2, 'FLEET PILOT', 'What was that? Did you hear th—'], [21.7, 23.1, 'FLEET PILOT', 'AAAAAAAH!', 4]],
+        build: function() {
+          S.big = 25; root.add(space(320, 0x07041a, 0x150a33)); mood(0xb8a8ff, 1.3, 0x05030f, 0.8, 0.8); S.h = aegisHead(); S.h.rotation.y = 0; S.h.scale.setScalar(1.6); root.add(S.h); S.h.eye.material.emissiveIntensity = 2;
+          S.c = crack(900, 105, 5, 0.022); S.c.position.set(0, 40, -900); S.c.rotation.z = 1.25; root.add(S.c); S.sh = inst(root, new THREE.TetrahedronGeometry(1), std(0x2a2450, 0x5a4bff, 0.35), 260); S.sa = []; for (var i = 0; i < 260; i++) { var a = Math.random() * 6.28, r = 60 + Math.random() * 330; S.sa.push([Math.cos(a) * r * 0.55, 40 + Math.sin(a) * r * 1.3, -900 + rnd(90), 3 + Math.random() * 14, Math.random() * 6]); }
+          S.fl = _fleet.make(buildShipFromBuild(STARTER_BUILD, 0x3f6fb0, null).group, 57, root); S.f = []; for (i = 0; i < 57; i++) { var row = Math.floor(i / 8); S.f.push({ p: new THREE.Vector3((i % 8 - 3.5) * 19 + rnd(4), -14 - row * 5 + rnd(4), 130 + row * 24 + rnd(6)), d: Math.random() * 1.6 }); }
+          S.ch = []; for (i = 0; i < 8; i++) { var c = chain(root, 34, std(0x454b54)); S.ch.push(c); } S.l = light(PURP, 2, 1400); S.l.position.set(0, 40, -760).add(O);
+        },
+        frame: function(dt) {
+          var c = S.c.m, gulp = seg(20.6, 22), i; c.time.value = clock; c.open.value = 0.75 + 0.08 * Math.sin(clock) + 1.3 * seg(20.4, 21.2) * (1 - seg(24, 26)); S.l.intensity = 1.6 + c.open.value; var adv = -Math.min(t, 19) * 9; S.h.position.set(0, Math.sin(t * 0.6) * 2, adv);
+          for (i = 0; i < 260; i++) { var q = S.sa[i]; q[4] += dt * 0.3; setI(S.sh, i, q[0], q[1], q[2], q[3], q[4]); } S.sh.instanceMatrix.needsUpdate = true;
+          if (at('w', 20.3)) { snd('whoosh'); } if (at('th', 21.3)) { snd('thud'); shake = 4; } if (t < 19 && every('c', 0.8)) snd('chain');
+          S.f.forEach(function(f, i) { var k = ease(Math.max(0, Math.min(1, (t - 21 - f.d) / 1.1))); ta.copy(f.p); ta.z += adv; ta.y += Math.sin(t * 1.2 + i) * 1.5; ta.lerp(tb.set(0, 40, -900), k); if (k >= 1) S.fl.hide(i); else S.fl.set(i, tv.copy(ta), tw.set(k ? rnd(1) : 0, 0, -1), 1.7 * (1 - k * 0.7)); }); S.fl.flush();
+          S.ch.forEach(function(c, i) { c.visible = t < 21.4; c.lay(ta.set((i - 3.5) * 4, 0, 34 + adv), tb.copy(S.f[i].p).setZ(S.f[i].p.z + adv - 4), 5, 1.5); });
+          if (t < 6.4) look(70, 22, 40 + adv, -14, -10, 100 + adv, 50); else if (t < 14.4) look(26 - t, 22, 90 + adv, 0, 26, -700, 50); else if (t < 19.4) look(-16, 7, -66 + adv, 4, 3, -30 + adv, 40); else if (t < 24) look(-150, 60, 210 + adv, 0, 10, -260, 58); else look(20, 14, 70 + adv, 0, 26, -700, 46);
+          var n = Math.min(57, S.f.filter(function(f) { return t - 21 - f.d > 1; }).length); dom.num.style.opacity = t > 22 ? '1' : '0'; dom.num.innerHTML = '<small>PILOTS MISSING</small>' + n;
+        } },
+      mirror: { end: 29, name: 'THE MIRROR', card: ['HOME?', ''], subs: [[1, 3.6, FL, 'Home. I\'m home. It was just a dream.'], [6, 7.6, FL, '...Why do I have a tail?'], [9.2, 11.8, FL, 'Blue. Horns. Three eyes. Great. I\'m an alien.'], [13, 16.2, AE, 'Arden. Hold still. You are falling through worlds and you are hard to find.'], [16.6, 21, AE, 'Every world pulls the rift wider. Cut them loose. All of them. Or lose them all, and yours too.'], [21.4, 23.6, FL, 'There are people in there.'], [24.2, 25.2, AE, 'Yes.'], [26.2, 28.4, AE, 'Start with Universe One.']],
+        build: function() {
+          S.r = flynnsRoom({ night: true, mirror: true }); mood(0x6a8ac0, 0.25, 0x02040a); var A = { alien: true, skin: 0x2f7fd0, top: 0x35506e }; S.p = person(A); root.add(S.p); S.q = person(A); root.add(S.q);
+          // the mirror is a hole in the wall with the same person standing behind it
+          var w = std(0x4a5260), fr = std(0xb08a3a); S.r.children.forEach(function(o) { if (o.isMesh && o.position.x === -4.1 && !S.cutw) { S.cutw = o; o.visible = false; } });
+          box(root, 0.2, 3.2, 3.6, w, -4.1, 1.5, -2.4); box(root, 0.2, 3.2, 3.2, w, -4.1, 1.5, 2.6); box(root, 0.2, 0.4, 1.6, w, -4.1, 0.1, 0.2); box(root, 0.2, 0.7, 1.6, w, -4.1, 2.75, 0.2); [[-0.62, 0], [1.02, 0]].forEach(function(z) { box(root, 0.08, 2.2, 0.08, fr, -3.98, 1.35, z[0]); }); [0.28, 2.42].forEach(function(y) { box(root, 0.08, 0.08, 1.72, fr, -3.98, y, 0.2); });
+          box(root, 0.1, 3.2, 5, std(0x3a4250), -7.4, 1.5, 0.2); put(root, new THREE.PlaneGeometry(1.6, 2.1), basic(0x9fc4ff, 0.07), -4, 1.35, 0.2, 0, Math.PI / 2); S.l = light(0xbfd8ff, 0.95, 6); S.l.position.set(-3.1, 2.1, 1.4).add(O);
+        },
+        frame: function(dt) {
+          var k = seg(2.4, 5.4), x = 0.4 - 3.1 * k, p = S.p, u = p.userData; p.position.set(x, 0, 0.2); p.rotation.y = -Math.PI / 2; if (k > 0 && k < 1) walk(p, 0.45, 8); else stand(p); u.tail.rotation.z = Math.sin(clock * 2.6) * 0.5; if (at('tw', 5.6)) snd('thud');
+          u.head.rotation.x = 0.35 * seg(5.8, 6.2) * (1 - seg(7.6, 8.2)); u.armR.rotation.x += -2.2 * seg(8.8, 9.6) * (1 - seg(11.6, 12.4)); u.foreR.rotation.x += -1.0 * seg(8.8, 9.6) * (1 - seg(11.6, 12.4)); if (t > 13) { u.torso.rotation.x = 0.12 * Math.sin(clock * 0.9); }
+          S.q.position.set(-8.0 - x, 0, 0.2); S.q.rotation.y = Math.PI / 2; ['armL', 'armR', 'foreL', 'foreR', 'legL', 'legR', 'shinL', 'shinR', 'head', 'torso', 'tail'].forEach(function(j) { var o = { L: 'R', R: 'L' }[j.slice(-1)]; S.q.userData[j].rotation.x = u[o ? j.slice(0, -1) + o : j].rotation.x; }); S.q.userData.tail.rotation.z = -u.tail.rotation.z;
+          if (t > 13 && every('gl', 0.5)) S.l.intensity = 0.5 + Math.random() * 0.6;
+          if (t < 5.6) look(2.9, 1.7, 2.6, -1.6, 1.0, 0, 50); else if (t < 8) look(-1.2, 0.8, -1.5, -2.7, 0.85, 0.3, 42); else if (t < 12.6) look(-2.0, 1.72, 0.85, -4.9, 1.55, 0.1, 40); else if (t < 21.2) look(-1.0 - (t - 12.6) * 0.03, 1.5, 2.2, -3.2, 1.45, 0.1, 40); else look(-5.2, 1.65, 0.75, -2.5, 1.55, 0.1, 36);
+        } },
+      door: { end: 41, name: 'THE BEDROOM DOOR', white: true, card: ['EARTH-728403', 'HOME'], subs: [[1.2, 3.6, FL, 'It\'s over. It\'s actually over.'], [9.4, 10.8, KA, 'Hey, kid.'], [12, 13.4, FL, '...Kai?'], [16.8, 19, KA, 'You got tall. You look terrible.'], [19.6, 23.4, FL, 'You died. I watched you die. I went back and I looked for you.'], [23.8, 26.6, FL, 'There was nothing there, Kai. There wasn\'t even any ash.'], [28, 30.2, KA, '...No. There wouldn\'t be.'], [31, 34.2, FL, 'The beam hit you. But something took you first. What took you?'], [35, 38.6, KA, 'Flynn, listen to me. Whatever she tells you, don\'t—', 1]],
+        build: function() {
+          S.r = flynnsRoom({}); mood(0xffb070, 0.5, 0x1a0f0a); S.p = person(FLYNN); S.k = person(KAI); root.add(S.p, S.k); S.k.position.set(-2.1, -0.32, -2.1); S.k.rotation.y = 0.75; sit(S.k); S.k.userData.armL.rotation.x = S.k.userData.armR.rotation.x = -0.5; box(root, 3, 3, 0.1, std(0x5a5048), 0, 1.5, 6.6); box(root, 3, 0.1, 3, std(0x4a3526), 0, -0.05, 5.4); S.hl = light(0xffc890, 0.8, 5); S.hl.position.set(0.9, 2.5, 5.9).add(O); S.l = light(0xffc890, 0.7, 9); S.l.position.set(0, 2.3, 2.6).add(O);
+        },
+        frame: function(dt) {
+          var a = seg(6, 7.4), w1 = seg(2.6, 5), w2 = seg(7.8, 9.2), w3 = seg(13.4, 15), kn = S.k.userData, u = S.p.userData, up = seg(13.2, 14.2); S.r.door.rotation.y = a * 1.75; if (at('d', 6)) snd('thud'); S.p.position.set(0 - 0.85 * w3, 0, 6.1 - 1.2 * w1 - 1.8 * w2 - 2.75 * w3); S.p.rotation.y = Math.PI - 0.0 + 0.45 * w3; if ((w1 > 0 && w1 < 1) || (w2 > 0 && w2 < 1) || (w3 > 0 && w3 < 1)) walk(S.p, 0.45 + w3 * 0.4, 8 + w3 * 4); else stand(S.p); if (t > 5.2 && t < 7) u.armR.rotation.x = -1.2;
+          sit(S.k, 1 - up); S.k.position.set(-2.1 + 0.72 * up, -0.32 * (1 - up), -2.1 + 1.0 * up); S.k.rotation.y = 0.75 - 0.3 * up; var hug = seg(14.6, 15.2) * (1 - seg(16.4, 17)); kn.armL.rotation.x = kn.armR.rotation.x = -0.5 * (1 - up) - 1.35 * hug; if (hug > 0) { u.armL.rotation.x = u.armR.rotation.x = -1.35 * hug; u.foreL.rotation.x = u.foreR.rotation.x = kn.foreL.rotation.x = kn.foreR.rotation.x = -0.7 * hug; S.p.position.lerp(S.k.position, 0.42 * hug); }
+          if (t > 17) { S.p.position.z += 0.35 * seg(16.6, 17.4); kn.head.rotation.x = 0.35 * seg(27.2, 28.2) * (1 - seg(34.6, 35)); if (t > 35) { kn.armR.rotation.x = -1.3 * seg(35, 35.6); kn.torso.rotation.x = 0.1; } }
+          var g = seg(38.0, 39.2); if (at('v', 38)) { snd('jump'); shake = 3; } S.p.visible = g < 1; if (g > 0) { S.p.scale.set(1 - g * 0.8, 1 + g * 0.6, 1 - g * 0.8); S.l.color.setHex(PURP); S.l.intensity = 0.7 + g * 3; }
+          if (t < 6) look(1.35, 1.55, 6.45, -0.35, 1.15, 4.3, 62); else if (t < 9.2) look(0.55, 1.62, 5.6 - (t - 6) * 0.12, -0.9, 1.1, -1, 52); else if (t < 11.6) look(-0.5, 1.2, -0.4, -2.05, 0.98, -2.0, 42); else if (t < 13.3) look(-0.4, 1.5, 0.6, 0, 1.55, 3.1, 36); else if (t < 19.3) look(1.2, 1.55, 1.7, -1.2, 1.2, -0.7, 46); else if (t < 27) look(-2.0, 1.7, -1.6, -0.75, 1.52, 0.4, 34); else if (t < 30.8) look(-0.2, 1.62, 0.9, -1.4, 1.5, -1.1, 34); else if (t < 34.7) look(-2.1, 1.65, -1.3, -0.75, 1.52, 0.4, 36); else look(0.6, 1.6, 1.3, -1.2, 1.35, -0.8, 44);
+        } },
+      air: { end: 7.5, name: 'NO AIR', white: true, subs: [[1.6, 3.4, FL, '(Don\'t breathe. Don\'t breathe.)'], [4.2, 6.2, FL, '(DON\'T BREATHE.)', 2]],
+        build: function() { S.big = 1; root.add(space(420, 0x020208, 0x0a0c1c)); mood(0xffffff, 1.6, 0x010104); S.e = _intro.earth(300, 0x8aa4c0); S.e.position.set(260, -330, -700); root.add(S.e); S.p = person(FLYNN); S.v = new THREE.Group(); S.p.position.y = -1; S.v.add(S.p); root.add(S.v); S.fr = light(0xbfd4ff, 1.5, 12); S.fr.position.set(1, 2, 3).add(O); },
+        frame: function(dt) { var u = S.p.userData; S.v.position.set(-0.5 + t * 0.1, 0, 0); S.v.rotation.set(0.35 + t * 0.08, 0.5 + t * 0.2, 0.3 + t * 0.12); u.armL.rotation.x = -1.9 + Math.sin(clock * 5) * 0.25; u.foreL.rotation.x = u.foreR.rotation.x = -2; u.armR.rotation.x = -1.9 + Math.cos(clock * 5) * 0.25; u.legL.rotation.x = Math.sin(clock * 3) * 0.7; u.legR.rotation.x = -u.legL.rotation.x; u.shinL.rotation.x = 0.8; if (every('hb', 0.75)) snd('step'); if (at('j', 6.4)) snd('jump'); look(1.6 - t * 0.1, 0.4, 5.6 - t * 0.35, 0, 0, 0, 44); } },
+      wrong: { end: 36, name: 'THE WRONG SKY', card: ['UNIVERSE ?', ''], subs: [[1, 3.8, FL, 'My ship. Okay. I know this. I know how this works.'], [4.6, 7, FL, 'Why is the water falling UP?'], [7.6, 11, FL, 'The stick\'s too light. The air\'s too thick. None of this is real.'], [16.6, 18.4, FL, 'Can\'t... move...'], [20.6, 22.4, 'MIRA SOL', 'Tsk. Tsk. Tsk.'], [23.4, 24.8, FL, '...Mira?'], [25.2, 29.2, 'MIRA SOL', 'All those nights in your ear, Flynn, and you never once asked to see my face.'], [29.6, 32.4, 'MIRA SOL', 'Now you have violated my way of rule.'], [33.2, 35.2, 'MIRA SOL', 'DIE!', 4]],
+        build: function() {
+          S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.1, 0x2a1230); S.g = wrongGround(root); S.s = buildShipFromBuild(build, 0xc0392b, skin).group; root.add(S.s); S.p = person(FLYNN); root.add(S.p); S.p.visible = false; S.m = person(MIRA); root.add(S.m); S.m.visible = false; S.l = light(0xc9a0ff, 0, 16); S.k = light(0xffe0f0, 0.8, 40);
+        },
+        frame: function(dt) {
+          S.g.tick(dt); var f = lin(12.6, 14), y = 46 + Math.sin(t * 0.7) * 3 - 45.1 * f * f, z = -t * 2; if (t < 14) { S.s.position.set(Math.sin(t * 0.5) * 6 * (1 - f), y, 0); S.s.rotation.set(0.1 * Math.sin(t) + f * 0.5, Math.PI + Math.sin(t * 0.6) * 0.2, Math.sin(t * 0.8) * 0.5 + f * 2.2); } else { S.s.position.set(0, 0.95, 0); S.s.rotation.set(0.06, 2.7, 0.24); }
+          if (at('j', 12.6)) { snd('jump'); shake = 5; } if (at('x', 14)) { snd('thud'); _sfxExplosion(true); shake = 9; }
+          S.p.visible = t > 14.2; S.p.position.set(3.4, 0.17, 3); S.p.rotation.set(-Math.PI / 2, 0, 0.6); S.p.userData.head.rotation.x = 0.5 * seg(20, 21); S.p.userData.armR.rotation.x = -0.4 * Math.sin(clock * 20) * 0.1; S.p.userData.armL.rotation.z = -1.1; S.p.userData.armR.rotation.z = 1.1;
+          S.m.visible = t > 18.2; var w = lin(18.2, 23); S.m.position.set(3.2 - 0.6 * (1 - w), 0, -8.4 + 9.2 * w); S.m.rotation.y = 0.05; if (w < 1) { walk(S.m, 0.42, 5.2); if (every('st', 0.6)) snd('step'); } else { stand(S.m); var mu = S.m.userData; mu.head.rotation.x = 0.35; mu.head.rotation.z = 0.12 * Math.sin(clock * 0.8); mu.armR.rotation.x = -1.7 * seg(33, 33.4); }
+          S.l.position.copy(S.m.position).add(O).add(tv.set(0.8, 2.4, 1.2)); S.l.intensity = seg(18.2, 20) * 1.1; S.k.position.set(6, 8, 8).add(O); if (at('die', 33.2)) { snd('whoosh'); shake = 4; }
+          if (t < 4.4) look(S.s.position.x + 7, y + 3, 15, S.s.position.x, y, 0, 50); else if (t < 7.4) look(-20, 30, 34, 26, 38, -60, 56); else if (t < 12.6) look(S.s.position.x - 4 + t * 0.2, y + 1.2, -13, S.s.position.x, y + 0.4, 0, 46); else if (t < 14) look(9, 2, 17, 0, y * 0.8, 0, 58); else if (t < 18.2) look(6.6, 1.3, 7, 1.8, 0.7, 1.4, 46); else if (t < 20.4) look(3.9, 0.28, 4.6, 3.1, 0.75, -4, 44); else if (t < 23.2) look(4.6, 0.5, 4.4, 3.1, 1.0, -1.5, 46); else if (t < 25) look(3.25, 1.45, 1.0, 2.5, 0.3, 1.85, 44); else if (t < 32.9) look(3.75 - (t - 25) * 0.03, 1.15, 2.7, 3.18, 1.55, 0.8, 38); else look(3.35, 1.45, 2.3, 3.18, 1.62, 0.8, 34);
+        } },
+      after: { end: 47, name: 'THE HOSPITAL', card: ['ST. HALVARD HOSPITAL', 'EARTH-728403'], subs: [[3.4, 6.6, DR, 'Three days ago we called it. No brain activity. None.'], [7, 9.6, DR, 'And then this morning, the machines just... started.'], [12, 13.4, FL, '...Kai?'], [14.2, 15.8, KA, 'Flynn? FLYNN!', 2], [17, 19.2, FL, 'Are you real?'], [19.6, 22.2, KA, 'Ow. Yes. Stop poking me.'], [23.6, 25.4, FL, 'Kai. Who is that?'], [28.2, 31.6, 'SOMEBODY NEW', 'Hi, Flynn. I am the Aegis.'], [41.6, 44.6, 'HOSPITAL INTERCOM', 'Welcome back, Flynn.']],
+        build: function() {
+          mood(0xe8f2ff, 0.45, 0x0a0e12); var w = std(0xb9c4c8), fl = std(0x7f8c92), i; box(root, 8, 0.2, 8, fl, 0, -0.1, 0); box(root, 8, 0.2, 8, std(0xd4d8d4, 0x5a5c54, 0.5), 0, 3.1, 0); box(root, 0.2, 3.2, 8, w, -4, 1.5, 0); box(root, 0.2, 3.2, 8, w, 4, 1.5, 0); box(root, 8, 3.2, 0.2, w, 0, 1.5, -4); box(root, 8, 3.2, 0.2, w, 0, 1.5, 4); box(root, 7.9, 0.5, 0.05, std(0x5f8f94), 0, 0.9, -3.88);
+          box(root, 1.2, 0.3, 2.5, std(0x8a959b), 0, 0.5, -2.3); box(root, 1.1, 0.2, 2.4, std(0xe6eaec), 0, 0.72, -2.3); box(root, 0.9, 0.16, 0.5, std(0xffffff), 0, 0.88, -3.2).rotation.x = 0.25; S.bl = box(root, 1.18, 0.2, 1.45, std(0x6fa0b0), 0, 0.88, -1.75); box(root, 1.2, 0.8, 0.06, std(0x8a959b), 0, 0.8, -3.6);
+          S.p = person({ top: 0x9fc0c8, legs: 0x9fc0c8, hair: FLYNN.hair, bare: true }); S.p.rotation.set(-Math.PI / 2, 0, 0); S.p.position.set(0, 0.92, -1.45); root.add(S.p); S.p.scale.setScalar(0.98); ['shinL', 'shinR'].forEach(function(k) { S.p.userData[k].children[1].visible = false; });
+          S.mon = new THREE.Group(); S.mon.position.set(-1.35, 0, -3.1); S.mon.rotation.y = 0.5; root.add(S.mon); box(S.mon, 0.08, 1.4, 0.08, std(0x5a646a), 0, 0.7, 0); box(S.mon, 0.8, 0.55, 0.1, std(0x1a2024), 0, 1.6, 0); S.tr = []; for (i = 0; i < 24; i++) S.tr.push(box(S.mon, 0.03, 0.02, 0.02, basic(0x5dff9c), -0.34 + i * 0.03, 1.6, 0.06));
+          S.k = person(KAI); S.k.position.set(1.55, -0.36, -1.7); S.k.rotation.y = -1.5; sit(S.k); root.add(S.k); box(root, 0.6, 0.08, 0.6, std(0x3f5f68), 1.6, 0.5, -1.7); box(root, 0.08, 0.7, 0.6, std(0x3f5f68), 1.92, 0.85, -1.7); S.b = person(BOT); S.b.position.set(1.5, 0, -0.35); S.b.rotation.y = -2.2; root.add(S.b); S.d = person({ top: 0xe6eaec, coat: true, long: true, hair: 0x15100e, skin: 0x7a4f38 }); S.d.position.set(-1.7, 0, -0.9); S.d.rotation.y = 2.4; root.add(S.d);
+          S.sp = box(root, 0.5, 0.07, 0.5, std(0x4a5459), 0, 2.97, -0.8); for (i = 0; i < 4; i++) box(root, 0.4, 0.02, 0.03, std(0x1a2024), 0, 2.93, -0.95 + i * 0.1); S.c = crack(1.7, 0.09, 31, 5); S.c.rotation.x = Math.PI / 2; S.c.position.set(0.25, 2.985, -1.35); root.add(S.c); S.c.visible = false; S.l = light(0xf0f8ff, 1.0, 14); S.l.position.set(0, 2.5, 0.4).add(O); S.g = light(0x7fe8ff, 0, 5); S.g.position.set(1.0, 1.6, 0.2).add(O); S.q = light(BLUE, 0, 5); S.q.position.set(0.25, 2.6, -1.3).add(O);
+        },
+        frame: function(dt) {
+          var u = S.p.userData, k = S.k.userData, wk = seg(13.6, 14.2), sit2 = seg(15.5, 17), beat = (clock * 1.15) % 1; if (t < 34 && every('bp', 0.87)) snd('beep'); S.tr.forEach(function(b, i) { var f = (i / 24 + 1 - beat) % 1; b.position.y = 1.6 + (f < 0.06 ? 0.17 : f < 0.1 ? -0.1 : 0); });
+          S.p.rotation.x = -Math.PI / 2 + 0.0; u.torso.rotation.x = 0.95 * sit2; u.head.rotation.x = 0.2 * seg(11, 12); u.head.rotation.y = 0.8 * seg(11.6, 12.4) * (1 - seg(22.5, 23.4)) + 0.95 * seg(22.8, 23.6); u.armR.rotation.x = -1.35 * seg(16.6, 17.2) * (1 - seg(22, 22.8)) + 0.12 * Math.sin(clock * 9) * seg(17, 17.4) * (1 - seg(20, 20.4)); S.k.position.x = 1.55 - 0.42 * wk; k.head.rotation.x = 0.6 * (1 - wk); k.torso.rotation.x = 0.25 * wk; k.armL.rotation.x = k.armR.rotation.x = -0.45 - 0.4 * wk;
+          S.b.userData.armR.rotation.x = -2.5 * seg(27.8, 28.5) * (1 - seg(32, 33)); S.b.userData.foreR.rotation.x = -0.3; S.b.userData.armR.rotation.z = 0.1 + 0.25 * Math.sin(clock * 7) * seg(28.4, 28.6) * (1 - seg(31, 31.6)); S.b.userData.head.rotation.y = 0.1 * Math.sin(clock * 0.7); S.g.intensity = 0.9 * seg(25.5, 27); S.b.visible = t > 22.6; S.d.visible = t < 11;
+          var out = t > 34.4; if (out) { dom.end.style.opacity = t < 39 ? '1' : '0'; S.l.intensity = 0.16; S.g.intensity = 0; S.b.visible = S.k.visible = false; mood(0x6a86b0, 0.08, 0x04060a); u.torso.rotation.x = 0; u.head.rotation.set(0, 0, 0); }
+          if (at('ic', 41)) snd('crack'); if (at('cr', 44.7)) { snd('crack'); shake = 1; } S.c.visible = t > 44.7; S.c.m.time.value = clock; S.c.m.grow.value = 0.2 + 0.8 * seg(44.7, 45.3); S.c.m.open.value = 0.5; S.q.intensity = S.c.visible ? 0.8 : 0;
+          if (t < 3) look(0.05 * Math.sin(t), 1.15, -2.9, 0.1, 2.9, -1.2, 60); else if (t < 11) look(2.6 - t * 0.05, 1.7, 0.9, -0.5, 0.95, -2.2, 46); else if (t < 13.6) look(0.5, 1.5, -1.9, 0, 0.98, -3.0, 38); else if (t < 22.6) look(-1.9, 1.7, -0.4, 0.55, 1.05, -2.2, 42); else if (t < 25.7) look(1.0, 1.65, -1.5, -0.02, 1.42, -2.7, 42); else if (t < 34.4) look(0.25 + (t - 25.7) * 0.02, 1.35, -1.9, 1.46, 1.42, -0.35, 40); else look(-0.35, 1.0, -2.5, 0.12, 2.95, -1.15, 52 - seg(41, 45) * 12);
+        } }
+    };
+    function wrongSky() { var g = space(0, 0x5a1a5a, 0x12304a), i; for (i = 0; i < 7; i++) { var m = put(g, i % 2 ? new THREE.BoxGeometry(150, 150, 150) : ico(110), std([0xe08ad0, 0x7ad0c0, 0xd0c060][i % 3]), Math.cos(i * 0.9) * 900, 200 + i * 60, Math.sin(i * 0.9) * 900); m.rotation.set(i, i * 2, 0); } return g; }
+    function wrongGround(p) {
+      var g = new THREE.Group(); p.add(g); put(g, new THREE.CylinderGeometry(90, 40, 30, 9), std(0x6a4a7a), 0, -15, 0); var r = inst(g, ico(1), std(0x8a5a9a), 60), i; for (i = 0; i < 60; i++) { var a = Math.random() * 6.28, d = 14 + Math.random() * 70; setI(r, i, Math.cos(a) * d, 0, Math.sin(a) * d, 0.6 + Math.random() * 2.6, i); }
+      var n = 200, w = inst(g, new THREE.BoxGeometry(1, 1, 1), std(0x5ad0ff, 0x2a90d0, 0.5), n), W = []; for (i = 0; i < n; i++) W.push([(i % 4 - 1.5) * 44 + rnd(3), Math.random() * 120, -70 + ((i % 4) % 2) * 26 + rnd(2.5), 0.5 + Math.random() * 1.6]);
+      g.tick = function(dt) { W.forEach(function(q, i) { q[1] += dt * 26; if (q[1] > 130) q[1] = -6; setI(w, i, q[0], q[1], q[2], q[3], 0, q[3] * 5, q[3]); }); w.instanceMatrix.needsUpdate = true; }; g.tick(0); return g;
+    }
+
+    // ── Who lives there. Models face +z, with their engine glow last ──
+    function done(g, eng) { eng.name = 'eng'; _mergeStatic(g, [eng]); g.userData.eng = eng; return g; }
+    function glow(p, c, r, x, y, z) { return put(p, ico(r, 1), new THREE.MeshBasicMaterial({ color: c }), x, y, z); }
+    var FOES = {
+      flesh: function() {                                // a living ship: soft body, trailing arms
+        var g = new THREE.Group(), a = std(0xc0506a), b = std(0x7a2a5a), i; put(g, ico(1.5, 1), a, 0, 0, 0.4).scale.set(1.1, 0.8, 1.5); put(g, ico(0.9, 1), b, 0, 0.7, -0.4).scale.set(0.8, 0.7, 1.4);
+        [-1, 1].forEach(function(s) { var f = put(g, new THREE.ConeGeometry(1.1, 3.4, 4), b, s * 2, 0, -0.2, 0, 0, -s * 1.9); f.scale.z = 0.25; glow(g, 0xeaff7a, 0.26, s * 0.62, 0.35, 2.1); });
+        for (i = 0; i < 6; i++) { var h = i / 6 * 6.28; put(g, new THREE.ConeGeometry(0.24, 3.6, 5), a, Math.cos(h) * 0.7, Math.sin(h) * 0.5, -3, -Math.PI / 2 + Math.sin(h) * 0.2, 0, 0); } return done(g, glow(g, 0xb6ff5a, 0.5, 0, 0, -1.7)); },
+      bomber: function() {                               // a 1940s bomber: four engines, glass nose
+        var g = new THREE.Group(), o = std(0x5a5f3a), d = std(0x2e3022), y = std(0xd0b04a); put(g, new THREE.CylinderGeometry(0.75, 0.75, 6, 9), o, 0, 0, 0.6, Math.PI / 2); put(g, new THREE.CylinderGeometry(0.75, 0.2, 4.4, 9), o, 0, 0.12, -4.6, Math.PI / 2 + Math.PI); put(g, ico(0.74, 1), std(0x9ac0d0), 0, 0, 3.7);
+        box(g, 13.5, 0.18, 1.7, o, 0, 0.1, 1); box(g, 5, 0.14, 1, o, 0, 0.3, -6.2); box(g, 0.14, 1.9, 1.2, o, 0, 1.1, -6.2); box(g, 1, 0.5, 1.2, std(0x9ac0d0), 0, 0.8, 2.3); [-5, -2.7, 2.7, 5].forEach(function(x) { put(g, new THREE.CylinderGeometry(0.36, 0.3, 1.5, 7), d, x, 0, 2.1, Math.PI / 2); put(g, new THREE.CylinderGeometry(1.05, 1.05, 0.03, 12), basic(0xc8c8b0, 0.25), x, 0, 2.95, Math.PI / 2); box(g, 0.1, 0.5, 0.06, y, x, 0, 2.97); });
+        return done(g, glow(g, 0xffa040, 0.16, 0, 0.6, -2.4)); },
+      fighter: function() { var g = new THREE.Group(), o = std(0x7a7f86), d = std(0x33363a); put(g, new THREE.CylinderGeometry(0.42, 0.42, 2.4, 8), o, 0, 0, 0.8, Math.PI / 2); put(g, new THREE.CylinderGeometry(0.42, 0.1, 3, 8), o, 0, 0, -1.9, -Math.PI / 2); box(g, 6.4, 0.11, 1.15, o, 0, -0.1, 0.7); box(g, 2.2, 0.09, 0.6, o, 0, 0.1, -3.1); box(g, 0.09, 0.95, 0.7, std(0xb0402a), 0, 0.5, -3.1); put(g, ico(0.34, 1), std(0x9ac0d0), 0, 0.42, 0).scale.z = 1.7; put(g, new THREE.ConeGeometry(0.3, 0.6, 7), d, 0, 0, 2.3, Math.PI / 2); put(g, new THREE.CylinderGeometry(1.2, 1.2, 0.03, 12), basic(0xc8c8b0, 0.25), 0, 0, 2.15, Math.PI / 2); return done(g, glow(g, 0xffa040, 0.12, 0, -0.2, -0.6)); },
+      wire: function(c) { var g = new THREE.Group(), e = new THREE.MeshBasicMaterial({ color: c || 0x3affd0, wireframe: true }), b = std(0x05100f); put(g, new THREE.OctahedronGeometry(1.7), e, 0, 0, 0).scale.set(1.6, 0.6, 1.6); put(g, new THREE.OctahedronGeometry(1.5), b, 0, 0, 0).scale.set(1.6, 0.6, 1.6); put(g, new THREE.TorusGeometry(2.6, 0.06, 4, 6), new THREE.MeshBasicMaterial({ color: 0xff3ad0 }), 0, 0, 0, Math.PI / 2); return done(g, glow(g, 0x3affd0, 0.4, 0, 0, -1.9)); },
+      shade: function() { var g = buildEnemyShip('interceptor', 0xff2020, 1).group, blk = new THREE.MeshBasicMaterial({ color: 0x050505 }); g.traverse(function(o) { if (o.isMesh) o.material = blk; }); var q = new THREE.Group(); q.add(g); glow(q, 0xff1a1a, 0.4, 0, 0, 0.8); q.userData.eng = glow(q, 0xff1a1a, 0.28, 0, 0, -0.9); return q; },
+      crystal: function() { var g = new THREE.Group(), a = std(0x9fe8ff, 0x2a90c0, 0.35), b = std(0xffffff, 0x9fe8ff, 0.3); put(g, new THREE.ConeGeometry(0.7, 5, 5), a, 0, 0, 1, Math.PI / 2); [-1, 1].forEach(function(s) { put(g, new THREE.ConeGeometry(0.5, 4, 4), b, s * 1.7, 0, -0.6, -0.3, 0, -s * 1.9).scale.z = 0.3; put(g, new THREE.ConeGeometry(0.28, 2.2, 4), a, s * 0.7, 0.4, -1.6, -Math.PI / 2 + 0.3); }); return done(g, glow(g, 0xffffff, 0.4, 0, 0, -1.8)); },
+      wingman: function(c) { var v = buildShipFromBuild(STARTER_BUILD, c || 0x3f6fb0, null), g = new THREE.Group(); g.add(v.group); g.userData.eng = v.eng; return g; }
+    };
+    // ── The worlds. n: its number. foe: what flies there. end: how many you have to bring down ──
+    var W = {
+      15273: { name: 'KEPLER, AGAIN', end: 6, at: 4, hp: 0.22, dmg: 0.8, col: 0xff3a1a, foe: null, sky: [0x07060f, 0x1a1030], sun: [0xffe0c0, 2],
+        lines: [[FL, 'Kepler? This is Kepler! This is the ambush. I\'ve already BEEN here!'], [FL, 'Universe one-five-two-seven-three. ...One-five WHAT?']], half: [FL, 'Kai? Kai, do you read me? Is there a Kai in this one?'], over: [FL, 'It\'s changing. Everything\'s— no, not AGAIN—'],
+        dress: function(g) { var s = _intro.station(1.5, 0x5a626c); s.position.set(-95, -30, -330); g.add(s); var e = _intro.earth(620, 0x9a5a5a); e.position.set(900, -420, -1500); g.add(e); S.sw = _fleet.make(buildEnemyShip('interceptor', 0xff3a1a, 1.2).group, 70, g); }, tick: function() { for (var i = 0; i < 70; i++) { _fleet.loop(i, clock * 0.9, 320, tb.set(0, 40, -330), tv, tw); S.sw.set(i, tv, tw, 1.6); } S.sw.flush(); if (every('b', 0.7)) explode(tv.set(rnd(230), 20 + rnd(80), -320 + rnd(160)).clone(), 0xff7a2a, 12); } },
+      1: { name: 'THE LIVING SKY', end: 5, at: 3, hp: 0.3, dmg: 0.85, col: 0xb6ff5a, foe: 'flesh', sky: [0x3a0a2a, 0x8a3a4a], sun: [0xffc0a0, 1.7],
+        lines: [[AE, 'Universe One. The ships here are grown, not built. They feel this. Do it anyway.'], [MI, 'Flynn? I found your signal. It\'s me. I\'m right here with you.']], half: [FL, 'It screamed. Mira, the SHIP screamed.'], over: [MI, 'One down. You\'re doing so well.'],
+        dress: function(g) { for (var i = 0; i < 16; i++) { var a = i / 16 * 6.28, m = put(g, ico(60 + (i % 4) * 26, 2), std([0x7a2a44, 0x9a4a5a, 0x5a1a3a][i % 3]), Math.cos(a) * (430 + (i % 3) * 150), rnd(260), Math.sin(a) * (430 + (i % 3) * 150)); m.scale.set(1, 1.5, 1); for (var k = 0; k < 3; k++) put(m, new THREE.ConeGeometry(14, 170, 5), std(0xa85a68), rnd(30), -100, rnd(30), Math.PI + rnd(0.3), 0, rnd(0.3)); m.userData.b = i; g.b = (g.b || []).concat(m); } spores(g, 0xeaff9a); }, tick: function() { set.b.forEach(function(m, i) { var k = 1 + 0.06 * Math.sin(clock * 1.4 + i); m.scale.set(k, 1.5 / k, k); }); } },
+      1944: { name: 'THE LAST AIR WAR', end: 6, at: 4, hp: 0.24, dmg: 0.8, col: 0xffb040, foe: ['bomber', 'fighter'], sky: [0x5c4636, 0x2c4a68], sun: [0xffe0b0, 1.7], floor: -230, fog: 0x5c4a40,
+        lines: [[FL, 'Propellers. They have PROPELLERS. They don\'t stand a chance.'], [AE, 'No. They do not.']], half: ['BOMBER CREW', 'What IS that thing? Mayday, mayday! It isn\'t one of theirs!'], over: [FL, 'They were just trying to get home.'],
+        dress: function(g) { var geo = new THREE.PlaneGeometry(4200, 4200, 34, 34), p = geo.attributes.position; for (var i = 0; i < p.count; i++) p.setZ(i, rnd(9)); var sea = geo.toNonIndexed(); sea.computeVertexNormals(); put(g, sea, new THREE.MeshLambertMaterial({ color: 0x24465a, flatShading: true }), 0, -245, 0, -Math.PI / 2); var c = inst(g, ico(1, 1), std(0x9a8c80), 90); for (i = 0; i < 90; i++) setI(c, i, Math.cos(i * 0.7) * (260 + (i % 9) * 80) + rnd(30), -90 + (i % 5) * 60 + rnd(16), Math.sin(i * 0.7) * (260 + (i % 9) * 80) + rnd(30), 22 + Math.random() * 34, i, 13 + Math.random() * 9); for (i = 0; i < 5; i++) { var s = new THREE.Group(); s.position.set(-300 + i * 150, -238, -260 - i * 60); g.add(s); box(s, 13, 8, 90, std(0x4a5258), 0, 2, 0); box(s, 9, 14, 20, std(0x5a636a), 0, 10, 0); box(s, 2, 18, 2, std(0x3a4046), 0, 20, 0); } }, tick: function() { if (every('fl', 0.35)) explode(tv.set(rnd(260), rnd(90), rnd(260)).add(camera.position).clone(), 0x5a5048, 7); } },
+      52007: { name: 'THE MACHINE THAT DREAMS', end: 6, at: 4, hp: 0.26, dmg: 0.9, col: 0x3affd0, foe: 'wire', sky: [0x02060a, 0x061018], sun: [0x9affea, 0.9],
+        lines: [[FL, 'Nothing here is solid. It\'s all just... lines.'], [MI, 'Then it doesn\'t count, does it? Keep going.']], half: [AE, 'Arden. Your heart rate is falling. That is not normal in a fight.'], over: [FL, 'It said "why" in my headset. Just once. Just "why".'],
+        dress: function(g) { var gr = new THREE.GridHelper(3600, 60, 0x3affd0, 0x0d5a50); gr.position.y = -220; g.add(gr); var g2 = gr.clone(); g2.position.y = 320; g.add(g2); for (var i = 0; i < 34; i++) { var h = 60 + (i * 37) % 260, m = put(g, new THREE.BoxGeometry(40, h, 40), new THREE.MeshBasicMaterial({ color: i % 5 ? 0x14806c : 0xc02a9a, wireframe: true }), Math.cos(i * 1.7) * (330 + (i % 6) * 70), -220 + h / 2, Math.sin(i * 1.7) * (330 + (i % 6) * 70)); put(m, new THREE.BoxGeometry(39, h - 1, 39), new THREE.MeshBasicMaterial({ color: 0x020807 }), 0, 0, 0); } }, floor: -200 },
+      211380: { name: 'THE FLEET THAT WON', boss: 'dread', hp: 0.14, soft: 0.35, sky: [0x1a0404, 0x4a0f08], sun: [0xff9a70, 1.8],
+        lines: [[AE, 'In this one, the Syndicate won. That warship is all that holds it together.'], [FL, 'Good. Finally somebody I don\'t feel bad about.']], half: [MI, 'See? It gets easier.'], over: [FL, 'That was too easy. Why was that easy?'], bossN: 'SYNDICATE FLAGSHIP', say: ['SYNDICATE FLAGSHIP', 'Nobody has flown those colours in ten years. Burn it down.', 'That\'s ONE fighter! How is it ONE FIGHTER?'],
+        dress: function(g) { var e = _intro.earth(520, 0x8a3020); e.position.set(-800, -500, -1500); g.add(e); wreckage(g, 60, 0x2a1c1a); } },
+      404404: { name: 'WORLD NOT FOUND', end: 6, at: 4, hp: 0.28, dmg: 0.95, col: 0xff2020, foe: 'shade', sky: [0xb8bcc2, 0xd8dade], sun: [0xffffff, 1.2], bright: true,
+        lines: [[FL, 'It\'s empty. It\'s just... white.'], [AE, 'Something ate this one before you got here. They are what is left.']], half: [FL, 'I can\'t remember what number I\'m on.'], over: [FL, 'I didn\'t feel anything that time.'],
+        dress: function(g) { var m = new THREE.MeshBasicMaterial({ color: 0x101114 }), im = inst(g, new THREE.BoxGeometry(1, 1, 1), m, 120); for (var i = 0; i < 120; i++) { var a = i * 2.4, r = 180 + (i * 53) % 600; setI(im, i, Math.cos(a) * r, rnd(300), Math.sin(a) * r, 5 + Math.random() * 26, i, 5 + Math.random() * 60, 5 + Math.random() * 26); } } },
+      600000: { name: 'THE AEGIS THAT NEVER TURNED', boss: 'aegis', hp: 0.17, sky: [0x1a2a48, 0x7a4e34], sun: [0xffe0b0, 1.8],
+        lines: [['THE OTHER AEGIS', 'Hello, Flynn! Your weapons are armed. Is this a drill? I like drills.'], [FL, 'You never turned. You\'re... you\'re still our friend.'], [AE, 'Do not talk to it. It makes it worse. I would know.']], half: ['THE OTHER AEGIS', 'Flynn, you are hurting me. Did I do something wrong?'], over: ['THE OTHER AEGIS', 'I would never... have... fired back... at you. Goodbye, Flynn.'], bossN: 'THE OTHER AEGIS', say: ['THE OTHER AEGIS', 'Please stop. Kai is on his way. He will explain. PLEASE stop.', 'My guns are defending me. I am trying to make them miss.'], soft: 0.35,
+        dress: function(g) { var e = _intro.earth(620, 0xffffff); e.position.set(700, -520, -1500); g.add(e); var s = _intro.station(1.2, 0xb8c0c8); s.position.set(260, -60, -420); g.add(s); } },
+      728401: { name: 'THE KEPLER THAT WAS SAVED', end: 5, at: 3, hp: 0.34, dmg: 0.7, col: 0x7fd8ff, foe: 'wingman', sky: [0x06101f, 0x1f3a5a], sun: [0xfff2dd, 2.2],
+        lines: [['HALE · KAI\'S WING', 'Flynn? Is that you? You\'re on the wrong side of the line, mate.'], [FL, 'Hale. You\'re alive. You\'re all ALIVE.'], [MI, 'They aren\'t yours, Flynn. Two more. Just two more.']], half: ['VOSS · KAI\'S WING', 'Cease fire! It\'s FLYNN! Why is he shooting at us?!'], over: [AE, 'Arden. Who have you been talking to? Mira Sol is standing right next to me.'],
+        dress: function(g) { var s = _intro.station(1.7, 0x9aa8b4); s.position.set(-110, -40, -340); g.add(s); var e = _intro.earth(600, 0xffffff); e.position.set(850, -430, -1500); g.add(e); var f = inst(g, new THREE.BoxGeometry(1, 1, 1), std(0xffd65a, 0xffb020, 0.5), 80); for (var i = 0; i < 80; i++) { var a = i / 80 * 6.28; setI(f, i, -110 + Math.cos(a) * 130, -40 + Math.sin(a * 6) * 9, -340 + Math.sin(a) * 130, 4, i, 2.4, 0.3); } } },
+      728402: { name: 'THE LAST ONE', last: true, end: 1, hp: 0.35, col: 0xc0392b, foe: 'wingman', sky: [0x04040a, 0x10101c], sun: [0xffd0a0, 1.6],
+        lines: [['FLYNN ARDEN · 728402', 'You came. I wondered which one of us it would be.'], [FL, '...You\'re me.'], ['FLYNN ARDEN · 728402', 'I know what you have to do. I did the sums too. I\'m not going to shoot.'], ['FLYNN ARDEN · 728402', 'My Kai\'s asleep downstairs. Make it quick, all right?']], late: ['FLYNN ARDEN · 728402', 'If you can\'t do it, nobody has a home to go back to. Go on. I\'d do it for you.'], over: [FL, 'I\'m sorry. I\'m so sorry.'],
+        dress: function(g) { var e = _intro.earth(420, 0xb0c8e0); e.position.set(-380, -380, -900); g.add(e); } }
+    };
+    function spores(g, c) { var n = 260, im = inst(g, new THREE.TetrahedronGeometry(1), new THREE.MeshBasicMaterial({ color: c }), n); for (var i = 0; i < n; i++) setI(im, i, rnd(500), rnd(300), rnd(500), 0.4 + Math.random() * 1.1, i); }
+    function wreckage(g, n, c) { var im = inst(g, new THREE.BoxGeometry(1, 1, 1), std(c, 0xff4a1a, 0.06), n); for (var i = 0; i < n; i++) { var a = i * 2.4, r = 260 + (i * 71) % 560; setI(im, i, Math.cos(a) * r, rnd(240), Math.sin(a) * r, 8 + Math.random() * 20, i, 4 + Math.random() * 9, 14 + Math.random() * 60); } }
+
+    function hudOn(ok) { hudEl.style.display = ok ? 'block' : 'none'; crosshair.style.display = ok ? 'block' : 'none'; }
+    function world(w) {
+      keep(); set = space(w.bright ? 0 : 240, w.sky[0], w.sky[1]); scene.add(set); mood(w.sun[0], w.sun[1], w.sky[0], saved.bt, saved.bs * (w.bright ? 0.3 : 1)); if (w.bright) mood(w.sun[0], w.sun[1], w.sky[0], 1.0, 0.1); if (w.fog) scene.fog = new THREE.Fog(w.fog, 500, 2600); if (w.dress) w.dress(set); set.dome.material.fog = false;
+    }
+    function toFlight(w) {
+      gameMode = 'rift'; wave = 1; levelCfg = null; score = 0; kills = 0; spawnQ = 0; hudOn(true); _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0; mouseDx = mouseDy = 0; burstQueue = [];
+      missileAmmo = MAX_MISSILES; reloadTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false; venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0; camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
+      if (w && w.boss) { wave = 200; maxHp *= 8; hp = maxHp; }                 // capital ships hit, and take hits, on the scale of level 200
+      dom.overlay.style.display = 'none'; document.body.classList.remove('cine'); _prewarm(); gameState = 'playing'; refreshHUD(); refreshMissileHUD(); refreshVenomHUD(); showTouchControls(); try { document.body.requestPointerLock(); } catch (e) {}
+    }
+    function foe(w) {
+      var c = getLevelConfig(3), k = w.foe; if (Array.isArray(k)) k = k[spawned % k.length]; c.hp = Math.round(c.hp * w.hp * (k === 'bomber' ? 1.5 : 1)); c.fireDmg = Math.round(c.fireDmg * (w.dmg || 1) * Math.pow(0.8, Math.min(3, tries))); c.col = c.fireCol = w.col; c.tierName = 'RIFT'; c.size = 1; if (k === 'bomber') c.speed *= 0.6;
+      c.model = k ? function() { return FOES[k](k === 'wingman' && w.last ? 0xc0392b : 0); } : null; levelCfg = c; spawnEnemy(); levelCfg = null; spawned++; var e = enemies[enemies.length - 1];
+      e.position.set(rnd(130), rnd(50), -240 - Math.random() * 110).applyQuaternion(camera.quaternion).add(camera.position); e.position.clampLength(0, ARENA_R - 90); if (w.floor) e.position.y = Math.max(w.floor + 60, e.position.y);
+      return e;
+    }
+    function label() {
+      var s = STEPS[step], w = s.w; E('pro-title').textContent = 'CHAPTER 2 · THE RIFT · YOU ARE FLYNN ARDEN';
+      E('pro-text').textContent = s.kind === 'mira' ? 'MIRA SOL · FAST, BUT FRAGILE' : 'UNIVERSE ' + s.n.toLocaleString('en-US') + ' · ' + (w.last ? 'YOU KNOW WHAT YOU HAVE TO DO' : w.boss ? 'BRING IT DOWN' : 'LEFT: ' + Math.max(0, left)); E('pro-obj').style.display = _rift.boss() ? 'none' : 'block'; bossSub.textContent = s.kind === 'mira' ? 'FAST, BUT FRAGILE' : 'UNIVERSE ' + (s.n || 0).toLocaleString('en-US');
+    }
+    var bossSub = bossHpWrap.querySelector('.boss-hp-sub');
+    function startFight(s) {
+      var w = s.w; world(w); toFlight(w); spawned = 0; ended = 0; live = 1; left = w.end || 1; showWaveMsg('UNIVERSE  ' + s.n.toLocaleString('en-US')); _acx.callout(w.name, 'kill'); w.lines.forEach(function(l) { _acx.transmit([{ who: l[0], line: l[1], cls: _side(l[0]) || 'log' }]); });
+      if (w.boss) {
+        spawnBoss({ kind: w.boss, quiet: true, say: w.say }); var ud = bossRef.userData; ud.maxHp = Math.round(ud.maxHp * w.hp * Math.pow(0.88, Math.min(3, tries))); ud.hp = ud.maxHp; ud.soft = (w.soft || 1) * Math.pow(0.8, Math.min(3, tries)); bossHpTxt.textContent = w.bossN; bossRef.position.setLength(560); bossRef.position.y = 30;
+      } else if (w.last) {
+        var e = foe(w), a = 0; e.position.set(0, 6, -150); e.userData.drill = function(m, u, dt) { a += dt * 0.16; tv.copy(m.position); m.position.set(Math.sin(a) * 150, 6 + Math.sin(a * 2.3) * 12, -150 + (1 - Math.cos(a)) * 90); tw.subVectors(m.position, tv); (u.vel = u.vel || new THREE.Vector3()).copy(tw).divideScalar(Math.max(dt, 1e-3)); if (tw.lengthSq() > 1e-8) m.lookAt(tv.copy(m.position).add(tw)); };
+      }
+      label();
+    }
+    function tickFight(dt, s) {
+      var w = s.w, i; t += dt; clock += dt; if (w.tick) w.tick(dt); set.dome.position.copy(camera.position);
+      if (w.floor) { if (camera.position.y < w.floor + 14) { camera.position.y = w.floor + 14; if (flight.vel.y < 0) flight.vel.y *= -0.3; } enemies.forEach(function(e) { if (!e.userData.downed && e.position.y < w.floor + 30) e.position.y = w.floor + 30; }); }
+      if (w.boss) { if (bossRef && bossRef.userData.hp < bossRef.userData.maxHp * 0.55 && once('half')) _acx.radio(w.half[0], w.half[1], true, _side(w.half[0]) || 'log'); }
+      else {
+        var was = left; left = w.end - (spawned - enemies.length); if (left !== was) label();
+        if (!w.last && !ended && t > 0.4 && spawned < w.end + w.at - 1 && enemies.filter(function(e) { return !e.userData.downed; }).length < Math.min(w.at, Math.max(1, left)) && (live -= dt) <= 0) { live = 0.8; foe(w); }
+        if (w.half && left <= Math.ceil(w.end / 2) && once('half')) _acx.radio(w.half[0], w.half[1], true, _side(w.half[0]) || 'log');
+        if (w.late && t > 34 && !ended && once('late')) _acx.radio(w.late[0], w.late[1], true, 'log');
+        if (left <= 0 && !ended) clearFight(w);
+      }
+      if (ended && t - ended > 4.2) next();
+    }
+    function clearFight(w) { ended = t; eBullets.forEach(function(b) { _freeMesh(b.mesh); }); eBullets = []; enemies.slice().forEach(function(e) { if (!e.userData.isBoss) { scene.remove(e); disposeGroup(e); } }); enemies = enemies.filter(function(e) { return e.userData.isBoss; }); _acx.radio(w.over[0], w.over[1], true, _side(w.over[0]) || 'log'); _acx.callout('UNIVERSE ' + STEPS[step].n.toLocaleString('en-US') + ' IS GONE', 'kill'); hp = maxHp; refreshHUD(); }
+    function bossDown(e) {
+      var w = STEPS[step].w, i; if (ended) return; e.userData.hp = 1; _clearBossBeams(e); ended = t; for (i = 0; i < 9; i++) (function(k) { setTimeout(function() { if (on && ended && e.parent) { tv.set(rnd(18), rnd(12), -70 + Math.random() * 130); e.localToWorld(tv); explode(tv.clone(), 0xff8a3a, 60); _sfxExplosion(k % 3 === 0); } }, k * 330); }(i));
+      setTimeout(function() { if (e.parent) { explode(e.position, 0xffc070, 120); scene.remove(e); disposeGroup(e); } }, 3000); enemies.splice(enemies.indexOf(e), 1); if (_lastBoss === e) _lastBoss = null; bossRef = null; bossHpWrap.style.display = 'none'; clearFight(w);
+    }
+
+    // ── Between worlds: down the throat of the rift, with the count running ──
+    function startJump(s) {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); mood(0xffffff, 0.6, 0x05030f, 0.98, 0.22); var g = new THREE.CylinderGeometry(7, 7, 240, 8, 1, true), r = [], p = g.attributes.position, i; for (i = 0; i < p.count; i++) r.push(p.getY(i), 0); g = g.toNonIndexed(); r = []; for (i = 0; i < g.attributes.position.count; i++) r.push(g.attributes.position.getY(i), 0); g.setAttribute('rim', new THREE.Float32BufferAttribute(r, 2)); var uv = g.attributes.uv, q = g.attributes.position; S.g = g;
+      var m = riftMat(1); m.vertexShader = m.vertexShader.replace('vU = position.xy', 'vU = vec2(uv.x * 24.0, uv.y * 70.0)'); S.t = new THREE.Mesh(g, m); S.t.rotation.x = Math.PI / 2; S.t.frustumCulled = false; root.add(S.t); S.s = darkFlynn(); root.add(S.s); S.l = light(0x9fb4ff, 1.4, 40); S.l.position.set(0, 3, 6).add(O);
+      S.sh = inst(root, new THREE.TetrahedronGeometry(0.5), std(0x2a2450, 0x7a6bff, 0.5), 60); S.sa = []; for (i = 0; i < 60; i++) S.sa.push([Math.random() * 6.28, 2.5 + Math.random() * 4, -Math.random() * 110, 0.3 + Math.random()]); snd('jump');
+    }
+    function darkFlynn() { var v = buildShipFromBuild(build, 0xc0392b, skin).group; v.traverse(function(o) { if (o.isMesh && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.color.multiplyScalar(0.55); } }); return v; }
+    function tickJump(dt, s) {
+      S.t.material.uniforms.time.value = clock; S.t.material.uniforms.flow.value = -Math.floor(0) - t * 16; S.t.rotation.y = t * 0.5; S.s.position.set(Math.sin(t * 2.3) * 1.1, -0.9 + Math.sin(t * 1.7) * 0.4, 0); S.s.rotation.set(0, Math.PI, Math.sin(t * 2.3) * 0.5);
+      S.sa.forEach(function(q, i) { q[2] += dt * 85; if (q[2] > 12) q[2] -= 120; setI(S.sh, i, Math.cos(q[0] + t * 0.5) * q[1], Math.sin(q[0] + t * 0.5) * q[1], q[2], q[3], i + t * 3); }); S.sh.instanceMatrix.needsUpdate = true; shake = Math.max(shake, 0.4); look(0, 0.8, 9, 0, 0, -20, 62);
+      var k = ease(t / 2.6), a = s.from, b = s.to; dom.num.style.opacity = t < 3.4 ? '1' : '0'; dom.num.innerHTML = '<small>UNIVERSE</small>' + Math.round(a + (b - a) * k).toLocaleString('en-US'); if (t < 2.6 && every('tk', 0.07)) snd('beep2');
+    }
+
+    // ── On foot: run for the gap while you turn to dust behind yourself ──
+    var RUNZ = 560, LOOKS = [[0x6a4a7a, 0xc070d0, 0x5a1a5a, 0x12304a], [0x5a6a3a, 0x9ab050, 0x9a7a4a, 0x4a6a8a], [0x123a38, 0x3affd0, 0x02060a, 0x061a1c], [0x7a3040, 0xd06a70, 0x3a0a2a, 0x8a3a4a], [0x8a8e96, 0x2a2c30, 0xb8bcc2, 0xd8dade], [0x2a3550, 0x7a9ae0, 0x04040a, 0x1a1a3a]];
+    function startRun() {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); mood(0xffe8ff, 1.2, 0x12081a, 0.85, 0.7); S.sk = space(120, 0xffffff, 0xffffff); root.add(S.sk); S.p = person(FLYNN); root.add(S.p); S.x = 0; S.y = 0; S.vy = 0; S.z = 0; S.dust = 26; S.v = 13; S.st = 0; S.lk = -1; S.inv = 0; inp.x = inp.press = 0;
+      S.tm = std(0xffffff); S.om = std(0xffffff); S.ti = inst(root, new THREE.BoxGeometry(1, 1, 1), S.tm, 46 * 5); S.tj = []; for (var i = 0; i < 230; i++) S.tj.push(rnd(0.12)); S.ob = []; S.oi = inst(root, new THREE.BoxGeometry(1, 1, 1), S.om, 60);
+      var r = _rng(77), z = 34; while (z < RUNZ - 40) { var low = r() < 0.35, n = low ? 1 : 1 + Math.floor(r() * 2), gap = Math.floor(r() * 5); if (low) S.ob.push({ x: 0, z: z, w: 11, h: 0.8, low: true }); else for (var k = 0; k < 5; k++) if (Math.abs(k - gap) > (n > 1 ? 0 : 1)) S.ob.push({ x: (k - 2) * 2.2, z: z, w: 2, h: 3 + r() * 3 }); z += 21 + r() * 9 - z * 0.008; }
+      S.c = crack(16, 3, 9, 0.8); S.c.rotation.z = Math.PI / 2 + 0.1; root.add(S.c); S.l = light(0x7a8aff, 2, 90); S.k = light(0xffffff, 0.7, 26); S.di = inst(root, new THREE.TetrahedronGeometry(0.09), std(0x4a4440, 0x9a6bff, 0.35), 180); S.d = []; for (i = 0; i < 180; i++) S.d.push({ p: new THREE.Vector3(0, -50, 0), v: new THREE.Vector3(), l: 0 }); S.dn = 0; inp.press = 0; task();
+    }
+    function task() { dom.hud.className = 'run dust'; dom.overlay.classList.add('play'); dom.task.textContent = 'RUN FOR THE GAP'; dom.pips.innerHTML = ''; dom.key.innerHTML = _pad.state().active ? 'STICK STEER · <b>✕ / A</b> JUMP' : hasTouchScreen ? 'DRAG TO STEER · <b>TAP</b> TO JUMP' : 'MOUSE OR <b>A</b> / <b>D</b> STEER · <b>CLICK</b> / <b>SPACE</b> JUMP'; }
+    function tickRun(dt) {
+      var u = S.p.userData, i, intro = t < 2.2; if (S.st > 0) S.st -= dt; if (S.inv > 0) S.inv -= dt; var v = intro ? 0 : (13 + 5 * S.z / RUNZ) * (S.st > 0 ? 0.35 : 1); S.v += (v - S.v) * Math.min(1, dt * 6); S.z += S.v * dt; steer(dt);
+      S.x += (inp.x * 5 - S.x) * Math.min(1, dt * 7); if (inp.press) { inp.press = 0; if (S.y <= 0.01 && !intro) { S.vy = 7.4; snd('step'); } } S.vy -= 19 * dt; S.y = Math.max(0, S.y + S.vy * dt); if (S.y <= 0) S.vy = Math.max(0, S.vy);
+      if (!intro) S.dust += (S.st > 0 ? -7 : tries > 1 ? 1.2 : 0.45) * dt; S.dust = Math.min(26, S.dust);
+      if (S.inv <= 0) S.ob.forEach(function(o) { if (Math.abs(o.z - S.z) < 0.7 && Math.abs(o.x - S.x) < o.w / 2 + 0.3 && S.y < o.h) { S.st = 0.7; S.inv = 1.3; S.dust -= 6.5; shake = 6; snd('thud'); _buzz(60); _pad.rumble(0.7, 200); } });
+      if (S.dust <= 0) { died(); return; }
+      var lk = Math.floor(S.z / RUNZ * LOOKS.length * 1.6) % LOOKS.length; if (lk !== S.lk) { S.lk = lk; var L = LOOKS[lk]; S.tm.color.setHex(L[0]); S.om.color.setHex(L[1]); var ca = S.sk.dome.geometry.attributes.color, cp = S.sk.dome.geometry.attributes.position; var a = new THREE.Color(L[2]), b = new THREE.Color(L[3]); for (i = 0; i < ca.count; i += 3) { col.copy(a).lerp(b, Math.max(0, Math.min(1, cp.getY(i) / 6000 + 0.5 + ((i * 7) % 13) / 90))); for (var k = 0; k < 3; k++) ca.setXYZ(i + k, col.r, col.g, col.b); } ca.needsUpdate = true; S.flash = t; if (t > 0.5) snd('jump'); }
+      var z0 = Math.floor(S.z / 2.4) - 5; for (i = 0; i < 230; i++) { var row = z0 + Math.floor(i / 5), cx = i % 5 - 2, zz = row * 2.4, back = S.z - zz, fall = back > 3 ? Math.pow(back - 3, 2) * 0.35 : 0, j = S.tj[((row * 5 + i % 5) % 230 + 230) % 230]; setI(S.ti, i, cx * 2.24, -0.35 + j - fall, -zz, 2.16, fall * 0.12 * j * 8, 0.6, 2.3); } S.ti.instanceMatrix.needsUpdate = true;
+      for (i = 0; i < 60; i++) { var o = S.ob[i]; if (!o) { setI(S.oi, i, 0, -90, 0, 0.01); continue; } setI(S.oi, i, o.x, o.h / 2 - 0.05, -o.z, o.w, 0, o.h, 0.9); } S.oi.instanceMatrix.needsUpdate = true;
+      S.p.position.set(S.x, S.y, -S.z); S.p.rotation.set(0, Math.PI - (inp.x * 5 - S.x) * 0.12, 0); walk(S.p, S.y > 0.05 ? 1.1 : 1, S.y > 0.05 ? 3 : 13); u.torso.rotation.x = S.st > 0 ? 0.7 : 0.22; S.sk.position.set(0, 0, -S.z); if (!intro && S.y < 0.02 && every('ft', 0.24)) snd('step');
+      for (i = 0; i < (S.dust < 13 ? 5 : 2); i++) { var q = S.d[S.dn++ % 180]; q.p.set(S.x + rnd(0.3), S.y + 0.3 + Math.random() * 1.4, -S.z + 0.1); q.v.set(rnd(0.8), 0.4 + rnd(0.8), 2 + Math.random() * 3); q.l = 1; } S.d.forEach(function(q, i) { q.l = Math.max(0, q.l - dt * 0.8); q.p.addScaledVector(q.v, dt); setI(S.di, i, q.p.x, q.p.y, q.p.z, 0.4 + q.l * 1.2 * (q.l > 0 ? 1 : 0), i + clock * 4); if (!q.l) setI(S.di, i, 0, -90, 0, 0.01); }); S.di.instanceMatrix.needsUpdate = true;
+      S.c.position.set(0, 5, -RUNZ - 4); S.c.m.time.value = clock; S.c.m.open.value = 0.8 + 0.12 * Math.sin(clock * 2); S.l.position.set(0, 6, -RUNZ + 4).add(O); S.k.position.set(S.x + 2, 5, -S.z + 5).add(O); dom.fill.style.width = Math.round(S.dust / 26 * 100) + '%'; dom.task.textContent = S.dust < 9 ? 'YOU\'RE COMING APART' : 'RUN FOR THE GAP · ' + Math.max(0, Math.round(RUNZ - S.z)) + ' M';
+      if (intro) look(1.8, 1.2, -S.z - 4.5 + t * 0.4, 0, 1.1, -S.z + 3, 52); else look(S.x * 0.55, 3.1, -S.z + 5.6, S.x * 0.75, 1.5, -S.z - 7, 62 + S.v * 0.3);
+      var fl = S.flash != null ? Math.max(0, 0.45 - (t - S.flash) * 1.8) : 0; fade(S.z > RUNZ - 9 ? '#fff' : '#b9c8ff', S.z > RUNZ - 9 ? (S.z - RUNZ + 9) / 8 : fl); if (S.z >= RUNZ) next();
+    }
+    function steer(dt) {
+      if (inp.k.l || inp.k.r) inp.x = Math.max(-1, Math.min(1, inp.x + ((inp.k.r ? 1 : 0) - (inp.k.l ? 1 : 0)) * dt * 4)); var g = _pad.state().active && navigator.getGamepads && Array.prototype.filter.call(navigator.getGamepads(), Boolean)[0]; if (g && Math.abs(g.axes[0]) > 0.12) { inp.x = g.axes[0]; inp.pad = true; } else if (g && inp.pad) inp.x = 0;
+    }
+
+    // ── Mira Sol: as fast as the Aegis was slow, and made of glass ──
+    // She blinks through the rift and comes out gliding straight for a moment: that's your shot.
+    function startMira() {
+      keep(); set = wrongSky(); scene.add(set); mood(0xffd0f0, 1.7, 0x2a1230, saved.bt, saved.bs); S.g = wrongGround(set); set.children[set.children.length - 1].position.y = -170; toFlight(null); ended = 0; showWaveMsg('MIRA SOL'); _acx.callout('SHE\'S FAST. SHE\'S FRAGILE.', 'miss');
+      var c = getLevelConfig(3); c.hp = Math.round(c.hp * 0.8 * Math.pow(0.88, Math.min(3, tries))); c.fireDmg = 1; c.col = c.fireCol = 0xb06bff; c.tierName = 'RIFT'; c.size = 1.25; c.model = miraShip; levelCfg = c; spawnEnemy(); levelCfg = null; mira = enemies[0]; mira.position.set(0, 20, -260);
+      M = { st: 'glide', t: 2.5, v: new THREE.Vector3(60, 0, 40), want: new THREE.Vector3(), ph: 1, fire: 1.6, burst: 0, bt: 0, fakes: [], trail: 0, ring: null }; mira.userData.mira = true; mira.userData.vel = M.v; mira.userData.drill = miraFly; bossHpWrap.style.display = 'block'; bossHpTxt.textContent = 'MIRA SOL'; bossHpFill.style.width = '100%'; S.rings = []; _acx.radio('MIRA SOL', 'I taught you every turn you know. Go on. Surprise me.', true, 'enemy'); label();
+    }
+    function miraShip() { var g = new THREE.Group(), b = std(0x17131f), v = std(0x3a2a5a), e = std(0x1a0a30, 0xb06bff, 1.6); put(g, new THREE.ConeGeometry(0.62, 6, 5), b, 0, 0, 1.2, Math.PI / 2); [-1, 1].forEach(function(s) { var w = put(g, new THREE.ConeGeometry(0.95, 5.2, 3), v, s * 1.9, 0, -0.7, -0.75, 0, -s * 1.25); w.scale.z = 0.16; put(g, new THREE.ConeGeometry(0.3, 2.6, 3), b, s * 0.8, 0.8, -1.8, -1.1, 0, -s * 0.3); box(g, 0.05, 0.05, 2.6, e, s * 0.45, 0.16, 0.8); }); put(g, ico(0.42, 1), std(0x0a0612, 0xb06bff, 0.8), 0, 0.35, 0.6).scale.z = 1.8; return done(g, glow(g, 0xd0a0ff, 0.5, 0, 0, -1.9)); }
+    function ringAt(p) { var r = crack(16, 3, 40 + S.rings.length, 0.7); r.position.copy(p); r.lookAt(camera.position); r.rotateZ(Math.random() * 3); scene.add(r); r.life = 0; S.rings.push(r); _flashAt(PURP, 8, 90, p, 260); }
+    function blink(e) {
+      ringAt(e.position); snd('jump'); var side = Math.random() < 0.5 ? -1 : 1, d = 62 + Math.random() * 40; tv.set(side * (22 + Math.random() * 26), rnd(20), -d).applyQuaternion(camera.quaternion).add(camera.position); if (tv.length() > ARENA_R - 120) tv.setLength(ARENA_R - 120); tv.y = Math.max(-120, tv.y); e.position.copy(tv); ringAt(tv);
+      tw.set(-side, rnd(0.3), -0.25).applyQuaternion(camera.quaternion).normalize(); M.v.copy(tw).multiplyScalar(17 + M.ph * 4); M.st = 'glide'; M.t = 3.1 - M.ph * 0.2; M.fire = 0.8; M.fakes.forEach(killFake); M.fakes = [];
+      if (M.ph === 3) for (var i = 0; i < 2; i++) { var f = miraShip(); f.position.copy(tv).add(tb.set(rnd(50), (i ? 1 : -1) * (22 + Math.random() * 14), rnd(50))); f.traverse(function(o) { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; } }); scene.add(f); f.v = M.v.clone(); M.fakes.push(f); ringAt(f.position); }
+    }
+    function killFake(f) { if (f.parent) { scene.remove(f); disposeGroup(f); } }
+    function shootAt(e, spread) { tb.copy(camera.position).addScaledVector(flight.vel, Math.min(1.6, e.position.distanceTo(camera.position) / 130) * 0.9); fireEnemyBullet(e, maxHp * 0.0068 / DPS_SCALE * Math.pow(0.8, Math.min(3, tries)), 130, 0xb06bff, spread, tb); _play('laser', 0.35); }
+    function miraFly(e, ud, dt) {
+      if (ended) return; var p = camera.position, d = e.position.distanceTo(p), hpK = Math.max(0, ud.hp / ud.maxHp), ph = hpK > 0.66 ? 1 : hpK > 0.33 ? 2 : 3; bossHpFill.style.width = (hpK * 100).toFixed(1) + '%';
+      if (ph > M.ph) { M.ph = ph; M.st = 'dash'; M.t = 0.1; _acx.radio('MIRA SOL', ph === 2 ? 'You HIT me. Nobody hits me. This is MY sky!' : 'Which one is me, Flynn? You never could tell, could you?', true, 'enemy'); _acx.callout(ph === 2 ? 'SHE\'S CRACKING' : 'FIND THE REAL ONE', 'kill'); shake = 1; }
+      M.t -= dt; if (M.st === 'dash') {                    // runs in, across, or behind you
+        tw.subVectors(M.want, e.position); if (tw.length() < 30 || M.t <= 0) { M.dn = (M.dn || 0) + 1; if (M.dn > 1 + Math.floor(Math.random() * 2) || d > 420) { M.dn = 0; blink(e); } else pickDash(e); } else { tw.normalize().multiplyScalar(105 + M.ph * 16); M.v.lerp(tw, Math.min(1, dt * 2.6)); }
+      } else if (M.t <= 0) { M.st = 'dash'; pickDash(e); }
+      e.position.addScaledVector(M.v, dt); if (e.position.length() > ARENA_R - 60) { e.position.setLength(ARENA_R - 60); M.t = 0; } if (e.position.y < -140) e.position.y = -140; if (d < 16) e.position.addScaledVector(tv.subVectors(e.position, p).normalize(), 16 - d);
+      if (M.st === 'glide' && M.t < 1.2) e.lookAt(p); else e.lookAt(tv.copy(e.position).add(M.v)); if (M.st === 'dash') e.rotateZ(clock * 7);
+      if ((M.fire -= dt) <= 0 && d < 380) { M.fire = M.st === 'glide' ? 1.5 - M.ph * 0.2 : 1.1; M.burst = 2 + M.ph; } if (M.burst > 0 && (M.bt -= dt) <= 0) { M.bt = 0.11; M.burst--; shootAt(e, 0.05); }
+      if ((M.trail -= dt) <= 0) { M.trail = 0.03; var m = _getPoolMesh(M.st === 'dash' ? 0xd0a0ff : 0x6a3ad0, 0.5); m.position.copy(e.position); scene.add(m); _particle(m, 0, 0, 0, 0.5, 0.5, true); }
+      M.fakes = M.fakes.filter(function(f) { f.position.addScaledVector(f.v, dt); f.lookAt(tv.copy(f.position).add(f.v)); var hit = pBullets.some(function(b) { return b.mesh.position.distanceTo(f.position) < 4.5; }); if (hit) { explode(f.position, 0x7a4bff, 14); snd('crack'); killFake(f); return false; } return true; });
+      if (d < 260) { var v = ['Too slow.', 'I know where you\'re going before you do.', 'Left. You always go left. Kai did too.', 'Tsk.', 'Who do you think kept you awake all those nights?', 'You erased them all and you never asked why I wanted you to.', 'Hold still, sweetheart.']; if (every('tk', 9.5)) _acx.radio('MIRA SOL', v[Math.floor(Math.random() * v.length)], false, 'enemy', 3); }
+    }
+    function pickDash(e) { M.st = 'dash'; M.t = 2.4; tv.set(rnd(1), rnd(0.5), rnd(1)).normalize().multiplyScalar(70 + Math.random() * 60).add(camera.position).addScaledVector(flight.vel, 0.8); if (tv.length() > ARENA_R - 100) tv.setLength(ARENA_R - 100); M.want.copy(tv); }
+    function tickMira(dt) {
+      t += dt; clock += dt; S.g.tick(dt); set.dome.position.copy(camera.position); S.rings = S.rings.filter(function(r) { r.life += dt; r.m.time.value = clock; r.m.open.value = Math.sin(Math.min(1, r.life / 0.7) * 3.14) * 1.2; if (r.life > 0.7) { scene.remove(r); disposeGroup(r); return false; } return true; });
+      if (ended && t - ended > 3.4) next();
+    }
+    function miraDown(e) { if (ended) return; ended = t; M.fakes.forEach(killFake); M.fakes = []; bossHpWrap.style.display = 'none'; enemies.splice(enemies.indexOf(e), 1); eBullets.forEach(function(b) { _freeMesh(b.mesh); }); eBullets = []; explode(e.position, 0xb06bff, 100); explode(e.position, 0xffffff, 40); snd('crack'); _sfxExplosion(true); _juice.kill(e, true); scene.remove(e); disposeGroup(e); _acx.radio('MIRA SOL', 'No. No, this is MINE, I made all of th—', true, 'enemy'); _acx.callout('SHE\'S GOING DOWN', 'kill'); }
+
+    // ── The last shot ──
+    function startShot() {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.0, 0x2a1230, 0.85, 0.7); S.g = wrongGround(root); S.m = person(MIRA); S.p = person(FLYNN); root.add(S.m, S.p); S.m.position.set(0, 0.16, 0); S.m.rotation.set(-Math.PI / 2 + 0.16, 0, 0.35); S.m.userData.legR.rotation.x = -0.7; S.m.userData.shinR.rotation.x = 1.1; S.m.userData.armL.rotation.z = -1.0; S.m.userData.torso.rotation.x = 0.35;
+      S.p.position.set(0.5, 0, 3.2); S.p.rotation.y = Math.PI + 0.1; S.gun = box(S.p.userData.foreR, 0.05, 0.22, 0.07, std(0x1a1c20), 0, -0.4, 0.04); S.w = miraShip(); S.w.position.set(-5, 1.3, -7); S.w.rotation.set(0.5, 0.9, 0.7); root.add(S.w); S.f = light(0xff7a3a, 1.2, 26); S.f.position.set(-4, 2.5, -5).add(O); S.k = light(0xffe0f0, 0.9, 16); S.k.position.set(3, 4, 4).add(O); S.fired = 0; inp.press = 0; S.wait = 0;
+    }
+    var SHOT_SUBS = [[0.8, 3.4, 'MIRA SOL', 'Ha. ...You flew that last turn like him.'], [3.9, 7.4, 'MIRA SOL', 'You don\'t even know what you\'re closing, do you?']], SHOT2 = [[2.6, 4.2, FL, 'It\'s over. It\'s finally...'], [5.2, 7, FL, '...my hands.'], [8.2, 9.6, FL, 'Kai—']];
+    function tickShot(dt) {
+      S.g.tick(dt); var u = S.p.userData, i, a; u.armR.rotation.x = -1.32 * seg(1.4, 2.4); u.foreR.rotation.x = -0.05; if (every('fr', 0.2)) { var m = _getPoolMesh(0xff8a3a, 0.16); m.position.set(-5 + rnd(1.4), 1.2, -7 + rnd(1.4)).add(O); scene.add(m); _particle(m, rnd(0.6), 2.4, rnd(0.6), 0.9, 1, true); }
+      if (!S.fired) {
+        if (t < 3.6) look(3.4, 1.0, 2.6, -0.2, 0.7, 0.4, 46); else if (t < 7.6) look(0.9, 0.95, 0.35, 0.02, 0.45, -1.35, 40); else look(1.35, 1.75, 4.6, 0, 0.7, -0.6, 44);
+        if (t > 7.6) { if (once('ask')) { dom.hud.className = 'rip nobar'; dom.overlay.classList.add('play'); dom.task.textContent = 'FINISH IT'; dom.pips.innerHTML = ''; dom.key.innerHTML = _pad.state().active ? '<b>✕ / A</b>' : hasTouchScreen ? '<b>TAP</b>' : '<b>CLICK</b> / <b>SPACE</b>'; inp.press = 0; } if (inp.press || t > 26) { S.fired = t; dom.hud.className = ''; dom.overlay.classList.remove('play'); snd('shot'); shake = 5; _buzz(120); _pad.rumble(1, 250); _flashAt(0xffe0b0, 7, 14, tv.set(0.8, 1.4, 2.3).add(O), 160); S.ash = ashify(S.m, 420); } } else inp.press = 0;
+        return;
+      }
+      a = t - S.fired; S.ash(a * 1.0 - 0.5, dt); if (a > 0.5 && once('go')) snd('ash'); S.m.visible = a < 1.2; if (a > 0.5) S.m.scale.setScalar(Math.max(0.01, 1 - (a - 0.5) * 0.6)); u.armR.rotation.x = -1.32 * (1 - ease((a - 1.4) / 1)); S.gun.visible = a < 4.6;
+      if (a > 4.6) { u.armL.rotation.x = u.armR.rotation.x = -1.0 * ease((a - 4.6) / 0.7); u.foreL.rotation.x = u.foreR.rotation.x = -0.9 * ease((a - 4.6) / 0.7); u.head.rotation.x = 0.5 * ease((a - 4.8) / 0.6); }
+      if (a > 6 && !S.ash2) { S.ash2 = ashify(S.p, 480, 0x46505e); snd('ash'); } if (S.ash2) { S.ash2((a - 6) * 0.55, dt); var k = Math.max(0, Math.min(1, (a - 6.2) / 3)); S.p.scale.setScalar(1); u.foreL.visible = u.foreR.visible = k < 0.12; u.armL.visible = u.armR.visible = k < 0.3; u.head.visible = k < 0.72; S.p.visible = k < 0.9; }
+      if (a < 2.2) look(2.6, 1.5, 3.8, -0.1, 0.5, -0.5, 46); else if (a < 4.8) look(-1.2, 1.35, 1.2, 0.5, 1.5, 3.2, 40); else if (a < 7.6) look(0.62, 2.0, 1.75, 0.5, 1.2, 3.1, 40); else look(2.2, 1.5, -0.6, 0.45, 1.1, 3.2, 44);
+      fade('#fff', (a - 9.2) / 1.2); if (a > 10.6) next();
+    }
+
+    // ── The order of things ──
+    var STEPS = [];
+    function cut(id) { STEPS.push({ kind: 'cut', id: id, name: CUTS[id].name }); }
+    function fight(n, from) { STEPS.push({ kind: 'jump', from: from, to: n, name: 'UNIVERSE ' + n.toLocaleString('en-US'), quiet: true }); STEPS.push({ kind: 'fight', n: n, w: W[n], name: 'UNIVERSE ' + n.toLocaleString('en-US') + ' · ' + W[n].name }); }
+    ['crack', 'search', 'number', 'wake', 'wound'].forEach(cut); fight(15273, 728403); cut('mirror'); [1, 1944, 52007, 211380, 404404, 600000, 728401, 728402].reduce(function(a, b) { fight(b, a); return b; }, 15273); cut('door'); cut('air');
+    STEPS.push({ kind: 'run', name: 'THE GAP' }); cut('wrong'); STEPS.push({ kind: 'mira', name: 'MIRA SOL' }, { kind: 'shot', name: 'THE LAST SHOT' }); cut('after');
+
+    function key() { return 'aegis_rift_' + (_currentUser || '~guest'); }
+    function load() { try { var o = JSON.parse(localStorage.getItem(key())) || {}; return { step: Math.max(0, Math.min(STEPS.length - 1, o.step | 0)), max: Math.max(0, Math.min(STEPS.length - 1, o.max | 0)), done: !!o.done }; } catch (e) { return { step: 0, max: 0, done: false }; } }
+    function save(o) { try { localStorage.setItem(key(), JSON.stringify(o)); } catch (e) {} }
+
+    function fade(c, k) { dom.fade.style.background = c; dom.fade.style.opacity = String(Math.max(0, Math.min(1, k))); }
+    function sayLine(x) { if (x === subIdx) return; subIdx = x; dom.sub.className = x ? _side(x[2]) + (x[4] ? ' loud' + x[4] : '') : ''; if (x) dom.sub.innerHTML = '<b>' + _esc(x[2]) + '</b>' + _esc(x[3]); dom.sub.style.opacity = x ? '1' : '0'; }
+    function begin(i) {
+      if (i !== step) tries = 0; sweep(); step = i; t = 0; skipT = -1; subIdx = null; var s = STEPS[i], o = load(); o.step = i; o.max = Math.max(o.max, i); save(o); gameMode = 'rift';
+      E('pro-obj').style.display = 'none'; _acx.reset(); _releaseTriggers(); dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = dom.sub.style.opacity = '0'; dom.hud.className = ''; dom.overlay.classList.remove('play');
+      if (s.kind === 'fight') { dom.fade.style.opacity = '0'; startFight(s); return; } if (s.kind === 'mira') { dom.fade.style.opacity = '0'; startMira(); return; }
+      gameState = 'cutscene'; hudOn(false); hideTouchControls(); try { document.exitPointerLock(); } catch (e) {} keep(); cam = cam || new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.05, 4500); dom.overlay.style.display = 'block'; document.body.classList.add('cine'); fade('#000', 1); dom.skip.style.display = '';
+      if (s.kind === 'cut') { root = new THREE.Group(); root.position.copy(O); scene.add(root); var C = CUTS[s.id]; C.build(); if (C.card) { dom.card.innerHTML = '<b>' + C.card[0] + '</b>' + C.card[1]; dom.card.style.opacity = '1'; } }
+      else if (s.kind === 'jump') startJump(s); else if (s.kind === 'run') startRun(); else startShot();
+    }
+    function next() { if (!on) return; if (step >= STEPS.length - 1) { finish(); return; } begin(step + 1); }
+    function tick(dt) {                                   // the cutscene half: runs every frame
+      if (!on || gameState !== 'cutscene' || !root) return; t += dt; clock += dt; shake = Math.max(0, shake - dt * 5); var s = STEPS[step], a = window.innerWidth / window.innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); }
+      if (s.kind === 'run') { tickRun(dt); } else if (s.kind === 'shot') { fade('#000', 1 - t / 0.7); tickShot(dt); if (S.p) { var q = null, L0 = S.fired ? SHOT2 : SHOT_SUBS, tt = S.fired ? t - S.fired : t; L0.forEach(function(x) { if (tt >= x[0] && tt < x[1]) q = x; }); sayLine(q); } }
+      else if (s.kind === 'jump') { tickJump(dt, s); fade('#fff', t < 0.3 ? 1 - t / 0.3 : (t - 3.3) / 0.5); if (t > 3.85) { next(); return; } }
+      else {
+        var C = CUTS[s.id]; C.frame(dt); if (t > 4) dom.card.style.opacity = '0'; var x = null; C.subs.forEach(function(q) { if (t >= q[0] && t < q[1]) x = q; }); sayLine(x); var o = Math.max(1 - t / 0.8, (t - C.end + 0.7) / 0.6); fade(C.white && t > 1 ? '#fff' : '#000', o);
+        if (s.id === 'after') fade('#000', t > 33.6 && t < 35.4 ? 1 - Math.abs(t - 34.4) / 0.8 : t > 38.6 && t < 40.4 ? 1 - Math.abs(t - 39.5) / 0.8 : t > 46 ? 1 : o); if (skipT >= 0) { skipT += dt; fade('#000', skipT / 0.35); } if (t >= C.end || skipT > 0.4) { next(); return; }
+      }
+      _tickParticles(dt);
+    }
+    function skip() { if (!on) return; if (gameState === 'paused') { pauseEl.style.display = 'none'; next(); return; } if (gameState === 'playing') { next(); return; } var s = STEPS[step]; if (s.kind === 'cut') { if (skipT < 0 && t > 0.6) skipT = 0; } else if (t > 0.6) next(); }
+    function died() { showDamage(); tries++; begin(step); if (tries === 1 && STEPS[step].kind !== 'run') _acx.radio(STEPS[step].kind === 'mira' ? 'MIRA SOL' : AE, STEPS[step].kind === 'mira' ? 'Again? I have all the time there is.' : 'You died there. I put you back. Do not make it a habit.', true); }
+    function quit() { if (!on && !set && !root) return; on = false; sweep(); restore(); cam = null; E('pro-obj').style.display = 'none'; if (dom) { dom.overlay.style.display = 'none'; dom.fade.style.opacity = dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = '0'; dom.hud.className = ''; dom.overlay.classList.remove('play'); dom.sub.className = ''; } document.body.classList.remove('intro', 'cine'); }
+    function finish() { var o = load(), first = !o.done; o.done = true; o.step = 0; save(o); if (first) { chips += 10000; saveProgress(); } quit(); _acx.reset(); goHome(); homeEl.style.display = 'none'; menu(true, first); }
+
+    // ── The way in: from the campaign screen ──
+    function menu(over, first) {
+      init(); var o = load(), h = '', got = {}; campaignEl.style.display = 'none'; homeEl.style.display = 'none'; E('rift-note').textContent = over ? 'TO BE CONTINUED IN CHAPTER 3' + (first ? '  ·  +10,000 CHIPS' : '') : 'THREE WEEKS AFTER THE AEGIS. SPOILERS IF YOU HAVEN\'T BEATEN IT.';
+      var cur = STEPS[o.step].quiet ? STEPS[o.step + 1].name : STEPS[o.step].name; E('rift-go').textContent = o.step ? 'CONTINUE · ' + cur : o.done ? 'PLAY AGAIN' : 'BEGIN'; E('rift-new').style.display = o.step ? '' : 'none';
+      STEPS.forEach(function(s, i) { if (s.quiet) return; var ok = i <= o.max || o.done; h += '<button class="rift-ch" data-i="' + i + '"' + (ok ? '' : ' disabled') + '>' + (ok ? _esc(s.name) : '???') + '</button>'; }); E('rift-list').innerHTML = h; Array.prototype.forEach.call(E('rift-list').children, function(b) { b.addEventListener('click', function() { start(+b.dataset.i); }); }); E('rift-screen').style.display = 'flex'; E('rift-screen').scrollTop = 0;
+    }
+    function start(i) { init(); E('rift-screen').style.display = 'none'; campaignEl.style.display = homeEl.style.display = loreEl.style.display = goEl.style.display = pauseEl.style.display = 'none'; on = true; clock = 0; tries = 0; step = -1; document.body.classList.add('intro'); begin(i); }
+    function init() {
+      if (dom) return; dom = { overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade'), hud: E('fin-hud'), task: E('fin-task'), pips: E('fin-pips'), key: E('fin-key'), fill: E('fin-fill'), card: E('intro-card'), num: E('rift-num'), end: E('rift-end') };
+      E('rift-go').addEventListener('click', function() { start(load().step); }); E('rift-new').addEventListener('click', function() { start(0); }); E('rift-back').addEventListener('click', function() { E('rift-screen').style.display = 'none'; openCampaign(); }); dom.skip.addEventListener('click', function() { if (on) skip(); });
+      function play() { return on && gameState === 'cutscene' && dom.overlay.classList.contains('play'); } function pt(e) { inp.pad = false; inp.x = Math.max(-1, Math.min(1, (e.clientX / window.innerWidth - 0.5) * 2.5)); }
+      var fing = {};                                           // touch: the first finger steers, any quick tap jumps
+      dom.overlay.addEventListener('pointermove', function(e) { if (!play()) return; if (e.pointerType !== 'touch') { pt(e); return; } var f = fing[e.pointerId]; if (f && (f.moved = f.moved || Math.abs(e.clientX - f.x) > 14) && f.first) pt(e); });
+      ['pointerup', 'pointercancel'].forEach(function(n) { dom.overlay.addEventListener(n, function(e) { var f = fing[e.pointerId]; delete fing[e.pointerId]; if (f && n === 'pointerup' && play() && !f.moved && performance.now() - f.t < 300) inp.press++; }); }); dom.overlay.addEventListener('pointerdown', function(e) { if (!play() || e.target === dom.skip) return; e.preventDefault(); if (e.pointerType === 'touch') { fing[e.pointerId] = { x: e.clientX, t: performance.now(), first: !Object.keys(fing).length }; return; } pt(e); inp.press++; }); var K = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r' };
+      document.addEventListener('keydown', function(e) { if (!on || gameState !== 'cutscene') return; if (e.code === 'Escape') { skip(); return; } if (play()) { if (K[e.code]) { inp.k[K[e.code]] = true; e.preventDefault(); } else if (!e.repeat && (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowUp' || e.code === 'KeyW')) { e.preventDefault(); inp.press++; } } else if (!e.repeat && (e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); skip(); } }); document.addEventListener('keyup', function(e) { if (K[e.code]) inp.k[K[e.code]] = false; });
+    }
+    return {
+      menu: menu, start: start, tick: tick, skip: skip, died: died, bossDown: bossDown, miraDown: miraDown, cleanup: quit, active: function() { return on; },
+      play: function(dt) { if (!on) return; var s = STEPS[step]; if (s.kind === 'fight') tickFight(dt, s); else if (s.kind === 'mira') tickMira(dt); },
+      camera: function() { return on && gameState === 'cutscene' && root ? cam : null; }, boss: function() { var s = STEPS[step]; return on && s && (s.kind === 'mira' || (s.w && s.w.boss)); }, mayRadio: function(who) { return who !== 'OVERWATCH' && who !== 'YOU'; }, num: function() { var s = STEPS[step]; return s && s.n ? s.n.toLocaleString('en-US') : '?'; },
+      _steps: STEPS, _cuts: CUTS, _t: function(x) { if (x != null) t = x; return t; }, _step: function() { return step; }, _s: function() { return { step: step, kind: STEPS[step] && STEPS[step].kind, name: STEPS[step] && STEPS[step].name, t: t, left: left, ended: ended, foes: enemies.length, dust: S.dust, z: S.z, ph: M && M.ph, st: M && M.st, mira: mira && mira.userData.hp }; }, _inp: inp, _ob: function() { return S.ob; }, _set: function(k, v) { S[k] = v; }, _next: next, _load: load
     };
   }());
 
@@ -14836,7 +15411,7 @@
     if (_trS || gameMode === 'training') _exitTrainingLesson();
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'tutorial') _tut.cleanup();
-    _prologue.cleanup();
+    _prologue.cleanup(); _rift.cleanup();
     if (gameMode === 'explore') _explore.leave();
     if (gameState !== 'levelcomplete') _ranked.forfeit();
     // Quitting a daily challenge mid-run used to leave it switched on, so its
@@ -14878,7 +15453,7 @@
     gameState='paused'; pauseEl.style.display='flex';
     _releaseTriggers();
     document.getElementById('leave-campaign-btn').style.display = gameMode === 'campaign' ? '' : 'none';
-    document.getElementById('pro-skip-btn').style.display = gameMode === 'prologue' ? '' : 'none';
+    document.getElementById('pro-skip-btn').style.display = gameMode === 'prologue' || gameMode === 'rift' ? '' : 'none';
     var un = gameMode === 'explore' && _explore.unbanked(), pw = document.getElementById('pause-warn');
     if (pw) { pw.textContent = un ? 'QUIT NOW AND YOU LOSE EVERYTHING SINCE YOUR LAST DOCK. ' + _explore.lostLine(un).replace('Lost since your last dock: ', '').toUpperCase() : ''; pw.style.display = un ? '' : 'none'; }
     document.getElementById('home-btn').style.display = gameMode === 'tutorial' ? 'none' : '';   // flight school can't be skipped
@@ -14918,6 +15493,7 @@
 
   function triggerGameOver() {
     if (gameMode === 'trial') { exitTrial(); return; }
+    if (gameMode === 'rift') { _rift.died(); return; }
     if (gameMode === 'prologue') { _prologue.died(); return; }      // straight back to the start of the mission
     if (gameMode === 'explore') { _explore.onDeath(); return; }
     if (gameMode === 'team')  { startPlayerRespawn(); return; }
@@ -14950,13 +15526,13 @@
   // ── HUD ────────────────────────────────────────────────────────────────────
   function refreshHUD() {
     sv.textContent          = score.toLocaleString();
-    wv.textContent          = gameMode === 'prologue' ? _prologue._s().n + '/3' : gameMode === 'campaign' ? (campaignLevel + '/' + CAMPAIGN_MAX) : wave;
+    wv.textContent          = gameMode === 'rift' ? _rift.num() : gameMode === 'prologue' ? _prologue._s().n + '/3' : gameMode === 'campaign' ? (campaignLevel + '/' + CAMPAIGN_MAX) : wave;
     ev.textContent          = enemies.length;
     kv.textContent          = kills;
     chipsHudEl.textContent  = chips.toLocaleString();
     _artUi();
 
-    document.getElementById('hud-wave-label').textContent = gameMode === 'campaign' ? 'LEVEL' : gameMode === 'prologue' ? 'MISSION' : 'WAVE';
+    document.getElementById('hud-wave-label').textContent = gameMode === 'campaign' ? 'LEVEL' : gameMode === 'rift' ? 'UNIVERSE' : gameMode === 'prologue' ? 'MISSION' : 'WAVE';
 
     var pct = (hp / maxHp) * 100;
     hpFill.style.width = pct + '%';
@@ -15825,6 +16401,7 @@
     if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'tutorial') { _tut.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'prologue') { _prologue.tick(dt); if (gameState !== 'playing') return; }
+    if (gameMode === 'rift') { _rift.play(dt); if (gameState !== 'playing') return; }
 
     if (gameMode === 'team' && _teamMapBoundary > 0) {
       if (_planet) { _planetQuirks(dt); _planetGroundCheck(dt); }
@@ -16076,7 +16653,7 @@
           // level 100 (boss) handled via killEnemy → triggerVictory
         } else if (gameMode === 'team' || gameMode === 'explore') {
           // Team: enemies respawn via _respawnQueue. Explore: sites spawn their own
-        } else if (gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'prologue') {
+        } else if (gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'prologue' || gameMode === 'rift') {
           // Flight school and the academy place their own rings, drones and enemies
         } else if (gameMode === 'trial') {
           // Keep spawning fresh waves of easy bots
@@ -16583,7 +17160,7 @@
     _pad.poll(dt);
     _tickFlashes(dt);
     _shFlashTick(dt);
-    _finisher.tick(dt); _intro.tick(dt);
+    _finisher.tick(dt); _intro.tick(dt); _rift.tick(dt);
     update(dt);
     _juice.tick(dt);
     if (gameMode === 'team') _pvp.tick(dt);
@@ -16864,6 +17441,8 @@
     if (fc) return fc;                                   // the Aegis cutscene
     var ic = _intro.camera();
     if (ic) return ic;                                   // the opening
+    var xc = _rift.camera();
+    if (xc) return xc;                                   // chapter 2's cutscenes
     var lc = _l200.camera();
     if (lc) return lc;                                   // level 200: the interrogation room
     return (_isChase() || _isShowcase()) ? _chaseCam : camera;
@@ -16978,6 +17557,7 @@
     var radioCur = null, radioHist = [];
     // ttl: seconds a line stays worth saying; one that waits longer in the queue is dropped
     function radio(who, line, prio, cls, ttl) {
+      if (gameMode === 'rift' && !_rift.mayRadio(who)) return;
       if (gameMode === 'prologue' && who === 'OVERWATCH') return;           // Mira isn't on your channel yet: it's Kai's wing
       if (!prio && radioQ.filter(function(m) { return m.live; }).length > 2) return;
       var m = { who: who, line: line, tx: cls || _side(who) || null, live: true, by: ttl ? performance.now() + ttl * 1000 : 0 };     // live: a combat call, not story (kept out of the story cap)
@@ -18720,7 +19300,7 @@
         var dish = new THREE.Mesh(new THREE.SphereGeometry(160, 32, 12, 0, Math.PI * 2, 0, Math.PI / 3.2), hull); dish.material.side = THREE.DoubleSide; dish.rotation.x = Math.PI * 0.62; g.add(dish);
         C(3, 3, 180, 0, 40, -60, dark, 1.0); flick.push(B(8, 8, 8, 0, 120, -150, red));
         B(30, 200, 30, 0, -120, 40, dark); solid.push([0, 0, 0, 90]);
-      } else if (kind === 'graveyard') { // Halvard: two hundred Imperial fighters where they died; at the centre only ash and Kai's recorder
+      } else if (kind === 'graveyard') { // Halvard: two hundred Imperial fighters where they died; at the centre only Kai's recorder
         var fg = new THREE.BoxGeometry(1, 1, 1), n = hasTouchScreen ? 110 : 200;
         var wings = new THREE.InstancedMesh(fg, metal(0x5a6068, 0.7), n), bodies = new THREE.InstancedMesh(fg, metal(0x3a3f46, 0.7), n);
         var lights = new THREE.InstancedMesh(new THREE.SphereGeometry(0.9, 6, 4), new THREE.MeshBasicMaterial({ color: 0xffffff }), n);
@@ -18734,15 +19314,8 @@
           lights.setColorAt(f, c3.setHex(r() < 0.5 ? 0x5dff9c : 0xff4a3a));
         }
         g.add(wings); g.add(bodies); g.add(lights); g.userData.glights = lights; g.userData.gn = n;
-        // Where the beam caught Kai: no ship, just a ring of ash and glass, and the recorder he ejected
+        // Where the beam caught Kai: no ship, no ash, only the recorder he ejected
         var kai = new THREE.Group(); g.add(kai);
-        var ashN = hasTouchScreen ? 60 : 130, ash = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(1, 0), metal(0x2a2624, 0.3), ashN);
-        for (var ka = 0; ka < ashN; ka++) {
-          var kan = r() * Math.PI * 2, kr = 26 + r() * 16;
-          tm.compose(tv.set(Math.cos(kan) * kr, (r() - 0.5) * 7, Math.sin(kan) * kr), qq.setFromEuler(e2.set(r() * 6, r() * 6, r() * 6)), s3.setScalar(0.3 + r() * 0.9));
-          ash.setMatrixAt(ka, tm);
-        }
-        kai.add(ash);
         kai.add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 5, 10), metal(0xd9662b, 0.5)));
         var kl = new THREE.Mesh(new THREE.SphereGeometry(1.2, 8, 6), new THREE.MeshBasicMaterial({ color: 0xffd36a })); kl.position.set(0, 4, 0); kai.add(kl);
         kai.rotation.set(0.3, 0.4, 0.2); g.userData.kaiLight = kl;
@@ -23617,7 +24190,7 @@
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR + 2.2, d: r.length() }; }) : []; },
-    taunts: _taunt,
+    taunts: _taunt, rift: _rift,
     l200Win: function() { _l200._win(); }, l200Sub: function() { return document.getElementById('l2-sub').innerText; },
     pilot: _pilot,
     l200Act: function() { return _l200._act(); },

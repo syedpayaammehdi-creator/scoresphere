@@ -1359,6 +1359,7 @@
       padding: 12px 14px 11px; font: 400 12px/1.45 'Barlow', 'Segoe UI', sans-serif; color: #c9ced6;
       opacity: 0; transform: translateX(16px); pointer-events: none; transition: opacity .35s ease, transform .35s ease; }
     #np-box.show { opacity: 1; transform: none; pointer-events: auto; }
+    body.cine #np-box { display: none; }
     #np-box .np-head { font: 600 10px/1 'Barlow Condensed', 'Barlow', sans-serif; letter-spacing: .16em; color: #f0a83a; text-transform: uppercase; }
     #np-box .np-title { font: 600 18px/1.2 'Barlow', sans-serif; color: #e7eaee; margin: 6px 0 1px; }
     #np-box .np-artist { color: #e7eaee; }
@@ -1574,7 +1575,16 @@
     #intro-card b { display: block; color: #fff; font-size: clamp(24px, 4vw, 40px); letter-spacing: 4px; line-height: 1.1; }
     #intro-toll { position: absolute; right: 5vw; top: calc(11vh + 22px); display: none; text-align: right; color: #ff6a4a; font: 600 15px 'Barlow Condensed', sans-serif; letter-spacing: 5px; text-shadow: 0 2px 6px #000; }
     #intro-toll b { display: block; color: #fff; font-size: clamp(26px, 5vw, 52px); letter-spacing: 2px; line-height: 1.1; font-variant-numeric: tabular-nums; }
-    @media (max-width: 560px) { #fin-skip { bottom: auto; top: calc(11vh + 14px); right: 14px; } #intro-toll { left: 5vw; right: auto; text-align: left; top: calc(11vh + 88px); } }
+    @media (max-width: 1000px) { #fin-skip { bottom: auto; top: calc(11vh + 14px); right: 14px; } #intro-toll { left: 5vw; right: auto; text-align: left; top: calc(11vh + 88px); } }
+    /* Chapter 2 */
+    #rift-screen { display: none; justify-content: flex-start; overflow-y: auto; padding: 6vh 16px; gap: 10px; background: radial-gradient(ellipse at 50% 20%, rgba(74,48,170,0.42), rgba(5,4,16,0.96) 65%); }
+    .rift-kicker { font: 600 16px 'Barlow Condensed', sans-serif; letter-spacing: 9px; color: #9fb4ff; } .rift-title { font: 800 clamp(48px, 10vw, 104px)/1 'Barlow Condensed', sans-serif; letter-spacing: 8px; color: #fff; text-shadow: 4px 0 0 #3a6bff, -4px 0 0 #a04bff; }
+    #rift-note { font: 600 15px 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: var(--ink-2); margin-bottom: 10px; text-align: center; }
+    #rift-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 6px; width: min(960px, 94vw); margin: 14px 0; }
+    .rift-ch { background: rgba(255,255,255,0.05); border: 1px solid rgba(150,160,255,0.3); color: #dfe4ff; font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 1px; padding: 10px 12px; text-align: left; cursor: pointer; } .rift-ch:hover, .rift-ch:focus { border-color: #9fb4ff; background: rgba(120,120,255,0.18); } .rift-ch:disabled { opacity: 0.35; cursor: default; }
+    #rift-num { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; opacity: 0; transition: opacity .25s; color: #fff; font: 800 clamp(44px, 11vw, 140px)/1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 3px; text-shadow: 4px 0 0 rgba(58,107,255,.9), -4px 0 0 rgba(160,75,255,.9), 0 4px 24px #000; } #rift-num small { display: block; font-size: 0.2em; letter-spacing: 0.4em; text-shadow: 0 2px 10px #000; }
+    #rift-end { position: absolute; left: 0; right: 0; top: 44%; text-align: center; opacity: 0; transition: opacity 1s; color: #fff; font: 800 clamp(48px, 10vw, 120px)/1 'Barlow Condensed', sans-serif; letter-spacing: 14px; text-shadow: 0 4px 24px #000; }
+    #fin-hud.nobar #fin-bar { display: none !important; } #fin-hud.run.dust #fin-bar { display: block; }
     /* the parts of the finisher you play */
     #fin-overlay.play { pointer-events: auto; touch-action: none; cursor: crosshair; }
     #fin-overlay.play #fin-skip { bottom: auto; top: calc(11vh + 12px); }      /* away from the thumbs */
@@ -2148,7 +2158,19 @@
     <button class="btn-green btn" id="cp-continue-btn" style="display:none">CONTINUE</button>
     <button class="btn"           id="cp-new-btn">BEGIN THE JOURNEY</button>
     <button class="btn"           id="cp-prologue-btn">PLAY THE PROLOGUE</button>
+    <button class="btn"           id="cp-rift-btn">CHAPTER 2 · THE RIFT</button>
     <button class="btn btn-red"   id="cp-back-btn">← BACK</button>
+  </div>
+
+  <!-- ═══ CHAPTER 2 ═══ -->
+  <div id="rift-screen" class="screen">
+    <div class="rift-kicker">CHAPTER 2</div>
+    <div class="rift-title">THE RIFT</div>
+    <div id="rift-note"></div>
+    <button class="btn btn-green" id="rift-go">BEGIN</button>
+    <button class="btn" id="rift-new">START OVER</button>
+    <div id="rift-list"></div>
+    <button class="btn btn-red" id="rift-back">← BACK</button>
   </div>
 
   <!-- ═══ LORE SCREEN ═══ -->
@@ -2419,6 +2441,7 @@
   </div>
   <div id="fin-overlay">
     <div class="fin-bar top"></div><div class="fin-bar bottom"></div>
+    <div id="rift-num"></div><div id="rift-end">THE END</div>
     <div id="intro-card"></div>
     <div id="intro-toll"><span id="intro-toll-l">CONFIRMED DEAD</span><b id="intro-toll-n">0</b></div>
     <div id="fin-sub"></div>
