@@ -9807,7 +9807,7 @@
     }
   }
 
-  var DESTROYER_CREEP = 9;   // m/s, at your distance (you cruise at about 28)
+  var BEAM_CREEP = 9;   // m/s, at your distance (you cruise at about 28)
   // One emitter's charge / fire cycle
   function _bossBeam(boss, em, dt) {
     var src = em.lens.getWorldPosition(_bTmp3);
@@ -9825,13 +9825,13 @@
       if (em.t >= 1.6) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
       return;
     }
-    // Fire: sweep toward the player at a limited rate (outrun it sideways). The Destroyer locks onto where you
+    // Fire: sweep toward the player at a limited rate (outrun it sideways). It locks onto where you
     // were when it began to charge and only creeps after you, slower than you fly: keep moving and it misses
     var want = _bTmp2.subVectors(camera.position, src).normalize();
     var ang = em.dir.angleTo(want);
     if (ang > 1e-4) {
       var axis = new THREE.Vector3().crossVectors(em.dir, want).normalize();
-      em.dir.applyAxisAngle(axis, Math.min(ang, (boss.userData.dread ? AEGIS.beamSweep : Math.min(AEGIS.beamSweep, DESTROYER_CREEP / camera.position.distanceTo(src))) * dt));
+      em.dir.applyAxisAngle(axis, Math.min(ang, Math.min(AEGIS.beamSweep, BEAM_CREEP / camera.position.distanceTo(src)) * dt));
     }
     place(em.core, boss.userData.beamLen); place(em.glow, boss.userData.beamLen);
     em.glow.material.opacity = 0.35 + Math.random() * 0.2;
