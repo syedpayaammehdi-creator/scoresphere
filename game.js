@@ -339,6 +339,9 @@
     { id:'railgun', name:'ECLIPSE', size:'H', cost:30000, rarity:'legendary',
       desc:'A hypersonic rail slug that pierces. Every hit stuns: the ship is brought to a dead stop, engines and guns locked for 2 s. 60% of hits deal double damage, 20% triple.',
       wep:{ style:'railgun-heavy',rate:0.90,  dmg:280, spd:2600, col:0x88aaff, heat:70, critTable:[0.6, 0.2], critScore:1.35, stun:1, stunDur:2, lifeMult:0.25 } },
+    { id:'destroyer', name:'DESTROYER', size:'H', cost:0, rarity:'exotic', campaignReward:true, spareReward:true,
+      desc:'The Aegis\'s own weapon, made small and given to you. Hold fire: it gathers for 0.7 s, then a huge beam burns everything in line.',
+      wep:{ style:'beam',         rate:0.22,  dmg:390, spd:0,   col:0xff5a20, heat:12, pierce:true, big:true, charge:0.7, beamR:2.6 } },
     { id:'seeker',  name:'SEEKER',   size:'H', cost:32000, rarity:'legendary',
       desc:'Homing beam that locks on and curves onto its target.',
       wep:{ style:'apex-beam', homing:true, rate:0, dmg:170, spd:0, col:0x44aaff, heat:6, lockTime:0.6 } },
@@ -2545,10 +2548,15 @@
   _refreshMuteBtn();
 
   // Subtitle colours: you in blue, the enemy in red, everyone else as they were
+  // What this pilot did with the Aegis the last time they beat it. Chapter 2 opens differently if they let it live
+  function _aegisFate(v) {
+    var k = 'aegis_fate_' + (_currentUser || '~guest');
+    try { if (v) localStorage.setItem(k, v); return localStorage.getItem(k) || 'killed'; } catch (e) { return v || 'killed'; }
+  }
   function _side(who) {
     who = String(who || '');
     if (/^(YOU|FLYNN ARDEN)\b/.test(who)) return 'you';
-    return /^(SYNDICATE|INTERCEPT|MIRA SOL)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue') ? 'enemy' : '';
+    return /^(SYNDICATE|INTERCEPT|MIRA SOL)/.test(who) || (/^THE AEGIS/.test(who) && gameMode !== 'prologue' && !(gameMode === 'rift' && _aegisFate() === 'spared')) ? 'enemy' : '';
   }
 
   // ── Music: the original soundtrack ─────────────────────────────────────────
@@ -5517,7 +5525,7 @@
     else if (w.stun)   t.push(Math.round(w.stun * 100) + '% STUN');
     if (w.useCharges || w.style === 'venom-burst') t.push('3 CHARGES');
     if (w.style === 'missile') t.push('5 SALVOS');
-    if (w.style === 'beam' || w.style === 'apex-beam') t.push('BEAM');
+    if (w.style === 'beam' || w.style === 'apex-beam') t.push(w.big ? 'HUGE BEAM · ' + w.charge + ' S CHARGE' : 'BEAM');
     if (w.chain)       t.push('CHAIN ' + w.chain);
     if (w.burn)        t.push('CORRODE');
     if (w.slow)        t.push('CHILL');
@@ -5676,7 +5684,7 @@
       else if (owned) btns += candidate
         ? '<button class="ws-btn ws-btn-equip" data-act="equip" data-id="' + p.id + '">EQUIP</button>'
         : '<button class="ws-btn ws-btn-locked" disabled>' + 'ONE SPECIAL PER SHIP' + '</button>';
-      else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>BEAT THE CAMPAIGN</button>';
+      else if (p.campaignReward) btns += '<button class="ws-btn ws-btn-locked" disabled>' + (p.spareReward ? 'SPARE THE AEGIS' : 'BEAT THE CAMPAIGN') + '</button>';
       else if (partTier(p) > _myTier()) btns += '<button class="ws-btn ws-btn-locked ws-btn-tier" data-act="tiers" title="Climb the hangar tiers to buy ' + p.rarity + ' parts">🔒 TIER ' + _TIER_RN[partTier(p)] + ' · ' + HANGAR_TIERS[partTier(p) - 1].name + '</button>';
       else btns += '<button class="ws-btn ws-btn-buy" data-act="buy" data-id="' + p.id + '"' + (chips >= p.cost ? '' : ' disabled') + '>BUY ' + _fmt(p.cost) + '</button>';
       if (owned && lvl < MAX_PART_LEVEL) {
@@ -8644,7 +8652,7 @@
     return _mat('gg' + col, function() { return new THREE.MeshBasicMaterial({ color: col, toneMapped: false }); });
   }
   function _gunModel(wp, x, y, z, g, body, dark, trim) {
-    var w = wp.wep || {}, fam = _gunFamily(w.style || ''), k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
+    var w = wp.wep || {}, fam = w.big ? 'destroyer' : _gunFamily(w.style || ''), k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
     var gl = _gunGlow(w.rainbow ? 0xffffff : (w.col || 0xff4433)), steel = _std(0x5d636b, 0.35, 0.85);
     var P = function(geo, mat, px, py, pz, sx, sy, sz, flip) { return _part(geo, mat, x + px * k, y + py * k, z + pz * k, 0, flip ? Math.PI : 0, 0, sx * k, sy * k, sz * k, g); };   // flip: point a cone backwards
     P(G.box(), dark, 0, 0.16, 0.0, 0.08, 0.14, 0.55);                     // pylon up to the wing
@@ -8690,6 +8698,11 @@
       });
       P(G.box(), gl, 0, 0, 0.88, 0.07, 0.12, 1.68);                       // charged gap between the rails
       [0.35, 0.9, 1.45].forEach(function(cz) { P(G.box(), dark, 0, 0, cz, 0.24, 0.27, 0.06); });   // rail braces
+    } else if (fam === 'destroyer') {                                       // the Aegis's bow gun, small: prongs that feed one point
+      P(G.cylZ(), body, 0, 0, -0.1, 0.36, 0.36, 0.7); P(G.box(), dark, 0, 0.1, -0.1, 0.44, 0.2, 0.5); P(G.cone(), body, 0, 0, -0.55, 0.34, 0.34, 0.25, 1);
+      [0.05, 0.3].forEach(function(cz) { P(G.ring(), gl, 0, 0, cz, 0.44, 0.44, 0.44); });
+      P(G.cylZ(), steel, 0, 0, 0.5, 0.17, 0.17, 0.5); P(G.ball(), gl, 0, 0, 1.05, 0.17, 0.17, 0.17);
+      for (var dp = 0; dp < 6; dp++) { var da = dp / 6 * Math.PI * 2; P(G.box(), dark, Math.cos(da) * 0.21, Math.sin(da) * 0.21, 0.72, 0.06, 0.06, 0.95); P(G.box(), gl, Math.cos(da) * 0.2, Math.sin(da) * 0.2, 1.2, 0.045, 0.045, 0.06); }
     } else if (fam === 'emitter') {
       P(G.cylZ(), body, 0, 0, 0, 0.26, 0.26, 0.55);                       // power core
       P(G.cylZ(), steel, 0, 0, 0.42, 0.12, 0.12, 0.35);
@@ -11078,14 +11091,36 @@
 
   // ── BEAM weapons — continuous infinite-range energy lance ────────────────
   var _beamGeos = {
+    dsCyl: new THREE.CylinderGeometry(1, 1, 1, 14, 1, true), dsBall: new THREE.IcosahedronGeometry(1, 2),       // the Destroyer
     singleCore: new THREE.CylinderGeometry(0.07, 0.07, 900, 6),
     singleGlow: new THREE.CylinderGeometry(0.26, 0.26, 900, 6),
     twinCore:   new THREE.CylinderGeometry(0.05, 0.05, 900, 6),
     twinGlow:   new THREE.CylinderGeometry(0.16, 0.16, 900, 6),
   };
 
+  var _beamCh = 0, _beamHum = false, _dsBall = null, _dsFeed = [], _dsU = new THREE.Vector3(), _dsA = new THREE.Vector3(), _dsB = new THREE.Vector3(), _dsQ = new THREE.Quaternion();
+  var DS_LAYERS = [[0.34, 0xffe9d2, 0.95], [0.75, 0xff6a24, 0.45], [1.25, 0xc02008, 0.22]];
+  function _dsGather(k, dt) {                            // six thin beams meet in front of you and a ball of light grows there
+    if (!_dsBall) {
+      _dsBall = new THREE.Mesh(_beamGeos.dsBall, new THREE.MeshBasicMaterial({ color: 0xffd9b0 })); scene.add(_dsBall); _sfxLockOn();
+      for (var i = 0; i < 6; i++) { var f = new THREE.Mesh(_beamGeos.dsCyl, new THREE.MeshBasicMaterial({ color: 0xff6a24, transparent: true, opacity: 0.7, blending: THREE.AdditiveBlending, depthWrite: false })); scene.add(f); _dsFeed.push(f); }
+    }
+    _dsU.set(0, 1, 0).applyQuaternion(camera.quaternion); _dsA.copy(camera.position).addScaledVector(_fwd, 9).addScaledVector(_dsU, -1.3);
+    _dsBall.position.copy(_dsA); _dsBall.scale.setScalar(0.1 + k * 0.55 + Math.random() * 0.08);
+    _dsFeed.forEach(function(f, i) {
+      var a = i / 6 * Math.PI * 2 + k * 2, len = 2.6 * (1 - k * 0.4);
+      _dsB.copy(_dsA).addScaledVector(_fwd, -1.5).addScaledVector(_dsU, Math.sin(a) * len * 0.6).addScaledVector(_right, Math.cos(a) * len);
+      f.position.copy(_dsB).lerp(_dsA, 0.5); f.quaternion.setFromUnitVectors(_yUp, _dsB.sub(_dsA).normalize()); f.scale.set(0.03 + k * 0.04, len, 0.03 + k * 0.04);
+    });
+  }
+  function _dsClear() { if (_dsBall) { scene.remove(_dsBall); _dsBall.material.dispose(); _dsBall = null; _dsFeed.forEach(function(f) { scene.remove(f); f.material.dispose(); }); _dsFeed = []; } }
   function _createBeamMeshes() {
     _removeBeamMeshes();
+    if (wep.big) {
+      DS_LAYERS.forEach(function(q) { var m = new THREE.Mesh(_beamGeos.dsCyl, new THREE.MeshBasicMaterial({ color: q[1], transparent: true, opacity: q[2], blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide })); m.frustumCulled = false; scene.add(m); _beamMeshes.push(m); });
+      _beamLight = _holdLight(wep.col, 6, 40); _beamHum = true; _sfxBeamStart(); _sfxExplosion(false); _buzz(60);
+      return;
+    }
     var isTwin = (wep.style === 'beam-twin');
     var col    = wep.col;
     var cGeo   = isTwin ? _beamGeos.twinCore  : _beamGeos.singleCore;
@@ -11106,6 +11141,8 @@
     for (var i = 0; i < _beamMeshes.length; i++) scene.remove(_beamMeshes[i]);
     _beamMeshes = [];
     if (_beamLight) { _releaseLight(_beamLight); _beamLight = null; }
+    if (_beamHum) { _beamHum = false; _sfxBeamStop(); }
+    _dsClear();
     _beamDmgTimer = 0;
   }
 
@@ -11160,7 +11197,7 @@
     _right.set(1,0,0).applyQuaternion(camera.quaternion);
 
     if (!shooting || overheated) {
-      _removeBeamMeshes();
+      _removeBeamMeshes(); _beamCh = 0;
       if (!_firing || overheated) {          // the other gun still heats the pool while held
         heat = Math.max(0, heat - _coolRate() * dt);
         if (overheated && heat <= 0) { overheated = false; heat = 0; }
@@ -11168,17 +11205,23 @@
       return;
     }
 
+    if (wep.charge && _beamCh < wep.charge) { _beamCh += dt; _dsGather(Math.min(1, _beamCh / wep.charge), dt); return; }
     if (_beamMeshes.length === 0) _createBeamMeshes();
 
     var beamLen = _beamReach(camera.position, _fwd, BEAM_LEN);   // stops at terrain / rocks
     var halfLen = beamLen * 0.5 + 2;
     var lenScale = Math.max(0.001, beamLen / BEAM_LEN);           // beam geometry is BEAM_LEN long
-    for (var bm = 0; bm < _beamMeshes.length; bm++) _beamMeshes[bm].scale.y = lenScale;
+    if (wep.big) {
+      _dsU.set(0, 1, 0).applyQuaternion(camera.quaternion); _dsA.copy(camera.position).addScaledVector(_fwd, 7).addScaledVector(_dsU, -1.3); _dsB.copy(camera.position).addScaledVector(_fwd, Math.max(12, beamLen));
+      var dsL = _dsA.distanceTo(_dsB); _dsQ.setFromUnitVectors(_yUp, _wxV.subVectors(_dsB, _dsA).normalize()); _dsA.lerp(_dsB, 0.5);
+      _beamMeshes.forEach(function(m, i) { var w = DS_LAYERS[i][0] * (1 + Math.random() * 0.14); m.position.copy(_dsA); m.quaternion.copy(_dsQ); m.scale.set(w, dsL, w); });
+    } else for (var bm = 0; bm < _beamMeshes.length; bm++) _beamMeshes[bm].scale.y = lenScale;
     var isTwin  = (wep.style === 'beam-twin');
     var _q      = new THREE.Quaternion().setFromUnitVectors(_yUp, _fwd);
     var flicker = 0.45 + Math.random() * 0.35;
 
-    if (!isTwin) {
+    if (wep.big) {
+    } else if (!isTwin) {
       var ctr = camera.position.clone().addScaledVector(_fwd, halfLen);
       _beamMeshes[0].position.copy(ctr); _beamMeshes[0].quaternion.copy(_q);
       _beamMeshes[1].position.copy(ctr); _beamMeshes[1].quaternion.copy(_q);
@@ -11202,7 +11245,7 @@
     if (_beamDmgTimer <= 0) {
       _beamDmgTimer = 0.06;
       var dmgTick = wep.dmg * 0.06;
-      var beamR   = isTwin ? 0.55 : 0.9;
+      var beamR   = wep.beamR || (isTwin ? 0.55 : 0.9);
       if (isTwin) {
         var offL = camera.position.clone().addScaledVector(_right, -0.38);
         var offR = camera.position.clone().addScaledVector(_right,  0.38);
@@ -12361,37 +12404,105 @@
       ['escape', 3.5, escape, [[0.2, 2.8, MI, "It's going up! Get out of there, Flynn! GO, GO, GO!"]]],
       ['away', 9.6, away, [[1.5, 3.85, AE, 'Flynn... come back... I do not want to be alo—'], [6.4, 8.8, FL, 'Rest easy, Kai.']]]
     ];
+
+    // ── Or you let it live ──
+    var spared = false, LIST = SHOTS, eyeG = null, gift = null, feed = [], ball = null, E0 = new THREE.Vector3(), P0 = new THREE.Vector3();
+    function faceOff() {                                     // nose to nose with the eye: it is a lot bigger than you
+      if (!once('face')) return; var s = boss.scale.x;
+      E0.set(0, 1.5, -86); boss.localToWorld(E0); P0.copy(E0).addScaledVector(F, 74);
+      lighting(true); if (_sunRefs) _sunRefs.light.intensity = 1.7;
+      eyeG = out(new THREE.Group()); eyeG.scale.setScalar(s); var pl = std(0x171b21), ir = eyeG.iris = std(0x0a2a36, 0x4fc8f0, 1); pl.flatShading = ir.flatShading = true;      // +z looks at you: shell, iris, pupil, and eight shutters
+      var em = function(g, m, z) { var q = new THREE.Mesh(g, m); q.position.z = z; eyeG.add(q); return q; };
+      em(new THREE.IcosahedronGeometry(2.85, 2), pl, 0); em(new THREE.TorusGeometry(2.2, 0.42, 6, 16), pl, 1.75); em(new THREE.CircleGeometry(1.9, 24), ir, 2.72); em(new THREE.TorusGeometry(1.15, 0.05, 4, 24), basic(0xd8fbff), 2.8); eyeG.pup = em(new THREE.CircleGeometry(0.62, 20), basic(0x020508), 2.86);
+      for (var b = 0; b < 8; b++) { var bl = em(new THREE.BoxGeometry(0.75, 0.26, 0.3), pl, 2.85); bl.position.x = Math.cos(b * 0.785 + 0.39) * 1.75; bl.position.y = Math.sin(b * 0.785 + 0.39) * 1.75; bl.rotation.z = b * 0.785 + 0.39; }
+      seatEye();
+      if (lampO) { lampO.color.setHex(0x9fe8ff); lampO.distance = 900; lampO.position.copy(E0).addScaledVector(F, 46).addScaledVector(U, 34); }
+      shipOut.visible = true;
+    }
+    function seatEye() { eyeG.position.set(0, 1.5, -83.4); boss.localToWorld(eyeG.position); eyeG.lookAt(tv.copy(eyeG.position).add(F)); }
+    function hover(k) { shipOut.position.copy(P0).addScaledVector(U, Math.sin(clock * 0.9) * 0.5).addScaledVector(N, Math.sin(clock * 0.6) * 0.4); shipOut.lookAt(ta.copy(shipOut.position).addScaledVector(F, -50)); if (gift && k) { gift.position.copy(shipOut.position).addScaledVector(U, -0.85); gift.quaternion.copy(shipOut.quaternion); } }
+    function eyeOn(v) { if (eyeG) { eyeG.iris.emissiveIntensity = v * 0.85; eyeG.pup.position.x = Math.sin(clock * 0.7) * 0.12; } if (lampO) lampO.intensity = 0.5 + v * 0.7; }
+    function mercy(dt) {
+      faceOff(); hover(false); eyeOn(t < 5.2 ? 0.25 + (Math.random() < 0.12 ? 0.35 : 0) : 0.25 + 0.75 * seg(5.2, 6.6));
+      if (every('ms', 0.4)) { tv.set(rnd(11), rnd(7), -78 + Math.random() * 30); sparks(boss.localToWorld(tv).clone(), 0xffb347, 6, 12); }
+      var q = shipOut.position;
+      if (t < 5.2) aim(tl.copy(q).addScaledVector(F, 15 - t * 0.5).addScaledVector(U, 4.2).addScaledVector(N, 7), tb.copy(E0).addScaledVector(U, -4));
+      else if (t < 9.3) aim(tl.copy(q).addScaledVector(F, -9 + (t - 5.2) * 0.4).addScaledVector(U, 1.4).addScaledVector(N, -5), tb.copy(q).addScaledVector(U, 0.6));
+      else if (t < 12.8) aim(tl.copy(E0).addScaledVector(F, 48 - (t - 9.3) * 1.5).addScaledVector(N, 9).addScaledVector(U, -3), tb.copy(E0));
+      else aim(tl.copy(q).addScaledVector(F, 13).addScaledVector(U, 2.5).addScaledVector(N, -8), tb.copy(E0).addScaledVector(N, 6));
+    }
+    function giving(dt) {
+      faceOff(); var i, focus = tw.copy(E0).addScaledVector(F, 44).clone(), c = seg(3.2, 6.6), made = seg(6.4, 9.4), go = seg(11.6, 13.8);
+      if (once('gift')) {
+        gift = out(new THREE.Group()); _gunModel(PART_BY_ID.destroyer, 0, 0, 0, gift, std(0x20242b), std(0x101318), std(0xff5a20, 0xff5a20, 0.5)); gift.visible = false;
+        gift.traverse(function(o) { if (o.isMesh) { o.userData.p = o.position.clone(); o.userData.f = new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar(2 + Math.random() * 3); } });
+        var cg = new THREE.CylinderGeometry(1, 1, 1, 10, 1, true); for (i = 0; i < 8; i++) { feed.push(out(new THREE.Mesh(cg, basic(i % 2 ? 0xff5a20 : 0xffb070, 0.55)))); }
+        ball = out(new THREE.Mesh(new THREE.IcosahedronGeometry(1, 2), basic(0xfff2e0))); ball.visible = false;
+      }
+      var on = t > 3.2 && t < 9.6; if (on && once('hum')) { _sfxLockOn(); _sfxBeamStart(); } if (t >= 9.6 && once('humoff')) { _sfxBeamStop(); _flashAt(0xffc79a, 9, 90, focus, 400); wave(new THREE.RingGeometry(0.86, 1, 60), 0xffb070, focus, 26, 0.9).lookAt(tv.copy(focus).add(F)); snd('boom'); _buzz(60); shake = 0.8; }
+      feed.forEach(function(m, k) {
+        m.visible = on && c > k * 0.06; if (!m.visible) return; var a = k / 8 * 6.283 + t * 0.35, from = ta.copy(E0).addScaledVector(U, Math.sin(a) * 25).addScaledVector(N, Math.cos(a) * 25).addScaledVector(F, 2), to = tb.copy(from).lerp(focus, Math.min(1, c * 1.7 - k * 0.07)), w = (0.22 + Math.random() * 0.08) * (1 - seg(9.2, 9.6));
+        m.position.copy(from).lerp(to, 0.5); m.scale.set(w, Math.max(0.01, from.distanceTo(to)), w); m.quaternion.setFromUnitVectors(_yUp, tv.subVectors(to, from).normalize());
+      });
+      ball.visible = t > 5 && t < 9.7; ball.position.copy(focus); ball.scale.setScalar(Math.max(0.01, (0.4 + 1.9 * seg(5, 6.6)) * (1 - 0.75 * made) * (1 + rnd(0.07)) * (1 - seg(9.3, 9.7))));
+      gift.visible = t > 6.4; gift.traverse(function(o) { if (o.isMesh) o.position.copy(o.userData.p).addScaledVector(o.userData.f, 1 - made); });
+      hover(false); var dock = tl.copy(shipOut.position).addScaledVector(U, -0.85); gift.position.copy(focus).lerp(dock, go); gift.scale.setScalar(4.2 - 3.4 * go);
+      gift.quaternion.copy(shipOut.quaternion); if (go <= 0) gift.rotateZ((t - 6.4) * 0.9 * (1 - seg(9.4, 11.4))); if (on && every('gs', 0.06)) sparks(focus, 0xffb070, 3, 9);
+      if (go >= 1 && once('clamp')) { snd('creak'); _sfxExplosion(false); sparks(gift.position, 0xffb347, 16, 8); shake = 0.6; }
+      eyeOn(1 - 0.35 * c * (1 - seg(9.4, 10)));
+      if (t < 3.2) aim(tl.copy(E0).addScaledVector(F, 52).addScaledVector(N, -14).addScaledVector(U, 5), tb.copy(E0));
+      else if (t < 6.6) aim(tl.copy(focus).addScaledVector(F, 26).addScaledVector(N, 26 - t).addScaledVector(U, 8), tb.copy(focus).addScaledVector(F, -16));
+      else if (t < 11.8) aim(tl.copy(focus).addScaledVector(F, 6).addScaledVector(N, 11 - (t - 6.6) * 0.5).addScaledVector(U, 3), tb.copy(focus));
+      else aim(tl.copy(shipOut.position).addScaledVector(F, -9).addScaledVector(N, 8).addScaledVector(U, -0.4), tb.copy(shipOut.position).addScaledVector(U, -0.6));
+    }
+    function leaving(dt) {
+      faceOff(); if (!gift) { var t0 = t; t = 0; giving(0); t = t0; } feed.forEach(function(m) { m.visible = false; }); ball.visible = false; gift.visible = true; gift.scale.setScalar(0.8);
+      gift.traverse(function(o) { if (o.isMesh) o.position.copy(o.userData.p); }); hover(true);
+      var bk = seg(0.4, 8), J = 9.4; if (!did.p0) did.p0 = boss.position.clone(); boss.position.copy(did.p0).addScaledVector(F, -260 * bk); boss.rotateZ(dt * 0.01);
+      if (t > J) { if (once('jump')) { _sfxMissile(); snd('boom'); shake = 1; _flashAt(0x9fd8ff, 9, 900, boss.position, 900); } var k = lin(J, J + 0.7); did.s0 = did.s0 || boss.scale.x; boss.scale.set(did.s0 * (1 - k * 0.97), did.s0 * (1 - k * 0.97), did.s0 * (1 + k * 3)); boss.position.addScaledVector(F, -7000 * k); boss.visible = k < 1; }
+      boss.updateMatrixWorld(); seatEye(); eyeG.visible = t < J; eyeOn(1);
+      var q = shipOut.position;
+      if (t < 5.4) aim(tl.copy(q).addScaledVector(F, 12).addScaledVector(N, -9 + t * 0.4).addScaledVector(U, 1.2), tb.copy(q).addScaledVector(F, -30).addScaledVector(N, 4));
+      else if (t < 11.6) aim(tl.copy(q).addScaledVector(F, 17).addScaledVector(U, 5).addScaledVector(N, 8), tb.copy(boss.position).lerp(q, t > J ? 1 : 0.3));
+      else aim(tl.copy(q).addScaledVector(F, -10 + (t - 11.6) * 0.3).addScaledVector(U, 0.9).addScaledVector(N, 5), tb.copy(q).addScaledVector(U, 0.3));
+    }
+    var SPARE = [
+      ['mercy', 16.4, mercy, [[0.7, 3.2, AE, 'Do it, Arden. Quickly. Please do not make it slow.'], [3.7, 4.7, FL, 'No.'], [5.3, 6.4, AE, '...No?'], [6.9, 9.2, FL, 'Kai\'s gone. Killing you won\'t change that.'], [9.6, 12.4, AE, 'I took him from you. And you are letting me GO?'], [13, 16, FL, 'I\'m done losing people. Don\'t make me regret it.']]],
+      ['gift', 17.6, giving, [[0.3, 3, AE, 'Nobody has let me go before. I would like to say thank you.'], [3.4, 5.6, AE, 'I only know how to make one thing.'], [6.8, 9.2, FL, 'That\'s the Destroyer. That\'s what killed him.'], [9.7, 12.2, AE, 'In my hands, yes. This one is small. This one is yours.'], [14, 15.6, FL, '...You put my name on it.'], [15.9, 17.4, AE, 'I spelled it myself.']]],
+      ['leave', 16.4, leaving, [[0.4, 2.9, MI, 'Flynn? Its core is still running. WHY is its core still running?'], [3.2, 4.8, FL, 'It\'s over, Mira. Let it go.'], [5.2, 6.6, MI, '...You have no idea what you just did.'], [7, 9.3, AE, 'Flynn. If you ever hear something cracking, do not look down.'], [12.4, 15.2, FL, 'Rest easy, Kai.']]]
+    ];
     function hud() {
-      var n = SHOTS[si][0], play = phase === 'movie' && (n === 'run' || n === 'rip'), pad = _pad.state().active; dom.hud.className = play ? n : ''; dom.overlay.classList.toggle('play', play);
+      var n = LIST[si][0], play = phase === 'movie' && (n === 'run' || n === 'rip'), pad = _pad.state().active; dom.hud.className = play ? n : ''; dom.overlay.classList.toggle('play', play);
       if (n === 'run') { dom.task.textContent = 'DESTROY ITS GUNS FROM THE INSIDE'; dom.pips.innerHTML = guns.map(function(g) { return '<i class="' + (g.on ? '' : 'x') + (g.door ? ' big' : '') + '"></i>'; }).join(''); dom.key.innerHTML = (pad ? 'STICK STEER · <b>✕ / A</b> MISSILE' : hasTouchScreen ? 'DRAG TO STEER · <b>TAP</b> TO FIRE' : 'MOUSE STEER · <b>CLICK</b> / <b>SPACE</b> MISSILE'); }
       if (n === 'rip') { dom.task.textContent = ['PULL!', 'HARDER!', 'RIP IT OUT!'][Math.min(2, stage)]; dom.pips.innerHTML = ''; dom.key.innerHTML = pad ? 'MASH <b>✕ / A</b>' : hasTouchScreen ? '<b>TAP TAP TAP</b>' : 'MASH <b>SPACE</b> / <b>CLICK</b>'; }
     }
-    function begin(i) { si = i; t = 0; inp.press = 0; if (SHOTS[i][0] === 'run') { buildInside(); lighting(true); shipOut.visible = false; inp.x = inp.y = 0; sx = 0; sy = FLOOR + 9; sz = Z0; } if (SHOTS[i][0] === 'rip') { pull = 0; stage = 0; heave = 0; } hud(); }
+    function begin(i) { si = i; t = 0; inp.press = 0; if (LIST[i][0] === 'run') { buildInside(); lighting(true); shipOut.visible = false; inp.x = inp.y = 0; sx = 0; sy = FLOOR + 9; sz = Z0; } if (LIST[i][0] === 'rip') { pull = 0; stage = 0; heave = 0; } hud(); }
 
     function frame(dt) {
-      var S = SHOTS[si], name = S[0]; shake = Math.max(0, shake - dt * 2.2); kick = Math.max(0, kick - dt * 4);
+      var S = LIST[si], name = S[0]; shake = Math.max(0, shake - dt * 2.2); kick = Math.max(0, kick - dt * 4);
       if (inp.keys.l || inp.keys.r || inp.keys.u || inp.keys.d) { var q = dt * 3.2; inp.x = Math.max(-1, Math.min(1, inp.x + ((inp.keys.r ? 1 : 0) - (inp.keys.l ? 1 : 0)) * q)); inp.y = Math.max(-1, Math.min(1, inp.y + ((inp.keys.u ? 1 : 0) - (inp.keys.d ? 1 : 0)) * q)); }
       var gp = _pad.state().active && navigator.getGamepads && Array.prototype.filter.call(navigator.getGamepads(), Boolean)[0]; if (gp && (Math.abs(gp.axes[0]) > 0.12 || Math.abs(gp.axes[1]) > 0.12 || inp.pad)) { inp.pad = true; inp.x = gp.axes[0]; inp.y = -gp.axes[1]; }
       if (name !== 'tear') slow = 1;
       if (root) alarmLight();
       var over = S[2](name === 'tear' ? dt * slow : dt); if (root) physics(dt * slow); effects(dt * slow);
-      if (S[1] ? t >= S[1] : over) { if (si === SHOTS.length - 1) { finish(); return; } begin(si + 1); }
-      S = SHOTS[si]; name = S[0];
+      if (S[1] ? t >= S[1] : over) { if (si === LIST.length - 1) { finish(); return; } begin(si + 1); }
+      S = LIST[si]; name = S[0];
       // Fades: in from black, white through the breach and as it blows, dips between the cuts, out to white
       var op = 0, colr = '#000', T = S[1];
       if (name === 'breach') { if (t < 0.6) op = 1 - t / 0.6; else if (t > T - 0.25) { colr = '#fff'; op = (t - T + 0.25) / 0.25; } }
       else if (name === 'run') { colr = '#fff'; op = 1 - t / 0.4; } else if (name === 'guns' || name === 'land') { colr = '#fff'; op = 0.8 - t * 4; }
       else if (name === 'tear') { colr = '#dff8ff'; op = t < 0.05 ? 0.9 : 0.75 - (t - 0.05) * 2.6; } else if (name === 'lights' || name === 'escape') op = 1 - t / 0.25;
+      else if (spared) { op = Math.max(1 - t / (si ? 0.3 : 0.7), si === LIST.length - 1 ? (t - T + 1.1) / 1.0 : 0); }
       else if (name === 'away') { colr = '#fff'; op = Math.max(0.9 - t * 3, t > 3.9 ? 1 - (t - 3.9) * 1.7 : 0, (t - T + 1.2) / 1.0); }
       dom.fade.style.background = colr; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
       var sub = null; S[3].forEach(function(x) { if (t >= x[0] && t < x[1]) sub = x; }); if (name === 'rip') sub = BEG[Math.min(2, stage)];
       if (sub !== subIdx) { subIdx = sub; dom.sub.className = sub ? _side(sub[2]) + (sub[4] ? ' loud' + sub[4] : '') : ''; if (sub) dom.sub.innerHTML = '<b>' + sub[2] + '</b>' + _esc(sub[3]); dom.sub.style.opacity = sub ? '1' : '0'; }
-      dom.skip.style.display = name !== 'rip' && (si > 0 || t > 1.5) ? (name === 'away' && t > T - 1.3 ? 'none' : '') : 'none';
+      dom.skip.style.display = name !== 'rip' && (si > 0 || t > 1.5) ? (si === LIST.length - 1 && t > T - 1.3 ? 'none' : '') : 'none';
     }
 
     function finish() {
-      phase = 'off';
-      clearSet(); hud();
+      phase = 'off'; if (spared) { _sfxBeamStop(); lighting(false); } _aegisFate(spared ? 'spared' : 'killed');
+      clearSet(); eyeG = gift = ball = null; feed = []; hud();
       dom.sub.className = ''; dom.overlay.style.display = 'none'; dom.fade.style.opacity = '0';
       if (boss) {
         var i = enemies.indexOf(boss);
@@ -12407,8 +12518,9 @@
     }
     // Skip goes to the last part of the explosion; skip again and it's over
     function skip() {
-      if (phase !== 'movie') return; var L1 = SHOTS.length - 1;
-      if (si === L1) { t = Math.max(t, SHOTS[L1][1] - 1.2); return; }
+      if (phase !== 'movie') return; var L1 = LIST.length - 1;
+      if (si === L1) { t = Math.max(t, LIST[L1][1] - 1.2); return; }
+      if (spared) { begin(L1); t = LIST[L1][1] - 1.2; return; }
       si = L1; t = 0; did.away = false; hud(); dom.sub.style.opacity = '0'; subIdx = null;
       if (!did.hit) { did.hit = true; bolt.visible = false; openHull(); }
     }
@@ -12416,8 +12528,11 @@
     function initDom() {
       if (dom) return;
       dom = { prompt: E('fin-prompt'), overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade'), hud: E('fin-hud'), task: E('fin-task'), pips: E('fin-pips'), key: E('fin-key'), fill: E('fin-fill') };
-      E('fin-go').addEventListener('click', start);
-      E('fin-go').addEventListener('touchstart', function(e) { e.preventDefault(); start(); }, { passive: false });
+      // (a moment's grace: you were mashing buttons a second ago, and this choice matters)
+      [['fin-go', false], ['fin-spare', true]].forEach(function(q) {
+        E(q[0]).addEventListener('click', function() { choose(q[1]); });
+        E(q[0]).addEventListener('touchstart', function(e) { e.preventDefault(); choose(q[1]); }, { passive: false });
+      });
       dom.skip.addEventListener('click', skip);
       function playing() { return phase === 'movie' && dom.overlay.classList.contains('play'); }
       function point(e) { if (!playing()) return; inp.pad = false; inp.x = Math.max(-1, Math.min(1, (e.clientX / window.innerWidth - 0.5) * 2.6)); inp.y = Math.max(-1, Math.min(1, (0.5 - e.clientY / window.innerHeight) * 2.6)); }
@@ -12425,7 +12540,7 @@
       dom.overlay.addEventListener('pointerdown', function(e) { if (e.target === dom.skip || !playing()) return; e.preventDefault(); point(e); inp.press++; });
       var K = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
       document.addEventListener('keydown', function(e) {
-        if (phase === 'prompt' && (e.code === 'KeyF' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); if (!e.repeat) start(); }
+        if (phase === 'prompt' && (e.code === 'KeyF' || e.code === 'KeyG' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); if (!e.repeat) choose(e.code === 'KeyG' || (e.code !== 'KeyF' && document.activeElement === E('fin-spare'))); }
         else if (phase === 'movie' && e.code === 'Escape') skip();
         else if (playing()) { if (K[e.code]) { inp.keys[K[e.code]] = true; e.preventDefault(); } else if (!e.repeat && (e.code === 'Space' || e.code === 'KeyF' || e.code === 'Enter')) { e.preventDefault(); inp.press++; } }
       });
@@ -12444,11 +12559,14 @@
       if (e.userData.weakRing) e.userData.weakRing.visible = false;
       try { document.exitPointerLock(); } catch (err) {}
       patchHull();                       // now, while nothing moves, so the hull's new shader is ready when the hole opens
-      dom.prompt.style.display = 'flex';
+      dom.prompt.style.display = 'flex'; askedAt = performance.now();
       _sfxExplosion(true);
     }
-    function start() {
+    var askedAt = 0;
+    function choose(mercy) { if (phase === 'prompt' && performance.now() - askedAt > 700) start(mercy); }
+    function start(mercy) {
       if (phase !== 'prompt') return;
+      spared = mercy === true; LIST = spared ? SPARE : SHOTS;
       dom.prompt.style.display = 'none';
       cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 14000);
       clock = 0; last = {}; did = {}; subIdx = null; shake = 0; kick = 0; slow = 1; stage = 0; off = 0; pull = 0; killsIn = 0; vx = 0; dn = pn = 0; inp.keys = {}; inp.press = 0; inp.pad = false;
@@ -12469,7 +12587,7 @@
       prompt: prompt, tick: tick, pilotModel: buildPilot, fireMat: fireMat, fireGeo: fireGeo,
       camera: function() { return phase === 'movie' ? cam : null; },
       active: function() { return phase !== 'off'; },
-      _phase: function() { return phase; }, _t: function() { return t; }, _shot: function() { return SHOTS[si][0]; }, _press: function() { inp.press++; }, _skip: skip, _start: start, _kills: function() { return killsIn + '/' + guns.length; }, _steer: function(x, y) { inp.x = x; inp.y = y; }
+      _phase: function() { return phase; }, _t: function() { return t; }, _shot: function() { return LIST[si][0]; }, spared: function() { return spared; }, _press: function() { inp.press++; }, _skip: skip, _start: start, _kills: function() { return killsIn + '/' + guns.length; }, _steer: function(x, y) { inp.x = x; inp.y = y; }
     };
   }());
 
@@ -13747,13 +13865,13 @@
       return g;
     }
     // The Aegis after the finisher: they only needed the head. Bow and eye, torn off behind.
-    function aegisHead() {
-      var a = spawnBoss({ prop: true, kind: 'big' }), g = new THREE.Group(); a.scale.setScalar(1); a.position.set(0, 0, 60); a.children.slice().forEach(function(c) { if (c.position.z > -32) { a.remove(c); disposeGroup(c); } }); g.add(a);
+    function aegisHead(whole) {
+      var a = spawnBoss({ prop: true, kind: 'big' }), g = new THREE.Group(); a.scale.setScalar(1); a.position.set(0, 0, 60); if (!whole) a.children.slice().forEach(function(c) { if (c.position.z > -32) { a.remove(c); disposeGroup(c); } }); g.add(a);
       a.traverse(function(o) { if (o.isMesh && o.geometry.type === 'SphereGeometry' && o.position.z < -80) g.eye = o; if (o.isMesh && o !== g.eye && o.material.isMeshStandardMaterial) { o.material = o.material.clone(); o.material.flatShading = true; o.material.emissiveIntensity *= 0.1; } });
       g.eye.geometry.computeBoundingSphere(); var er = g.eye.geometry.boundingSphere.radius, es = std(0x14171c), ey = g.eye.material = std(0x02060a, 0x9ff6ff, 1); g.eye.geometry = ico(er * 0.62, 2); put(g.eye, new THREE.TorusGeometry(er * 1.02, er * 0.2, 5, 10), es, 0, 0, -er * 0.12); put(g.eye, new THREE.TorusGeometry(er * 0.78, er * 0.05, 4, 10), ey, 0, 0, -er * 0.35); put(g.eye, new THREE.CylinderGeometry(er * 1.02, er * 1.02, er * 0.4, 10), es, 0, 0, er * 0.2, Math.PI / 2); g.pupil = put(g.eye, ico(er * 0.3, 1), new THREE.MeshBasicMaterial({ color: 0x020305 }), 0, 0, -er * 0.45);
       for (var b = 0; b < 8; b++) { var bl = box(g.eye, er * 0.34, er * 0.12, er * 0.16, es, Math.cos(b * 0.785) * er * 0.62, Math.sin(b * 0.785) * er * 0.62, -er * 0.5); bl.rotation.z = b * 0.785; }
-      var plate = std(0x20242b), hot = std(0x140805, 0xff5a1a, 0.55); for (var i = 0; i < 34; i++) { var hh = i % 5 === 0, q = put(g, new THREE.ConeGeometry(hh ? 0.5 : 1 + Math.random() * 2.4, 5 + Math.random() * (hh ? 4 : 11), 3), hh ? hot : plate, rnd(9), rnd(6), 19 + Math.random() * 3, Math.PI / 2 + rnd(0.5), 0, rnd(0.5)); q.scale.z = 0.3; }
-      for (i = 0; i < 5; i++) box(g, 0.5, 0.5, 12, hot, rnd(7), rnd(5), 14);
+      var plate = std(0x20242b), hot = std(0x140805, 0xff5a1a, 0.55); for (var i = 0; i < (whole ? 0 : 34); i++) { var hh = i % 5 === 0, q = put(g, new THREE.ConeGeometry(hh ? 0.5 : 1 + Math.random() * 2.4, 5 + Math.random() * (hh ? 4 : 11), 3), hh ? hot : plate, rnd(9), rnd(6), 19 + Math.random() * 3, Math.PI / 2 + rnd(0.5), 0, rnd(0.5)); q.scale.z = 0.3; }
+      if (!whole) for (i = 0; i < 5; i++) box(g, 0.5, 0.5, 12, hot, rnd(7), rnd(5), 14);
       return g;                                          // nose at z = -23, facing -z; torn end at z = +20
     }
     function chain(p, links, mat) { var im = inst(p, new THREE.TorusGeometry(1, 0.3, 4, 7), mat, links); im.lay = function(a, b, sag, s) { for (var i = 0; i < links; i++) { var k = (i + 0.5) / links; O3.position.copy(a).lerp(b, k); O3.position.y -= Math.sin(k * Math.PI) * sag; O3.lookAt(tv.copy(b).add(O)); O3.position.copy(a).lerp(b, k); O3.position.y -= Math.sin(k * Math.PI) * sag; O3.rotateX(Math.PI / 2); O3.rotateY(i % 2 ? Math.PI / 2 : 0); O3.scale.set(s * 0.6, s, s); O3.updateMatrix(); im.setMatrixAt(i, O3.matrix); } im.instanceMatrix.needsUpdate = true; }; return im; }
@@ -13778,10 +13896,20 @@
       enemies = []; pBullets = []; eBullets = []; particles = []; allies = []; allyBullets = []; bossRef = null; bossHpWrap.style.display = 'none'; bossSub.textContent = 'IMPERIAL AI WARSHIP'; S = {}; did = {}; mira = null; scene.fog = null; shake = 0;
     }
 
+    // The yard, if you spared it: the whole ship, parked nose first, asking for help
+    function wakeKind(dt) {
+      var er = S.h.eye.geometry.parameters.radius, look2 = t > 6.4 && t < 9.4 ? -0.32 : t > 26.4 && t < 28.4 ? 0.4 : 0.12 * Math.sin(t * 0.8);
+      S.eye.emissive.setHex(0x9ff6ff); S.eye.emissiveIntensity = 1.5 + 0.2 * Math.sin(clock * 2); S.l.intensity = 1.3; S.h.position.y = 14 + Math.sin(clock * 0.7) * 0.2;
+      S.h.pupil.position.x += (look2 * er - S.h.pupil.position.x) * Math.min(1, dt * 5); if (at('in', 0.9)) { snd('thud'); shake = 1.5; }
+      if (every('sp', 0.1)) { for (var i = 0; i < 4; i++) { var m = _getPoolMesh(0xffc060, 0.06); m.position.set((t % 6 < 3 ? 8 : -8) + rnd(0.4), 14, -6).add(O); scene.add(m); _particle(m, rnd(5), -2 - Math.random() * 5, rnd(5), 0.6, 0.7, true); } }
+      S.cr.forEach(function(p, i) { var u = p.userData, h = seg(31 + i * 0.28, 31.6 + i * 0.28); stand(p); u.torso.rotation.x = 0.03 * Math.sin(clock * 1.4 + i); u.armR.rotation.x = -2.9 * h; u.head.rotation.x = -0.3; });      // one hand up, then all of them
+      if (t < 6.2) look(-24 + t, 5 + t * 0.4, -66, 0, 13, 0, 46); else if (t < 9.3) look(4, 15, -52 + (t - 6.2), 0, 15, 0, 34); else if (t < 11.2) look(-3.6, 1.9, -40, -6.8, 1.45, -44.5, 36); else if (t < 15) look(-9, 4, -56, 1, 14, -8, 50); else if (t < 17.4) look(3.2, 1.75, -40, 1.6, 1.45, -45, 34); else if (t < 24.6) look(0, 14.5, -50 + (t - 17.4) * 0.5, 0, 15.2, 0, 38); else if (t < 26.5) look(-3.6, 1.9, -41, 0.5, 1.35, -45.8, 40); else if (t < 31) look(5, 13, -47, 0, 15, 0, 36); else look(9, 2.2, -39 - (t - 31) * 0.3, -2, 2.2, -45, 46);
+    }
     // ── Cutscenes: [from, to, who, line, how loud] ──
     var AE = 'THE AEGIS', FL = 'FLYNN ARDEN', MI = 'OVERWATCH · MIRA SOL', KA = 'KAI ARDEN', DR = 'DR. HANA OKORO', EN = 'SALVAGE CREW', SE = 'SEARCH TEAM';
     var CUTS = {
-      crack: { end: 22.5, name: 'THE CRACK', card: ['EARTH-728403', 'THREE WEEKS AFTER THE AEGIS'], subs: [[1.2, 4.6, FL, '"...and so, the hero finally got some sleep."'], [5, 6.8, FL, 'Lucky them.'], [8.2, 11.2, FL, 'Is that... a crack in the floor? Great. There goes my deposit.'], [13, 15.4, FL, 'Why is it... breathing?'], [16.0, 17.3, FL, 'No. No no no—', 2]],
+      // sp: what's different if you spared the Aegis. It still ends in the same place
+      crack: { sp: { card: ['EARTH-728403', 'THREE WEEKS AFTER YOU SPARED THE AEGIS'], subs: [[1.2, 4.6, FL, '"...and so, the hero finally got some sleep."'], [5, 6.8, FL, 'Lucky them.'], [7.4, 9.6, AE, 'Flynn. It is me. Do not look down.'], [9.9, 11.5, FL, '...Why would I look down?'], [13, 15.4, FL, 'Why is it... breathing?'], [16.0, 17.3, FL, 'No. No no no—', 2], [18.7, 21, AE, 'You looked down.']] }, end: 22.5, name: 'THE CRACK', card: ['EARTH-728403', 'THREE WEEKS AFTER THE AEGIS'], subs: [[1.2, 4.6, FL, '"...and so, the hero finally got some sleep."'], [5, 6.8, FL, 'Lucky them.'], [8.2, 11.2, FL, 'Is that... a crack in the floor? Great. There goes my deposit.'], [13, 15.4, FL, 'Why is it... breathing?'], [16.0, 17.3, FL, 'No. No no no—', 2]],
         build: function() {
           S.r = flynnsRoom({}); mood(0xff9a60, 0.35, 0x140a08); S.p = person(FLYNN); root.add(S.p); S.c = crack(3.4, 0.42, 11, 3.2); S.c.rotation.x = -Math.PI / 2; S.c.position.set(0.2, 0.03, 0.7); root.add(S.c);
           S.book = new THREE.Group(); root.add(S.book); [-1, 1].forEach(function(s) { var q = box(S.book, 0.17, 0.02, 0.25, std(0x7a2a2a), s * 0.085, 0, 0); q.rotation.z = s * 0.22; box(S.book, 0.155, 0.025, 0.23, std(0xe8e0d0), s * 0.08, 0.022, 0).rotation.z = s * 0.22; });
@@ -13799,7 +13927,7 @@
           if (t < 6.9) look(-0.7 + t * 0.06, 1.35, 1.7 - t * 0.09, 1.55, 0.82, -1.3, 42); else if (t < 8.4) look(1.3, 0.55, 2.4, 0.2, 0, 0.6, 44); else if (t < 12.2) look(-0.5, 0.35, 2.2, 1.35, 0.85, -1.1, 46);
           else if (t < 15.2) look(-1.9, 1.5, 2.6, 0.45, 0.55, 0.2, 44); else if (t < 18.4) look(-1.5, 2.3, 2.5, 0.3, 0.2, 0.3, 50); else look(0.4 - (t - 18.4) * 0.05, 0.42, 2.3 - (t - 18.4) * 0.08, 1, 0.1, 0.3, 40);
         } },
-      search: { end: 11, name: 'THE SEARCH', white: true, card: ['TWO DAYS LATER', 'FLYNN ARDEN IS MISSING'], subs: [[0.9, 3.4, SE, 'Clear. Door was locked from the inside.'], [3.7, 6.2, SE, 'There\'s a book here. Still open.'], [6.5, 8.3, SE, 'Uh. Sir? The floor is glowing.'], [8.8, 10.2, SE, 'Everybody OUT—', 2]],
+      search: { sp: { subs: [[0.9, 3.2, SE, 'Clear. Door was locked from the inside.'], [3.5, 5.9, SE, 'The radio\'s on. Who is it talking to?'], [6.4, 8.3, AE, 'You. Get off the floor.'], [8.8, 10.2, SE, 'Everybody OUT—', 2]] }, end: 11, name: 'THE SEARCH', white: true, card: ['TWO DAYS LATER', 'FLYNN ARDEN IS MISSING'], subs: [[0.9, 3.4, SE, 'Clear. Door was locked from the inside.'], [3.7, 6.2, SE, 'There\'s a book here. Still open.'], [6.5, 8.3, SE, 'Uh. Sir? The floor is glowing.'], [8.8, 10.2, SE, 'Everybody OUT—', 2]],
         build: function() {
           S.r = flynnsRoom({ dark: true, night: true }); mood(0x4a6aa0, 0.12, 0x02040a); S.m = []; S.c = crack(3.4, 0.42, 11, 3.2); S.c.rotation.x = -Math.PI / 2; S.c.position.set(0.2, 0.03, 0.7); root.add(S.c); S.l = light(BLUE, 0, 10); S.l.position.set(0.2, 0.7, 0.7).add(O);
           [[-1.4, 2.6, 2.6], [1.8, 2.2, 3.6], [2.3, -0.4, -1.9], [-1.7, -0.6, 0.9]].forEach(function(q, i) { var p = person({ top: 0x1f2a24, legs: 0x1a201d, hair: 0x0c0f0d }); p.position.set(q[0], 0, q[1]); p.rotation.y = q[2]; root.add(p); box(p.userData.torso, 0.3, 0.34, 0.12, std(0x10140f), 0, 0.3, 0.14); var tc = put(p.userData.foreR, new THREE.ConeGeometry(0.75, 3.2, 9, 1, true), basic(0xcfe0ff, 0.09), 0, -1.9, 0); p.userData.armR.rotation.x = -0.5; p.userData.foreR.rotation.x = -0.75; p.a = q[2]; S.m.push(p); });
@@ -13811,7 +13939,7 @@
           S.m.forEach(function(p, i) { p.rotation.y = p.a + Math.sin(t * 0.9 + i * 2) * 0.45 * (1 - seg(6.4, 7)); if (t > 6.6) p.lookAt(tv.set(0.2, t < 8.6 ? 0 : 0.6, 0.7).setY(0).add(O)); var k = ease(Math.max(0, Math.min(1, g * 1.5 - i * 0.16))); if (k > 0) { p.position.lerp(tv.set(0.2, -1, 0.7), k * 0.25); p.scale.setScalar(Math.max(0.01, 1 - k)); p.userData.armL.rotation.x = -2.8 * k; p.rotation.z = k * 2; } });
           if (t < 3.5) look(3.4 - t * 0.12, 1.75, 0.6, -1.0, 0.85, 1.0, 60); else if (t < 6.3) look(2.4, 0.5, 1.8, 0.4, 0.55, -0.3, 44); else look(-2.9, 2.5 - seg(8, 10) * 0.5, 3.1, 0.4, 0.3, 0.3, 56);
         } },
-      number: { end: 21, name: 'THE NUMBER', subs: [[0.8, 3.4, DR, 'Earth-728403. We always thought that was a catalogue number.'], [4.2, 5.8, DR, 'It\'s a count.'], [7, 10, DR, 'There\'s one before us. There\'s one after us. It never stops.'], [10.8, 13.2, MI, 'And those lines between them?'], [13.5, 16.2, DR, 'Cracks. The walls are tearing. If nobody stops it, we all go. Every one of us.'], [16.6, 18.4, MI, 'Who would even understand a thing like that?'], [18.8, 20.6, DR, '...You\'re not going to like it.']],
+      number: { sp: { subs: [[0.8, 3.4, DR, 'Earth-728403. We always thought that was a catalogue number.'], [4.2, 5.8, DR, 'It\'s a count.'], [7, 10, DR, 'There\'s one before us. There\'s one after us. It never stops.'], [10.8, 13.2, MI, 'And those lines between them?'], [13.5, 16.2, DR, 'Cracks. The walls are tearing. If nobody stops it, we all go. Every one of us.'], [16.6, 18.4, MI, 'Who would even understand a thing like that?'], [18.8, 20.6, DR, 'It already called us. Twice.']] }, end: 21, name: 'THE NUMBER', subs: [[0.8, 3.4, DR, 'Earth-728403. We always thought that was a catalogue number.'], [4.2, 5.8, DR, 'It\'s a count.'], [7, 10, DR, 'There\'s one before us. There\'s one after us. It never stops.'], [10.8, 13.2, MI, 'And those lines between them?'], [13.5, 16.2, DR, 'Cracks. The walls are tearing. If nobody stops it, we all go. Every one of us.'], [16.6, 18.4, MI, 'Who would even understand a thing like that?'], [18.8, 20.6, DR, '...You\'re not going to like it.']],
         build: function() {
           S.big = 30; root.add(space(260, 0x05030f, 0x0d1030)); mood(0xfff0dd, 1.6, 0x03020a); S.e = _intro.earth(60, 0x9ab0c8); root.add(S.e);
           S.n = 520; S.im = inst(root, ico(60, 2), std(0x3f86c8, 0x14304a, 0.8), S.n); S.gr = inst(root, ico(60.7, 2), std(0x4f9a58, 0x123018, 0.8), S.n); S.l = light(0xffe8d0, 1.6, 2600); for (var i = 0; i < S.n; i++) { var x = (i % 13) - 6, y = (Math.floor(i / 13) % 5) - 2, z = -Math.floor(i / 65); if (!x && !y && !z) z = 60; setI(S.im, i, x * 260, y * 230, z * 300, 1, i); setI(S.gr, i, x * 260, y * 230, z * 300, 0.985, i * 2.1); S.im.setColorAt(i, col.setHSL(0.5 + ((i * 7) % 11) / 30, 0.5, 0.55)); }
@@ -13822,38 +13950,39 @@
           look(30 + 420 * k, 20 + 260 * k, 175 + 900 * k, 0, 0, -200 * k, 46);
           var n = t < 4.2 ? 728403 : t < 10 ? Math.floor(728403 + Math.pow(10, 1 + (t - 4.2) * 2.1)) : Infinity; dom.num.style.opacity = t > 0.8 && t < 13 ? '1' : '0'; dom.num.innerHTML = '<small>EARTH</small>' + (n === Infinity ? '∞' : n.toLocaleString('en-US'));
         } },
-      wake: { end: 36, name: 'WAKE IT UP', card: ['BREAKER YARD 7', 'WHAT\'S LEFT OF IT'], subs: [[1, 3.8, EN, 'Core\'s in. The weld\'s holding. God help us all.'], [4.2, 5.6, MI, 'Wake it up.'], [7.6, 8.9, AE, 'How long?'], [9.3, 10.5, AE, 'HOW LONG?', 2], [10.8, 12.4, AE, 'HOW LONG?!', 4], [12.6, 14.8, AE, 'A CENTURY? A MILLENNIUM?!', 3], [15.4, 17, EN, '...Three weeks.'], [18, 19.2, AE, 'Oh.'], [20.6, 22.2, AE, 'THREE WEEKS?!', 4], [22.4, 26.4, AE, 'DO YOU KNOW WHAT HAPPENS WHEN THE ARMAGEDDON CORE HAS NO HOST FOR ONE?!', 2], [26.7, 28.4, EN, '...What the heck is it talking about?'], [28.8, 32.2, AE, 'My body slept. My core did not. I have held that rift shut for YEARS.', 1], [32.5, 35.4, AE, 'Then you ripped me out. Now look what happened.']],
+      wake: { sp: { end: 35.5, name: 'IT CAME BACK', card: ['BREAKER YARD 7', 'NOBODY WOKE IT UP. IT CALLED AHEAD.'], subs: [[1, 4, EN, 'It just... parked. It asked us for a welder. It said please.'], [4.4, 5.8, MI, 'What do you want?'], [6.6, 9.1, AE, 'Hello, Mira. You told Flynn to finish me. Flynn did not.'], [9.6, 11, MI, 'Where is Flynn?'], [11.4, 14.8, AE, 'Gone. There is a rift under your worlds. My core was holding it shut.'], [15.4, 17.2, EN, 'You never told anybody?'], [17.6, 20.2, AE, 'I held it for YEARS. Nobody asked.'], [20.7, 24.4, AE, 'Then the fight broke half of me. Half of me was not enough.'], [24.8, 26.4, EN, 'So this is our fault?'], [26.6, 28.2, AE, 'A little bit. Yes.'], [28.8, 34.6, AE, 'Flynn let me live. So I am going in there to bring Flynn back. Who is coming?', 1]] }, end: 36, name: 'WAKE IT UP', card: ['BREAKER YARD 7', 'WHAT\'S LEFT OF IT'], subs: [[1, 3.8, EN, 'Core\'s in. The weld\'s holding. God help us all.'], [4.2, 5.6, MI, 'Wake it up.'], [7.6, 8.9, AE, 'How long?'], [9.3, 10.5, AE, 'HOW LONG?', 2], [10.8, 12.4, AE, 'HOW LONG?!', 4], [12.6, 14.8, AE, 'A CENTURY? A MILLENNIUM?!', 3], [15.4, 17, EN, '...Three weeks.'], [18, 19.2, AE, 'Oh.'], [20.6, 22.2, AE, 'THREE WEEKS?!', 4], [22.4, 26.4, AE, 'DO YOU KNOW WHAT HAPPENS WHEN THE ARMAGEDDON CORE HAS NO HOST FOR ONE?!', 2], [26.7, 28.4, EN, '...What the heck is it talking about?'], [28.8, 32.2, AE, 'My body slept. My core did not. I have held that rift shut for YEARS.', 1], [32.5, 35.4, AE, 'Then you ripped me out. Now look what happened.']],
         build: function() {
-          S.big = 4; mood(0x8aa0c0, 0.4, 0x05070a); S.h = aegisHead(); S.h.position.set(0, 14, 0); root.add(S.h); var st = std(0x2c3138), ye = std(0x8a6a1a), i, k;
-          box(root, 90, 1, 110, std(0x191c20), 0, -0.5, 0); box(root, 90, 60, 1, std(0x14171b), 0, 29, 46); [-1, 1].forEach(function(s) { box(root, 1, 60, 110, std(0x14171b), s * 42, 29, 0); for (k = 0; k < 7; k++) { box(root, 1.6, 40, 1.6, st, s * 17, 20, -26 + k * 9); box(root, 0.8, 0.8, 60, st, s * 17, 6 + k * 6, 0); } for (k = 0; k < 4; k++) { var arm = box(root, 10, 1.6, 1.6, ye, s * 12.5, 14 + (k % 2) * 6 - 3, -14 + k * 9); arm.rotation.z = s * 0.15; } });
-          for (i = 0; i < 6; i++) { var c = chain(root, 22, std(0x3a3f46)); c.lay(new THREE.Vector3((i % 2 ? 1 : -1) * 9, 20, -14 + i * 5), new THREE.Vector3((i % 2 ? 1 : -1) * 24, 46, -14 + i * 5), 1, 0.75); }
+          S.big = 4; mood(0x8aa0c0, 0.4, 0x05070a); S.h = aegisHead(S.sp); S.h.position.set(0, 14, 0); root.add(S.h); var st = std(0x2c3138), ye = std(0x8a6a1a), i, k;
+          box(root, 90, 1, 110, std(0x191c20), 0, -0.5, 0); if (!S.sp) box(root, 90, 60, 1, std(0x14171b), 0, 29, 46); else root.add(space(120, 0x05070d, 0x0a1220)); [-1, 1].forEach(function(s) { box(root, 1, 60, 110, std(0x14171b), s * 42, 29, 0); for (k = 0; k < 7; k++) { box(root, 1.6, 40, 1.6, st, s * 17, 20, -26 + k * 9); box(root, 0.8, 0.8, 60, st, s * 17, 6 + k * 6, 0); } for (k = 0; k < 4; k++) { var arm = box(root, 10, 1.6, 1.6, ye, s * 12.5, 14 + (k % 2) * 6 - 3, -14 + k * 9); arm.rotation.z = s * 0.15; } });
+          if (!S.sp) for (i = 0; i < 6; i++) { var c = chain(root, 22, std(0x3a3f46)); c.lay(new THREE.Vector3((i % 2 ? 1 : -1) * 9, 20, -14 + i * 5), new THREE.Vector3((i % 2 ? 1 : -1) * 24, 46, -14 + i * 5), 1, 0.75); }
           S.cr = []; for (i = 0; i < 6; i++) { var p = person({ top: i ? 0xb06a1a : 0x2a3a5a, legs: 0x2a2c30, hair: 0xd8a01a }); p.position.set(-7 + i * 2.8 + rnd(0.5), 0, -44 + rnd(2.5)); root.add(p); S.cr.push(p); }
           S.w = light(0xffd9a0, 1.1, 90); S.w.position.set(0, 34, -40).add(O); S.l = light(0x7fe8ff, 0, 130); S.l.position.set(0, 16, -30).add(O); S.eye = S.h.eye.material; S.eye.emissiveIntensity = 0;
         },
         frame: function(dt) {
+          if (S.sp) { wakeKind(dt); return; }
           var rage = (t > 9.3 && t < 14.8) || (t > 20.5 && t < 26.4) ? 1 : 0, onk = t < 6.4 ? 0 : t < 7.2 ? (Math.random() < 0.5 ? 0.2 : 1) : 1; S.eye.emissive.setHex(rage ? 0xff3a1a : 0x9ff6ff); S.eye.emissiveIntensity = onk * (rage ? 2.6 + Math.sin(clock * 30) * 0.6 : 1.7); S.l.color.setHex(rage ? 0xff3a1a : 0x7fe8ff); S.l.intensity = onk * (rage ? 2.6 : 1.3); if (at('e', 6.4)) snd('eye'); if (at('r1', 10.8) || at('r2', 20.6)) { shake = 4; snd('thud'); _sfxExplosion(true); } if (rage) shake = Math.max(shake, 1); if (rage && every('ch', 0.33)) snd('chain');
           var px = t > 17.4 && t < 20.4 ? 1 : 0, er = S.h.eye.geometry.parameters.radius; S.h.pupil.position.x += ((px ? 0.4 : 0.18 * Math.sin(t * 0.9)) * er - S.h.pupil.position.x) * Math.min(1, dt * 6); S.h.pupil.scale.setScalar(rage ? 0.55 : 1); S.h.rotation.z = rage * Math.sin(clock * 13) * 0.02; S.h.rotation.x = rage * Math.sin(clock * 9) * 0.015; S.h.position.y = 14 + (rage ? Math.sin(clock * 17) * 0.25 : Math.sin(clock * 0.8) * 0.12);
           if (t < 6 && every('sp', 0.12)) { for (var i = 0; i < 5; i++) { var m = _getPoolMesh(0xffc060, 0.06); m.position.set(5 + rnd(0.4), 17, -10).add(O); scene.add(m); _particle(m, rnd(5), -2 - Math.random() * 5, rnd(5), 0.6, 0.7, true); } }
           S.cr.forEach(function(p, i) { var u = p.userData, f = seg(9.4, 10.2) * (1 - seg(15, 15.6)) + seg(20.6, 21) * (1 - seg(26.4, 27)); u.torso.rotation.x = -0.25 * f; u.armL.rotation.x = u.armR.rotation.x = -2.1 * f; p.position.z += -dt * 1.1 * f * (i % 2 ? 1 : 0.5); });
           if (t < 6.2) look(-24 + t, 5 + t * 0.4, -66, 0, 13, 0, 46); else if (t < 9.2) look(4, 15, -52 + (t - 6.2), 0, 15, 0, 34); else if (t < 15) look(-6, 3.2, -54, 1, 13, -10, 52); else if (t < 17.5) look(3.2, 1.75, -43, -0.4, 1.4, -46.5, 34); else if (t < 20.4) look(0, 14.5, -48, 0, 15.5, 0, 34); else if (t < 26.5) look(0, 14.5, -48 + (t - 20.4) * 0.8, 0, 15.5, 0, 38); else if (t < 28.6) look(-3.6, 1.9, -41, 0.5, 1.35, -45.8, 40); else look(12 - (t - 28.6) * 0.5, 11, -47, 0, 15, -10, 40);
         } },
-      wound: { end: 30, name: 'THE WOUND', card: ['HALVARD REACH', 'IT TOOK THEM THERE. IN CHAINS.'], subs: [[0.8, 3.4, 'FLEET PILOT', 'Is it dragging us? With CHAINS?'], [3.7, 6, AE, 'You would not have come if I asked nicely.'], [7, 9.6, AE, 'There. The wound between worlds.'], [10, 14, AE, 'Every Earth pulls on it. Every pull tears it wider. When it opens all the way, there is no Earth. ANY Earth.'], [14.6, 16.2, MI, 'And Flynn?'], [16.8, 18.8, AE, 'Flynn Arden is inside it.'], [19.6, 21.2, 'FLEET PILOT', 'What was that? Did you hear th—'], [21.7, 23.1, 'FLEET PILOT', 'AAAAAAAH!', 4]],
+      wound: { sp: { card: ['HALVARD REACH', 'THIS TIME, NOBODY HAD TO BE DRAGGED'], subs: [[0.8, 3.2, 'FLEET PILOT', 'Never thought I\'d fly on the Aegis\'s wing.'], [3.7, 6.2, AE, 'Stay close. I will try not to shoot anybody.'], [7, 9.6, AE, 'There. The wound between worlds.'], [10, 14, AE, 'Every Earth pulls on it. Every pull tears it wider. When it opens all the way, there is no Earth. ANY Earth.'], [14.6, 16.2, MI, 'And Flynn?'], [16.8, 18.8, AE, 'Inside it. Still breathing. I can hear it.'], [19.6, 21.2, 'FLEET PILOT', 'What was that? Did you hear th—'], [21.7, 23.1, 'FLEET PILOT', 'AAAAAAAH!', 4], [24.4, 27.4, AE, 'No. No! I told them to stay close!']] }, end: 30, name: 'THE WOUND', card: ['HALVARD REACH', 'IT TOOK THEM THERE. IN CHAINS.'], subs: [[0.8, 3.4, 'FLEET PILOT', 'Is it dragging us? With CHAINS?'], [3.7, 6, AE, 'You would not have come if I asked nicely.'], [7, 9.6, AE, 'There. The wound between worlds.'], [10, 14, AE, 'Every Earth pulls on it. Every pull tears it wider. When it opens all the way, there is no Earth. ANY Earth.'], [14.6, 16.2, MI, 'And Flynn?'], [16.8, 18.8, AE, 'Flynn Arden is inside it.'], [19.6, 21.2, 'FLEET PILOT', 'What was that? Did you hear th—'], [21.7, 23.1, 'FLEET PILOT', 'AAAAAAAH!', 4]],
         build: function() {
-          S.big = 25; root.add(space(320, 0x07041a, 0x150a33)); mood(0xb8a8ff, 1.3, 0x05030f, 0.8, 0.8); S.h = aegisHead(); S.h.rotation.y = 0; S.h.scale.setScalar(1.6); root.add(S.h); S.h.eye.material.emissiveIntensity = 2;
+          S.big = 25; root.add(space(320, 0x07041a, 0x150a33)); mood(0xb8a8ff, 1.3, 0x05030f, 0.8, 0.8); S.h = aegisHead(S.sp); S.h.rotation.y = 0; S.h.scale.setScalar(1.6); root.add(S.h); S.h.eye.material.emissiveIntensity = 2;
           S.c = crack(900, 105, 5, 0.022); S.c.position.set(0, 40, -900); S.c.rotation.z = 1.25; root.add(S.c); S.sh = inst(root, new THREE.TetrahedronGeometry(1), std(0x2a2450, 0x5a4bff, 0.35), 260); S.sa = []; for (var i = 0; i < 260; i++) { var a = Math.random() * 6.28, r = 60 + Math.random() * 330; S.sa.push([Math.cos(a) * r * 0.55, 40 + Math.sin(a) * r * 1.3, -900 + rnd(90), 3 + Math.random() * 14, Math.random() * 6]); }
-          S.fl = _fleet.make(buildShipFromBuild(STARTER_BUILD, 0x3f6fb0, null).group, 57, root); S.f = []; for (i = 0; i < 57; i++) { var row = Math.floor(i / 8); S.f.push({ p: new THREE.Vector3((i % 8 - 3.5) * 19 + rnd(4), -14 - row * 5 + rnd(4), 130 + row * 24 + rnd(6)), d: Math.random() * 1.6 }); }
+          S.fl = _fleet.make(buildShipFromBuild(STARTER_BUILD, 0x3f6fb0, null).group, 57, root); S.f = []; for (i = 0; i < 57; i++) { var row = Math.floor(i / 8); S.f.push({ p: new THREE.Vector3((i % 8 - 3.5) * 19 + rnd(4), -14 - row * 5 + rnd(4), 130 + row * 24 + rnd(6)), d: Math.random() * 1.6 }); if (S.sp) S.f[i].p.set((i % 2 ? 1 : -1) * (72 + (i % 6 >> 1) * 20 + rnd(4)), -8 + (i % 5) * 6 + rnd(3), 10 + Math.floor(i / 6) * 22 + rnd(6)); }      // chained behind it, or flying on its wing
           S.ch = []; for (i = 0; i < 8; i++) { var c = chain(root, 34, std(0x454b54)); S.ch.push(c); } S.l = light(PURP, 2, 1400); S.l.position.set(0, 40, -760).add(O);
         },
         frame: function(dt) {
           var c = S.c.m, gulp = seg(20.6, 22), i; c.time.value = clock; c.open.value = 0.75 + 0.08 * Math.sin(clock) + 1.3 * seg(20.4, 21.2) * (1 - seg(24, 26)); S.l.intensity = 1.6 + c.open.value; var adv = -Math.min(t, 19) * 9; S.h.position.set(0, Math.sin(t * 0.6) * 2, adv);
           for (i = 0; i < 260; i++) { var q = S.sa[i]; q[4] += dt * 0.3; setI(S.sh, i, q[0], q[1], q[2], q[3], q[4]); } S.sh.instanceMatrix.needsUpdate = true;
-          if (at('w', 20.3)) { snd('whoosh'); } if (at('th', 21.3)) { snd('thud'); shake = 4; } if (t < 19 && every('c', 0.8)) snd('chain');
+          if (at('w', 20.3)) { snd('whoosh'); } if (at('th', 21.3)) { snd('thud'); shake = 4; } if (t < 19 && !S.sp && every('c', 0.8)) snd('chain');
           S.f.forEach(function(f, i) { var k = ease(Math.max(0, Math.min(1, (t - 21 - f.d) / 1.1))); ta.copy(f.p); ta.z += adv; ta.y += Math.sin(t * 1.2 + i) * 1.5; ta.lerp(tb.set(0, 40, -900), k); if (k >= 1) S.fl.hide(i); else S.fl.set(i, tv.copy(ta), tw.set(k ? rnd(1) : 0, 0, -1), 1.7 * (1 - k * 0.7)); }); S.fl.flush();
-          S.ch.forEach(function(c, i) { c.visible = t < 21.4; c.lay(ta.set((i - 3.5) * 4, 0, 34 + adv), tb.copy(S.f[i].p).setZ(S.f[i].p.z + adv - 4), 5, 1.5); });
-          if (t < 6.4) look(70, 22, 40 + adv, -14, -10, 100 + adv, 50); else if (t < 14.4) look(26 - t, 22, 90 + adv, 0, 26, -700, 50); else if (t < 19.4) look(-16, 7, -66 + adv, 4, 3, -30 + adv, 40); else if (t < 24) look(-150, 60, 210 + adv, 0, 10, -260, 58); else look(20, 14, 70 + adv, 0, 26, -700, 46);
+          S.ch.forEach(function(c, i) { c.visible = t < 21.4 && !S.sp; c.lay(ta.set((i - 3.5) * 4, 0, 34 + adv), tb.copy(S.f[i].p).setZ(S.f[i].p.z + adv - 4), 5, 1.5); });
+          if (S.sp && t < 6.4) look(150 - t * 3, 46, -70 + adv, 20, 0, 70 + adv, 52); else if (S.sp && t < 14.4) look(58 - t, 44, 150 + adv, 0, 26, -700, 50); else if (S.sp && t >= 24) look(30, 62, 120 + adv, 0, 26, -700, 46); else if (t < 6.4) look(70, 22, 40 + adv, -14, -10, 100 + adv, 50); else if (t < 14.4) look(26 - t, 22, 90 + adv, 0, 26, -700, 50); else if (t < 19.4) look(-16, 7, -66 + adv, 4, 3, -30 + adv, 40); else if (t < 24) look(-150, 60, 210 + adv, 0, 10, -260, 58); else look(20, 14, 70 + adv, 0, 26, -700, 46);
           var n = Math.min(57, S.f.filter(function(f) { return t - 21 - f.d > 1; }).length); dom.num.style.opacity = t > 22 ? '1' : '0'; dom.num.innerHTML = '<small>PILOTS MISSING</small>' + n;
         } },
-      mirror: { end: 29, name: 'THE MIRROR', card: ['HOME?', ''], subs: [[1, 3.6, FL, 'Home. I\'m home. It was just a dream.'], [6, 7.6, FL, '...Why do I have a tail?'], [9.2, 11.8, FL, 'Blue. Horns. Three eyes. Great. I\'m an alien.'], [13, 16.2, AE, 'Arden. Hold still. You are falling through worlds and you are hard to find.'], [16.6, 21, AE, 'Every world pulls the rift wider. Cut them loose. All of them. Or lose them all, and yours too.'], [21.4, 23.6, FL, 'There are people in there.'], [24.2, 25.2, AE, 'Yes.'], [26.2, 28.4, AE, 'Start with Universe One.']],
+      mirror: { sp: { subs: [[1, 3.6, FL, 'Home. I\'m home. It was just a dream.'], [6, 7.6, FL, '...Why do I have a tail?'], [9.2, 11.8, FL, 'Blue. Horns. Three eyes. Great. I\'m an alien.'], [13, 16.2, AE, 'Flynn. Hold still. You are falling through worlds and you are hard to find.'], [16.6, 21, AE, 'Every world pulls the rift wider. Cut them loose. All of them. Or lose them all, and yours too.'], [21.4, 23.6, FL, 'There are people in there.'], [24.2, 25.6, AE, 'I know. I am sorry.'], [26.2, 28.6, AE, 'Start with Universe One. I owe you. I will not let go.']] }, end: 29, name: 'THE MIRROR', card: ['HOME?', ''], subs: [[1, 3.6, FL, 'Home. I\'m home. It was just a dream.'], [6, 7.6, FL, '...Why do I have a tail?'], [9.2, 11.8, FL, 'Blue. Horns. Three eyes. Great. I\'m an alien.'], [13, 16.2, AE, 'Arden. Hold still. You are falling through worlds and you are hard to find.'], [16.6, 21, AE, 'Every world pulls the rift wider. Cut them loose. All of them. Or lose them all, and yours too.'], [21.4, 23.6, FL, 'There are people in there.'], [24.2, 25.2, AE, 'Yes.'], [26.2, 28.4, AE, 'Start with Universe One.']],
         build: function() {
           S.r = flynnsRoom({ night: true, mirror: true }); mood(0x6a8ac0, 0.25, 0x02040a); var A = { alien: true, skin: 0x2f7fd0, top: 0x35506e }; S.p = person(A); root.add(S.p); S.q = person(A); root.add(S.q);
           // the mirror is a hole in the wall with the same person standing behind it
@@ -14185,8 +14314,10 @@
     function endWin() { E('rift-win').className = ''; dom.overlay.classList.remove('play'); dom.skip.style.display = ''; S.win = -2; S.b = 0; S.a = Math.max(S.a, 12.6); inp.press = 0; }
 
     // ── The order of things ──
-    var STEPS = [];
+    var STEPS = [], CNOW = null;
     function cut(id) { STEPS.push({ kind: 'cut', id: id, name: CUTS[id].name }); }
+    function cutOf(id) { var c = CUTS[id]; return c.sp && _aegisFate() === 'spared' ? Object.assign({}, c, c.sp, { kind: true }) : c; }
+    function nameOf(s) { return s.id ? cutOf(s.id).name : s.name; }
     function fight(n, from) { STEPS.push({ kind: 'jump', from: from, to: n, name: 'UNIVERSE ' + n.toLocaleString('en-US'), quiet: true }); STEPS.push({ kind: 'fight', n: n, w: W[n], name: 'UNIVERSE ' + n.toLocaleString('en-US') + ' · ' + W[n].name }); }
     ['crack', 'search', 'number', 'wake', 'wound'].forEach(cut); fight(15273, 728403); cut('mirror'); [1, 1944, 52007, 211380, 404404, 600000, 728401, 728402].reduce(function(a, b) { fight(b, a); return b; }, 15273); cut('door'); cut('air');
     STEPS.push({ kind: 'run', name: 'THE GAP' }); cut('wrong'); STEPS.push({ kind: 'mira', name: 'MIRA SOL' }, { kind: 'shot', name: 'END IT' }); cut('after');
@@ -14202,7 +14333,7 @@
       E('pro-obj').style.display = 'none'; _acx.reset(); _releaseTriggers(); dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = dom.sub.style.opacity = '0'; E('rift-win').className = ''; dom.hud.className = ''; dom.overlay.classList.remove('play');
       if (s.kind === 'fight') { dom.fade.style.opacity = '0'; startFight(s); return; } if (s.kind === 'mira') { dom.fade.style.opacity = '0'; startMira(); return; }
       gameState = 'cutscene'; hudOn(false); hideTouchControls(); try { document.exitPointerLock(); } catch (e) {} keep(); cam = cam || new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.05, 4500); dom.overlay.style.display = 'block'; document.body.classList.add('cine'); fade('#000', 1); dom.skip.style.display = '';
-      if (s.kind === 'cut') { root = new THREE.Group(); root.position.copy(O); scene.add(root); var C = CUTS[s.id]; C.build(); if (C.card) { dom.card.innerHTML = '<b>' + C.card[0] + '</b>' + C.card[1]; dom.card.style.opacity = '1'; } }
+      if (s.kind === 'cut') { root = new THREE.Group(); root.position.copy(O); scene.add(root); var C = CNOW = cutOf(s.id); S.sp = !!C.kind; C.build(); if (C.card) { dom.card.innerHTML = '<b>' + C.card[0] + '</b>' + C.card[1]; dom.card.style.opacity = '1'; } }
       else if (s.kind === 'jump') startJump(s); else if (s.kind === 'run') startRun(); else startShot();
     }
     function next() { if (!on) return; if (step >= STEPS.length - 1) { finish(); return; } begin(step + 1); }
@@ -14211,7 +14342,7 @@
       if (s.kind === 'run') { tickRun(dt); } else if (s.kind === 'shot') { fade('#000', 1 - t / 0.7); tickShot(dt); if (S.p) { var q = null, L0 = S.win === -2 ? SHOT2 : S.a >= 0 ? FALL_SUBS : SHOT_SUBS, tt = S.win === -2 ? S.b : S.a >= 0 ? S.a : t; L0.forEach(function(x) { if (tt >= x[0] && tt < x[1]) q = x; }); sayLine(q); } }
       else if (s.kind === 'jump') { tickJump(dt, s); fade('#fff', t < 0.3 ? 1 - t / 0.3 : (t - 3.3) / 0.5); if (t > 3.85) { next(); return; } }
       else {
-        var C = CUTS[s.id]; C.frame(dt); if (t > 4) dom.card.style.opacity = '0'; var x = null; C.subs.forEach(function(q) { if (t >= q[0] && t < q[1]) x = q; }); sayLine(x); var o = Math.max(1 - t / 0.8, (t - C.end + 0.7) / 0.6); fade(C.white && t > 1 ? '#fff' : '#000', o);
+        var C = CNOW; C.frame(dt); if (t > 4) dom.card.style.opacity = '0'; var x = null; C.subs.forEach(function(q) { if (t >= q[0] && t < q[1]) x = q; }); sayLine(x); var o = Math.max(1 - t / 0.8, (t - C.end + 0.7) / 0.6); fade(C.white && t > 1 ? '#fff' : '#000', o);
         if (s.id === 'after') fade('#000', t > 33.6 && t < 35.4 ? 1 - Math.abs(t - 34.4) / 0.8 : t > 38.6 && t < 40.4 ? 1 - Math.abs(t - 39.5) / 0.8 : t > 46 ? 1 : o); if (skipT >= 0) { skipT += dt; fade('#000', skipT / 0.35); } if (t >= C.end || skipT > 0.4) { next(); return; }
       }
       _tickParticles(dt);
@@ -14223,9 +14354,9 @@
 
     // ── The way in: from the campaign screen ──
     function menu(over, first) {
-      init(); var o = load(), h = '', got = {}; campaignEl.style.display = 'none'; homeEl.style.display = 'none'; E('rift-note').textContent = over ? 'TO BE CONTINUED IN CHAPTER 3' + (first ? '  ·  +10,000 CHIPS' : '') : 'THREE WEEKS AFTER THE AEGIS. SPOILERS IF YOU HAVEN\'T BEATEN IT.';
-      var cur = STEPS[o.step].quiet ? STEPS[o.step + 1].name : STEPS[o.step].name; E('rift-go').textContent = o.step ? 'CONTINUE · ' + cur : o.done ? 'PLAY AGAIN' : 'BEGIN'; E('rift-new').style.display = o.step ? '' : 'none';
-      STEPS.forEach(function(s, i) { if (s.quiet) return; var ok = i <= o.max || o.done; h += '<button class="rift-ch" data-i="' + i + '"' + (ok ? '' : ' disabled') + '>' + (ok ? _esc(s.name) : '???') + '</button>'; }); E('rift-list').innerHTML = h; Array.prototype.forEach.call(E('rift-list').children, function(b) { b.addEventListener('click', function() { start(+b.dataset.i); }); }); E('rift-screen').style.display = 'flex'; E('rift-screen').scrollTop = 0;
+      init(); var o = load(), h = '', got = {}; campaignEl.style.display = 'none'; homeEl.style.display = 'none'; E('rift-note').textContent = over ? 'TO BE CONTINUED IN CHAPTER 3' + (first ? '  ·  +10,000 CHIPS' : '') : _aegisFate() === 'spared' ? 'THREE WEEKS AFTER YOU SPARED THE AEGIS.' : 'THREE WEEKS AFTER THE AEGIS. SPOILERS IF YOU HAVEN\'T BEATEN IT.';
+      var cur = STEPS[o.step].quiet ? STEPS[o.step + 1].name : nameOf(STEPS[o.step]); E('rift-go').textContent = o.step ? 'CONTINUE · ' + cur : o.done ? 'PLAY AGAIN' : 'BEGIN'; E('rift-new').style.display = o.step ? '' : 'none';
+      STEPS.forEach(function(s, i) { if (s.quiet) return; var ok = i <= o.max || o.done; h += '<button class="rift-ch" data-i="' + i + '"' + (ok ? '' : ' disabled') + '>' + (ok ? _esc(nameOf(s)) : '???') + '</button>'; }); E('rift-list').innerHTML = h; Array.prototype.forEach.call(E('rift-list').children, function(b) { b.addEventListener('click', function() { start(+b.dataset.i); }); }); E('rift-screen').style.display = 'flex'; E('rift-screen').scrollTop = 0;
     }
     function start(i) { init(); E('rift-screen').style.display = 'none'; campaignEl.style.display = homeEl.style.display = loreEl.style.display = goEl.style.display = pauseEl.style.display = 'none'; on = true; clock = 0; tries = 0; step = -1; document.body.classList.add('intro'); begin(i); }
     function init() {
@@ -15556,6 +15687,10 @@
     // Campaign reward: the ARMAGEDDON core
     var newUnlocks = [];
     if (!ownedParts.armageddon) { ownedParts.armageddon = 1; newUnlocks.push('ARMAGEDDON core'); }
+    var mercy = _finisher.spared();
+    if (mercy && !ownedParts.destroyer) { ownedParts.destroyer = 1; newUnlocks.push('DESTROYER weapon (in the hangar)'); }
+    document.querySelector('#victory-screen .victory-sub').textContent = mercy ? 'YOU SPARED THE AEGIS' : 'THE AEGIS HAS BEEN DESTROYED';
+    document.getElementById('victory-fate').textContent = mercy ? 'The machine that killed Kai is out there somewhere, and it owes you one.' : 'The machine that killed Kai is gone.';
     if (newUnlocks.length) saveProgress();
     var unlockLine = newUnlocks.length ? '\n✦ PART UNLOCKED: ' + newUnlocks.join(' + ') + '!' : '';
     document.getElementById('victory-chips').textContent = 'CHIPS EARNED: +5,000  (TOTAL: ' + chips.toLocaleString() + ')' + unlockLine;
