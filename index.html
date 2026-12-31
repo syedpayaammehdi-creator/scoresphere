@@ -1553,10 +1553,14 @@
     .fin-box { text-align: center; color: var(--ink); animation: fin-in .5s ease-out; }
     .fin-kicker { font-size: 15px; letter-spacing: 6px; color: var(--accent); }
     .fin-line { font: 500 16px 'Barlow', sans-serif; color: var(--ink-2); margin: 6px 0 18px; }
-    #fin-go { display: inline-flex; align-items: center; gap: 14px; padding: 18px 34px; background: rgba(240,168,58,0.16); border: 2px solid var(--accent);
+    .fin-pick { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; }
+    #fin-go, #fin-spare { display: inline-flex; align-items: center; gap: 14px; padding: 18px 34px; background: rgba(240,168,58,0.16); border: 2px solid var(--accent);
       color: #fff; font: 700 26px 'Barlow Condensed', sans-serif; letter-spacing: 4px; cursor: pointer; animation: fin-pulse 1.2s ease-in-out infinite; }
-    #fin-go kbd { font: 700 16px 'Barlow Condensed', sans-serif; padding: 2px 9px; border: 1px solid var(--accent); color: var(--accent); }
-    body.touch #fin-go { padding: 22px 40px; font-size: 28px; }
+    #fin-spare { background: rgba(127,220,255,0.12); border-color: #7fdcff; animation: none; }
+    #fin-spare:hover, #fin-spare:focus { background: rgba(127,220,255,0.26); }
+    #fin-spare kbd { border-color: #7fdcff !important; color: #7fdcff !important; }
+    #fin-go kbd, #fin-spare kbd { font: 700 16px 'Barlow Condensed', sans-serif; padding: 2px 9px; border: 1px solid var(--accent); color: var(--accent); }
+    body.touch #fin-go, body.touch #fin-spare { padding: 20px 30px; font-size: 24px; }
     @keyframes fin-pulse { 50% { background: rgba(240,168,58,0.32); box-shadow: 0 0 28px rgba(240,168,58,0.35); } }
     @keyframes fin-in { from { opacity: 0; transform: translateY(14px); } }
     #fin-overlay { position: fixed; inset: 0; z-index: 81; display: none; pointer-events: none; }
@@ -2339,7 +2343,7 @@
     <div class="victory-title">VICTORY</div>
     <div class="victory-sub">THE AEGIS HAS BEEN DESTROYED</div>
     <div class="victory-desc">
-      Seven days. Two hundred missions. The machine that killed Kai is gone,<br>
+      Seven days. Two hundred missions. <span id="victory-fate">The machine that killed Kai is gone.</span><br>
       Silence will never fire, and the Empire has pilots again.<br>
       Kai's Wing flies home with you.
     </div>
@@ -2439,8 +2443,11 @@
     <div class="fin-box">
       <div class="fin-kicker">THE AEGIS IS DOWN</div>
       <div class="fin-line" style="color:#ff6b5a">"Arden, wait. Please. I yield. I YIELD!"</div>
-      <div class="fin-line">It's crippled. Get inside and finish it.</div>
-      <button id="fin-go"><span>RIP OUT THE CORE</span><kbd class="hint-desk">F</kbd></button>
+      <div class="fin-line">It's crippled. This is your call, Flynn.</div>
+      <div class="fin-pick">
+        <button id="fin-go"><span>RIP OUT THE CORE</span><kbd class="hint-desk">F</kbd></button>
+        <button id="fin-spare"><span>SPARE THE AEGIS</span><kbd class="hint-desk">G</kbd></button>
+      </div>
     </div>
   </div>
   <div id="fin-overlay">
