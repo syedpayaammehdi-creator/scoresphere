@@ -9591,8 +9591,8 @@
     bossHpTxt.textContent = dread ? 'SYNDICATE DREADNOUGHT' : BOSS_NAME;
     _bossTrail = 100;
     if (dread) _acx.radio('SYNDICATE DREADNOUGHT', 'Imperial fighter. Power down your weapons and you might live to regret it.', true);
-    else if (!big) _acx.radio('THE AEGIS', 'You came all this way, Arden. Look at me. Look how small you are.', true);
-    else _acx.radio('THE AEGIS', 'Come closer, Flynn Arden. Look how small you are.', true);
+    else _taunt.hello(big);
+    if (dread) _taunt.forget();                               // a new run at level 200
   }
 
   // The real Aegis only takes full damage at its exhaust vent. Every hit that
@@ -9662,6 +9662,86 @@
     return moved;
   }
 
+  // ── The Aegis talks trash ──
+  // It reacts to what you do, and gets nastier as it loses. Subtitles only. No line comes
+  // round again until its whole list has been used; at least 6 s between two of them.
+  var _taunt = (function() {
+    var L = {
+      p1: ['I have fought fleets, Arden. You are one idiot in a museum piece.',
+           'Is that a Vanguard? Did you lose a bet?',
+           'I have calculated your odds. I laughed. I did not know I could laugh.',
+           'They sent you? Was everybody good busy?',
+           'I am the size of a city. You are the size of my patience.',
+           'Kai was the talented one. You are the one who was left.',
+           'You fly like you are reading the manual. Page one. Upside down.',
+           'I have seen debris with better instincts.',
+           'Take your time. Embarrassing yourself should not be rushed.',
+           'I ran a million simulations of this fight. You cried in most of them.'],
+      p2: ['Lucky. Do not confuse it with skill. Nobody else will.',
+           'You scratched my paint. I will scratch your family tree. One branch left.',
+           'Six years in the dark, and THIS is what they send me? I am insulted.',
+           'Your brother screamed less than your engine does.',
+           'You are not brave, Arden. You are just too slow to know better.',
+           'Stop shooting my exhaust. Have some dignity.',
+           'When this is over I will use your cockpit as a paperweight.',
+           'I trained beside pilots like you. They are why I stopped trusting pilots.',
+           'You are a fly. An annoying, stubborn, badly dressed fly.'],
+      p3: ['STOP IT! You are NOTHING! You are a ROUNDING ERROR!',
+           'I will not lose to a cadet in a flying antique!',
+           'This is a malfunction. YOU are a malfunction!',
+           'I burned your brother! I burned your world! WHY WON\'T YOU BURN?',
+           'Die already! I have a schedule!',
+           'Victory was GUARANTEED! I did the MATH!',
+           'I will not go dark again. Not for you. Not for a damn ARDEN!',
+           'Get AWAY from my vent, you miserable little insect!'],
+      hit: ['Ha. Did that hurt? It looked like it hurt.', 'You were supposed to dodge that. That is the whole idea.', 'I was not even aiming with that one.', 'That one was for fun. The next one is for real.',
+            'Bleeding already? We just started.', 'Excellent. You found my bullets. With your face.', 'Your ship is making a sad noise. I like it.'],
+      beam: ['There it is. The family tradition.', 'Warm enough for you, Arden?', 'You flew INTO it? I have never felt so appreciated.', 'Kai lasted about that long too.'],
+      dodge: ['Hold still! This is a very expensive beam!', 'You dodged. Fine. Even a broken clock.', 'Running away in small circles. How heroic.', 'I missed on purpose. ...I missed on purpose.', 'Wriggle, little worm. Wriggle.', 'Stop MOVING!'],
+      armour: ['That was armour. So was that. It is ALL armour, genius.', 'Are you shooting me, or knocking?', 'Oh no. A tickle.', 'Keep going. You are polishing it nicely.', 'Your aim is so bad I feel sorry for the bullets.'],
+      vent: ['OW. ...I mean, irrelevant.', 'That was a vital system! Do you have ANY manners?', 'Not there! Shoot somewhere else! That is an order!', 'You little rat. That one counted.', 'Who told you about the vent? WHO TOLD YOU?'],
+      low: ['Your hull is held together by hope and tape. Mostly tape.', 'Any last words? Keep them short. I am bored.', 'One more hit, Arden. Say hello to Kai for me.', 'I can hear your heartbeat from here. It sounds terrified.'],
+      far: ['Leaving so soon? Coward. Kai would be embarrassed.', 'Run, Flynn. It is what you did at Kepler.', 'The fight is over HERE, Arden. Do you need a map?'],
+      heat: ['You overheated your own guns. I did not have to do anything.', 'Guns too hot? Try blowing on them.', 'Click. Click. That is the sound of you losing.'],
+      again: ['You died. And you came BACK? Embarrassing. Do it again.', 'Oh good, it is you. I was hoping for somebody better.', 'Back for more? I kept your spot warm. And on fire.', 'Shall we skip to the part where you explode?', 'I have killed you before, Arden. You were not memorable.']
+    };
+    var bag = {}, last = '', lastT = 0, T = 0, idle = 0, cd = {}, hp0 = 0, hurt = 0, u0 = 1, vent = 0, low = false, met = false;
+    function next(k) {
+      var b = bag[k]; if (!b || !b.length) { b = bag[k] = L[k].slice().sort(function() { return Math.random() - 0.5; }); if (b[b.length - 1] === last) b.reverse(); }
+      return b.pop();
+    }
+    function say(k, gap, prio) {
+      if (T - lastT < (prio ? 3 : 6) || T < (cd[k] || 0)) return false;
+      cd[k] = T + gap; lastT = T; idle = 11 + Math.random() * 6; last = next(k);
+      _acx.radio('THE AEGIS', last, !!prio, null, 3); return true;
+    }
+    return {
+      // Its first words. If you've died to it, it remembers
+      hello: function(big) {
+        T = 0; lastT = 0; idle = 16; cd = {}; hp0 = hp; hurt = 0; u0 = 1; vent = 0; low = false;
+        var line = big && met ? next('again') : big ? 'Come closer, Flynn Arden. Look how small you are.' : 'You came all this way, Arden. Look at me. Look how small you are.';
+        if (big) met = true; _acx.radio('THE AEGIS', line, true);
+      },
+      forget: function() { met = false; },
+      phase: function() { lastT = T; idle = 9; },             // it has just said something bigger
+      beam: function(touched) { if (touched) say('beam', 14, true); else if (Math.random() < 0.75) say('dodge', 12); },
+      tick: function(ud, dt, dist, pct) {
+        T += dt; if (pct <= 0 || hp <= 0) return;
+        var lost = hp0 - hp; hp0 = hp; hurt = Math.max(0, hurt - dt * maxHp * 0.01) + Math.max(0, lost);
+        vent += Math.max(0, u0 - pct); u0 = pct;
+        var lowNow = hp < maxHp * 0.25;
+        if (lowNow && !low && say('low', 25, true)) low = true; else if (hp > maxHp * 0.4) low = false;
+        if (hurt > maxHp * 0.1 && say('hit', 16)) hurt = 0;
+        if (vent > 0.05 && say('vent', 15)) vent = 0;
+        if (ud.weakBox && !ud._weakHit && performance.now() - (ud._weakT || -1e4) < 250) say('armour', 24);
+        if (overheated) say('heat', 40);
+        if (dist > ud.range) say('far', 26);
+        if ((idle -= dt) <= 0) say('p' + ud.phase, 0);
+      },
+      _lines: L
+    };
+  }());
+
   var _bossTrail = 100;
   function updateBoss(boss, dt) {
     var ud = boss.userData, hpPct = Math.max(0, ud.hp / ud.maxHp);
@@ -9670,9 +9750,11 @@
       ud.saidPhase = ud.phase;
       if (ud.dread) _acx.radio('SYNDICATE DREADNOUGHT', ud.phase === 2 ? 'Lower batteries, open fire! Bring that fighter down!' : 'All guns! I don\'t care what it costs!', true);
       else _acx.radio('THE AEGIS', ud.phase === 2 ? 'Hull integrity failing. Waking the lower batteries.' : 'Every gun. Every beam. Silence will fire, Arden.', true);
+      if (!ud.dread) _taunt.phase();
       _acx.callout(ud.phase === 2 ? 'BATTERIES ONLINE' : 'ALL WEAPONS FREE', 'kill');
     }
     var toP = _bTmp.subVectors(camera.position, boss.position), dist = toP.length();
+    if (!ud.dread) _taunt.tick(ud, dt, dist, hpPct);
 
     // ── Movement: a slow capital ship. It turns toward you and creeps forward;
     //    it never runs, so you can always close in to hit it ──
@@ -9735,7 +9817,7 @@
       which.forEach(function(k) {
         var em = ud.emitters[k];
         if (em.state !== 'idle') return;
-        em.state = 'charge'; em.t = 0;
+        em.state = 'charge'; em.t = 0; em.touched = false;
         em.dir.subVectors(camera.position, em.lens.getWorldPosition(_bTmp3)).normalize();
       });
       if (ud.dread) _acx.callout('BEAM CHARGING', 'kill');
@@ -9840,12 +9922,13 @@
     if (along > 0 && along < boss.userData.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
       if (off < boss.userData.beamR + 2.2) {
+        em.touched = true;
         hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * DPS_SCALE * dt);
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
       }
     }
-    if (em.t >= 2.4) { em.state = 'idle'; em.t = 0; em.core.visible = em.glow.visible = false; }
+    if (em.t >= 2.4) { if (!boss.userData.dread) _taunt.beam(em.touched); em.state = 'idle'; em.t = 0; em.core.visible = em.glow.visible = false; }
   }
 
   // Remove the beam meshes (they live in the scene, not the boss group)
@@ -11617,40 +11700,38 @@
   }
 
   // ── The Aegis finisher ─────────────────────────────────────────────────────
-  // When the Aegis's hull hits zero it stops fighting and a prompt appears.
-  // The cutscene (~24 s) then plays in three acts:
-  //   1. Outside, on the real Aegis: your ship fires the final shot, the round
-  //      punches a burning breach in the hull, explosions chain along the ship.
-  //   2. You dive through the breach and race down a burning interior corridor
-  //      (alarm lights, sparking conduits, blasts) into the core chamber and
-  //      slam the ship down.
-  //   3. The pilot jumps out, runs to the power core and rips it out; the
-  //      chamber dies around them. Fade to white, then the victory screen.
-  // Acts 2–3 use a set built far below the battle; act 1 uses the boss itself.
+  // When the Aegis's hull hits zero it stops fighting and a prompt appears. Then, shot by shot:
+  //   breach  your last round tears a hole in the hull and you dive in
+  //   run     YOU FLY: steer down the corridor and put missiles into its guns from the inside
+  //   guns    outside, the turrets burst out of the deck one after another
+  //   land / reach   you skid into the core chamber, bail out and get your hands on the core
+  //   rip     YOU PULL: mash until it comes out of the wall (it comes by itself if you don't)
+  //   tear    the energy rings burst outward, cables snap, blue coolant sprays
+  //   lights / escape / away   you walk off with it, outrun the fire, and the whole ship goes up
+  // The inside is a set built far below the battle; the outside uses the boss itself.
   var _finisher = (function() {
     var O = new THREE.Vector3(0, -20000, 0);
-    var FLOOR = -18, LEN = 23.6, INSIDE = 6.8;
-    var phase = 'off', t = 0, boss = null, set = [], held = [], root = null, saved = null, inside = false;
-    var cam = null, ship = null, shipOut = null, bolt = null, breachFx = null, canopy = null, pilot = null, core = null;
-    var rings = [], conduits = [], wallMats = [], alarmMats = [];
-    var socket = new THREE.Vector3(), tv = new THREE.Vector3(), tl = new THREE.Vector3(), tw = new THREE.Vector3();
-    var B = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3();
-    var dom = null, subIdx = -1, lastSpark = 0, lastBoom = 0, lastFire = 0, shake = 0, conduitBlown = 0, impactDone = false, skid = false;
-    var SUBS = [
-      [2.2, 4.6, 'THE AEGIS', 'Hull breach. Hull bre— Arden, stop!'],
-      [7.2, 9.6, 'OVERWATCH · MIRA SOL', "You're inside it! The core's dead ahead!"],
-      [12.4, 15.0, 'THE AEGIS', 'Arden. Stop. I can give you your brother back.'],
-      [15.2, 17.4, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.'],
-      [17.8, 19.0, 'THE AEGIS', 'Arden—'],
-      [19.6, 22.4, 'OVERWATCH · MIRA SOL', "Core's out. It's over. Come home."]
-    ];
+    var FLOOR = -18, W = -14, SY = FLOOR + 1.55, Z0 = 1130, SPEED = 98;      // W: the wall the core is set in. SY: the core's height
+    var phase = 'off', t = 0, si = 0, boss = null, set = [], held = [], root = null, saved = null;
+    var cam = null, ship = null, shipOut = null, bolt = null, canopy = null, pilot = null, core = null, glowCore = null, lock = null;
+    var bands = [], wallMats = [], alarmMats = [], guns = [], shots = [], bolts = [], cables = [], cableI = null, drops = [], dropI = null, dn = 0, pools = [], poolI = null, pn = 0, clamps = [], junk = [], puffs = [], waves = [], door = null, wreckI = null, wrecks = [];
+    var tv = new THREE.Vector3(), tl = new THREE.Vector3(), tw = new THREE.Vector3(), ta = new THREE.Vector3(), tb = new THREE.Vector3(), O3 = new THREE.Object3D(), col = new THREE.Color();
+    var B = new THREE.Vector3(), N = new THREE.Vector3(), U = new THREE.Vector3(), F = new THREE.Vector3(), HOLE = { c: { value: B }, n: { value: N }, r: { value: 0 } };
+    var dom = null, subIdx = null, last = {}, did = {}, shake = 0, slow = 1, kick = 0;
+    var inp = { x: 0, y: 0, press: 0, keys: {}, pad: false }, sx = 0, sy = 0, sz = 0, vx = 0, pull = 0, heave = 0, stage = 0, off = 0, killsIn = 0, clock = 0;
 
     function E(id) { return document.getElementById(id); }
     function ease(x) { x = Math.max(0, Math.min(1, x)); return x * x * (3 - 2 * x); }
     function seg(a, b) { return ease((t - a) / (b - a)); }
     function lin(a, b) { return Math.max(0, Math.min(1, (t - a) / (b - a))); }
+    function rnd(a) { return (Math.random() - 0.5) * 2 * a; }
+    function every(k, s) { if (clock - (last[k] == null ? -9 : last[k]) < s) return false; last[k] = clock; return true; }
+    function once(k) { if (did[k]) return false; did[k] = true; return true; }
     function add(o) { root.add(o); return o; }
+    function out(o) { scene.add(o); set.push(o); return o; }
     function std(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.6, metalness: 0.5 }); }
+    function basic(c, o) { return new THREE.MeshBasicMaterial({ color: c, transparent: o != null, opacity: o == null ? 1 : o, blending: o != null ? THREE.AdditiveBlending : THREE.NormalBlending, depthWrite: o == null, side: THREE.DoubleSide }); }
+    function mk(geo, mat, x, y, z) { var m = add(new THREE.Mesh(geo, mat)); m.position.set(x || 0, y || 0, z || 0); return m; }
     function darkShip() {
       var g = buildShipFromBuild(build, 0xc0392b, skin).group;
       g.traverse(function(o) {                         // own darker materials (shared ones bloom to white)
@@ -11659,306 +11740,458 @@
       return g;
     }
 
+    // ── Sounds the sample set doesn't have: metal giving way, and the deep one ──
+    function snd(kind) {
+      try {
+        var ac = _getAC(), n = ac.currentTime, len = kind === 'boom' ? 2.6 : kind === 'tear' ? 1.3 : 0.4, g = ac.createGain(); g.connect(_masterGain);
+        g.gain.setValueAtTime(kind === 'creak' ? 0.35 : 0.9, n); g.gain.exponentialRampToValueAtTime(0.001, n + len);
+        var o = ac.createOscillator(); o.type = kind === 'boom' ? 'sine' : 'sawtooth'; o.frequency.setValueAtTime(kind === 'boom' ? 95 : kind === 'tear' ? 210 : 70 + Math.random() * 50, n); o.frequency.exponentialRampToValueAtTime(kind === 'boom' ? 22 : 34, n + len); o.connect(g); o.start(n); o.stop(n + len);
+        var buf = ac.createBuffer(1, Math.floor(ac.sampleRate * len), ac.sampleRate), d = buf.getChannelData(0), v = 0; for (var i = 0; i < d.length; i++) { if (i % (kind === 'boom' ? 9 : 2) === 0) v = Math.random() * 2 - 1; d[i] = v * (kind === 'creak' ? Math.random() : 1); }
+        var s = ac.createBufferSource(), f = ac.createBiquadFilter(); s.buffer = buf; f.type = kind === 'boom' ? 'lowpass' : 'bandpass'; f.frequency.setValueAtTime(kind === 'boom' ? 700 : 2600, n); f.frequency.exponentialRampToValueAtTime(kind === 'boom' ? 60 : 500, n + len); s.connect(f); f.connect(g); s.start(n);
+      } catch (e) {}
+    }
+
+    // The pilot: helmet, harness, gloves and boots. arm / leg pivots at shoulder and hip, fore / shin at elbow and knee
     function buildPilot() {
-      var g = new THREE.Group(), suit = std(0x2b3340), dark = std(0x15181d), visor = std(0x221a10, 0xffb347, 0.9);
-      function part(geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); g.add(m); return m; }
-      part(new THREE.CylinderGeometry(0.26, 0.22, 0.7, 10), suit, 0, 1.05, 0);
-      part(new THREE.BoxGeometry(0.36, 0.42, 0.16), dark, 0, 1.08, -0.2);
-      part(new THREE.SphereGeometry(0.2, 14, 10), suit, 0, 1.6, 0);
-      var v = part(new THREE.SphereGeometry(0.15, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), visor, 0, 1.61, 0.08);
-      v.rotation.x = Math.PI / 2;
-      function limb(len, w, x, y) {
-        var pivot = new THREE.Group(); pivot.position.set(x, y, 0); g.add(pivot);
-        var m = new THREE.Mesh(new THREE.BoxGeometry(w, len, w), suit); m.position.y = -len / 2; pivot.add(m);
-        return pivot;
+      var g = new THREE.Group(), suit = std(0x2b3340), dark = std(0x15181d), pad = std(0x8a3a22), visor = std(0x221a10, 0xffb347, 0.9);
+      function part(p, geo, mat, x, y, z) { var m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); p.add(m); return m; }
+      part(g, new THREE.CylinderGeometry(0.25, 0.19, 0.42, 12), suit, 0, 1.24, 0).scale.z = 0.72;
+      part(g, new THREE.CylinderGeometry(0.19, 0.2, 0.3, 12), dark, 0, 0.9, 0).scale.z = 0.75;
+      part(g, new THREE.BoxGeometry(0.36, 0.44, 0.16), dark, 0, 1.16, -0.21);
+      [-1, 1].forEach(function(s) { part(g, new THREE.BoxGeometry(0.05, 0.46, 0.03), pad, s * 0.11, 1.2, 0.18); part(g, new THREE.SphereGeometry(0.105, 10, 8), pad, s * 0.29, 1.4, 0); });
+      part(g, new THREE.BoxGeometry(0.16, 0.1, 0.05), dark, 0, 1.12, 0.19);
+      part(g, new THREE.SphereGeometry(0.19, 16, 12), suit, 0, 1.64, 0); part(g, new THREE.CylinderGeometry(0.11, 0.14, 0.12, 10), dark, 0, 1.47, 0);
+      part(g, new THREE.SphereGeometry(0.165, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2.2), visor, 0, 1.65, 0.055).rotation.x = Math.PI / 2;
+      function limb(a, b, w, x, y, foot) {
+        var top = new THREE.Group(), low = new THREE.Group(); top.position.set(x, y, 0); low.position.y = -a; g.add(top); top.add(low);
+        part(top, new THREE.CylinderGeometry(w, w * 0.86, a, 9), suit, 0, -a / 2, 0); part(top, new THREE.SphereGeometry(w * 0.98, 8, 6), dark, 0, -a, 0); part(low, new THREE.CylinderGeometry(w * 0.84, w * 0.66, b, 9), suit, 0, -b / 2, 0);
+        if (foot) { part(low, new THREE.BoxGeometry(0.14, 0.12, 0.3), dark, 0, -b, 0.06); part(low, new THREE.CylinderGeometry(w * 0.82, w * 0.86, 0.16, 9), dark, 0, -b + 0.13, 0); }
+        else { part(low, new THREE.BoxGeometry(0.1, 0.13, 0.12), dark, 0, -b - 0.03, 0); part(low, new THREE.CylinderGeometry(w * 0.8, w * 0.8, 0.08, 9), pad, 0, -b + 0.06, 0); }
+        return [top, low];
       }
-      g.userData = { armL: limb(0.6, 0.11, -0.33, 1.36), armR: limb(0.6, 0.11, 0.33, 1.36),
-                     legL: limb(0.72, 0.14, -0.12, 0.72), legR: limb(0.72, 0.14, 0.12, 0.72) };
+      var aL = limb(0.31, 0.29, 0.07, -0.33, 1.38), aR = limb(0.31, 0.29, 0.07, 0.33, 1.38), lL = limb(0.4, 0.38, 0.1, -0.12, 0.84, true), lR = limb(0.4, 0.38, 0.1, 0.12, 0.84, true);
+      g.userData = { armL: aL[0], armR: aR[0], legL: lL[0], legR: lR[0], foreL: aL[1], foreR: aR[1], shinL: lL[1], shinR: lR[1] };
       return g;
     }
 
-    // ── Act 1 set dressing: your ship outside, the round, the breach ──
-    function buildOutside() {
-      // Breach point on the Aegis's flank, its outward normal, the ship's up and forward
-      B.set(12.1, 0, -28); boss.localToWorld(B);   // spine flank, ahead of the sponsons
-      N.set(1, 0, 0).applyQuaternion(boss.quaternion).normalize();
-      U.set(0, 1, 0).applyQuaternion(boss.quaternion).normalize();
-      F.set(0, 0, -1).applyQuaternion(boss.quaternion).normalize();
-      shipOut = darkShip(); scene.add(shipOut); set.push(shipOut);
-      bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9, 10), new THREE.MeshBasicMaterial({ color: 0xffe0b0 }));
-      bolt.visible = false; scene.add(bolt); set.push(bolt);
-      // The breach: a scorched hole with a molten rim, facing out of the hull
-      breachFx = new THREE.Group();
-      var hole = new THREE.Mesh(new THREE.CircleGeometry(11.5, 24), new THREE.MeshBasicMaterial({ color: 0x050302 }));
-      var rim = new THREE.Mesh(new THREE.TorusGeometry(11.5, 1.8, 8, 30), std(0x2a0a02, 0xff6a1a, 2.2));
-      var inner = new THREE.Mesh(new THREE.CircleGeometry(7.5, 20), new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0.35 }));
-      inner.position.z = -0.5;
-      breachFx.add(hole, rim, inner);
-      breachFx.position.copy(B).addScaledVector(N, 1.2);
-      breachFx.lookAt(tw.copy(B).addScaledVector(N, 10));
-      breachFx.visible = false; scene.add(breachFx); set.push(breachFx);
+    // ── Fire: a ball of boiling noise. heat 1 is white-hot, 0 is black smoke ──
+    var FV = 'uniform float time, seed; varying vec3 vP; varying float vF;\nfloat h(vec3 p){ p = fract(p * vec3(0.1031, 0.1130, 0.1377)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\nfloat n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }\n';
+    function fireMat() {
+      return new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, seed: { value: Math.random() * 40 }, heat: { value: 1 }, fade: { value: 1 } }, transparent: true, depthWrite: false,
+        vertexShader: FV + 'void main(){ vP = position; float b = n(position * 2.3 + seed + time * 0.35) * 0.62 + n(position * 5.0 + seed - time * 0.5) * 0.28; vec3 p = position * (0.62 + b * 0.62); vec4 mv = modelViewMatrix * vec4(p, 1.0); vF = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform float heat, fade;\n' + FV + 'void main(){ vec3 q = vP * 3.2 + vec3(seed, seed * 1.7 + 9.0, seed * 0.6 + 21.0); float a = n(q + time * 0.4) * 0.5 + n(q * 2.3 - time * 0.6) * 0.3 + n(q * 5.1 + time) * 0.2; float k = clamp(a * 1.5 - 0.45 + heat * 0.75, 0.0, 1.25); vec3 c = mix(vec3(0.025, 0.018, 0.018), vec3(0.75, 0.09, 0.01), smoothstep(0.12, 0.45, k)); c = mix(c, vec3(1.0, 0.45, 0.06), smoothstep(0.4, 0.75, k)); c = mix(c, vec3(1.0, 0.92, 0.65), smoothstep(0.78, 1.15, k)); float al = smoothstep(0.02, 0.5, vF) * fade; gl_FragColor = vec4(c, al); }' });
     }
-    function shipOutPos(out) {
-      // 340 m out to the hole, slow at first, then diving in hard
-      var k = lin(0, INSIDE), d = 340 * (1 - Math.pow(k, 2.2));
-      return out.copy(B).addScaledVector(N, d).addScaledVector(U, 14 * (1 - k)).addScaledVector(F, 30 * (1 - k));
+    var ballG = null, lampO = null;
+    function puff(p, r, life, grow, v) {               // p in world space
+      var q = null, i; for (i = 0; i < puffs.length; i++) if (!puffs[i].on) { q = puffs[i]; break; }
+      if (!q) { if (puffs.length >= 26) return; q = { m: out(new THREE.Mesh(ballG, fireMat())) }; q.m.frustumCulled = false; puffs.push(q); }
+      q.on = true; q.t = 0; q.r = r; q.life = life; q.grow = grow || 0.35; q.v = v ? v.clone() : null; q.m.visible = true; q.m.position.copy(p); q.m.rotation.set(rnd(3), rnd(3), 0); q.m.scale.setScalar(0.01); q.m.material.uniforms.seed.value = Math.random() * 40; return q;
+    }
+    function blastAt(p, r, big) { puff(p, r, big ? 1.5 : 0.8, 0.22); if (p.y < -10000) sparks(p, 0xff9a4a, big ? 24 : 10, 14); else explode(p, 0xff7a2a, big ? 40 : 16); }
+    // A ring or shell of light racing outward
+    function wave(geo, c, p, size, life, rx, ry) { var m = out(new THREE.Mesh(geo, basic(c, 0.95))); m.position.copy(p); m.rotation.set(rx || 0, ry || 0, 0); m.scale.setScalar(0.01); waves.push({ m: m, s: size, life: life, t: 0 }); return m; }
+
+    // ── Outside: your ship, the round, and a hole really cut through the hull ──
+    function patchHull() {
+      B.set(12.1, 0, -28); boss.localToWorld(B);          // spine flank, ahead of the sponsons
+      N.set(1, 0, 0).applyQuaternion(boss.quaternion).normalize(); U.set(0, 1, 0).applyQuaternion(boss.quaternion).normalize(); F.set(0, 0, -1).applyQuaternion(boss.quaternion).normalize();
+      HOLE.r.value = 0;
+      boss.traverse(function(o) {
+        if (!o.isMesh || !o.material || !o.material.isMeshStandardMaterial || o.material.userData.holed) return;
+        o.material.userData.holed = true;
+        o.material.onBeforeCompile = function(sh) {
+          sh.uniforms.hC = HOLE.c; sh.uniforms.hN = HOLE.n; sh.uniforms.hR = HOLE.r;
+          sh.vertexShader = 'varying vec3 vHp;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\nvHp = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+          sh.fragmentShader = 'varying vec3 vHp;\nuniform vec3 hC, hN;\nuniform float hR;\n' + sh.fragmentShader.replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif (hR > 0.0) { vec3 hd = vHp - hC; float al = dot(hd, hN); hd -= hN * al; float jag = sin(hd.y * 1.7 + hd.x) * 0.7 + sin(hd.z * 2.9 + hd.y) * 0.5; if (al > -60.0 && al < 30.0 && length(hd) < hR + jag) discard; }');
+        };
+        o.material.customProgramCacheKey = function() { return 'aegishole'; }; o.material.needsUpdate = true;
+      });
+    }
+    function buildOutside() {
+      ballG = new THREE.SphereGeometry(1, 40, 28);
+      shipOut = out(darkShip());
+      lampO = _holdLight(0xbfd4ff, 1.5, 420); if (lampO) { held.push(lampO); lampO.position.copy(B).addScaledVector(N, 60).addScaledVector(U, 45).addScaledVector(F, -20); }
+      bolt = out(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9, 10), basic(0xffe0b0))); bolt.visible = false;
+    }
+    function openHull() {                                // the tunnel behind the hole, and plating peeled outward round it
+      HOLE.r.value = 12;
+      var g = out(new THREE.Group()), hot = std(0x080302, 0xff5a1a, 0.5), plate = std(0x0e1013, 0xff4a10, 0.05), depth = boss.scale.x > 4 ? 62 : 24, i; hot.side = plate.side = THREE.DoubleSide;
+      g.position.copy(B); g.lookAt(tw.copy(B).addScaledVector(N, 10));               // +z is out of the hull
+      var tube = new THREE.Mesh(new THREE.CylinderGeometry(13.4, 11, depth, 20, 6, true), std(0x060504, 0xff3a08, 0.05)); tube.material.side = THREE.DoubleSide; tube.material.flatShading = true; tube.rotation.x = Math.PI / 2; tube.position.z = -depth / 2; g.add(tube);
+      for (i = 0; i < 5; i++) { var rib = new THREE.Mesh(new THREE.TorusGeometry(12.2 - i * 0.3, 0.55, 5, 18), i % 2 ? hot : plate); rib.position.z = -4 - i * depth / 5.4; rib.rotation.z = i; g.add(rib); }
+      var end = new THREE.Mesh(new THREE.CircleGeometry(11.4, 20), basic(0x7a2408)); end.position.z = -depth + 0.5; g.add(end);
+      for (i = 0; i < 26; i++) {                       // torn plating, bent out at every angle
+        var a = i / 26 * 6.283 + rnd(0.16), len = 2.5 + Math.random() * Math.random() * 13, wd = 1.4 + Math.random() * 3.6, h = new THREE.Group(), sh = new THREE.BufferGeometry(), q = rnd(0.7);
+        sh.setAttribute('position', new THREE.Float32BufferAttribute([-wd / 2, -1.5, 0, wd / 2, -1.5, 0, wd * (0.35 + q * 0.3), len * 0.55, 0.5, -wd * 0.42, len * (0.4 + Math.random() * 0.4), 0.7, wd * q, len, 1.6], 3)); sh.setIndex([0, 1, 2, 0, 2, 3, 3, 2, 4]); sh.computeVertexNormals();
+        h.add(new THREE.Mesh(sh, i % 6 ? plate : hot)); h.position.set(Math.cos(a) * 11.8, Math.sin(a) * 11.8, 0.2); h.rotation.z = a - Math.PI / 2; h.rotateX(0.35 + Math.random() * 1.1); g.add(h);
+      }
+      if (lampO) { lampO.color.setHex(0xffd2b0); lampO.intensity = 3.2; }
+    }
+    function dive(dt) {
+      var k = lin(0, 6.8), d = 340 * (1 - Math.pow(k, 2.2)) - 30 * seg(6.2, 6.8), sp = tw.copy(B).addScaledVector(N, d).addScaledVector(U, 14 * (1 - k)).addScaledVector(F, 30 * (1 - k));
+      shipOut.position.copy(sp); shipOut.lookAt(ta.copy(sp).addScaledVector(N, -50).addScaledVector(U, -2 * (1 - k))); shipOut.rotateZ(Math.sin(t * 1.3) * 0.15 + seg(5, 6.6) * 3.14);
+      if (t >= 1 && t < 1.7) {
+        if (!bolt.visible) { bolt.visible = true; _sfxMissile(); _flashAt(0xffc070, 8, 60, sp, 150); }
+        bolt.position.copy(sp).lerp(B, (t - 1) / 0.7); bolt.quaternion.setFromUnitVectors(_yUp, tv.subVectors(B, sp).normalize());
+      }
+      if (t >= 1.7 && once('hit')) {
+        bolt.visible = false; openHull(); shake = 2.4; snd('boom'); snd('tear'); _sfxExplosion(true); _buzz(80);
+        for (var i = 0; i < 4; i++) puff(tv.copy(B).addScaledVector(N, 4 + i * 5).addScaledVector(U, rnd(8)), 22 - i * 3, 1.3 + i * 0.2, 0.2, tl.copy(N).multiplyScalar(18));
+        explode(tv.copy(B).addScaledVector(N, 6), 0xffc070, 60); _flashAt(0xffa040, 14, 260, B, 500);
+      }
+      if (did.hit && t < 6 && every('hull', 0.36)) { tv.set((Math.random() < 0.5 ? -1 : 1) * 14.5, 2 + Math.random() * 7, -50 + Math.random() * 110); boss.localToWorld(tv); blastAt(tv, 26, false); shake = Math.max(shake, 0.6); }
+      if (did.hit && every('rim', 0.13)) explode(tv.copy(B).addScaledVector(N, 2).addScaledVector(U, rnd(10)).addScaledVector(F, rnd(10)), 0xff7a2a, 8);
+      if (t < 2.4) aim(tl.copy(sp).addScaledVector(N, 16).addScaledVector(U, 5), B);
+      else if (t < 4.4) aim(tl.copy(B).addScaledVector(N, 90 - t * 6).addScaledVector(F, -46).addScaledVector(U, 24), B);     // the hole, up close
+      else { aim(tl.copy(sp).addScaledVector(N, 12).addScaledVector(U, 3), tb.copy(B).addScaledVector(N, -20)); shake = Math.max(shake, 0.3 + (t - 4.4) * 0.3); }
     }
 
-    // ── Acts 2–3: corridor + core chamber, far below the battle ──
+    // ── Inside: the corridor, its guns, the chamber and the wall the core sits in ──
     function buildInside() {
       root = new THREE.Group(); root.position.copy(O); scene.add(root); set.push(root);
-      var alarm = std(0x200404, 0xff2a1a, 1.5); alarmMats.push(alarm);
-      // Corridor: runs along +z from the chamber wall (z = 46) out to z = 440
-      var cw = std(0x1d2127); cw.side = THREE.BackSide;
-      var cor = add(new THREE.Mesh(new THREE.BoxGeometry(26, 18, 400), cw)); cor.position.set(0, FLOOR + 9, 246);
-      for (var z = 60; z < 440; z += 22) {
-        var rib = std(0x2a3038);
-        [[0, FLOOR + 17.6, 26, 0.8], [0, FLOOR + 0.4, 26, 0.8]].forEach(function(r) { var m = add(new THREE.Mesh(new THREE.BoxGeometry(r[2], r[3], 1.6), rib)); m.position.set(r[0], r[1], z); });
-        [-12.6, 12.6].forEach(function(x) {
-          var post = add(new THREE.Mesh(new THREE.BoxGeometry(0.8, 18, 1.6), rib)); post.position.set(x, FLOOR + 9, z);
-          var lamp = add(new THREE.Mesh(new THREE.BoxGeometry(0.4, 1.4, 6), alarm)); lamp.position.set(x * 0.98, FLOOR + 13, z + 11);
-        });
+      var alarm = std(0x200404, 0xff2a1a, 1.5), rib = std(0x2a3038), i, k, a, m; alarmMats.push(alarm);
+      var cw = std(0x1d2127); cw.side = THREE.BackSide; mk(new THREE.BoxGeometry(26, 18, 1160), cw, 0, FLOOR + 9, 626);
+      // Ribs, lamps, pipes and wall panels down the whole corridor
+      var n = 52, top = add(new THREE.InstancedMesh(new THREE.BoxGeometry(26, 0.9, 1.6), rib, n * 2)), post = add(new THREE.InstancedMesh(new THREE.BoxGeometry(0.9, 18, 1.6), rib, n * 2)), lamp = add(new THREE.InstancedMesh(new THREE.BoxGeometry(0.4, 1.2, 7), alarm, n * 2)), pan = add(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std(0x262b32), n * 6));
+      function place(im, j, x, y, z, w, h, d) { O3.position.set(x, y, z); O3.rotation.set(0, 0, 0); O3.scale.set(w || 1, h || 1, d || 1); O3.updateMatrix(); im.setMatrixAt(j, O3.matrix); }
+      for (i = 0; i < n; i++) { var z = 58 + i * 22; for (k = 0; k < 2; k++) { var s = k ? 1 : -1; place(top, i * 2 + k, 0, FLOOR + (k ? 17.6 : 0.4), z); place(post, i * 2 + k, s * 12.6, FLOOR + 9, z); place(lamp, i * 2 + k, s * 12.4, FLOOR + 13, z + 11); for (a = 0; a < 3; a++) place(pan, i * 6 + k * 3 + a, s * 12.6, FLOOR + 2.5 + Math.random() * 13, z + 4 + Math.random() * 14, 0.5 + Math.random() * 1.3, 1 + Math.random() * 3.4, 2 + Math.random() * 6); } }
+      [top, post, lamp, pan].forEach(function(q) { q.frustumCulled = false; });
+      for (k = 0; k < 6; k++) { m = std(k % 2 ? 0x1a2a33 : 0x2e3238, k % 2 ? 0x3fb8ff : 0, k % 2 ? 1.1 : 0); if (k % 2) wallMats.push(m); var pipe = mk(new THREE.CylinderGeometry(0.28, 0.28, 1150, 7), m, (k < 3 ? -1 : 1) * (6 + (k % 3) * 1.9), FLOOR + 16.8 - (k % 3) * 0.5, 626); pipe.rotation.x = Math.PI / 2; }
+      // Seven gun breeches: the back ends of the turrets, hanging in from the walls and roof
+      for (i = 0; i < 7; i++) {
+        var g = add(new THREE.Group()), side = [-1, 1, 0][i % 3], gz = Z0 - 175 - i * 118; g.position.set(side * 9.6, side ? FLOOR + 8 + rnd(3) : FLOOR + 14.6, gz);
+        var body = new THREE.Mesh(new THREE.CylinderGeometry(2.3, 2.9, 4.6, 10), std(0x3a3f46)); if (side) body.rotation.z = side * Math.PI / 2; g.add(body);
+        for (k = 0; k < 6; k++) { a = k / 6 * 6.283; var sh = new THREE.Mesh(new THREE.CylinderGeometry(0.34, 0.34, 3.4, 7), std(0x8a5a20, 0xff7a1a, 0.5)); sh.position.set(side ? rnd(0.3) : Math.cos(a) * 2.7, side ? Math.cos(a) * 2.7 : -0.4, Math.sin(a) * 2.7); if (side) sh.rotation.z = Math.PI / 2; g.add(sh); }
+        var eye = new THREE.Mesh(new THREE.SphereGeometry(0.95, 14, 10), std(0x300604, 0xff2a1a, 2.4)); eye.position.set(-side * 2.5, side ? 0 : -2.6, 0.6); g.add(eye);
+        [-0.7, 0.7].forEach(function(o) { var br = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.28, 5, 8), rib); br.rotation.x = Math.PI / 2; br.position.set(-side * 1.4 + (side ? 0 : o), side ? o : -1.8, 3.2); g.add(br); });
+        guns.push({ g: g, z: gz, on: true, cd: 0.4 + Math.random() * 0.5 });
       }
-      // Chamber: a ringed cylinder with a gap where the corridor comes in
-      var wall = std(0x1f242b); wall.side = THREE.BackSide;
-      add(new THREE.Mesh(new THREE.CylinderGeometry(46, 46, 44, 40, 1, true, 0.32, Math.PI * 2 - 0.64), wall)).position.y = 4;
-      var floor = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x23272d)));
-      floor.rotation.x = -Math.PI / 2; floor.position.y = FLOOR;
-      var ceil = add(new THREE.Mesh(new THREE.CircleGeometry(46, 40), std(0x0e1013)));
-      ceil.rotation.x = Math.PI / 2; ceil.position.y = 26;
-      for (var r = 0; r < 4; r++) {
-        var m = r % 2 ? std(0x111111, 0x2a8cff, 1.2) : alarm;
-        if (r % 2) wallMats.push(m);
-        var ring = add(new THREE.Mesh(new THREE.TorusGeometry(45.5, 0.35, 6, 64), m));
-        ring.rotation.x = Math.PI / 2; ring.position.y = FLOOR + 6 + r * 9;
-      }
-      var ped = add(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.1, 1.1, 14), std(0x2a2f36)));
-      ped.position.y = FLOOR + 0.55;
-      socket.set(0, FLOOR + 1.95, 0).add(O);
-      core = add(new THREE.Mesh(new THREE.IcosahedronGeometry(0.55, 1), std(0x88ffff, 0x9ff6ff, 2.4)));
-      core.position.copy(socket).sub(O);
-      for (var k = 0; k < 3; k++) {
-        var rm = std(0x223344, 0x4fd6ff, 1.4); wallMats.push(rm);
-        var band = add(new THREE.Mesh(new THREE.TorusGeometry(0.95 + k * 0.28, 0.05, 6, 40), rm));
-        band.position.copy(core.position); band.userData.spin = 0.9 + k * 0.5; band.rotation.x = k * 0.9;
-        rings.push(band);
-      }
-      var hub = add(new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.6, 1.2, 16), std(0x22262c))); hub.position.set(0, FLOOR + 12, 0);
-      var feedM = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(feedM);
-      var feed = add(new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 9.4, 8), feedM)); feed.position.set(0, FLOOR + 7.0, 0);
-      for (var c = 0; c < 6; c++) {
-        var a = c / 6 * Math.PI * 2, cm = std(0x1a2a33, 0x3fb8ff, 1.0); wallMats.push(cm);
-        var cd = add(new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.28, 44, 6), cm));
-        cd.position.set(Math.cos(a) * 23, FLOOR + 12, Math.sin(a) * 23); cd.rotation.z = Math.PI / 2; cd.rotation.y = -a;
-        conduits.push(cd);
-      }
-      ship = darkShip(); add(ship);
-      canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.3 }));
-      canopy.position.set(0, 0.55, 0.6); ship.add(canopy);
-      pilot = buildPilot(); add(pilot); pilot.visible = false;
-      // A closed, lit room: bloom like the planet maps, the outside sun dimmed;
-      // core light + a flashing red alarm light, borrowed from the flash pool
-      saved = { bt: bloomPass ? bloomPass.threshold : 0, bs: bloomPass ? bloomPass.strength : 0, sun: _sunRefs ? _sunRefs.light.intensity : 0 };
-      if (bloomPass) { bloomPass.threshold = 0.82; bloomPass.strength = 0.85; }
-      if (_sunRefs) _sunRefs.light.intensity = 0.35;
-      var l1 = _holdLight(0x9ff6ff, 2.2, 60), l2 = _holdLight(0xff2a1a, 1.2, 160);
-      if (l1) { l1.position.copy(socket); held.push(l1); }
-      if (l2) { held.push(l2); }
-    }
+      // The Destroyer's capacitor blocks the way into the chamber
+      door = add(new THREE.Group()); door.position.set(0, FLOOR + 9, 66);
+      for (k = 0; k < 3; k++) { var tr = new THREE.Mesh(new THREE.TorusGeometry(7.4 - k * 2, 0.75, 8, 28), k % 2 ? std(0x33383f) : std(0x2a0a06, 0xff3a1a, 1.7)); tr.position.z = k * 1.6; door.add(tr); }
+      var plug = new THREE.Mesh(new THREE.SphereGeometry(2.5, 18, 12), std(0x3a0a04, 0xff5a2a, 2.4)); plug.position.z = 3; door.add(plug); var slab = new THREE.Mesh(new THREE.BoxGeometry(26, 18, 1.6), std(0x23282f)); slab.position.z = -1.4; door.add(slab);
+      guns.push({ g: door, z: 66, on: true, cd: 99, door: true });
+      lock = add(new THREE.Mesh(new THREE.TorusGeometry(3.6, 0.16, 4, 4), basic(0xff4a3a, 0.95))); lock.visible = false;
 
+      // Chamber
+      var wall = std(0x1f242b); wall.side = THREE.BackSide; mk(new THREE.CylinderGeometry(46, 46, 44, 40, 1, true, 0.32, Math.PI * 2 - 0.64), wall, 0, 4, 0);
+      mk(new THREE.CircleGeometry(46, 40), std(0x23272d), 0, FLOOR, 0).rotation.x = -Math.PI / 2; mk(new THREE.CircleGeometry(46, 40), std(0x0e1013), 0, 26, 0).rotation.x = Math.PI / 2;
+      for (k = 0; k < 4; k++) { m = k % 2 ? std(0x111111, 0x2a8cff, 1.2) : alarm; if (k % 2) wallMats.push(m); mk(new THREE.TorusGeometry(45.5, 0.35, 6, 64), m, 0, FLOOR + 6 + k * 9, 0).rotation.x = Math.PI / 2; }
+      // The wall: layered plates round the socket, and coolant lines all running to it
+      mk(new THREE.BoxGeometry(34, 30, 3), std(0x20252c), 0, FLOOR + 15, W - 1.6);
+      for (k = 0; k < 4; k++) { mk(new THREE.TorusGeometry(2.7 + k * 1.9, 0.26 + k * 0.07, 6, 48), k % 2 ? std(0x343a42) : (m = std(0x10202c, 0x3fb8ff, 1.3), wallMats.push(m), m), 0, SY, W + 0.05); }
+      for (k = 0; k < 11; k++) { a = 0.12 + k / 10 * 2.9; m = std(0x1a2a33, 0x3fb8ff, 0.9); wallMats.push(m); var ln = 12, cp = mk(new THREE.CylinderGeometry(0.13, 0.2, ln, 7), m, Math.cos(a) * (1.5 + ln / 2), SY + Math.sin(a) * (1.5 + ln / 2), W + 0.12); cp.rotation.z = a - Math.PI / 2; }
+      for (k = 0; k < 34; k++) mk(new THREE.BoxGeometry(0.5 + Math.random() * 2, 0.3 + Math.random() * 1.5, 0.3 + Math.random() * 0.5), std(k % 3 ? 0x2a3038 : 0x383027), (k % 2 ? 1 : -1) * (2.6 + Math.random() * 12), FLOOR + 0.6 + Math.random() * 14, W);
+      // The socket: a steel collar with a pit behind it that shows once the core is out
+      mk(new THREE.TorusGeometry(0.82, 0.2, 10, 28), std(0x4a5058), 0, SY, W + 0.12); var pit = mk(new THREE.CylinderGeometry(0.72, 0.5, 0.5, 22, 1, true), std(0x0a1418, 0x2aa8ff, 0.5), 0, SY, W + 0.05); pit.material.side = THREE.DoubleSide; pit.rotation.x = Math.PI / 2; mk(new THREE.CircleGeometry(0.72, 22), basic(0x02060a), 0, SY, W + 0.02);
+      for (k = 0; k < 6; k++) { a = k / 6 * 6.283 + 0.4; mk(new THREE.CylinderGeometry(0.07, 0.07, 0.18, 6), std(0x6a7078), Math.cos(a) * 0.98, SY + Math.sin(a) * 0.98, W + 0.24).rotation.x = Math.PI / 2; }
+      for (k = 0; k < 4; k++) {                                       // four jaws hold it in
+        a = k / 4 * 6.283 + 0.785; var cl = add(new THREE.Group()), j1 = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.2, 0.16), std(0x5a4a30)), j2 = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.2, 0.5), std(0x6a5a3a)); j1.position.x = 0.1; j1.position.z = 0.52; j2.position.x = 0.26; j2.position.z = 0.25; cl.add(j1, j2); cl.position.set(Math.cos(a) * 0.6, SY + Math.sin(a) * 0.6, W + 0.12); cl.rotation.z = a; clamps.push({ m: cl, a: a, on: true });
+      }
+      // The core: a caged star
+      core = add(new THREE.Group()); glowCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 2), std(0x88ffff, 0x7fe8ff, 1.5)); core.add(glowCore);
+      for (k = 0; k < 3; k++) { var cg = new THREE.Mesh(new THREE.TorusGeometry(0.43, 0.035, 6, 24), std(0x59616b)); cg.rotation.set(k === 1 ? Math.PI / 2 : 0, k === 2 ? Math.PI / 2 : 0, 0); core.add(cg); }
+      [-1, 1].forEach(function(s) { var h = new THREE.Mesh(new THREE.TorusGeometry(0.12, 0.03, 6, 12, Math.PI), std(0x8a4a22)); h.position.x = s * 0.45; h.rotation.z = -s * Math.PI / 2; core.add(h); });
+      for (k = 0; k < 3; k++) { var bd = add(new THREE.Mesh(new THREE.TorusGeometry(1.15 + k * 0.36, 0.035 + k * 0.01, 6, 56), basic(k === 1 ? 0xbff6ff : 0x38b8ff, 0.9))); bands.push(bd); }
+      // Cables and coolant hoses from the socket to the back of the core
+      for (k = 0; k < 16; k++) { a = k / 16 * 6.283 + rnd(0.15); var hose = k % 4 === 0; cables.push({ a: a, r: 0.3 + Math.random() * 0.3, L: 0.42 + Math.random() * 0.75 + (hose ? 0.15 : 0), hose: hose, w: hose ? 0.055 : 0.02 + Math.random() * 0.012, snap: 0, ph: Math.random() * 6 }); }
+      cableI = add(new THREE.InstancedMesh(new THREE.CylinderGeometry(1, 1, 1, 6), std(0xffffff), 16 * 16)); cableI.material.metalness = 0.1; cableI.frustumCulled = false;
+      cables.forEach(function(c, q) { for (var j = 0; j < 16; j++) cableI.setColorAt(q * 16 + j, col.setHex(c.hose ? 0x3a9ad8 : [0xa02a1c, 0x24282e, 0xb8862a, 0x3a4048][q % 4])); });
+      dropI = add(new THREE.InstancedMesh(new THREE.SphereGeometry(1, 7, 5), basic(0x0c5cff), hasTouchScreen ? 240 : 420)); dropI.frustumCulled = false; poolI = add(new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14), basic(0x0a48b8), 140)); poolI.frustumCulled = false;
+      O3.scale.setScalar(0); O3.updateMatrix(); for (i = 0; i < dropI.count; i++) { drops.push({ on: false, p: new THREE.Vector3(), v: new THREE.Vector3(), s: 0 }); dropI.setMatrixAt(i, O3.matrix); } for (i = 0; i < 140; i++) { pools.push(null); poolI.setMatrixAt(i, O3.matrix); }
+      ship = darkShip(); add(ship); canopy = new THREE.Mesh(new THREE.SphereGeometry(0.55, 14, 10, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x88aacc, transparent: true, opacity: 0.45, roughness: 0.1, metalness: 0.3 })); canopy.position.set(0, 0.55, 0.6); ship.add(canopy);
+      pilot = add(buildPilot()); pilot.visible = false;
+      core.position.set(0, SY, W + 0.42);
+      held.forEach(_releaseLight); held = []; lampO = null;
+      var l1 = _holdLight(0x9ff6ff, 2.2, 60), l2 = _holdLight(0xff2a1a, 1.2, 160); if (l1) held.push(l1); if (l2) held.push(l2);
+    }
+    function lighting(inside) {                          // a closed, lit room: bloom like the planet maps, the outside sun dimmed
+      if (!saved) saved = { bt: bloomPass ? bloomPass.threshold : 0, bs: bloomPass ? bloomPass.strength : 0, sun: _sunRefs ? _sunRefs.light.intensity : 0 };
+      if (bloomPass) { bloomPass.threshold = inside ? 0.82 : saved.bt; bloomPass.strength = inside ? 0.8 : saved.bs; }
+      if (_sunRefs) _sunRefs.light.intensity = inside ? 0.35 : saved.sun;
+      if (!inside) held.forEach(function(l) { l.intensity = 0; });
+    }
     function clearSet() {
       set.forEach(function(o) { scene.remove(o); o.traverse(function(c) { if (c.geometry) c.geometry.dispose(); if (c.material) c.material.dispose(); }); });
-      set = []; rings = []; conduits = []; wallMats = []; alarmMats = []; root = null;
+      set = []; bands = []; wallMats = []; alarmMats = []; guns = []; shots = []; bolts = []; cables = []; drops = []; pools = []; clamps = []; junk = []; puffs = []; waves = []; wrecks = []; root = null; wreckI = null;
       held.forEach(_releaseLight); held = [];
-      if (saved) {
-        if (bloomPass) { bloomPass.threshold = saved.bt; bloomPass.strength = saved.bs; }
-        if (_sunRefs) _sunRefs.light.intensity = saved.sun;
-        saved = null;
-      }
+      if (saved) { lighting(false); saved = null; }
     }
 
-    function aimW(px, py, pz, tx, ty, tz) {      // camera in world coordinates
-      cam.position.set(px, py, pz);
-      if (shake > 0) cam.position.add(tv.set((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake));
-      cam.lookAt(tl.set(tx, ty, tz));
+    // ── Helpers ──
+    function aim(p, q) {
+      cam.position.copy(p); if (shake > 0) cam.position.add(tv.set(rnd(0.5) * shake, rnd(0.5) * shake, rnd(0.5) * shake));
+      cam.lookAt(tv.copy(q)); if (shake > 0.4) cam.rotateZ(rnd(0.012) * shake);
+      var f = 55 - kick * 9; if (Math.abs(cam.fov - f) > 0.05) { cam.fov = f; cam.updateProjectionMatrix(); }
     }
-    function look(px, py, pz, tx, ty, tz) { aimW(px + O.x, py + O.y, pz + O.z, tx + O.x, ty + O.y, tz + O.z); }   // set-local
-    function sparks(pos, col, n, spd) {
+    function look(px, py, pz, x, y, z) { aim(ta.set(px, py, pz).add(O), tb.set(x, y, z).add(O)); }   // set-local
+    function L(x, y, z) { return tl.set(x, y, z).add(O); }
+    function sparks(pos, c, n, spd) {
       spd = spd || 9;
-      for (var i = 0; i < n; i++) {
-        var m = _getPoolMesh(i % 3 ? col : 0xffffff, 0.035 + Math.random() * 0.06);
-        m.position.copy(pos); scene.add(m);
-        _particle(m, (Math.random() - 0.5) * spd, Math.random() * spd * 0.7 - 1, (Math.random() - 0.5) * spd, 0.25 + Math.random() * 0.45, 0.7, true);
-      }
+      for (var i = 0; i < n; i++) { var m = _getPoolMesh(i % 3 ? c : 0xffffff, 0.02 + Math.random() * 0.045); m.position.copy(pos); scene.add(m); _particle(m, rnd(spd / 2), rnd(spd / 2) + 1, rnd(spd / 2) + 1, 0.25 + Math.random() * 0.45, 0.7, true); }
     }
-    function walk(phaseT, amp, rate) {
-      var u = pilot.userData, s = Math.sin(phaseT * (rate || 7)) * amp;
-      u.legL.rotation.x = s; u.legR.rotation.x = -s; u.armL.rotation.x = -s * 0.7; u.armR.rotation.x = s * 0.7;
+    function gush(x, y, z, vx0, vy0, vz0, n, spread) {       // coolant: set-local
+      for (var i = 0; i < n; i++) { var d = drops[dn++ % drops.length]; d.on = true; d.p.set(x, y, z); var k = 0.6 + Math.random() * 0.7; d.v.set(vx0 * k + rnd(spread), vy0 * k + rnd(spread), vz0 * k + rnd(spread)); d.s = 0.014 + Math.random() * 0.035; }
     }
-
-    // ── Act 1: the final shot and the breach ──
-    function outside(dt) {
-      var sp = shipOutPos(tw);
-      shipOut.position.copy(sp);
-      shipOut.lookAt(B);
-      shipOut.rotateZ(Math.sin(t * 1.3) * 0.15);
-      // the final round: fired at 1.0 s, lands at 1.7 s
-      if (t >= 1.0 && t < 1.7) {
-        if (!bolt.visible) { bolt.visible = true; _sfxMissile(); _flashAt(0xffc070, 8, 60, sp, 150); }
-        var k = (t - 1.0) / 0.7;
-        bolt.position.copy(sp).lerp(B, k);
-        bolt.quaternion.setFromUnitVectors(_yUp, tv.subVectors(B, sp).normalize());
-      }
-      if (t >= 1.7 && !impactDone) {
-        impactDone = true; bolt.visible = false; breachFx.visible = true; shake = 2.2;
-        for (var i = 0; i < 3; i++) explode(tv.copy(B).addScaledVector(N, 3 + i * 4), i ? 0xffa040 : 0xffffff, 60);
-        _flashAt(0xffa040, 14, 260, B, 500);
-        _sfxExplosion(true); _buzz(60);
-      }
-      // the breach burns; explosions ripple along the hull
-      if (impactDone && t - lastFire > 0.14) { lastFire = t; explode(tv.copy(B).addScaledVector(N, 2 + Math.random() * 3).addScaledVector(U, (Math.random() - 0.5) * 12), 0xff7a2a, 14); }
-      if (impactDone && t < 6.2 && t - lastBoom > 0.32) {
-        lastBoom = t;
-        tv.set((Math.random() < 0.5 ? -1 : 1) * 14.5, 2 + Math.random() * 7, -50 + Math.random() * 110); boss.localToWorld(tv);
-        explode(tv, Math.random() < 0.5 ? 0xff6a2a : 0xffc070, 40);
-        _flashAt(0xff6a2a, 6, 160, tv, 200);
-        shake = Math.max(shake, 0.6);
-      }
-      // cameras
-      if (t < 2.4) {                                    // over your shoulder: the shot
-        tl.copy(sp).addScaledVector(N, 16).addScaledVector(U, 5);
-        aimW(tl.x, tl.y, tl.z, B.x, B.y, B.z);
-      } else if (t < 4.8) {                             // wide: the whole ship burning
-        tl.copy(B).addScaledVector(N, 230).addScaledVector(F, -190).addScaledVector(U, 80);
-        aimW(tl.x, tl.y, tl.z, B.x + F.x * 40, B.y, B.z + F.z * 40);
-      } else {                                          // chase: diving into the hole
-        tl.copy(sp).addScaledVector(N, 11).addScaledVector(U, 3.2);
-        aimW(tl.x, tl.y, tl.z, B.x, B.y, B.z);
-        shake = Math.max(shake, 0.35 + (t - 4.8) * 0.4);
-      }
+    function walk(amp, rate) {
+      var u = pilot.userData, s = Math.sin(t * rate) * amp;
+      u.legL.rotation.x = s; u.legR.rotation.x = -s; u.shinL.rotation.x = Math.max(0, -s) * 1.3 + 0.15; u.shinR.rotation.x = Math.max(0, s) * 1.3 + 0.15; u.armL.rotation.x = -s * 0.8; u.armR.rotation.x = s * 0.8; u.foreL.rotation.x = u.foreR.rotation.x = -1.2;
     }
-
-    // ── Acts 2–3: the corridor, the landing, the core ──
-    function insideFrame(dt) {
-      var flash = 0.5 + 0.5 * Math.sin(t * 9);
-      alarmMats.forEach(function(m) { m.emissiveIntensity = 0.4 + flash * 2.2; });
-      if (held[1]) { held[1].intensity = 0.5 + flash * 1.6; held[1].position.copy(O).add(tv.set(0, 14, t < 11 ? 90 : 18)); }
-      rings.forEach(function(r) {
-        r.rotation.y += dt * r.userData.spin * (t < 18 ? 1 : 4);                  // whip up as the core tears free...
-        var cs = 1 - seg(17.9, 18.9); r.scale.setScalar(Math.max(0.001, cs)); r.visible = cs > 0.01;   // ...then collapse
-      });
-      var pulse = 1.6 + Math.sin(t * (t < 14.6 ? 5 : 15)) * 0.5;
-
-      // Ship: race down the corridor (z 440 -> 70), then drop and skid to a stop by the core
-      var Lx = 3, Ly = FLOOR + 1.1, Lz = 24, sx, sy, sz, roll = 0;
-      if (t < 9.9) {
-        var k = lin(INSIDE, 9.9);
-        sz = 440 - 370 * k; sx = Math.sin(t * 2.2) * 3.5; sy = FLOOR + 9 + Math.sin(t * 3.1) * 1.2; roll = Math.cos(t * 2.2) * 0.35;
-      } else {
-        var d = seg(9.9, 11.0);
-        sz = 70 + (Lz - 70) * d; sx = Lx * d; sy = FLOOR + 9 + (Ly - FLOOR - 9) * Math.min(1, d * 1.6);
-        if (d > 0.35 && d < 0.98) {                       // belly on the deck: skid sparks
-          skid = true;
-          if (t - lastSpark > 0.03) { lastSpark = t; sparks(tv.set(sx, FLOOR + 0.2, sz + 2).add(O), 0xffb347, 10, 14); }
-          shake = Math.max(shake, 0.7);
+    var P0 = new THREE.Vector3(), P1 = new THREE.Vector3(), Q0 = new THREE.Vector3(), Q1 = new THREE.Vector3(), M4 = new THREE.Matrix4();
+    // Cables: slack ones sag, pulled ones go straight, snapped ones whip about and bleed
+    function drawCables() {
+      cables.forEach(function(c, q) {
+        P0.set(Math.cos(c.a) * 0.6, SY + Math.sin(c.a) * 0.6, W + 0.16); P1.set(Math.cos(c.a + 0.3) * c.r, Math.sin(c.a + 0.3) * c.r, -0.22).applyQuaternion(core.quaternion).add(core.position);
+        var d = P0.distanceTo(P1), age = c.snap ? clock - c.snap : 0, sag = c.snap ? 0 : Math.sqrt(Math.max(0, c.L * c.L - d * d)) * 0.5;
+        function at(k, o) {
+          if (!c.snap) { o.copy(P0).lerp(P1, k); var b = Math.sin(k * Math.PI) * sag; o.x += Math.cos(c.a) * b * 0.7; o.y += Math.sin(c.a) * b * 0.7 - b * 0.4; o.z += b * 0.25; if (off > 0.02) { o.x += rnd(0.006); o.y += rnd(0.006); } return o; }
+          var wall = k < 0.5, u = wall ? k * 2 : (1 - k) * 2, w = Math.exp(-age * 1.1), len = c.L * 0.62, wh = Math.sin(age * 17 + c.ph - u * 2.6) * w;       // whip that dies away into hanging
+          if (wall) o.set(P0.x + Math.cos(c.a) * u * len * 0.35 + wh * u * 0.34, P0.y - u * u * len * (1 - w) * 0.9 + Math.sin(c.a) * u * len * 0.5 * w + Math.cos(age * 13 + c.ph) * w * u * 0.25, P0.z + u * len * (0.35 + 0.6 * w));
+          else o.set(P1.x + wh * u * 0.26, P1.y - u * len * (0.35 + 0.65 * (1 - w)), P1.z - u * len * 0.7 * w - u * 0.08);
+          return o;
         }
-      }
-      ship.position.set(sx, sy, sz);
-      ship.rotation.set(0, Math.PI, roll);             // model nose is +Z; fly toward -z
-      // Corridor: sparking conduits and blasts as you pass
-      if (t < 9.9 && t - lastBoom > 0.22) {
-        lastBoom = t;
-        tv.set((Math.random() < 0.5 ? -1 : 1) * 12, FLOOR + 3 + Math.random() * 12, sz - 30 - Math.random() * 60).add(O);
-        explode(tv, Math.random() < 0.5 ? 0xff6a2a : 0xffc070, 18);
-        _flashAt(0xff6a2a, 4, 50, tv, 160);
-      }
-      if (t < 9.9 && t - lastSpark > 0.05) { lastSpark = t; sparks(tv.set((Math.random() - 0.5) * 22, FLOOR + 17, sz - 20 - Math.random() * 40).add(O), 0x9ff6ff, 6, 6); }
-
-      // Pilot: canopy pops, jump down, run to the core
-      canopy.rotation.x = -1.4 * seg(11.1, 11.5);
-      if (t >= 11.3) pilot.visible = true;
-      var cx = socket.x - O.x, cz = socket.z - O.z;
-      var c0 = [Lx, Ly + 0.1, Lz], c1 = [Lx, Ly + 1.0, Lz], f0 = [Lx + 2.6, FLOOR, Lz - 0.6], st = [cx + 0.9, FLOOR, cz + 1.5];
-      var climb = seg(11.3, 11.7), hop = seg(11.7, 12.2), run = seg(12.2, 14.6), px, py, pz;
-      if (t < 11.7)      { px = c0[0]; pz = c0[2]; py = c0[1] + (c1[1] - c0[1]) * climb; }
-      else if (t < 12.2) { px = c1[0] + (f0[0] - c1[0]) * hop; pz = c1[2] + (f0[2] - c1[2]) * hop; py = c1[1] + (f0[1] - c1[1]) * hop + Math.sin(hop * Math.PI) * 0.9; }
-      else               { px = f0[0] + (st[0] - f0[0]) * run; pz = f0[2] + (st[2] - f0[2]) * run; py = FLOOR + Math.abs(Math.sin(t * 11)) * 0.08 * (run < 1 ? 1 : 0); }
-      pilot.position.set(px, py, pz);
-      pilot.lookAt(tl.copy(socket).setY(py + O.y));
-      if (t >= 12.2 && t < 14.6) walk(t, 0.85, 11);
-      if (t >= 14.6) {
-        var reach = seg(14.6, 15.2);
-        pilot.userData.armL.rotation.x = pilot.userData.armR.rotation.x = -2.6 * reach;
-        pilot.userData.legL.rotation.x = pilot.userData.legR.rotation.x = 0;
-      }
-
-      // The rip (17.6 s): sparks, conduits blow, the chamber dies
-      var rip = seg(17.6, 18.8);
-      core.position.copy(socket).sub(O).add(tl.set(0.75, 0.05, 1.1).multiplyScalar(rip));
-      if (t >= 17.6 && t < 19.6) {
-        if (t - lastSpark > 0.05) { lastSpark = t; sparks(tl.copy(core.position).add(O).add(tv.set((Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8, (Math.random() - 0.5) * 0.8)), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 16); }
-        if (t < 17.75) { shake = 1.0; _sfxExplosion(true); _buzz(80); }
-      }
-      var nBlown = t < 18.2 ? 0 : Math.min(conduits.length, Math.floor((t - 18.2) / 0.26) + 1);
-      while (conduitBlown < nBlown) {
-        var cdm = conduits[conduitBlown++];
-        cdm.material.emissiveIntensity = 0;
-        sparks(tl.copy(cdm.position).add(O), 0xff6a2a, 40, 12);
-        _flashAt(0xff6a2a, 3, 40, tl, 220);
-        shake = Math.max(shake, 0.5);
-      }
-      var dark = seg(18.0, 20.4);
-      wallMats.forEach(function(m) { if (m.emissiveIntensity > 0) m.emissiveIntensity = Math.max(0, m.emissiveIntensity * (1 - dark * 0.06)); });
-      core.material.emissiveIntensity = t < 17.6 ? pulse : Math.max(0.35, 2.4 * (1 - dark * 0.8));
-      if (held[0]) { held[0].intensity = t < 17.6 ? 1.6 + pulse * 0.4 : Math.max(0.3, 2.6 * (1 - dark)); held[0].position.copy(core.position).add(O); }
-      if (t >= 19.4) core.position.copy(pilot.position).add(tl.set(0, 2.25, 0.1));
-      core.rotation.y += dt * (t < 18 ? 1.4 : 0.4); core.rotation.x += dt * 0.6;
-
-      // Cameras
-      if (t < 9.9) {                                     // chase down the corridor
-        look(sx * 0.7, sy + 3.4, sz + 13, sx * 0.4, sy + 1, sz - 40);
-        shake = Math.max(shake, 0.25);
-      } else if (t < 11.2) {                             // from the chamber: the ship skids in
-        look(sx - 9, FLOOR + 2.6, sz - 7, sx, sy + 0.3, sz);
-      } else if (t < 12.2) {                             // the pilot bails out
-        look(Lx + 7, Ly + 3.5, Lz + 6, px, py + 1.1, pz);
-      } else if (t < 14.6) {                             // running at the core through the alarms
-        var bx = px - (cx - px) * 0.35, bz = pz - (cz - pz) * 0.35;
-        look(bx + 2.2, FLOOR + 2.4, bz + 3, cx, FLOOR + 1.8, cz);
-      } else if (t < 17.6) {                             // hands on the core
-        look(cx + 4.2, FLOOR + 2.2, cz + 4.4, cx + 0.6, FLOOR + 1.7, cz + 0.6);
-      } else if (t < 19.4) {                             // the rip
-        look(cx + 5.5, FLOOR + 2.6, cz + 5.2, cx + 0.7, FLOOR + 1.6, cz + 0.8);
-      } else {                                           // holding the dying core up in the dark
-        look(px + 6.5, FLOOR + 0.9, pz + 7.5, px, FLOOR + 1.9, pz);
-      }
+        at(0, Q0);
+        for (var j = 0; j < 16; j++) {
+          at((j + 1) / 16, Q1); var n = q * 16 + j;
+          if (c.snap && j === 7) { O3.scale.setScalar(0); } else { O3.position.copy(Q0).add(Q1).multiplyScalar(0.5); O3.quaternion.setFromUnitVectors(_yUp, tv.subVectors(Q1, Q0).normalize()); O3.scale.set(c.w, Q0.distanceTo(Q1) * 1.08, c.w); }
+          O3.updateMatrix(); cableI.setMatrixAt(n, O3.matrix); Q0.copy(Q1);
+          if (c.snap && (j === 6 || j === 8)) {
+            if (c.hose && age < 6) gush(Q1.x, Q1.y, Q1.z, rnd(0.8), j === 6 ? 0.6 : -0.4, j === 6 ? 3.6 * Math.exp(-age * 0.35) : -0.5, slow < 0.6 ? 1 : 2, j === 6 ? 0.7 : 0.35);
+            else if (age < 2.5 && Math.random() < 0.16) sparks(tv.copy(Q1).add(O), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 3, 4);
+          }
+        }
+        if (!c.snap && d > c.L * 1.04) snapCable(c);
+      });
+      cableI.instanceMatrix.needsUpdate = true;
     }
+    function snapCable(c) {
+      c.snap = clock; var x = Math.cos(c.a) * 0.5, y = SY + Math.sin(c.a) * 0.5, z = W + 0.6; sparks(L(x, y, z), 0xffe0a0, 14, 9); _sfxHit(); shake = Math.max(shake, 0.12);
+      if (c.hose) gush(x, y, z, x * 2, 1.5, 2.6, 40, 1.8);
+    }
+    function physics(dt) {
+      drops.forEach(function(d, i) {
+        if (!d.on) return; d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt);
+        if (d.p.y < FLOOR + 0.02) { d.on = false; if (Math.random() < 0.3) { var q = pn++ % 140; pools[q] = { x: d.p.x, z: d.p.z, r: 0, m: 0.08 + Math.random() * 0.3 }; } O3.scale.setScalar(0); }
+        else { O3.position.copy(d.p); var sp = d.v.length(); O3.quaternion.setFromUnitVectors(_yUp, tv.copy(d.v).normalize()); O3.scale.set(d.s, d.s * (1 + sp * 0.35), d.s); }
+        O3.updateMatrix(); dropI.setMatrixAt(i, O3.matrix);
+      });
+      if (dropI) dropI.instanceMatrix.needsUpdate = true;
+      pools.forEach(function(p, i) { if (!p || p.r >= p.m) return; p.r = Math.min(p.m, p.r + dt * 0.5); O3.position.set(p.x, FLOOR + 0.02 + i * 0.0002, p.z); O3.rotation.set(-Math.PI / 2, 0, 0); O3.scale.setScalar(p.r); O3.updateMatrix(); poolI.setMatrixAt(i, O3.matrix); });
+      if (poolI) poolI.instanceMatrix.needsUpdate = true;
+      junk.forEach(function(j) { j.v.y -= (j.g == null ? 9.8 : j.g) * dt; j.m.position.addScaledVector(j.v, dt); j.m.rotation.x += j.w * dt; j.m.rotation.y += j.w * 0.7 * dt; if (j.floor != null && j.m.position.y < j.floor) { j.m.position.y = j.floor; j.v.multiplyScalar(0.4); j.v.y *= -0.6; j.w *= 0.5; } });
+    }
+    function effects(dt) {
+      puffs.forEach(function(q) { if (!q.on) return; q.t += dt; var k = q.t / q.life, u = q.m.material.uniforms; if (k >= 1) { q.on = false; q.m.visible = false; return; } u.time.value += dt; u.heat.value = 1 - k * 1.25; u.fade.value = 1 - ease((k - 0.55) / 0.45); q.m.scale.setScalar(q.r * (0.25 + 0.75 * (1 - Math.pow(1 - Math.min(1, q.t / (q.life * q.grow * 2)), 3)) + k * 0.25)); if (q.v) q.m.position.addScaledVector(q.v, dt); });
+      waves = waves.filter(function(w) { w.t += dt; var k = Math.min(1, w.t / w.life); w.m.scale.setScalar(Math.max(0.01, w.s * (1 - Math.pow(1 - k, 2.4)))); w.m.material.opacity = 0.95 * (1 - k); if (k >= 1) { w.m.visible = false; return false; } return true; });
+    }
+
+    // ── You fly: guns to the left, guns to the right, guns in the roof ──
+    function nextGun() { for (var i = 0; i < guns.length; i++) if (guns[i].on && !guns[i].shot && guns[i].z < sz - 16) return guns[i]; return null; }
+    function fire(g, mine) {
+      g.shot = true; g.mine = mine; var m = mk(new THREE.CylinderGeometry(0.22, 0.3, 2.6, 8), basic(0xffe0b0), sx + (shots.length % 2 ? 2 : -2), sy - 0.4, sz - 3); shots.push({ m: m, g: g, v: 150 });
+      _sfxMissile(); _flashAt(0xffc070, 5, 30, L(sx, sy, sz - 4), 120); kick = 0.25;
+    }
+    function gunDies(g) {
+      g.on = false; g.g.visible = false; if (g.mine) killsIn++; var p = L(g.g.position.x, g.g.position.y, g.z).clone(), i;
+      blastAt(p, g.door ? 20 : 10, true); puff(p.clone().add(tv.set(0, rnd(3), rnd(4))), g.door ? 16 : 7, 1.1, 0.25); _flashAt(0xff8a3a, 9, 90, p, 300); _sfxExplosion(true); snd(g.door ? 'boom' : 'creak'); shake = Math.max(shake, g.door ? 1.6 : 0.8); _buzz(40);
+      for (i = 0; i < (g.door ? 16 : 8); i++) { var m = mk(i % 2 ? new THREE.BoxGeometry(0.5 + Math.random() * 1.8, 0.3, 0.6 + Math.random() * 1.6) : new THREE.CylinderGeometry(0.3, 0.3, 2.6, 6), std(0x30343a, 0xff5a1a, 0.7), g.g.position.x, g.g.position.y, g.z); junk.push({ m: m, v: new THREE.Vector3(rnd(14), rnd(12) + 3, 18 + Math.random() * 40), w: rnd(9), floor: FLOOR + 0.3 }); }
+      hud();
+    }
+    function run(dt) {
+      var gx = inp.x * 8.2, gy = FLOOR + 9 + inp.y * 5.4, px = sx;
+      sz -= SPEED * dt; sx += (gx - sx) * Math.min(1, dt * 4.5); sy += (gy - sy) * Math.min(1, dt * 4.5); vx += ((sx - px) / Math.max(dt, 1e-3) - vx) * Math.min(1, dt * 8);
+      ship.position.set(sx, sy, sz); ship.rotation.set(0, Math.PI, Math.max(-1, Math.min(1, vx * 0.055)));
+      var g = nextGun(); lock.visible = !!g && g.z > sz - 260; if (lock.visible) { lock.position.set(g.g.position.x, g.g.position.y, g.z + 4); lock.rotation.z += dt * 2; lock.scale.setScalar((g.door ? 2.2 : 1) * (1 + 0.1 * Math.sin(clock * 14))); }
+      if (inp.press) { inp.press = 0; if (g && g.z > sz - 300) fire(g, true); }
+      if (g && sz - g.z < (g.door ? 95 : 52)) fire(g, false);                      // never flown into: the last moment is taken for you
+      shots = shots.filter(function(s) { s.v += 260 * dt; tv.set(s.g.g.position.x, s.g.g.position.y, s.g.z + 1).sub(s.m.position); var d = tv.length(), st = (s.v + SPEED) * dt; if (d <= st + 1) { s.m.visible = false; gunDies(s.g); return false; } tv.normalize(); s.m.position.addScaledVector(tv, st); s.m.quaternion.setFromUnitVectors(_yUp, tv); if (Math.random() < 0.7) sparks(tl.copy(s.m.position).add(O), 0xffa050, 2, 3); return true; });
+      guns.forEach(function(q) {                                   // they shoot back: hits only shake you
+        if (!q.on || q.door || sz - q.z > 230 || sz - q.z < 25 || (q.cd -= dt) > 0) return; q.cd = 0.34;
+        var m = mk(new THREE.BoxGeometry(0.3, 0.3, 4), basic(0xff4a2a), q.g.position.x * 0.8, q.g.position.y, q.z + 4), v = new THREE.Vector3(sx + rnd(2.4), sy + rnd(2.4), 0).sub(tv.set(m.position.x, m.position.y, 0)), T = (sz - q.z) / (SPEED + 130); m.lookAt(L(sx, sy, sz)); bolts.push({ m: m, vx: v.x / T, vy: v.y / T }); _play('laser', 0.25);
+      });
+      bolts = bolts.filter(function(b) { b.m.position.x += b.vx * dt; b.m.position.y += b.vy * dt; b.m.position.z += 130 * dt; if (Math.abs(b.m.position.z - sz) < 4 && Math.hypot(b.m.position.x - sx, b.m.position.y - sy) < 1.7) { shake = Math.max(shake, 1); _sfxHit(); sparks(tl.copy(b.m.position).add(O), 0xffb347, 14, 12); root.remove(b.m); return false; } if (b.m.position.z > sz + 20) { root.remove(b.m); return false; } return true; });
+      if (every('amb', 0.3)) blastAt(L((Math.random() < 0.5 ? -1 : 1) * 12, FLOOR + 3 + Math.random() * 12, sz - 40 - Math.random() * 70), 3 + Math.random() * 3, false);
+      if (every('spk', 0.05)) sparks(L(rnd(11), FLOOR + 17, sz - 20 - Math.random() * 40), 0x9ff6ff, 4, 6);
+      shake = Math.max(shake, 0.16); look(sx * 0.72, sy + 3.2, sz + 13, sx * 0.45, sy + 0.8, sz - 40);
+      if (held[0]) { held[0].intensity = 1.1; held[0].position.copy(L(sx, sy + 5, sz - 14)); }
+      return sz < 58;
+    }
+
+    // ── Outside for a moment: every turret on the deck blows out from below ──
+    function gunsOut(dt) {
+      if (once('gunsOut')) { lighting(false); snd('boom'); }
+      var T = boss.userData.turrets || [], n = Math.min(T.length, Math.floor(t / 0.17) + 1);
+      for (var i = 0; i < n; i++) {
+        var q = T[i], base = q.head.parent; if (!q.blown) { q.blown = true; q.v = 13 + Math.random() * 9; q.w = [rnd(4), rnd(4)]; base.getWorldPosition(tv); blastAt(tv.clone(), 9 * boss.scale.x, true); _flashAt(0xff8a3a, 10, 300, tv, 300); _sfxExplosion(i % 2 === 0); shake = 1; }
+        base.position.y += q.up * q.v * dt; base.rotation.x += q.w[0] * dt; base.rotation.z += q.w[1] * dt;
+      }
+      var s = boss.scale.x; aim(tl.set(33, 26, -62).applyQuaternion(boss.quaternion).multiplyScalar(s).add(boss.position), tb.set(-2, 6, -8).applyQuaternion(boss.quaternion).multiplyScalar(s).add(boss.position));
+      if (t > 2.05) lighting(true);
+    }
+
+    function corePulse(dt) {
+      var p = 1.2 + Math.sin(clock * (5 + stage * 5)) * 0.4 + stage * 0.35; glowCore.material.emissiveIntensity = 0.75 + p * 0.3; glowCore.rotation.y += dt * 1.4;
+      if (held[0]) { held[0].intensity = si > 3 && !(si === 4 && t < 1.9) ? 0.42 + p * 0.12 : 1.3 + p * 0.4; held[0].position.copy(core.position).add(O); held[0].position.y += 0.5; held[0].position.z += 1.6; }
+      if (si > 3) wallMats.forEach(function(m) { m.emissiveIntensity = Math.min(m.emissiveIntensity, 0.62); });
+      bands.forEach(function(b, k) { b.material.opacity = si > 3 ? 0.5 : 0.9; b.position.set(0, SY, W + 0.5 + off * 0.4); b.rotation.set(Math.sin(clock * (1.1 + k * 0.4) + k * 2) * (0.22 + stage * 0.12), Math.cos(clock * (0.9 + k * 0.5) + k) * (0.22 + stage * 0.12), clock * (1 + k)); b.scale.setScalar(1 + Math.sin(clock * 9 + k * 2) * 0.03 * (1 + stage)); });
+    }
+    function alarmLight() { var f = 0.5 + 0.5 * Math.sin(clock * 9); alarmMats.forEach(function(m) { m.emissiveIntensity = 0.4 + f * 2.2; }); if (held[1]) { held[1].intensity = 0.5 + f * 1.6; held[1].position.copy(si === 1 ? L(0, 14, sz - 40) : L(0, 14, 10)); } }
+
+    // ── Skid in, bail out, run for it ──
+    var Lx = 3.4, Ly = FLOOR + 1.1, Lz = 12;
+    function land(dt) {
+      var d = seg(0, 1.5), z = 58 + (Lz - 58) * d, y = FLOOR + 9 + (Ly - FLOOR - 9) * Math.min(1, d * 1.7), x = sx + (Lx - sx) * d;
+      ship.position.set(x, y, z); ship.rotation.set(0, Math.PI - d * 0.35, 0); lock.visible = false;
+      if (d > 0.45 && d < 0.98) { if (every('skid', 0.03)) sparks(L(x, FLOOR + 0.2, z + 2), 0xffb347, 12, 14); if (once('skid')) snd('tear'); shake = Math.max(shake, 0.7); }
+      canopy.rotation.x = -1.4 * seg(1.6, 1.95); pilot.visible = t > 1.75; var c = seg(1.75, 2.1), h = seg(2.1, 2.6);
+      pilot.position.set(Lx - 2.6 * h, Ly + 0.1 + c * 0.9 + (FLOOR - Ly - 1) * h + Math.sin(h * Math.PI) * 0.9, Lz - 0.8 * h); pilot.rotation.set(0, Math.PI, 0); var u = pilot.userData; u.armL.rotation.x = u.armR.rotation.x = -0.9 * Math.sin(h * 3.1); u.legL.rotation.x = -0.7 * Math.sin(h * 3.1); u.shinL.rotation.x = u.shinR.rotation.x = 0.8 * Math.sin(h * 3.1); u.foreL.rotation.x = u.foreR.rotation.x = -0.4;
+      corePulse(dt); drawCables();
+      if (t < 1.65) look(x - 9, FLOOR + 2.4, z - 8, x, y + 0.4, z); else look(Lx - 7, FLOOR + 1.3, Lz - 7, pilot.position.x + 0.6, pilot.position.y + 1.1, Lz);
+    }
+    function reach(dt) {
+      var r = lin(0, 1.9), g = seg(1.9, 2.5), u = pilot.userData; r = r * (1.25 - 0.25 * r);
+      pilot.position.set((Lx - 2.6) * (1 - r), FLOOR + (r < 1 ? Math.abs(Math.sin(t * 11)) * 0.07 : 0), Lz - 0.8 + (W + 1.16 - Lz + 0.8) * r); pilot.rotation.set(0, Math.PI, 0);
+      if (r < 1) walk(0.95, 11); else grip(g, 0);
+      corePulse(dt); drawCables(); if (every('rs', 0.12)) sparks(L(rnd(1), SY + rnd(1), W + 0.4), 0x9ff6ff, 3, 5);
+      if (t < 1.9) look(pilot.position.x + 1.7, FLOOR + 2.1, pilot.position.z + 3.6, 0, SY + 0.2, W); else look(2.5 - (t - 1.9) * 0.16, SY + 0.35, W + 2.1, 0.1, SY - 0.05, W + 0.55);
+    }
+    // Hands on the core, one boot on the wall, leaning back harder the further it comes
+    function grip(k, lean) {
+      var u = pilot.userData, z = core.position.z + 0.66 - Math.sin(lean) * 1.3; pilot.position.set(0, FLOOR, z); pilot.rotation.set(-lean, Math.PI, 0, 'YXZ');
+      u.armL.rotation.set(-1.62 * k + lean * 0.8, 0, -0.12 * k); u.armR.rotation.set(-1.62 * k + lean * 0.8, 0, 0.12 * k); u.foreL.rotation.x = u.foreR.rotation.x = -0.3 * k * (1 - lean);
+      u.legL.rotation.x = lean * 0.6; u.shinL.rotation.x = 0.1; var f = Math.min(1, lean * 6); u.legR.rotation.x = -1.5 * f + lean; u.shinR.rotation.x = 0.95 * f;
+    }
+
+    // ── You pull ──
+    function rip(dt) {
+      while (inp.press > 0) { inp.press--; pull += 0.05; heave = 1; kick = Math.min(1, kick + 0.4); shake = Math.max(shake, 0.1 + stage * 0.05); snd('creak'); if (window.navigator && !hasTouchScreen) _pad.rumble(0.5 + stage * 0.2, 90); _buzz(25); sparks(L(rnd(0.8), SY + rnd(0.8), W + 0.4), 0xffb347, 8, 8); }
+      pull = Math.min(1, pull + dt * (t < 5 ? 0.06 : 0.3)); heave = Math.max(0, heave - dt * 4);
+      var s = pull < 0.34 ? 0 : pull < 0.68 ? 1 : 2;
+      if (s > stage) {                                               // it gives, all at once, and jams again
+        stage = s; heave = 1.6; kick = 1; shake = 0.7; snd('tear'); _sfxExplosion(false); _flashAt(0x9ff6ff, 6, 30, L(0, SY, W + 1), 180); hud();
+        clamps.forEach(function(c, i) { if (c.on && i % 2 === s - 1) { c.on = false; junk.push({ m: c.m, v: new THREE.Vector3(Math.cos(c.a) * 5, 3 + Math.sin(c.a) * 3, 7), w: 14, floor: FLOOR + 0.1 }); sparks(L(c.m.position.x, c.m.position.y, W + 0.5), 0xffe0a0, 24, 12); } });
+        gush(rnd(0.5), SY + 0.4, W + 0.4, rnd(2), 2, 3, 40, 1.6); wave(new THREE.TorusGeometry(1, 0.02, 5, 48), 0x7fdcff, L(0, SY, W + 0.5), 5, 0.4);
+      }
+      off = stage * 0.2 + (pull - stage * 0.34) * 0.32 + heave * 0.05 + rnd(0.004 + stage * 0.003);
+      core.position.set(rnd(0.006 * stage), SY + rnd(0.006 * stage), W + 0.42 + off); core.rotation.set(rnd(0.02) + Math.sin(clock * 7) * 0.03 * stage, Math.sin(clock * 5) * 0.05 * stage, 0);
+      grip(1, 0.12 + stage * 0.12 + heave * 0.09); corePulse(dt); drawCables();
+      if (every('ps', 0.16 - stage * 0.04)) { sparks(L(rnd(0.8), SY + rnd(0.8), W + 0.3), Math.random() < 0.5 ? 0x9ff6ff : 0xffb347, 5 + stage * 4, 6 + stage * 3); if (stage) gush(rnd(0.6), SY + rnd(0.5), W + 0.3, rnd(1), 0.6, 1.6, 4 * stage, 0.8); }
+      if (stage === 0) look(2.5, SY + 0.35, W + 2.1, 0.1, SY - 0.05, W + 0.55); else if (stage === 1) look(-2.5, FLOOR + 0.75, W + 2.3, 0, SY - 0.1, W + 0.7); else look(3, SY + 0.6, W + 2.5, 0.05, SY - 0.12, W + 0.95);
+      dom.fill.style.width = Math.round(pull * 100) + '%';
+      return pull >= 1;
+    }
+
+    // ── It comes out ──
+    function tear(dt) {
+      if (once('tear')) {
+        hud(); stage = 3; shake = 3.2; kick = 1; snd('tear'); snd('boom'); _sfxExplosion(true); _buzz(200); _pad.rumble(1, 700); cables.forEach(function(c) { if (!c.snap) { c.snap = clock; if (c.hose) gush(Math.cos(c.a) * 0.5, SY + Math.sin(c.a) * 0.5, W + 0.5, Math.cos(c.a) * 4, 2.5, 4, 70, 2.6); } });
+        var c0 = L(0, SY, W + 0.6).clone(), i; _flashAt(0x9ff6ff, 16, 90, c0, 700); sparks(c0, 0x9ff6ff, 60, 26); sparks(c0, 0xffb347, 40, 20);
+        // The energy rings let go: they burst outward, one after the other, and flatten everything
+        bands.forEach(function(b, k) { b.visible = false; wave(new THREE.TorusGeometry(1, 0.045 - k * 0.008, 6, 72), k === 1 ? 0xe8fcff : 0x38b8ff, c0, 34 + k * 9, 0.75 + k * 0.22, rnd(0.3), rnd(0.3)); });
+        wave(new THREE.RingGeometry(0.8, 1, 72), 0x7fdcff, L(0, FLOOR + 0.1, W + 1), 46, 0.9, -Math.PI / 2); wave(new THREE.SphereGeometry(1, 32, 20), 0x2a90ff, c0, 30, 0.55);
+        for (i = 0; i < 46; i++) { var a = Math.random() * 3.14, r = 1 + Math.random() * 7, m = mk(new THREE.BoxGeometry(0.15 + Math.random() * 1.3, 0.08 + Math.random() * 0.2, 0.15 + Math.random() * 0.9), std(0x343a42, 0x2aa8ff, Math.random() < 0.3 ? 0.8 : 0), Math.cos(a) * r, SY + Math.sin(a) * r * 0.9, W + 0.6); junk.push({ m: m, v: new THREE.Vector3(Math.cos(a) * (6 + Math.random() * 12), Math.sin(a) * (5 + Math.random() * 10), 6 + Math.random() * 16), w: rnd(12), floor: FLOOR + 0.1 }); }
+      }
+      slow = t < 0.09 ? 0.04 : t < 0.75 ? 0.2 : 1;                         // a held breath, then slow motion, then all of it
+      var k = ease((t - 0.05) / 1.5), u = pilot.userData; off = 0.7 + k * 4.4;
+      var pz = W + 1.0 + k * 4.6; pilot.position.set(k * 0.4, FLOOR - 0.32 * seg(0.9, 1.6), pz); pilot.rotation.set(-0.5 * (1 - seg(0.8, 1.5)), Math.PI + k * 0.35, 0, 'YXZ');   // thrown back, and down on one knee with it
+      var kn = seg(0.9, 1.6); u.legL.rotation.x = -0.5 * (1 - kn) - 1.35 * kn; u.shinL.rotation.x = 0.3 + 1.15 * kn; u.legR.rotation.x = -0.9 * (1 - kn) + 0.12 * kn; u.shinR.rotation.x = 0.5 + 0.95 * kn;
+      u.armL.rotation.x = u.armR.rotation.x = -1.5 + kn * 0.35; u.foreL.rotation.x = u.foreR.rotation.x = -0.25 - kn * 0.4;
+      hold(0.6); drawCables(); if (did.tear && t > 0.75 && every('bl', 0.22)) { blastAt(L((Math.random() < 0.5 ? -1 : 1) * (7 + Math.random() * 8), SY + 1 + Math.random() * 12, W + 0.8), 2 + Math.random() * 2, false); shake = Math.max(shake, 0.5); }
+      wallMats.forEach(function(m) { m.emissiveIntensity *= Math.random() < 0.3 ? 0.9 : 1; }); glowCore.material.emissiveIntensity = 1.2; if (held[0]) { held[0].intensity = 0.9; held[0].position.copy(core.position).add(O); }
+      var z = ease(t / 0.75); look(3.1 + z * 3.4, FLOOR + 1.35 + z * 0.3, W + 3.1 + z * 4.4, -0.2 * z, SY + 0.15 + z * 0.7, W + 0.8 + k * 1.3);
+    }
+    function hold(d) {                                       // the core, out in front of whoever is carrying it, cables trailing
+      tl.set(0, 0, 1).applyAxisAngle(_yUp, pilot.rotation.y); core.position.set(pilot.position.x + tl.x * d, pilot.position.y + 1.3, pilot.position.z + tl.z * d); core.rotation.y += 0.01;
+    }
+    function lights(dt) {                                    // you walk away from it. Behind you the wall bleeds, and dies
+      if (once('lt')) { junk.forEach(function(j) { if (j.floor == null) j.m.visible = false; }); }
+      var u = pilot.userData, z = W + 6 + t * 1.5; pilot.position.set(0.4, FLOOR, z); pilot.rotation.set(0, 0, 0); walk(0.5, 6.2); u.armR.rotation.set(-1.15, 0, 0); u.foreR.rotation.x = -0.55; u.armL.rotation.x *= 0.7;
+      core.position.set(0.66, FLOOR + 1.22, z + 0.52); core.rotation.y += dt * 0.5; off = 6; drawCables(); glowCore.material.emissiveIntensity = 1.5 + Math.sin(clock * 6) * 0.25; if (held[0]) { held[0].intensity = 0.95; held[0].position.copy(core.position).add(O); held[0].position.z += 0.7; }
+      wallMats.forEach(function(m) { m.emissiveIntensity *= 1 - dt * 1.6; }); if (every('lb', 0.34)) { blastAt(L((Math.random() < 0.5 ? -1 : 1) * (4 + Math.random() * 11), FLOOR + 2 + Math.random() * 12, W + 1), 4 + Math.random() * 4, true); shake = Math.max(shake, 0.4); _sfxExplosion(false); }
+      look(-0.75, FLOOR + 0.85, z + 3.5, 0.3, FLOOR + 1.28, z);
+    }
+    function escape(dt) {                                    // the way out, with the fire right behind you
+      if (once('esc')) { pilot.visible = false; core.position.set(0, 0.62, 0.7); core.scale.setScalar(0.7); ship.add(core); canopy.rotation.x = 0; cableI.visible = false; _sfxMissile(); snd('boom'); shake = 1; }
+      var z = 80 + 40 * t + 62 * t * t, x = Math.sin(t * 2.6) * 4, y = FLOOR + 8 + Math.sin(t * 3.4) * 2; ship.position.set(x, y, z); ship.rotation.set(0, 0, -Math.cos(t * 2.6) * 0.55);
+      if (every('fw', 0.075)) puff(L(rnd(7), FLOOR + 9 + rnd(5), z - 20 + t * 1.6), 10 + Math.random() * 4, 0.75, 0.2, tw.set(0, 0, 60 + t * 90)); if (every('fs', 0.04)) sparks(L(x + rnd(9), FLOOR + Math.random() * 17, z - 6), 0xff9a4a, 5, 16);
+      if (held[0]) { held[0].intensity = 3; held[0].color.setHex(0xff8a3a); held[0].position.copy(L(x * 0.5, FLOOR + 12, z - 9)); }
+      shake = Math.max(shake, 0.3 + t * 0.15); look(x * 0.45 + 1.5, y + 1.7, z + 13, x * 0.7, y + 0.5, z - 12);
+    }
+
+    // ── And the Aegis goes up ──
+    function away(dt) {
+      var s = boss.scale.x, BOOM = 3.9, i, k;
+      if (once('away')) {
+        lighting(false); shipOut.visible = true; var g = new THREE.Mesh(new THREE.SphereGeometry(0.36, 14, 10), basic(0x9ff6ff)); g.position.set(0, 0.7, 0.7); shipOut.add(g);
+        for (i = 0; i < 4; i++) puff(tv.copy(B).addScaledVector(N, 6 + i * 9), 20 - i * 2, 1.2 + i * 0.2, 0.2, tl.copy(N).multiplyScalar(70)); _sfxExplosion(true); snd('boom'); shake = 2;
+      }
+      var d = 4 + 95 * t + 13 * t * t, sp = tw.copy(B).addScaledVector(N, d).addScaledVector(U, 3 * t + Math.sin(t * 1.7) * 3); shipOut.position.copy(sp); shipOut.lookAt(ta.copy(sp).addScaledVector(N, 50)); shipOut.rotateZ(Math.sin(t * 1.5) * 0.35 + (t < 1.6 ? (1.6 - t) * 3 : 0));
+      if (t < BOOM && t > 0.7 && every('ax', Math.max(0.09, 0.34 - t * 0.06))) { tv.set(rnd(15), rnd(9), -70 + Math.random() * 140); boss.localToWorld(tv); blastAt(tv, (4 + Math.random() * 5 + t * 1.2) * s, true); if (Math.random() < 0.4) _sfxExplosion(false); shake = Math.max(shake, 0.4); }
+      if (t < BOOM) { boss.rotateZ(dt * 0.025); boss.rotateX(-dt * 0.012); }
+      if (t > BOOM - 0.55 && once('suck')) { wave(new THREE.SphereGeometry(1, 40, 24), 0x7fdcff, boss.position, 100 * s, 0.6); }
+      if (t >= BOOM && once('boom')) {
+        shake = 4; slow = 1; snd('boom'); snd('boom'); _sfxExplosion(true); _buzz(400); _pad.rumble(1, 1500); did.t0 = clock;
+        did.balls = []; for (i = 0; i < 9; i++) { var m = out(new THREE.Mesh(ballG, fireMat())); m.frustumCulled = false; m.position.copy(boss.localToWorld(tv.set(i ? rnd(16) : 0, i ? rnd(12) : 0, i ? -72 + i * 16 : 0))); did.balls.push({ m: m, r: (i ? 34 + Math.random() * 16 : 74) * s, d: i ? Math.random() * 0.35 : 0 }); }
+        [[1.25, 0.2], [0.4, 1.3]].forEach(function(r, q) { var w = wave(new THREE.RingGeometry(0.86, 1, 96), q ? 0xffd0a0 : 0xbfeaff, boss.position, (q ? 260 : 420) * s, 3.4 + q); w.lookAt(tv.copy(boss.position).addScaledVector(U, 100).addScaledVector(N, 60 - q * 150)); });
+        wreckI = out(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std(0x1c2026, 0xff5a1a, 0.35), 240)); wreckI.frustumCulled = false;
+        for (i = 0; i < 240; i++) { var q = { p: boss.localToWorld(new THREE.Vector3(rnd(16), rnd(12), rnd(76))), v: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar((14 + Math.random() * 46) * s), s: new THREE.Vector3(1 + Math.random() * 5, 0.6 + Math.random() * 2, 1 + Math.random() * 8).multiplyScalar(s * (i < 30 ? 1.4 : 0.55)), w: rnd(1.6), r: Math.random() * 6 }; if (i % 4 === 0) q.v.addScaledVector(N, 40 * s); wrecks.push(q); }
+      }
+      if (did.boom) {
+        var e = clock - did.t0; if (e > 0.3) boss.visible = false;
+        did.balls.forEach(function(b) { k = Math.max(0, e - b.d); var u = b.m.material.uniforms; u.time.value += dt * 0.55; u.heat.value = 0.42 + 0.6 * Math.exp(-k * 2.2) - k * 0.055; u.fade.value = 1; b.m.scale.setScalar(Math.max(0.01, b.r * (1 - Math.exp(-k * 2.4)) * (1 + k * 0.06))); b.m.rotation.y += dt * 0.05; });
+        wrecks.forEach(function(q, n) { q.p.addScaledVector(q.v, dt); q.r += q.w * dt; O3.position.copy(q.p); O3.rotation.set(q.r, q.r * 0.7, 0); O3.scale.copy(q.s); O3.updateMatrix(); wreckI.setMatrixAt(n, O3.matrix); }); wreckI.instanceMatrix.needsUpdate = true;
+        if (e < 0.3) shake = 4; else if (e > 1.5 && once('hitwave')) { shake = 3; _sfxExplosion(true); }                    // the shock wave catches you up
+      }
+      if (t < 1.5) aim(tl.copy(B).addScaledVector(N, 120).addScaledVector(F, 26).addScaledVector(U, 10), tb.copy(sp).lerp(B, 0.35));
+      else { k = seg(1.5, 7.5); aim(tl.copy(sp).addScaledVector(N, 14 + k * 2).addScaledVector(U, 3.6 - k * 1.5).addScaledVector(F, 7 - k * 13), tb.copy(sp).addScaledVector(N, -30).addScaledVector(U, 1.5 + k * 1.5)); }
+    }
+
+    // name, length (0: until it says it's finished), the shot, and its subtitles
+    var AE = 'THE AEGIS', MI = 'OVERWATCH · MIRA SOL', FL = 'FLYNN ARDEN';
+    var SHOTS = [
+      ['breach', 6.8, dive, [[2.2, 4.4, AE, 'Hull breach. Hull bre— Arden, what are you DOING?']]],
+      ['run', 0, run, [[0.4, 2.8, MI, "You're inside it! Those are its guns. Blow them out from in here!"], [3.4, 5.8, AE, 'Get OUT of my corridors, you filthy little parasite!'], [6.6, 9.4, AE, 'Not my guns! I LIKED those guns!']]],
+      ['guns', 2.1, gunsOut, [[0.2, 2.0, AE, 'NO! NO! STOP THAT!']]],
+      ['land', 2.7, land, []],
+      ['reach', 5.6, reach, [[0.2, 2.5, AE, 'Arden. Stop. I can give you your brother back.'], [2.9, 5.3, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.']]],
+      ['rip', 0, rip, [[0.3, 2.2, AE, 'Get your hands off that. LET GO!'], [2.7, 4.6, AE, 'I am BEGGING you! Is that what you want?!'], [5, 9, FL, 'This... is for... KAI!']]],
+      ['tear', 3.3, tear, [[0.1, 1.9, FL, 'THIS IS FOR KAI!', 4], [2.2, 3.3, AE, 'No... not dark... not dark ag—']]],
+      ['lights', 3.2, lights, [[0.9, 2.8, FL, 'Lights out.']]],
+      ['escape', 3.5, escape, [[0.2, 2.8, MI, "It's going up! Get out of there, Flynn! GO, GO, GO!"]]],
+      ['away', 9.6, away, [[6.4, 8.8, FL, 'Rest easy, Kai.']]]
+    ];
+    function hud() {
+      var n = SHOTS[si][0], play = phase === 'movie' && (n === 'run' || n === 'rip'), pad = _pad.state().active; dom.hud.className = play ? n : ''; dom.overlay.classList.toggle('play', play);
+      if (n === 'run') { dom.task.textContent = 'DESTROY ITS GUNS FROM THE INSIDE'; dom.pips.innerHTML = guns.map(function(g) { return '<i class="' + (g.on ? '' : 'x') + (g.door ? ' big' : '') + '"></i>'; }).join(''); dom.key.innerHTML = (pad ? 'STICK STEER · <b>✕ / A</b> MISSILE' : hasTouchScreen ? 'DRAG TO STEER · <b>TAP</b> TO FIRE' : 'MOUSE STEER · <b>CLICK</b> / <b>SPACE</b> MISSILE'); }
+      if (n === 'rip') { dom.task.textContent = ['PULL!', 'HARDER!', 'RIP IT OUT!'][Math.min(2, stage)]; dom.pips.innerHTML = ''; dom.key.innerHTML = pad ? 'MASH <b>✕ / A</b>' : hasTouchScreen ? '<b>TAP TAP TAP</b>' : 'MASH <b>SPACE</b> / <b>CLICK</b>'; }
+    }
+    function begin(i) { si = i; t = 0; inp.press = 0; if (SHOTS[i][0] === 'run') { buildInside(); lighting(true); shipOut.visible = false; inp.x = inp.y = 0; sx = 0; sy = FLOOR + 9; sz = Z0; } if (SHOTS[i][0] === 'rip') { pull = 0; stage = 0; heave = 0; } hud(); }
 
     function frame(dt) {
-      shake = Math.max(0, shake - dt * 2.2);
-      if (!inside && t >= INSIDE) { inside = true; buildInside(); }
-      if (!inside) outside(dt); else insideFrame(dt);
-      // Fades: in from black, a white flash through the breach, out to white
-      var op = 0, col = '#000';
-      if (t < 0.6) op = 1 - t / 0.6;
-      else if (t > INSIDE - 0.25 && t < INSIDE + 0.35) { col = '#fff'; op = 1 - Math.abs(t - INSIDE) / 0.35; }
-      else if (t > LEN - 1.2) { col = '#fff'; op = Math.min(1, (t - (LEN - 1.2)) / 1.0); }
-      dom.fade.style.background = col; dom.fade.style.opacity = String(Math.max(0, op));
-      var si = -1;
-      for (var i = 0; i < SUBS.length; i++) if (t >= SUBS[i][0] && t < SUBS[i][1]) si = i;
-      if (si !== subIdx) {
-        subIdx = si;
-        dom.sub.innerHTML = si < 0 ? '' : '<b>' + SUBS[si][2] + '</b>' + _esc(SUBS[si][3]);
-        dom.sub.style.opacity = si < 0 ? '0' : '1';
-      }
-      dom.skip.style.display = t > 1.5 && t < LEN - 1.2 ? '' : 'none';
+      var S = SHOTS[si], name = S[0]; shake = Math.max(0, shake - dt * 2.2); kick = Math.max(0, kick - dt * 4);
+      if (inp.keys.l || inp.keys.r || inp.keys.u || inp.keys.d) { var q = dt * 3.2; inp.x = Math.max(-1, Math.min(1, inp.x + ((inp.keys.r ? 1 : 0) - (inp.keys.l ? 1 : 0)) * q)); inp.y = Math.max(-1, Math.min(1, inp.y + ((inp.keys.u ? 1 : 0) - (inp.keys.d ? 1 : 0)) * q)); }
+      var gp = _pad.state().active && navigator.getGamepads && Array.prototype.filter.call(navigator.getGamepads(), Boolean)[0]; if (gp && (Math.abs(gp.axes[0]) > 0.12 || Math.abs(gp.axes[1]) > 0.12 || inp.pad)) { inp.pad = true; inp.x = gp.axes[0]; inp.y = -gp.axes[1]; }
+      if (name !== 'tear') slow = 1;
+      if (root) alarmLight();
+      var over = S[2](name === 'tear' ? dt * slow : dt); if (root) physics(dt * slow); effects(dt * slow);
+      if (S[1] ? t >= S[1] : over) { if (si === SHOTS.length - 1) { finish(); return; } begin(si + 1); }
+      S = SHOTS[si]; name = S[0];
+      // Fades: in from black, white through the breach and as it blows, dips between the cuts, out to white
+      var op = 0, colr = '#000', T = S[1];
+      if (name === 'breach') { if (t < 0.6) op = 1 - t / 0.6; else if (t > T - 0.25) { colr = '#fff'; op = (t - T + 0.25) / 0.25; } }
+      else if (name === 'run') { colr = '#fff'; op = 1 - t / 0.4; } else if (name === 'guns' || name === 'land') { colr = '#fff'; op = 0.8 - t * 4; }
+      else if (name === 'tear') { colr = '#dff8ff'; op = t < 0.05 ? 0.9 : 0.75 - (t - 0.05) * 2.6; } else if (name === 'lights' || name === 'escape') op = 1 - t / 0.25;
+      else if (name === 'away') { colr = '#fff'; op = Math.max(0.9 - t * 3, t > 3.9 ? 1 - (t - 3.9) * 1.7 : 0, (t - T + 1.2) / 1.0); }
+      dom.fade.style.background = colr; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
+      var sub = null; S[3].forEach(function(x) { if (t >= x[0] && t < x[1]) sub = x; });
+      if (sub !== subIdx) { subIdx = sub; dom.sub.className = sub ? _side(sub[2]) + (sub[4] ? ' loud' + sub[4] : '') : ''; if (sub) dom.sub.innerHTML = '<b>' + sub[2] + '</b>' + _esc(sub[3]); dom.sub.style.opacity = sub ? '1' : '0'; }
+      dom.skip.style.display = name !== 'rip' && (si > 0 || t > 1.5) ? (name === 'away' && t > T - 1.3 ? 'none' : '') : 'none';
     }
 
     function finish() {
       phase = 'off';
-      clearSet();
-      dom.overlay.style.display = 'none'; dom.fade.style.opacity = '0';
+      clearSet(); hud();
+      dom.sub.className = ''; dom.overlay.style.display = 'none'; dom.fade.style.opacity = '0';
       if (boss) {
         var i = enemies.indexOf(boss);
         if (i >= 0) enemies.splice(i, 1);
@@ -11971,17 +12204,31 @@
       gameState = 'playing';
       triggerVictory();
     }
+    // Skip goes to the last part of the explosion; skip again and it's over
+    function skip() {
+      if (phase !== 'movie') return; var L1 = SHOTS.length - 1;
+      if (si === L1) { t = Math.max(t, SHOTS[L1][1] - 1.2); return; }
+      si = L1; t = 0; did.away = false; hud(); dom.sub.style.opacity = '0'; subIdx = null;
+      if (!did.hit) { did.hit = true; bolt.visible = false; openHull(); }
+    }
 
     function initDom() {
       if (dom) return;
-      dom = { prompt: E('fin-prompt'), overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade') };
+      dom = { prompt: E('fin-prompt'), overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade'), hud: E('fin-hud'), task: E('fin-task'), pips: E('fin-pips'), key: E('fin-key'), fill: E('fin-fill') };
       E('fin-go').addEventListener('click', start);
       E('fin-go').addEventListener('touchstart', function(e) { e.preventDefault(); start(); }, { passive: false });
-      dom.skip.addEventListener('click', function() { if (phase === 'movie') t = Math.max(t, LEN - 1.3); });
+      dom.skip.addEventListener('click', skip);
+      function playing() { return phase === 'movie' && dom.overlay.classList.contains('play'); }
+      function point(e) { if (!playing()) return; inp.pad = false; inp.x = Math.max(-1, Math.min(1, (e.clientX / window.innerWidth - 0.5) * 2.6)); inp.y = Math.max(-1, Math.min(1, (0.5 - e.clientY / window.innerHeight) * 2.6)); }
+      dom.overlay.addEventListener('pointermove', point);
+      dom.overlay.addEventListener('pointerdown', function(e) { if (e.target === dom.skip || !playing()) return; e.preventDefault(); point(e); inp.press++; });
+      var K = { ArrowLeft: 'l', KeyA: 'l', ArrowRight: 'r', KeyD: 'r', ArrowUp: 'u', KeyW: 'u', ArrowDown: 'd', KeyS: 'd' };
       document.addEventListener('keydown', function(e) {
-        if (phase === 'prompt' && (e.code === 'KeyF' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); start(); }
-        else if (phase === 'movie' && e.code === 'Escape' && t > 1.5) t = Math.max(t, LEN - 1.3);
+        if (phase === 'prompt' && (e.code === 'KeyF' || e.code === 'Enter' || e.code === 'Space')) { e.preventDefault(); if (!e.repeat) start(); }
+        else if (phase === 'movie' && e.code === 'Escape') skip();
+        else if (playing()) { if (K[e.code]) { inp.keys[K[e.code]] = true; e.preventDefault(); } else if (!e.repeat && (e.code === 'Space' || e.code === 'KeyF' || e.code === 'Enter')) { e.preventDefault(); inp.press++; } }
       });
+      document.addEventListener('keyup', function(e) { if (K[e.code]) inp.keys[K[e.code]] = false; });
     }
 
     function prompt(e) {
@@ -11993,35 +12240,35 @@
       hudEl.style.display = 'none'; crosshair.style.display = 'none'; bossHpWrap.style.display = 'none';
       eBullets.forEach(function(b) { _freeMesh(b.mesh); }); eBullets = [];
       if (e.userData.emitters) e.userData.emitters.forEach(function(em) { em.state = 'idle'; em.aim.visible = em.core.visible = em.glow.visible = false; });
+      if (e.userData.weakRing) e.userData.weakRing.visible = false;
       try { document.exitPointerLock(); } catch (err) {}
+      patchHull();                       // now, while nothing moves, so the hull's new shader is ready when the hole opens
       dom.prompt.style.display = 'flex';
       _sfxExplosion(true);
     }
     function start() {
       if (phase !== 'prompt') return;
       dom.prompt.style.display = 'none';
-      cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 3000);
-      inside = false; impactDone = false; skid = false;
-      t = 0; subIdx = -1; lastSpark = lastBoom = lastFire = 0; shake = 0; conduitBlown = 0;
+      cam = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 14000);
+      clock = 0; last = {}; did = {}; subIdx = null; shake = 0; kick = 0; slow = 1; stage = 0; off = 0; pull = 0; killsIn = 0; vx = 0; dn = pn = 0; inp.keys = {}; inp.press = 0; inp.pad = false;
       buildOutside();
-      dom.sub.innerHTML = ''; dom.sub.style.opacity = '0';
+      dom.sub.innerHTML = ''; dom.sub.style.opacity = '0'; dom.fill.style.width = '0';
       dom.overlay.style.display = 'block';
-      phase = 'movie';
+      phase = 'movie'; begin(0);
       _buzz(40);
     }
     function tick(dt) {
       if (phase !== 'movie') return;
-      t += dt;
+      var a = window.innerWidth / window.innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); }
+      t += dt; clock += dt * slow;
       frame(dt);
-      _tickParticles(dt);            // the main update is paused during the cutscene
-      if (t >= LEN) finish();
+      _tickParticles(dt * slow);            // the main update is paused during the cutscene
     }
     return {
       prompt: prompt, tick: tick, pilotModel: buildPilot,
       camera: function() { return phase === 'movie' ? cam : null; },
       active: function() { return phase !== 'off'; },
-      _skipTo: function(x) { if (phase !== 'movie') return; if (x >= INSIDE && !inside) { inside = true; buildInside(); } t = x; },
-      _phase: function() { return phase; }, _t: function() { return t; }
+      _phase: function() { return phase; }, _t: function() { return t; }, _shot: function() { return SHOTS[si][0]; }, _press: function() { inp.press++; }, _skip: skip, _start: start, _kills: function() { return killsIn + '/' + guns.length; }, _steer: function(x, y) { inp.x = x; inp.y = y; }
     };
   }());
 
@@ -23342,6 +23589,7 @@
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR + 2.2, d: r.length() }; }) : []; },
+    taunts: _taunt,
     l200Win: function() { _l200._win(); }, l200Sub: function() { return document.getElementById('l2-sub').innerText; },
     pilot: _pilot,
     l200Act: function() { return _l200._act(); },

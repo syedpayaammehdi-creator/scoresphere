@@ -1575,6 +1575,21 @@
     #intro-toll { position: absolute; right: 5vw; top: calc(11vh + 22px); display: none; text-align: right; color: #ff6a4a; font: 600 15px 'Barlow Condensed', sans-serif; letter-spacing: 5px; text-shadow: 0 2px 6px #000; }
     #intro-toll b { display: block; color: #fff; font-size: clamp(26px, 5vw, 52px); letter-spacing: 2px; line-height: 1.1; font-variant-numeric: tabular-nums; }
     @media (max-width: 560px) { #fin-skip { bottom: auto; top: calc(11vh + 14px); right: 14px; } #intro-toll { left: 5vw; right: auto; text-align: left; top: calc(11vh + 88px); } }
+    /* the parts of the finisher you play */
+    #fin-overlay.play { pointer-events: auto; touch-action: none; cursor: crosshair; }
+    #fin-overlay.play #fin-skip { bottom: auto; top: calc(11vh + 12px); }      /* away from the thumbs */
+    #fin-hud { display: none; position: absolute; left: 0; right: 0; top: calc(11vh + 14px); text-align: center; color: #fff; pointer-events: none; text-shadow: 0 2px 8px #000; }
+    #fin-hud.run, #fin-hud.rip { display: block; }
+    #fin-task { font: 700 22px 'Barlow Condensed', sans-serif; letter-spacing: 5px; }
+    #fin-key { font: 600 15px 'Barlow Condensed', sans-serif; letter-spacing: 3px; color: var(--ink-2); margin-top: 6px; } #fin-key b { color: var(--accent); }
+    #fin-pips { display: flex; justify-content: center; gap: 6px; margin-top: 7px; } #fin-pips:empty { display: none; }
+    #fin-pips i { width: 20px; height: 6px; background: #ff4a3a; } #fin-pips i.big { width: 40px; } #fin-pips i.x { background: rgba(255,255,255,0.22); }
+    #fin-bar { display: none; width: min(420px, 70vw); height: 12px; margin: 10px auto 0; border: 1px solid #9fdcff; background: rgba(0,0,0,0.5); } #fin-fill { display: block; height: 100%; width: 0; background: #5ac8ff; }
+    #fin-hud.rip #fin-bar { display: block; }
+    #fin-hud.rip #fin-task { font-size: clamp(34px, 6vw, 60px); font-weight: 900; line-height: 1; color: #ff5a3a; animation: subShout 0.09s linear infinite alternate; }
+    #fin-hud.rip #fin-key { font-size: 20px; }
+    @media (prefers-reduced-motion: reduce) { #fin-hud.rip #fin-task { animation: none; } }
+    @media (max-height: 460px) { #fin-task { font-size: 18px; } #fin-hud.rip #fin-task { font-size: 32px; } }
     #fin-fade { position: fixed; inset: 0; z-index: 82; pointer-events: none; opacity: 0; background: #000; }
     /* ── PvP name tags ── */
     #pvp-labels { position: fixed; inset: 0; pointer-events: none; z-index: 20; }
@@ -2397,7 +2412,7 @@
   <div id="fin-prompt">
     <div class="fin-box">
       <div class="fin-kicker">THE AEGIS IS DOWN</div>
-      <div class="fin-line">Its shields are gone. The power core is exposed.</div>
+      <div class="fin-line">It's crippled. Get inside and finish it.</div>
       <button id="fin-go"><span>RIP OUT THE CORE</span><kbd class="hint-desk">F</kbd></button>
     </div>
   </div>
@@ -2406,6 +2421,7 @@
     <div id="intro-card"></div>
     <div id="intro-toll"><span id="intro-toll-l">CONFIRMED DEAD</span><b id="intro-toll-n">0</b></div>
     <div id="fin-sub"></div>
+    <div id="fin-hud"><div id="fin-task"></div><div id="fin-pips"></div><div id="fin-bar"><b id="fin-fill"></b></div><div id="fin-key"></div></div>
     <button id="fin-skip">SKIP ›</button>
   </div>
   <div id="fin-fade"></div>
