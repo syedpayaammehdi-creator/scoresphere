@@ -6744,7 +6744,7 @@
       var x = v.x, y = v.y; if (v.z > 1) { x = -x; y = -y; var g = 1 / Math.max(0.01, Math.max(Math.abs(x), Math.abs(y))); x *= g; y *= g; }
       x = Math.max(-0.8, Math.min(0.8, x)); y = Math.max(-0.62, Math.min(0.5, y));
       mk.style.display = 'block'; mk.style.transform = 'translate(' + Math.round((x + 1) / 2 * window.innerWidth) + 'px,' + Math.round((1 - y) / 2 * window.innerHeight) + 'px) translate(-50%,-50%)';
-      el('wx-dist').textContent = 'COVER ' + Math.round(dist) + ' m';
+      el('wx-dist').textContent = 'COVER ' + _kmTxt(dist) + ' km';
     }
     return { start: start, stop: stop, wall: wall, shot: shot, tick: tick, bot: bot, draw: draw,
              blind: function() { return active() && !!now && now.phase === 'on' && now.s.type === 'fog' && out && !playerRespawning; },
@@ -7945,7 +7945,7 @@
     for (var j = 0; j < allies.length; j++) blip(allies[j].position, gameMode === 'team' ? _cssHex(true) : '#33ccff', 5);
     g.fillStyle = '#5dff9c'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 5, cy + 5); g.lineTo(cx + 5, cy + 5); g.fill();
     g.fillStyle = '#ffb347'; g.font = '11px "Barlow Condensed", sans-serif'; g.textAlign = 'right';
-    g.fillText('RNG ' + range * 10 + 'M', W - 10, 20);
+    g.fillText('RNG ' + range + ' KM', W - 10, 20);
     g.fillText('CONTACTS ' + enemies.length, W - 10, H - 10);
     s.tex.needsUpdate = true;
   }
@@ -9433,11 +9433,11 @@
   // ~300 m long (your fighter is ~7 m): a slow warship that turns toward you
   // and keeps its distance. Eight cannon turrets track you; two bow emitters (not on the
   // Dreadnought: it has rockets, missiles and a small railgun instead)
-  // charge (glow + aim line) and then sweep a heavy beam toward you; a spinal
+  // charge (glow + aim line) and then fire a heavy beam that stays put; a spinal
   // gun lobs heavy shells. Every 33% of hull lost, more of it wakes up.
   // Shots hit its real shape (hull boxes), and you can't fly through it.
   var AEGIS = { len: 300, scale: 2, speed: 10, turn: 0.08, keep: 520,
-                turretDmg: 15, turretSpd: 72, beamDps: 110, beamR: 4.5, beamLen: 900, beamSweep: 0.32 };   // x BOSS_DMG_MULT
+                turretDmg: 15, turretSpd: 72, beamDps: 110, beamR: 4.5, beamLen: 900 };   // x BOSS_DMG_MULT
   var _bTmp = new THREE.Vector3(), _bTmp2 = new THREE.Vector3(), _bTmp3 = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bM = new THREE.Matrix4();
 
   var _lastBoss = null;
@@ -9589,13 +9589,13 @@
     shield.scale.set(30, 20, 88); g.add(shield);
 
     g.scale.setScalar(big ? 8 : dread ? 1.5 : AEGIS.scale);   // modelled at 150 m: Aegis 300 m, Dreadnought 225 m, the real one 1.2 km
-    g.position.set(0, big ? 60 : 40, big ? -2100 : dread ? -700 : -780);
+    g.position.set(0, big ? -110 : 40, big ? -300 : dread ? -700 : -780);
     var hp = Math.round(BOSS_HP * (dread ? 0.7 : 0.85) * _shipFit().hp);
     g.userData = {
       hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
       dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
-      range: big ? 2600 : 900, keep: big ? 1500 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: beamR,
+      range: big ? 2600 : 900, keep: big ? 1000 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: beamR,
       tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox,
       gatlings: gatlings, pods: pods, racks: racks, rail: rail, mslCd: 9, mslN: 0, mslT: 0, rocketCd: 7, salvo: 0, salvoT: 0, podI: 0
     };
@@ -9806,9 +9806,10 @@
     // nose is local -z
     _bM.lookAt(_bTmp3.set(0, 0, 0), desired, _yUp);          // matrix -z axis = desired = the nose
     _bQ.setFromRotationMatrix(_bM);
-    boss.quaternion.rotateTowards(_bQ, AEGIS.turn * dt);
+    var braced = ud.emitters.some(_beamLocked);           // firing its beam: it holds dead still
+    if (!braced) boss.quaternion.rotateTowards(_bQ, AEGIS.turn * dt);
     var fwd = ud.fwd.set(0, 0, -1).applyQuaternion(boss.quaternion);
-    var spd = dist > ud.keep ? AEGIS.speed : AEGIS.speed * 0.3;
+    var spd = braced ? 0 : dist > ud.keep ? AEGIS.speed : ud.big ? 0 : AEGIS.speed * 0.3;   // the real Aegis holds there: its nose is 660 m ahead of its middle
     if (ud.weakRing) {                                    // the weak point pulses so you can find it
       var wp = 0.55 + 0.35 * Math.sin(performance.now() * 0.006);
       ud.weakRing.material.opacity = Math.max(wp, ud.weakRing.material.opacity - dt * 3);
@@ -9860,12 +9861,12 @@
       which.forEach(function(k) {
         var em = ud.emitters[k];
         if (em.state !== 'idle') return;
-        em.state = 'charge'; em.t = 0; em.touched = false;
+        em.state = 'charge'; em.t = 0; em.touched = em.beeped = false;
         em.dir.subVectors(camera.position, em.lens.getWorldPosition(_bTmp3)).normalize();
       });
       { _acx.callout('THE DESTROYER IS CHARGING', 'kill'); if (!ud.saidDes) { ud.saidDes = true; _acx.radio('THE AEGIS', 'You know this light, Arden. Your brother saw it too. This is the Destroyer.', true); } }
     }
-    ud.emitters.forEach(function(em) { _bossBeam(boss, em, dt); });
+    ud.beamHurt = false; ud.emitters.forEach(function(em) { _bossBeam(boss, em, dt); });
 
     // ── Chunky health bar with a damage trail ──
     var pct = hpPct * 100;
@@ -9969,7 +9970,14 @@
     if (along > 0 && along < 900 && rel.lengthSq() - along * along < 4 && !playerRespawning) { hp -= _takeDmg(AEGIS.turretDmg * 2 * k * DPS_SCALE); showDamage(); if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); } }
   }
 
-  var BEAM_CREEP = 9;   // m/s, at your distance (you cruise at about 28)
+  // Distances on screen are shown x100 (space is big): 1,700 units reads 170 km. Display only
+  function _kmTxt(d) { d /= 10; return d < 10 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US'); }
+
+  // The aim line follows you, then freezes for the last BEAM_LOCK seconds of the charge: that's your cue
+  // to move. The ship braces (no turning, no drifting) from there until the beam is out, so the beam stays put.
+  // Caught in it, you keep only BEAM_DRAG of your speed and are pulled toward its middle (m/s)
+  var BEAM_CHARGE = 1.6, BEAM_LOCK = 0.5, BEAM_DRAG = 0.5, BEAM_PULL = 1.5;
+  function _beamLocked(em) { return em.state === 'fire' || (em.state === 'charge' && em.t >= BEAM_CHARGE - BEAM_LOCK); }
   // One emitter's charge / fire cycle
   function _bossBeam(boss, em, dt) {
     var src = em.lens.getWorldPosition(_bTmp3);
@@ -9982,19 +9990,13 @@
       mesh.scale.set(1, len, 1);
     }
     if (em.state === 'charge') {
-      em.aim.visible = true; em.aim.material.opacity = 0.25 + 0.5 * Math.abs(Math.sin(em.t * 18));
-      place(em.aim, boss.userData.beamLen);
-      if (em.t >= 1.6) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
+      var lk = _beamLocked(em); if (!lk) em.dir.subVectors(camera.position, src).normalize();
+      em.aim.visible = true; em.aim.material.opacity = lk ? 0.95 : 0.25 + 0.5 * Math.abs(Math.sin(em.t * 18));
+      place(em.aim, boss.userData.beamLen); if (lk) { em.aim.scale.x = em.aim.scale.z = 4; if (!em.beeped) { em.beeped = true; _sfxLockOn(); } }
+      if (em.t >= BEAM_CHARGE) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
       return;
     }
-    // Fire: sweep toward the player at a limited rate (outrun it sideways). It locks onto where you
-    // were when it began to charge and only creeps after you, slower than you fly: keep moving and it misses
-    var want = _bTmp2.subVectors(camera.position, src).normalize();
-    var ang = em.dir.angleTo(want);
-    if (ang > 1e-4) {
-      var axis = new THREE.Vector3().crossVectors(em.dir, want).normalize();
-      em.dir.applyAxisAngle(axis, Math.min(ang, Math.min(AEGIS.beamSweep, BEAM_CREEP / camera.position.distanceTo(src)) * dt));
-    }
+    // Fire: it never moves once it's burning. Being caught is the danger: it drags on your ship
     place(em.core, boss.userData.beamLen); place(em.glow, boss.userData.beamLen);
     em.glow.material.opacity = 0.35 + Math.random() * 0.2;
     // Damage only if you're inside the cylinder you can see: not a metre past its edge
@@ -10002,8 +10004,13 @@
     if (along > 0 && along < boss.userData.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
       if (off < boss.userData.beamR * 0.97) {
-        em.touched = true;
-        hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * (boss.userData.soft || 1) * DPS_SCALE * dt);
+        if (!em.touched) { em.touched = true; _acx.callout('CAUGHT IN THE BEAM — BREAK OUT!', 'kill'); _buzz(160); }
+        flight.snare = 0.06;
+        if (off > 0.5) camera.position.addScaledVector(_bTmp.copy(src).addScaledVector(em.dir, along).sub(camera.position).normalize(), Math.min(off, BEAM_PULL * dt));
+        if (!boss.userData.beamHurt) {                      // two beams on you at once burn like one: you're too slow to dodge out of both
+          boss.userData.beamHurt = true;
+          hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * (boss.userData.soft || 1) * DPS_SCALE * dt);
+        }
         showDamage();
         if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); }
       }
@@ -12544,7 +12551,7 @@
     function togo() { return Math.max(0, FLEE - tv0.subVectors(camera.position, O0).dot(FW)); }
     function label() {
       el('pro-title').textContent = 'PROLOGUE · ' + MIS[n].year + ' · YOU ARE FLYNN ARDEN';
-      el('pro-text').textContent = n < 3 ? MIS[n].what + ' LEFT: ' + Math.max(0, left) : ph === 'calm' ? 'FLY WITH KAI' : ph === 'fight' ? 'AMBUSH · DEFEND THE STATION' : ph === 'flee' ? 'NO GUNS · DODGE AND FOLLOW KAI · ' + (togo() / 1000).toFixed(1) + ' KM' : 'STAY WITH KAI';
+      el('pro-text').textContent = n < 3 ? MIS[n].what + ' LEFT: ' + Math.max(0, left) : ph === 'calm' ? 'FLY WITH KAI' : ph === 'fight' ? 'AMBUSH · DEFEND THE STATION' : ph === 'flee' ? 'NO GUNS · DODGE AND FOLLOW KAI · ' + _kmTxt(togo()) + ' KM' : 'STAY WITH KAI';
     }
     function foe(M) {
       var c = getLevelConfig(3); c.hp = Math.round(c.hp * M.hp); c.fireDmg = Math.round(c.fireDmg * M.dmg); c.col = M.col; c.fireCol = M.fire; c.tierName = M.name; c.size = 1; c.alien = n === 2;
@@ -16016,8 +16023,9 @@
       _flLat.addScaledVector(_flUp, flight.heaveIn * FLIGHT.heave * heaveMult * dt);
     }
     flight.vel.copy(_flFwd).multiplyScalar(fwdSpd).add(_flLat);
-    camera.position.addScaledVector(flight.vel, dt);
-    curThrust = fwdSpd;
+    var drag = flight.snare > 0 ? BEAM_DRAG : 1; flight.snare = Math.max(0, (flight.snare || 0) - dt);   // caught in the Aegis's beam
+    camera.position.addScaledVector(flight.vel, dt * drag);
+    curThrust = fwdSpd * drag;
 
     // Felt load: 1g + centripetal acceleration of the turn (arcade-scaled)
     var turnRate = Math.sqrt(flight.ang.x * flight.ang.x + flight.ang.y * flight.ang.y);
@@ -18152,9 +18160,9 @@
     var SYS_R = 2600, SAVE_V = 1, SHARED_SEED = 0x3169A1E5;
     var UP = {
       scanner: { name: 'SCANNER ARRAY', cost: [0, 2500, 7000], range: [1800, 2600, 3600], power: [0.3, 0.42, 0.58],
-                 desc: function(l) { return 'Range ' + (this.range[l] / 1000).toFixed(1) + ' km · ' + Math.round(this.power[l] * 100) + '% per scan'; } },
+                 desc: function(l) { return 'Range ' + fmtDist(this.range[l]) + ' · ' + Math.round(this.power[l] * 100) + '% per scan'; } },
       warp:    { name: 'WARP DRIVE', cost: [0, 2000, 6000], speed: [900, 1400, 2000], spool: [1.6, 1.2, 0.8],
-                 desc: function(l) { return (this.speed[l] / 1000).toFixed(1) + ' km/s · ' + this.spool[l] + ' s spool'; } },
+                 desc: function(l) { return fmtDist(this.speed[l]) + '/s · ' + this.spool[l] + ' s spool'; } },
       cargo:   { name: 'CARGO HOLD', cost: [0, 3000, 8000], cap: [6, 10, 16],
                  desc: function(l) { return this.cap[l] + ' slots'; } }
     };
@@ -18183,7 +18191,7 @@
     function pickR(r, arr) { return arr[Math.floor(r() * arr.length)]; }
     function secClass(s) { return s >= 0.65 ? 'PATROLLED' : s >= 0.35 ? 'FRONTIER' : 'DEEP SPACE'; }
     function secCol(s) { return s >= 0.65 ? '#5dff9c' : s >= 0.35 ? '#ffd65a' : '#ff5a5a'; }
-    function fmtDist(d) { return d >= 1000 ? (d / 1000).toFixed(1) + ' km' : Math.round(d) + ' m'; }
+    function fmtDist(d) { return _kmTxt(d) + ' km'; }
     function E(id) { return document.getElementById(id); }
 
     // ── Cluster: 8 named systems on a map, linked by gates ──────────────────
@@ -18423,7 +18431,7 @@
         if (_projV.z > 1 || Math.abs(_projV.x) > 1.1 || Math.abs(_projV.y) > 1.1) return;
         var el = cxDom.marks[mi++];
         el.style.left = (W2 + _projV.x * W2) + 'px'; el.style.top = (H2 - _projV.y * H2) + 'px';
-        el.textContent = '! ' + CX_GAMES[T.game].toUpperCase() + '  ' + Math.round(T.pos.distanceTo(cp)) + ' m';
+        el.textContent = '! ' + CX_GAMES[T.game].toUpperCase() + '  ' + fmtDist(T.pos.distanceTo(cp));
         el.style.display = 'block';
       });
       for (; mi < cxDom.marks.length; mi++) cxDom.marks[mi].style.display = 'none';
@@ -18436,7 +18444,7 @@
         var off = behind || Math.abs(px) > 0.92 || Math.abs(py) > 0.86;
         if (off) { var mxy = Math.max(Math.abs(px) / 0.92, Math.abs(py) / 0.86) || 1; px /= mxy; py /= mxy; }
         cxDom.way.style.left = (W2 + px * W2) + 'px'; cxDom.way.style.top = (H2 - py * H2) + 'px';
-        cxDom.way.textContent = '›› ' + wp.to + '  ' + Math.round(wp.pos.distanceTo(cp)) + ' m';
+        cxDom.way.textContent = '›› ' + wp.to + '  ' + fmtDist(wp.pos.distanceTo(cp));
         cxDom.way.classList.toggle('edge', off);
         cxDom.way.style.display = 'block';
       } else cxDom.way.style.display = 'none';
@@ -20113,7 +20121,7 @@
     function campObjective() {
       if (duel) {
         var up = duelFoes().filter(function(e) { return !e.userData.spared; })[0], dn = !up && nearestDown();
-        if (dn) return { key: duel.h.key, pos: dn.position, text: choice ? 'END OR FREE' : 'HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M' };
+        if (dn) return { key: duel.h.key, pos: dn.position, text: choice ? 'END OR FREE' : 'HE\'S DOWN  ·  GET WITHIN ' + fmtDist(DECIDE_R).toUpperCase() };
         return { key: duel.h.key, pos: (up || duel.e).position, text: 'DEFEAT ' + duel.h.name };
       }
       if (hp < maxHp * 0.35) return { key: 'st', pos: st.station.pos, text: 'HULL LOW  ·  REPAIR AT ' + st.station.name };
@@ -20332,7 +20340,7 @@
       if (!CAMP || !duel || duelFoes().indexOf(e) < 0) return;
       e.userData.grace = 999; e.userData.spared = true; e.userData.downT = CHOICE_T;     // stray shots can't finish him: that's your call
       if (e === duel.e && duel.said) duel.said.half = duel.said.low = 1;
-      if (e.position.distanceTo(camera.position) > DECIDE_R) msg('HE\'S DOWN  ·  GET WITHIN ' + DECIDE_R + ' M', 'kill');
+      if (e.position.distanceTo(camera.position) > DECIDE_R) msg('HE\'S DOWN  ·  GET WITHIN ' + fmtDist(DECIDE_R).toUpperCase(), 'kill');
     }
     function nearestDown() {
       var best = null, bd = 1e9;
@@ -22796,7 +22804,7 @@
       // Airspeed: bottom-left of the crosshair, filling outward from the bottom
       var spd = Math.max(0, curThrust), top = THRUST * BOOST.mult;
       arcBar(cx, cy, R, 100 * D, 70 * D, spd / top, BLUE);
-      text(Math.round(spd * 10) + '', cx + Math.cos(178 * D) * R - 6 * s, cy + Math.sin(178 * D) * R + 4 * s, 'right', 12, BLUE);
+      text(Math.round(spd * 1000).toLocaleString('en-US'), cx + Math.cos(178 * D) * R - 6 * s, cy + Math.sin(178 * D) * R + 4 * s, 'right', 12, BLUE);
       text('SPD', cx + Math.cos(132 * D) * (R + 14 * s), cy + Math.sin(132 * D) * (R + 14 * s) + 4 * s, 'right', 9, BLUE_DIM);
       // Altitude: bottom-right, filling outward from the bottom
       var y = camera.position.y, lo = -ARENA_R, hi = ARENA_R;
@@ -22989,11 +22997,11 @@
         var bw = 64 * s, bxx = dir < 0 ? x0 - bw - 4 * s : x0 + 4 * s;
         ctx.clearRect(bxx, cy - 11 * s, bw, 22 * s);
         ctx.strokeRect(bxx, cy - 11 * s, bw, 22 * s);
-        text(String(Math.round(value)), bxx + bw / 2, cy + 5 * s, 'center', 13);
+        text(Math.round(value).toLocaleString('en-US'), bxx + bw / 2, cy + 5 * s, 'center', 13);
         text(label, bxx + bw / 2, cy - th / 2 - 8 * s, 'center', 10, GREEN_DIM);
       }
-      var spd = Math.max(0, curThrust) * 10;     // display scale: arena units/s x10
-      tape(cx - 250 * s, -1, spd, 'KT', 'SPD', 20);
+      var spd = Math.max(0, curThrust) * 1000;   // display scale: arena units/s x1000
+      tape(cx - 250 * s, -1, spd, 'KT', 'SPD', 2000);
       tape(cx + 250 * s, 1, (camera.position.y + 200) * 10, 'FT', 'ALT', 100);
 
       // Throttle caret beside the speed tape
@@ -23029,7 +23037,7 @@
         line(es.x + eb, es.y + eb, es.x + eb / 2, es.y + eb); line(es.x + eb, es.y + eb, es.x + eb, es.y + eb / 2);
         line(es.x + eb, es.y - eb, es.x + eb / 2, es.y - eb); line(es.x + eb, es.y - eb, es.x + eb, es.y - eb / 2);
         line(es.x - eb, es.y + eb, es.x - eb / 2, es.y + eb); line(es.x - eb, es.y + eb, es.x - eb, es.y + eb / 2);
-        if (ed < 700) text(Math.round(ed * 10) + '', es.x, es.y + eb + 12 * s, 'center', 9, 'rgba(255,179,71,0.75)');
+        if (ed < 700) text(fmtR(ed), es.x, es.y + eb + 12 * s, 'center', 9, 'rgba(255,179,71,0.75)');
       }
       // Seeker circle closes on the target while locking; turns red when locked
       if (S.target && S.target.parent && !playerRespawning) {
@@ -23074,7 +23082,7 @@
           var az = Math.atan2(v.dot(right), v.dot(fwd)), hr = ((Math.round(az / (Math.PI / 6)) % 12) + 12) % 12 || 12;
           var el = v.dot(up) / len;
           em.clock = hr + " O'CLOCK" + (el > 0.3 ? ' HIGH' : el < -0.3 ? ' LOW' : '');
-          var label = Math.round(em.d) + ' m' + (tti != null && tti < 30 ? '  ·  ' + tti.toFixed(1) + ' s' : '');
+          var label = _kmTxt(em.d) + ' km' + (tti != null && tti < 30 ? '  ·  ' + tti.toFixed(1) + ' s' : '');
           _projV.copy(em.mesh.position).project(rc2);
           var onScreen = _projV.z < 1 && Math.abs(_projV.x) < 0.94 && Math.abs(_projV.y) < 0.9;
           ctx.strokeStyle = RED; ctx.fillStyle = RED;
@@ -23110,7 +23118,7 @@
             text('MISSILE', cx, cy - 138 * s, 'center', 16, RED);
           }
           var tt = near.close > 2 ? near.d / near.close : null;
-          text(Math.round(near.d) + ' m' + (tt != null && tt < 30 ? '  ·  IMPACT ' + tt.toFixed(1) + ' s' : '') + '  ·  ' + near.clock, cx, cy - 122 * s, 'center', 11, RED);
+          text(_kmTxt(near.d) + ' km' + (tt != null && tt < 30 ? '  ·  IMPACT ' + tt.toFixed(1) + ' s' : '') + '  ·  ' + near.clock, cx, cy - 122 * s, 'center', 11, RED);
           // last 250 m: the screen edges flash red
           if (near.d < 250 && (now2 / 120 | 0) % 2) {
             ctx.lineWidth = 10 * s; ctx.strokeStyle = 'rgba(255,60,70,' + (0.35 + 0.4 * (1 - near.d / 250)).toFixed(2) + ')';
@@ -23135,7 +23143,7 @@
           var bs = Math.max(14, Math.min(60, 900 / Math.max(dist, 1))) * s;
           ctx.strokeStyle = (tgt === lockTarget && lockAcquired) ? RED : AMBER;
           ctx.beginPath(); ctx.moveTo(ts.x, ts.y - bs); ctx.lineTo(ts.x + bs, ts.y); ctx.lineTo(ts.x, ts.y + bs); ctx.lineTo(ts.x - bs, ts.y); ctx.closePath(); ctx.stroke();
-          text(Math.round(dist * 10) + ' M', ts.x + bs + 6 * s, ts.y - bs + 8 * s, 'left', 10, AMBER);
+          text(fmtR(dist), ts.x + bs + 6 * s, ts.y - bs + 8 * s, 'left', 10, AMBER);
           var tud = tgt.userData, tnm = tud.name || (tud.isBoss ? 'FLAGSHIP' : (levelCfg && (levelCfg.kind || levelCfg.tierName)) || 'BANDIT');
           var tsty = tud.style && (tud.style.name || tud.style.id);
           text(String(tnm).toUpperCase() + (tsty ? ' · ' + String(tsty).toUpperCase() : ''), ts.x, ts.y - bs - 8 * s, 'center', 10, AMBER);
@@ -23168,7 +23176,7 @@
     }
     // ── The dense layer: kill tags, hit marker, off-screen target arrow, radar
     // scope, damage / mission clock / weapons blocks. Information, never aim help.
-    function fmtR(d) { return d >= 100 ? (d / 100).toFixed(1) + ' KM' : Math.round(d * 10) + ' M'; }
+    function fmtR(d) { return (d < 10 ? d.toFixed(1) : Math.round(d).toLocaleString('en-US')) + ' KM'; }   // display scale: 1 unit = 1 KM
     var gMax = 0, vcTgt = null, vcPrev = 0, vc = 0;
     var RMAX = STDM.lockRange, RNE = STDM.lockRange * 0.5, RMIN = 40;
     // The full instrument set a fighter HUD carries, fed by real flight data:
@@ -23194,7 +23202,7 @@
       text(gameMode === 'campaign' ? 'MSN L' + campaignLevel : String(gameMode || '').toUpperCase(), cx + fx, cy - fy + 13 * s, 'right', 9, GREEN_DIM);
       // ── left column: own-ship data ──
       var lx = cx - 362 * s, ly = cy - 70 * s, rows = [
-        ['M', (spdD / 300).toFixed(2)], ['α', aoa.toFixed(1) + '°'], ['VS', (flight.vel.y >= 0 ? '+' : '') + Math.round(flight.vel.y * 10)],
+        ['M', (spdD / 3).toFixed(1)], ['α', aoa.toFixed(1) + '°'], ['VS', (flight.vel.y >= 0 ? '+' : '') + Math.round(flight.vel.y * 10)],
         ['BNK', Math.abs(Math.round(bank)) + (bank > 1 ? 'L' : bank < -1 ? 'R' : '')], ['GMX', gMax.toFixed(1)],
         ['AB', Math.round(flight.boostFuel * 100) + '%'], ['HEAT', Math.round(heat) + '%']];
       rows.forEach(function(r, i) {
@@ -23219,7 +23227,7 @@
         var cy2 = yOf(dist), inR = dist <= RMAX && dist >= RMIN;
         ctx.fillStyle = inR ? (dist <= RNE ? RED : AMBER) : GREEN;
         ctx.beginPath(); ctx.moveTo(rx + 3 * s, cy2); ctx.lineTo(rx + 12 * s, cy2 - 5 * s); ctx.lineTo(rx + 12 * s, cy2 + 5 * s); ctx.fill();
-        var tx = rx + 18 * s, trows = [['R', fmtR(dist)], ['Vc', Math.round(vc)], ['ASP', asp + aspS], ['TTI', tti != null && tti < 99 ? tti.toFixed(1) : '--']];
+        var tx = rx + 18 * s, trows = [['R', fmtR(dist)], ['Vc', Math.round(vc * 100).toLocaleString('en-US')], ['ASP', asp + aspS], ['TTI', tti != null && tti < 99 ? tti.toFixed(1) : '--']];
         if (thp != null) trows.push(['HP', thp + '%']);
         trows.forEach(function(r, i) { text(r[0], tx, ry0 + 6 * s + i * 15 * s, 'left', 9, GREEN_DIM); text(String(r[1]), tx + 70 * s, ry0 + 6 * s + i * 15 * s, 'right', 11, AMBER); });
         // cues (only once the lock is yours already: information, not help)
@@ -23319,7 +23327,7 @@
       if (_wx.blind()) { if ((performance.now() / 300 | 0) % 2) text('NO SIGNAL', rx, ry - 12 * s, 'center', 10, RED); }
       else for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : gameMode === 'team' ? _cssHex(false) : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
       if ((performance.now() / 160 | 0) % 2) S.eMsls.forEach(function(em) { if (em.tracking) blip(em.mesh.position, '#ffffff', 'msl'); });
-      text('RDR ' + (RNG / 100).toFixed(0) + ' KM', rx + rR + 6 * s, ry + rR - 2 * s, 'left', 9, GREEN_DIM);
+      text('RDR ' + RNG + ' KM', rx + rR + 6 * s, ry + rR - 2 * s, 'left', 9, GREEN_DIM);
       text('HDG ' + ('00' + Math.round(((Math.atan2(-fwd.x, -fwd.z) * 180 / Math.PI) + 360) % 360)).slice(-3), rx + rR + 6 * s, ry + rR - 14 * s, 'left', 9, GREEN_DIM);
       }
       // ── data blocks ──
