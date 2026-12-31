@@ -9568,7 +9568,7 @@
 
     g.scale.setScalar(big ? 8 : dread ? 1.5 : AEGIS.scale);   // modelled at 150 m: Aegis 300 m, Dreadnought 225 m, the real one 1.2 km
     g.position.set(0, big ? 60 : 40, big ? -2100 : dread ? -700 : -780);
-    var hp = Math.round(BOSS_HP * (dread ? 0.5 : 1) * _shipFit().hp);
+    var hp = Math.round(BOSS_HP * (dread ? 0.7 : 0.85) * _shipFit().hp);
     g.userData = {
       hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
@@ -9807,6 +9807,7 @@
     }
   }
 
+  var DESTROYER_CREEP = 9;   // m/s, at your distance (you cruise at about 28)
   // One emitter's charge / fire cycle
   function _bossBeam(boss, em, dt) {
     var src = em.lens.getWorldPosition(_bTmp3);
@@ -9824,12 +9825,13 @@
       if (em.t >= 1.6) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
       return;
     }
-    // Fire: sweep toward the player at a limited rate (outrun it sideways)
+    // Fire: sweep toward the player at a limited rate (outrun it sideways). The Destroyer locks onto where you
+    // were when it began to charge and only creeps after you, slower than you fly: keep moving and it misses
     var want = _bTmp2.subVectors(camera.position, src).normalize();
     var ang = em.dir.angleTo(want);
     if (ang > 1e-4) {
       var axis = new THREE.Vector3().crossVectors(em.dir, want).normalize();
-      em.dir.applyAxisAngle(axis, Math.min(ang, AEGIS.beamSweep * dt));
+      em.dir.applyAxisAngle(axis, Math.min(ang, (boss.userData.dread ? AEGIS.beamSweep : Math.min(AEGIS.beamSweep, DESTROYER_CREEP / camera.position.distanceTo(src))) * dt));
     }
     place(em.core, boss.userData.beamLen); place(em.glow, boss.userData.beamLen);
     em.glow.material.opacity = 0.35 + Math.random() * 0.2;
@@ -23338,6 +23340,8 @@
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    // test-only: each bow beam's state, and how far you are from its line
+    beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR + 2.2, d: r.length() }; }) : []; },
     l200Win: function() { _l200._win(); }, l200Sub: function() { return document.getElementById('l2-sub').innerText; },
     pilot: _pilot,
     l200Act: function() { return _l200._act(); },
