@@ -13508,6 +13508,10 @@
       var tor = u.torso = new THREE.Group(); tor.position.y = 0.92; g.add(tor);
       put(tor, C(0.235, 0.175, 0.5), top, 0, 0.3, 0).scale.z = 0.66; put(tor, C(0.17, 0.18, 0.16), legs, 0, 0, 0).scale.z = 0.75; put(tor, C(0.06, 0.075, 0.12), skin, 0, 0.6, 0);
       if (o.coat) { put(tor, C(0.2, 0.33, 0.75, 8), top, 0, -0.2, -0.01).scale.z = 0.72; put(tor, C(0.15, 0.13, 0.12), top, 0, 0.58, -0.01); }
+      if (o.suit) {                                      // a space suit: collar, chest pack, air tanks, and a clear helmet so you can see who it is
+        var trim = std(0x0a0c12, o.suit, 1.3); put(tor, C(0.17, 0.2, 0.09, 10), dark, 0, 0.6, 0); put(tor, new THREE.TorusGeometry(0.175, 0.016, 4, 12), trim, 0, 0.65, 0, Math.PI / 2);
+        box(tor, 0.22, 0.17, 0.09, dark, 0, 0.36, 0.15); box(tor, 0.14, 0.03, 0.02, trim, 0, 0.4, 0.2); box(tor, 0.05, 0.05, 0.02, trim, -0.05, 0.33, 0.2); [-1, 1].forEach(function(s) { put(tor, C(0.075, 0.075, 0.42), dark, s * 0.085, 0.32, -0.19); box(tor, 0.03, 0.4, 0.02, trim, s * 0.175, 0.3, 0.1); }); put(tor, C(0.19, 0.19, 0.06), dark, 0, 0.06, 0).scale.z = 0.8;
+      }
       if (o.gown) put(tor, C(0.2, 0.27, 0.5, 8), top, 0, -0.12, 0).scale.z = 0.72;
       var h = u.head = new THREE.Group(); h.position.y = 0.66; tor.add(h);
       if (o.robot) {
@@ -13525,14 +13529,16 @@
       }
       function limb(a, b, w, x, y, foot, m) {
         var p = new THREE.Group(), q = new THREE.Group(); p.position.set(x, y, 0); q.position.y = -a; p.add(q);
-        put(p, C(w, w * 0.85, a, 6), m, 0, -a / 2, 0); put(q, C(w * 0.85, w * 0.62, b, 6), m, 0, -b / 2, 0); if (foot) box(q, 0.12, 0.1, 0.27, o.bare ? skin : dark, 0, -b, 0.05); else put(q, ico(0.055), o.robot ? dark : skin, 0, -b - 0.03, 0); return [p, q];
+        put(p, C(w, w * 0.85, a, 6), m, 0, -a / 2, 0); put(q, C(w * 0.85, w * 0.62, b, 6), m, 0, -b / 2, 0); if (foot) box(q, 0.12, 0.1, 0.27, o.bare ? skin : dark, 0, -b, 0.05); else put(q, ico(0.055), o.robot || o.suit ? dark : skin, 0, -b - 0.03, 0);
+        if (o.suit) { var jo = std(0x0a0c12, o.suit, 1.3); put(p, C(w * 1.12, w * 1.12, 0.045), jo, 0, -a * 0.55, 0); put(q, ico(w * 1.05), dark, 0, 0, 0); put(q, C(w * 0.92, w * 0.92, 0.05), dark, 0, -b * 0.84, 0); } return [p, q];
       }
       var aL = limb(0.29, 0.26, 0.066, -0.28, 0.5, 0, top), aR = limb(0.29, 0.26, 0.066, 0.28, 0.5, 0, top); tor.add(aL[0], aR[0]); aL[0].rotation.z = -0.1; aR[0].rotation.z = 0.1;
       var lL = limb(0.42, 0.42, 0.09, -0.1, 0.92, 1, legs), lR = limb(0.42, 0.42, 0.09, 0.1, 0.92, 1, legs); g.add(lL[0], lR[0]);
       u.armL = aL[0]; u.foreL = aL[1]; u.armR = aR[0]; u.foreR = aR[1]; u.legL = lL[0]; u.shinL = lL[1]; u.legR = lR[0]; u.shinR = lR[1];
+      if (o.suit) { var gl = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.17, roughness: 0.1, metalness: 0.2, flatShading: true, depthWrite: false }); put(h, ico(0.25, 2), gl, 0, 0.17, 0); var sh = put(h, new THREE.SphereGeometry(0.262, 9, 6, Math.PI, Math.PI, 0, Math.PI * 0.72), std(o.top), 0, 0.17, -0.02); sh.material.side = THREE.DoubleSide; put(h, new THREE.TorusGeometry(0.258, 0.013, 4, 14, Math.PI), std(0x0a0c12, o.suit, 1.3), 0, 0.17, -0.02); }
       return g;
     }
-    var FLYNN = { top: 0x35506e, hair: 0x2a1a10 }, KAI = { top: 0x9a2b22, hair: 0x2a1a10, legs: 0x2b2a2c }, BOT = { robot: true, skin: 0x2a3036, top: 0x8f98a3, legs: 0x5a636e }, MIRA = { coat: true, long: true, top: 0x15131c, legs: 0x0e0d12, hair: 0x0c0a10, skin: 0xc99c80, eyes: 0xa06bff };
+    var FLYNN = { top: 0x35506e, hair: 0x2a1a10 }, KAI = { top: 0x9a2b22, hair: 0x2a1a10, legs: 0x2b2a2c }, BOT = { robot: true, skin: 0x2a3036, top: 0x8f98a3, legs: 0x5a636e }, MIRA = { suit: 0xb06bff, top: 0x1b1824, legs: 0x15131c, hair: 0x0c0a10, skin: 0xc99c80, eyes: 0xa06bff }, SUITED = { suit: 0x5ab4ff, top: 0xc9ced6, legs: 0xb4bac4, hair: 0x2a1a10 };
     function sit(p, k) { var u = p.userData; k = k == null ? 1 : k; u.legL.rotation.x = u.legR.rotation.x = -1.5 * k; u.shinL.rotation.x = u.shinR.rotation.x = 1.45 * k; }
     function walk(p, amp, rate) { var u = p.userData, s = Math.sin(clock * rate) * amp; u.legL.rotation.x = s; u.legR.rotation.x = -s; u.shinL.rotation.x = Math.max(0, -s) * 1.3 + 0.08; u.shinR.rotation.x = Math.max(0, s) * 1.3 + 0.08; u.armL.rotation.x = -s * 0.8; u.armR.rotation.x = s * 0.8; u.foreL.rotation.x = u.foreR.rotation.x = -0.25 - amp * 0.6; }
     function stand(p) { var u = p.userData; ['legL', 'legR', 'shinL', 'shinR', 'armL', 'armR'].forEach(function(k) { u[k].rotation.x = 0; }); u.foreL.rotation.x = u.foreR.rotation.x = -0.15; }
@@ -13710,7 +13716,7 @@
         frame: function(dt) { var u = S.p.userData; S.v.position.set(-0.5 + t * 0.1, 0, 0); S.v.rotation.set(0.35 + t * 0.08, 0.5 + t * 0.2, 0.3 + t * 0.12); u.armL.rotation.x = -1.9 + Math.sin(clock * 5) * 0.25; u.foreL.rotation.x = u.foreR.rotation.x = -2; u.armR.rotation.x = -1.9 + Math.cos(clock * 5) * 0.25; u.legL.rotation.x = Math.sin(clock * 3) * 0.7; u.legR.rotation.x = -u.legL.rotation.x; u.shinL.rotation.x = 0.8; if (every('hb', 0.75)) snd('step'); if (at('j', 6.4)) snd('jump'); look(1.6 - t * 0.1, 0.4, 5.6 - t * 0.35, 0, 0, 0, 44); } },
       wrong: { end: 36, name: 'THE WRONG SKY', card: ['UNIVERSE ?', ''], subs: [[1, 3.8, FL, 'My ship. Okay. I know this. I know how this works.'], [4.6, 7, FL, 'Why is the water falling UP?'], [7.6, 11, FL, 'The stick\'s too light. The air\'s too thick. None of this is real.'], [16.6, 18.4, FL, 'Can\'t... move...'], [20.6, 22.4, 'MIRA SOL', 'Tsk. Tsk. Tsk.'], [23.4, 24.8, FL, '...Mira?'], [25.2, 29.2, 'MIRA SOL', 'All those nights in your ear, Flynn, and you never once asked to see my face.'], [29.6, 32.4, 'MIRA SOL', 'Now you have violated my way of rule.'], [33.2, 35.2, 'MIRA SOL', 'DIE!', 4]],
         build: function() {
-          S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.1, 0x2a1230); S.g = wrongGround(root); S.s = buildShipFromBuild(build, 0xc0392b, skin).group; root.add(S.s); S.p = person(FLYNN); root.add(S.p); S.p.visible = false; S.m = person(MIRA); root.add(S.m); S.m.visible = false; S.l = light(0xc9a0ff, 0, 16); S.k = light(0xffe0f0, 0.8, 40);
+          S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.1, 0x2a1230); S.g = wrongGround(root); S.s = buildShipFromBuild(build, 0xc0392b, skin).group; root.add(S.s); S.p = person(SUITED); root.add(S.p); S.p.visible = false; S.m = person(MIRA); root.add(S.m); S.m.visible = false; S.l = light(0xc9a0ff, 0, 16); S.k = light(0xffe0f0, 0.8, 40);
         },
         frame: function(dt) {
           S.g.tick(dt); var f = lin(12.6, 14), y = 46 + Math.sin(t * 0.7) * 3 - 45.1 * f * f, z = -t * 2; if (t < 14) { S.s.position.set(Math.sin(t * 0.5) * 6 * (1 - f), y, 0); S.s.rotation.set(0.1 * Math.sin(t) + f * 0.5, Math.PI + Math.sin(t * 0.6) * 0.2, Math.sin(t * 0.8) * 0.5 + f * 2.2); } else { S.s.position.set(0, 0.95, 0); S.s.rotation.set(0.06, 2.7, 0.24); }
@@ -13718,7 +13724,7 @@
           S.p.visible = t > 14.2; S.p.position.set(3.4, 0.17, 3); S.p.rotation.set(-Math.PI / 2, 0, 0.6); S.p.userData.head.rotation.x = 0.5 * seg(20, 21); S.p.userData.armR.rotation.x = -0.4 * Math.sin(clock * 20) * 0.1; S.p.userData.armL.rotation.z = -1.1; S.p.userData.armR.rotation.z = 1.1;
           S.m.visible = t > 18.2; var w = lin(18.2, 23); S.m.position.set(3.2 - 0.6 * (1 - w), 0, -8.4 + 9.2 * w); S.m.rotation.y = 0.05; if (w < 1) { walk(S.m, 0.42, 5.2); if (every('st', 0.6)) snd('step'); } else { stand(S.m); var mu = S.m.userData; mu.head.rotation.x = 0.35; mu.head.rotation.z = 0.12 * Math.sin(clock * 0.8); mu.armR.rotation.x = -1.7 * seg(33, 33.4); }
           S.l.position.copy(S.m.position).add(O).add(tv.set(0.8, 2.4, 1.2)); S.l.intensity = seg(18.2, 20) * 1.1; S.k.position.set(6, 8, 8).add(O); if (at('die', 33.2)) { snd('whoosh'); shake = 4; }
-          if (t < 4.4) look(S.s.position.x + 7, y + 3, 15, S.s.position.x, y, 0, 50); else if (t < 7.4) look(-20, 30, 34, 26, 38, -60, 56); else if (t < 12.6) look(S.s.position.x - 4 + t * 0.2, y + 1.2, -13, S.s.position.x, y + 0.4, 0, 46); else if (t < 14) look(9, 2, 17, 0, y * 0.8, 0, 58); else if (t < 18.2) look(6.6, 1.3, 7, 1.8, 0.7, 1.4, 46); else if (t < 20.4) look(3.9, 0.28, 4.6, 3.1, 0.75, -4, 44); else if (t < 23.2) look(4.6, 0.5, 4.4, 3.1, 1.0, -1.5, 46); else if (t < 25) look(3.25, 1.45, 1.0, 2.5, 0.3, 1.85, 44); else if (t < 32.9) look(3.75 - (t - 25) * 0.03, 1.15, 2.7, 3.18, 1.55, 0.8, 38); else look(3.35, 1.45, 2.3, 3.18, 1.62, 0.8, 34);
+          if (t < 4.4) look(S.s.position.x + 7, y + 3, 15, S.s.position.x, y, 0, 50); else if (t < 7.4) look(-20, 30, 34, 26, 38, -60, 56); else if (t < 12.6) look(S.s.position.x - 4 + t * 0.2, y + 1.2, -13, S.s.position.x, y + 0.4, 0, 46); else if (t < 14) look(9, 2, 17, 0, y * 0.8, 0, 58); else if (t < 18.2) look(6.6, 1.3, 7, 1.8, 0.7, 1.4, 46); else if (t < 20.4) look(3.9, 0.28, 4.6, 3.1, 0.75, -4, 44); else if (t < 23.2) look(4.6, 0.5, 4.4, 3.1, 1.0, -1.5, 46); else if (t < 25) look(3.25, 1.45, 1.0, 2.5, 0.3, 1.85, 44); else if (t < 32.9) look(3.75 - (t - 25) * 0.03, 1.15, 2.7, 3.18, 1.55, 0.8, 38); else look(3.4, 1.5, 2.6, 3.18, 1.62, 0.8, 38);
         } },
       after: { end: 47, name: 'THE HOSPITAL', card: ['ST. HALVARD HOSPITAL', 'EARTH-728403'], subs: [[3.4, 6.6, DR, 'Three days ago we called it. No brain activity. None.'], [7, 9.6, DR, 'And then this morning, the machines just... started.'], [12, 13.4, FL, '...Kai?'], [14.2, 15.8, KA, 'Flynn? FLYNN!', 2], [17, 19.2, FL, 'Are you real?'], [19.6, 22.2, KA, 'Ow. Yes. Stop poking me.'], [23.6, 25.4, FL, 'Kai. Who is that?'], [28.2, 31.6, 'SOMEBODY NEW', 'Hi, Flynn. I am the Aegis.'], [41.6, 44.6, 'HOSPITAL INTERCOM', 'Welcome back, Flynn.']],
         build: function() {
@@ -13924,14 +13930,14 @@
 
     // ── The last shot ──
     function startShot() {
-      root = new THREE.Group(); root.position.copy(O); scene.add(root); S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.0, 0x2a1230, 0.85, 0.7); S.g = wrongGround(root); S.m = person(MIRA); S.p = person(FLYNN); root.add(S.m, S.p); S.m.position.set(0, 0.16, 0); S.m.rotation.set(-Math.PI / 2 + 0.16, 0, 0.35); S.m.userData.legR.rotation.x = -0.7; S.m.userData.shinR.rotation.x = 1.1; S.m.userData.armL.rotation.z = -1.0; S.m.userData.torso.rotation.x = 0.35;
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.0, 0x2a1230, 0.85, 0.7); S.g = wrongGround(root); S.m = person(MIRA); S.p = person(SUITED); root.add(S.m, S.p); S.m.position.set(0, 0.16, 0); S.m.rotation.set(-Math.PI / 2 + 0.16, 0, 0.35); S.m.userData.legR.rotation.x = -0.7; S.m.userData.shinR.rotation.x = 1.1; S.m.userData.armL.rotation.z = -1.0; S.m.userData.torso.rotation.x = 0.35;
       S.p.position.set(0.5, 0, 3.2); S.p.rotation.y = Math.PI + 0.1; S.gun = box(S.p.userData.foreR, 0.05, 0.22, 0.07, std(0x1a1c20), 0, -0.4, 0.04); S.w = miraShip(); S.w.position.set(-5, 1.3, -7); S.w.rotation.set(0.5, 0.9, 0.7); root.add(S.w); S.f = light(0xff7a3a, 1.2, 26); S.f.position.set(-4, 2.5, -5).add(O); S.k = light(0xffe0f0, 0.9, 16); S.k.position.set(3, 4, 4).add(O); S.fired = 0; inp.press = 0; S.wait = 0;
     }
     var SHOT_SUBS = [[0.8, 3.4, 'MIRA SOL', 'Ha. ...You flew that last turn like him.'], [3.9, 7.4, 'MIRA SOL', 'You don\'t even know what you\'re closing, do you?']], SHOT2 = [[2.6, 4.2, FL, 'It\'s over. It\'s finally...'], [5.2, 7, FL, '...my hands.'], [8.2, 9.6, FL, 'Kai—']];
     function tickShot(dt) {
       S.g.tick(dt); var u = S.p.userData, i, a; u.armR.rotation.x = -1.32 * seg(1.4, 2.4); u.foreR.rotation.x = -0.05; if (every('fr', 0.2)) { var m = _getPoolMesh(0xff8a3a, 0.16); m.position.set(-5 + rnd(1.4), 1.2, -7 + rnd(1.4)).add(O); scene.add(m); _particle(m, rnd(0.6), 2.4, rnd(0.6), 0.9, 1, true); }
       if (!S.fired) {
-        if (t < 3.6) look(3.4, 1.0, 2.6, -0.2, 0.7, 0.4, 46); else if (t < 7.6) look(0.9, 0.95, 0.35, 0.02, 0.45, -1.35, 40); else look(1.35, 1.75, 4.6, 0, 0.7, -0.6, 44);
+        if (t < 3.6) look(3.4, 1.0, 2.6, -0.2, 0.7, 0.4, 46); else if (t < 7.6) look(0.9, 0.95, 0.35, 0.02, 0.45, -1.35, 40); else look(1.75, 1.95, 5.3, 0.35, 0.85, -0.6, 44);
         if (t > 7.6) { if (once('ask')) { dom.hud.className = 'rip nobar'; dom.overlay.classList.add('play'); dom.task.textContent = 'FINISH IT'; dom.pips.innerHTML = ''; dom.key.innerHTML = _pad.state().active ? '<b>✕ / A</b>' : hasTouchScreen ? '<b>TAP</b>' : '<b>CLICK</b> / <b>SPACE</b>'; inp.press = 0; } if (inp.press || t > 26) { S.fired = t; dom.hud.className = ''; dom.overlay.classList.remove('play'); snd('shot'); shake = 5; _buzz(120); _pad.rumble(1, 250); _flashAt(0xffe0b0, 7, 14, tv.set(0.8, 1.4, 2.3).add(O), 160); S.ash = ashify(S.m, 420); } } else inp.press = 0;
         return;
       }
