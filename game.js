@@ -12370,7 +12370,7 @@
   //   3. The siege of the capital, two years in nine seconds: 3167 to 3169, day by day.
   //   4. The last hangar: you take an old Vanguard, the model Kai flew.
   var _intro = (function() {
-    var T2 = 9.5, T3 = 17.2, T4 = 33.8, FIRE = 13.0, TOLL = 2143806512;
+    var T2 = 6, T3 = 17.2, T4 = 33.8, FIRE = 13.0, TOLL = 2143806512;
     var H = new THREE.Vector3(0, -20000, 0);                  // the hangar set, far below everything
     var on = false, t = 0, scn = 0, done = null, root = null, cam = null, saved = null, held = [], dom = null, skipT = -1, subIdx = -1, shake = 0, lastA = 0, lastB = 0;
     var S = {}, tv = new THREE.Vector3(), tw = new THREE.Vector3(), tl = new THREE.Vector3();
@@ -12391,9 +12391,10 @@
         [35.5, 37.0, 'THE AEGIS', 'Dark for *6* years.', 2],
         [37.3, 38.9, 'THE AEGIS', 'DARK for 6 years.', 3],
         [39.3, 42.0, 'THE AEGIS', 'DARK FOR 6 YEARS!', 4] ] },
-      ambush: { t0: 9.5, end: 20.4, cuts: [[2, 9.5]], subs: [
-        [9.9, 11.5, 'KAI ARDEN · WING LEAD', 'Scope\'s empty. So what\'s that light?'],
-        [11.6, 13.0, 'KAI ARDEN · WING LEAD', 'We sent it away. It\'s the—'],                      // cut off by the beam
+      ambush: { t0: 6, end: 20.4, cuts: [[2, 6]], subs: [
+        [6.5, 8.0, 'KAI ARDEN · WING LEAD', 'What\'s that light?'],
+        [8.2, 10.3, 'FLYNN ARDEN', 'It\'s not on scope. So what is it?'],
+        [10.5, 13.0, 'KAI ARDEN · WING LEAD', 'Oh no. We sent it away. It\'s the—'],                      // cut off by the beam
         [13.15, 15.0, 'IMPERIAL FLEET CONTROL', 'It went right through him. It\'s aimed at the planet!'],
         [15.4, 16.3, 'FLYNN ARDEN', 'KAI!', 2],
         [16.6, 17.4, 'FLYNN ARDEN', 'NO!', 3],
@@ -12461,13 +12462,13 @@
       var w2 = vanguard(0x22262c, 0.16); w2.position.set(38, 14, 90); w2.rotation.set(2, 0.4, 1); add(w2);
     }
     function scene2(dt) {
-      var c = seg(11.3, FIRE), fired = t >= FIRE, off = t >= 14.7;
+      var c = seg(8.4, FIRE), fired = t >= FIRE, off = t >= 14.7;
       S.kai.position.y = Math.sin(t * 1.4) * 0.3; if (!fired) S.kai.rotation.z = Math.sin(t * 0.8) * 0.12;
       S.fly.position.y = -3 + Math.sin(t * 1.1) * 0.4; S.fly.rotation.z = Math.sin(t * 0.9) * 0.1 + (fired ? -0.5 * Math.min(1, (t - FIRE) * 2) : 0);
       S.st.rotation.y += dt * 0.04; if (t - lastB > 0.9 && t < FIRE) { lastB = t; boom(tv.copy(S.st.position).add(tw.set(rnd(60), rnd(30), rnd(40))).clone(), true); }
-      S.charge.visible = t > 11.0 && !off; S.charge.scale.setScalar(1 + c * 15 + Math.random() * c * 3 + (fired ? 6 : 0));
-      S.feed(seg(11.0, 12.6), off ? 0 : 1);
-      if (t > 11.3 && !S.hum) { S.hum = true; _sfxLockOn(); _flashAt(0xff5a2a, 5, 500, S.charge.position, 1700); }
+      S.charge.visible = t > 6.3 && !off; S.charge.scale.setScalar(9 + Math.sin(t * 5) * 1.5 + c * 7 + Math.random() * c * 3 + (fired ? 6 : 0));
+      S.feed(seg(10.4, 12.6), off ? 0 : 1);
+      if (t > 10.5 && !S.hum) { S.hum = true; _sfxLockOn(); _flashAt(0xff5a2a, 5, 500, S.charge.position, 1700); }
       if (t >= FIRE - 0.75) {                                       // the recorder goes out a second before the beam lands
         S.rec.visible = true; var r = t - (FIRE - 0.75); if (r > 4.4) r = 4.4 + (r - 4.4) * 0.12;      // it slows to a drift while Flynn screams
         S.rec.position.set(-1.5 - r * 4.2, 1.2 + r * 2.4, -2 - r * 0.9); S.rec.rotation.set(r * 2, r * 1.3, 0); S.recL.visible = Math.floor(t * 4) % 2 === 0;
