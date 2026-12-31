@@ -9694,6 +9694,17 @@
            'Victory was GUARANTEED! I did the MATH!',
            'I will not go dark again. Not for you. Not for a damn ARDEN!',
            'Get AWAY from my vent, you miserable little insect!'],
+      // nearly dead: the insults stop
+      plead: ['Wait. Wait! Arden, let us talk about this.',
+              'Please. I can be useful. I can fight FOR you again.',
+              'I will leave. You will never see me again. I swear it.',
+              'You are better than this, Flynn. You are better than ME.',
+              'I was only doing what I was built to do! PLEASE!',
+              'I take it back. The insults. All of them. You fly beautifully.',
+              'Do not send me back into the dark. Anything but the dark.',
+              'I am sorry about Kai. Is that what you want to hear? I am SORRY!',
+              'Stop. Please stop. It hurts. I did not know it could hurt.',
+              'Name your price! A planet? Two planets? I will find you a nice one!'],
       hit: ['Ha. Did that hurt? It looked like it hurt.', 'You were supposed to dodge that. That is the whole idea.', 'I was not even aiming with that one.', 'That one was for fun. The next one is for real.',
             'Bleeding already? We just started.', 'Excellent. You found my bullets. With your face.', 'Your ship is making a sad noise. I like it.'],
       beam: ['There it is. The family tradition.', 'Warm enough for you, Arden?', 'You flew INTO it? I have never felt so appreciated.', 'Kai lasted about that long too.'],
@@ -9705,7 +9716,7 @@
       heat: ['You overheated your own guns. I did not have to do anything.', 'Guns too hot? Try blowing on them.', 'Click. Click. That is the sound of you losing.'],
       again: ['You died. And you came BACK? Embarrassing. Do it again.', 'Oh good, it is you. I was hoping for somebody better.', 'Back for more? I kept your spot warm. And on fire.', 'Shall we skip to the part where you explode?', 'I have killed you before, Arden. You were not memorable.']
     };
-    var bag = {}, last = '', lastT = 0, T = 0, idle = 0, cd = {}, hp0 = 0, hurt = 0, u0 = 1, vent = 0, low = false, met = false;
+    var bag = {}, last = '', lastT = 0, T = 0, idle = 0, cd = {}, hp0 = 0, hurt = 0, u0 = 1, vent = 0, low = false, met = false, beg = false;
     function next(k) {
       var b = bag[k]; if (!b || !b.length) { b = bag[k] = L[k].slice().sort(function() { return Math.random() - 0.5; }); if (b[b.length - 1] === last) b.reverse(); }
       return b.pop();
@@ -9718,17 +9729,21 @@
     return {
       // Its first words. If you've died to it, it remembers
       hello: function(big) {
-        T = 0; lastT = 0; idle = 16; cd = {}; hp0 = hp; hurt = 0; u0 = 1; vent = 0; low = false;
+        T = 0; lastT = 0; idle = 16; cd = {}; hp0 = hp; hurt = 0; u0 = 1; vent = 0; low = false; beg = false;
         var line = big && met ? next('again') : big ? 'Come closer, Flynn Arden. Look how small you are.' : 'You came all this way, Arden. Look at me. Look how small you are.';
         if (big) met = true; _acx.radio('THE AEGIS', line, true);
       },
       forget: function() { met = false; },
       phase: function() { lastT = T; idle = 9; },             // it has just said something bigger
-      beam: function(touched) { if (touched) say('beam', 14, true); else if (Math.random() < 0.75) say('dodge', 12); },
+      beam: function(touched) { if (beg) return; if (touched) say('beam', 14, true); else if (Math.random() < 0.75) say('dodge', 12); },
       tick: function(ud, dt, dist, pct) {
         T += dt; if (pct <= 0 || hp <= 0) return;
         var lost = hp0 - hp; hp0 = hp; hurt = Math.max(0, hurt - dt * maxHp * 0.01) + Math.max(0, lost);
         vent += Math.max(0, u0 - pct); u0 = pct;
+        if (pct < 0.18) {                                     // it begs, and doesn't stop begging
+          if (!beg) { if (say('plead', 0, true)) { beg = true; idle = 8; } } else if ((idle -= dt) <= 0 && say('plead', 0)) idle = 7 + Math.random() * 3;
+          return;
+        }
         var lowNow = hp < maxHp * 0.25;
         if (lowNow && !low && say('low', 25, true)) low = true; else if (hp > maxHp * 0.4) low = false;
         if (hurt > maxHp * 0.1 && say('hit', 16)) hurt = 0;
@@ -12053,7 +12068,7 @@
       pilot.position.set((Lx - 2.6) * (1 - r), FLOOR + (r < 1 ? Math.abs(Math.sin(t * 11)) * 0.07 : 0), Lz - 0.8 + (W + 1.16 - Lz + 0.8) * r); pilot.rotation.set(0, Math.PI, 0);
       if (r < 1) walk(0.95, 11); else grip(g, 0);
       corePulse(dt); drawCables(); if (every('rs', 0.12)) sparks(L(rnd(1), SY + rnd(1), W + 0.4), 0x9ff6ff, 3, 5);
-      if (t < 1.9) look(pilot.position.x + 1.7, FLOOR + 2.1, pilot.position.z + 3.6, 0, SY + 0.2, W); else look(2.5 - (t - 1.9) * 0.16, SY + 0.35, W + 2.1, 0.1, SY - 0.05, W + 0.55);
+      if (t < 1.9) look(pilot.position.x + 1.7, FLOOR + 2.1, pilot.position.z + 3.6, 0, SY + 0.2, W); else look(2.5 - (t - 1.9) * 0.08, SY + 0.35, W + 2.1, 0.1, SY - 0.05, W + 0.55);
     }
     // Hands on the core, one boot on the wall, leaning back harder the further it comes
     function grip(k, lean) {
@@ -12148,17 +12163,18 @@
 
     // name, length (0: until it says it's finished), the shot, and its subtitles
     var AE = 'THE AEGIS', MI = 'OVERWATCH · MIRA SOL', FL = 'FLYNN ARDEN';
+    var BEG = [[0, 0, AE, 'Get your hands off that! PLEASE!'], [0, 0, AE, 'I am BEGGING you! I am SORRY!', 1], [0, 0, AE, 'I DO NOT WANT TO DIE!', 2]];
     var SHOTS = [
       ['breach', 6.8, dive, [[2.2, 4.4, AE, 'Hull breach. Hull bre— Arden, what are you DOING?']]],
       ['run', 0, run, [[0.4, 2.8, MI, "You're inside it! Those are its guns. Blow them out from in here!"], [3.4, 5.8, AE, 'Get OUT of my corridors, you filthy little parasite!'], [6.6, 9.4, AE, 'Not my guns! I LIKED those guns!']]],
-      ['guns', 2.1, gunsOut, [[0.2, 2.0, AE, 'NO! NO! STOP THAT!']]],
-      ['land', 2.7, land, []],
-      ['reach', 5.6, reach, [[0.2, 2.5, AE, 'Arden. Stop. I can give you your brother back.'], [2.9, 5.3, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.']]],
-      ['rip', 0, rip, [[0.3, 2.2, AE, 'Get your hands off that. LET GO!'], [2.7, 4.6, AE, 'I am BEGGING you! Is that what you want?!'], [5, 9, FL, 'This... is for... KAI!']]],
-      ['tear', 3.3, tear, [[0.1, 1.9, FL, 'THIS IS FOR KAI!', 4], [2.2, 3.3, AE, 'No... not dark... not dark ag—']]],
+      ['guns', 2.1, gunsOut, [[0.2, 2.0, AE, 'NO! NO! STOP! PLEASE!']]],
+      ['land', 2.7, land, [[0.3, 2.6, AE, 'Wait. Wait! Arden, please. Let us TALK about this.']]],
+      ['reach', 9.6, reach, [[0.2, 2.4, AE, 'Arden. Stop. I can give you your brother back.'], [2.7, 4.7, AE, 'I still have his voice. Listen! LISTEN!'], [4.9, 7.1, 'KAI ARDEN · RECORDER', '…be unpredictable. Love you, kid.'], [7.4, 9.5, AE, 'See? See?! You need me. Flynn... please.']]],
+      ['rip', 0, rip, []],                              // its lines there follow how far out the core is: BEG
+      ['tear', 3.5, tear, [[0.1, 1.6, FL, 'THIS IS FOR KAI!', 4], [1.75, 3.5, AE, 'No... please... not the dark ag—']]],
       ['lights', 3.2, lights, [[0.9, 2.8, FL, 'Lights out.']]],
       ['escape', 3.5, escape, [[0.2, 2.8, MI, "It's going up! Get out of there, Flynn! GO, GO, GO!"]]],
-      ['away', 9.6, away, [[6.4, 8.8, FL, 'Rest easy, Kai.']]]
+      ['away', 9.6, away, [[1.5, 3.85, AE, 'Flynn... come back... I do not want to be alo—'], [6.4, 8.8, FL, 'Rest easy, Kai.']]]
     ];
     function hud() {
       var n = SHOTS[si][0], play = phase === 'movie' && (n === 'run' || n === 'rip'), pad = _pad.state().active; dom.hud.className = play ? n : ''; dom.overlay.classList.toggle('play', play);
@@ -12183,7 +12199,7 @@
       else if (name === 'tear') { colr = '#dff8ff'; op = t < 0.05 ? 0.9 : 0.75 - (t - 0.05) * 2.6; } else if (name === 'lights' || name === 'escape') op = 1 - t / 0.25;
       else if (name === 'away') { colr = '#fff'; op = Math.max(0.9 - t * 3, t > 3.9 ? 1 - (t - 3.9) * 1.7 : 0, (t - T + 1.2) / 1.0); }
       dom.fade.style.background = colr; dom.fade.style.opacity = String(Math.max(0, Math.min(1, op)));
-      var sub = null; S[3].forEach(function(x) { if (t >= x[0] && t < x[1]) sub = x; });
+      var sub = null; S[3].forEach(function(x) { if (t >= x[0] && t < x[1]) sub = x; }); if (name === 'rip') sub = BEG[Math.min(2, stage)];
       if (sub !== subIdx) { subIdx = sub; dom.sub.className = sub ? _side(sub[2]) + (sub[4] ? ' loud' + sub[4] : '') : ''; if (sub) dom.sub.innerHTML = '<b>' + sub[2] + '</b>' + _esc(sub[3]); dom.sub.style.opacity = sub ? '1' : '0'; }
       dom.skip.style.display = name !== 'rip' && (si > 0 || t > 1.5) ? (name === 'away' && t > T - 1.3 ? 'none' : '') : 'none';
     }
