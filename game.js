@@ -11789,14 +11789,26 @@
       return g;
     }
 
-    // ── Fire: a ball of boiling noise. heat 1 is white-hot, 0 is black smoke ──
-    var FV = 'uniform float time, seed; varying vec3 vP; varying float vF;\nfloat h(vec3 p){ p = fract(p * vec3(0.1031, 0.1130, 0.1377)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\nfloat n(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h(i), h(i + vec3(1,0,0)), f.x), mix(h(i + vec3(0,1,0)), h(i + vec3(1,1,0)), f.x), f.y), mix(mix(h(i + vec3(0,0,1)), h(i + vec3(1,0,1)), f.x), mix(h(i + vec3(0,1,1)), h(i + vec3(1,1,1)), f.x), f.y), f.z); }\n';
+    // ── Fire: low poly like everything else. A cluster of faceted chunks, each face one flat colour with a hard edge:
+    //    yellow deep in the gaps, orange, red, then smoke at the tips. heat 1 is just lit, 0 is burnt out ──
     function fireMat() {
-      return new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, seed: { value: Math.random() * 40 }, heat: { value: 1 }, fade: { value: 1 } }, transparent: true, depthWrite: false,
-        vertexShader: FV + 'void main(){ vP = position; float b = n(position * 2.3 + seed + time * 0.35) * 0.62 + n(position * 5.0 + seed - time * 0.5) * 0.28; vec3 p = position * (0.62 + b * 0.62); vec4 mv = modelViewMatrix * vec4(p, 1.0); vF = abs(dot(normalize(normalMatrix * normal), normalize(-mv.xyz))); gl_Position = projectionMatrix * mv; }',
-        fragmentShader: 'uniform float heat, fade;\n' + FV + 'void main(){ vec3 q = vP * 3.2 + vec3(seed, seed * 1.7 + 9.0, seed * 0.6 + 21.0); float a = n(q + time * 0.4) * 0.5 + n(q * 2.3 - time * 0.6) * 0.3 + n(q * 5.1 + time) * 0.2; float k = clamp(a * 1.5 - 0.45 + heat * 0.75, 0.0, 1.25); vec3 c = mix(vec3(0.025, 0.018, 0.018), vec3(0.75, 0.09, 0.01), smoothstep(0.12, 0.45, k)); c = mix(c, vec3(1.0, 0.45, 0.06), smoothstep(0.4, 0.75, k)); c = mix(c, vec3(1.0, 0.92, 0.65), smoothstep(0.78, 1.15, k)); float al = smoothstep(0.02, 0.5, vF) * fade; gl_FragColor = vec4(c, al); }' });
+      return new THREE.ShaderMaterial({ uniforms: { time: { value: 0 }, seed: { value: Math.random() * 40 }, heat: { value: 1 } }, extensions: { derivatives: true },
+        vertexShader: 'uniform float time, seed; attribute vec3 mid; attribute vec4 lump; varying float vK; varying vec3 vP; void main(){ float w = lump.w * 6.283; float g = 0.86 + 0.2 * sin(seed * 3.0 + w * 5.0) + 0.1 * sin(time * 2.2 + w * 3.0); vec3 c = lump.xyz * (0.94 + 0.14 * sin(seed + w * 7.0)); vec3 m = c + (mid - lump.xyz) * g; vK = (0.72 - length(m)) * 1.15 + sin(seed * 5.0 + w * 9.0) * 0.13 + sin(dot(mid, vec3(91.0, 57.0, 73.0))) * 0.05; vec4 mv = modelViewMatrix * vec4(c + (position - lump.xyz) * g, 1.0); vP = mv.xyz; gl_Position = projectionMatrix * mv; }',
+        fragmentShader: 'uniform float heat; varying float vK; varying vec3 vP; void main(){ float k = vK + heat; vec3 c = k > 1.12 ? vec3(1.0, 0.9, 0.55) : k > 0.9 ? vec3(1.0, 0.68, 0.16) : k > 0.68 ? vec3(1.0, 0.42, 0.06) : k > 0.46 ? vec3(0.8, 0.2, 0.03) : k > 0.24 ? vec3(0.42, 0.09, 0.04) : k > 0.06 ? vec3(0.17, 0.09, 0.09) : vec3(0.1, 0.09, 0.1); vec3 nn = normalize(cross(dFdx(vP), dFdy(vP))); gl_FragColor = vec4(c * (0.74 + 0.26 * dot(nn, normalize(vec3(-0.4, 0.8, 0.5)))), 1.0); }' });
     }
-    var ballG = null, lampO = null;
+    function fireGeo(n) {                               // n chunks spread evenly round a middle one
+      var ico = new THREE.IcosahedronGeometry(1, 1).attributes.position.array, V = [], M = [], C = [], i, k, a;
+      for (i = 0; i < n; i++) {
+        var y = 1 - 2 * (i - 0.5) / (n - 1), q = i * 2.39996, h = Math.sqrt(Math.max(0, 1 - y * y)), far = i ? 0.5 + 0.17 * ((i * 7) % 5) / 4 : 0, rad = i ? (n > 20 ? 0.24 : 0.31) + 0.1 * ((i * 3) % 4) / 3 : 0.5, c = [Math.cos(q) * h * far, y * far, Math.sin(q) * h * far], w = (i * 0.618) % 1;
+        for (k = 0; k < ico.length; k += 9) {
+          var m = [0, 0, 0];
+          for (a = 0; a < 9; a += 3) { var x = ico[k + a], v = ico[k + a + 1], z = ico[k + a + 2], b = rad * (1 + 0.17 * Math.sin(x * 5 + i) * Math.cos(v * 4 + z * 3 + i * 2)), P = [c[0] + x * b, c[1] + v * b, c[2] + z * b]; V.push(P[0], P[1], P[2]); C.push(c[0], c[1], c[2], w); m[0] += P[0] / 3; m[1] += P[1] / 3; m[2] += P[2] / 3; }
+          for (a = 0; a < 3; a++) M.push(m[0], m[1], m[2]);
+        }
+      }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(V, 3)); g.setAttribute('mid', new THREE.Float32BufferAttribute(M, 3)); g.setAttribute('lump', new THREE.Float32BufferAttribute(C, 4)); return g;
+    }
+    var ballG = null, ballBig = null, lampO = null;
     function puff(p, r, life, grow, v) {               // p in world space
       var q = null, i; for (i = 0; i < puffs.length; i++) if (!puffs[i].on) { q = puffs[i]; break; }
       if (!q) { if (puffs.length >= 26) return; q = { m: out(new THREE.Mesh(ballG, fireMat())) }; q.m.frustumCulled = false; puffs.push(q); }
@@ -11823,7 +11835,7 @@
       });
     }
     function buildOutside() {
-      ballG = new THREE.SphereGeometry(1, 40, 28);
+      ballG = fireGeo(16); ballBig = fireGeo(44);
       shipOut = out(darkShip());
       lampO = _holdLight(0xbfd4ff, 1.5, 420); if (lampO) { held.push(lampO); lampO.position.copy(B).addScaledVector(N, 60).addScaledVector(U, 45).addScaledVector(F, -20); }
       bolt = out(new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.7, 9, 10), basic(0xffe0b0))); bolt.visible = false;
@@ -11996,7 +12008,7 @@
       junk.forEach(function(j) { j.v.y -= (j.g == null ? 9.8 : j.g) * dt; j.m.position.addScaledVector(j.v, dt); j.m.rotation.x += j.w * dt; j.m.rotation.y += j.w * 0.7 * dt; if (j.floor != null && j.m.position.y < j.floor) { j.m.position.y = j.floor; j.v.multiplyScalar(0.4); j.v.y *= -0.6; j.w *= 0.5; } });
     }
     function effects(dt) {
-      puffs.forEach(function(q) { if (!q.on) return; q.t += dt; var k = q.t / q.life, u = q.m.material.uniforms; if (k >= 1) { q.on = false; q.m.visible = false; return; } u.time.value += dt; u.heat.value = 1 - k * 1.25; u.fade.value = 1 - ease((k - 0.55) / 0.45); q.m.scale.setScalar(q.r * (0.25 + 0.75 * (1 - Math.pow(1 - Math.min(1, q.t / (q.life * q.grow * 2)), 3)) + k * 0.25)); if (q.v) q.m.position.addScaledVector(q.v, dt); });
+      puffs.forEach(function(q) { if (!q.on) return; q.t += dt; var k = q.t / q.life, u = q.m.material.uniforms; if (k >= 1) { q.on = false; q.m.visible = false; return; } u.time.value += dt; u.heat.value = 1.05 - k * 1.1; q.m.scale.setScalar(q.r * (0.25 + 0.75 * (1 - Math.pow(1 - Math.min(1, q.t / (q.life * q.grow * 2)), 3)) + k * 0.25) * (1 - ease((k - 0.62) / 0.38))); if (q.v) q.m.position.addScaledVector(q.v, dt); });
       waves = waves.filter(function(w) { w.t += dt; var k = Math.min(1, w.t / w.life); w.m.scale.setScalar(Math.max(0.01, w.s * (1 - Math.pow(1 - k, 2.4)))); w.m.material.opacity = 0.95 * (1 - k); if (k >= 1) { w.m.visible = false; return false; } return true; });
     }
 
@@ -12146,14 +12158,14 @@
       if (t > BOOM - 0.55 && once('suck')) { wave(new THREE.SphereGeometry(1, 40, 24), 0x7fdcff, boss.position, 100 * s, 0.6); }
       if (t >= BOOM && once('boom')) {
         shake = 4; slow = 1; snd('boom'); snd('boom'); _sfxExplosion(true); _buzz(400); _pad.rumble(1, 1500); did.t0 = clock;
-        did.balls = []; for (i = 0; i < 9; i++) { var m = out(new THREE.Mesh(ballG, fireMat())); m.frustumCulled = false; m.position.copy(boss.localToWorld(tv.set(i ? rnd(16) : 0, i ? rnd(12) : 0, i ? -72 + i * 16 : 0))); did.balls.push({ m: m, r: (i ? 34 + Math.random() * 16 : 74) * s, d: i ? Math.random() * 0.35 : 0 }); }
+        did.balls = []; for (i = 0; i < 9; i++) { var m = out(new THREE.Mesh(ballBig, fireMat())); m.frustumCulled = false; m.position.copy(boss.localToWorld(tv.set(i ? rnd(16) : 0, i ? rnd(12) : 0, i ? -72 + i * 16 : 0))); did.balls.push({ m: m, r: (i ? 34 + Math.random() * 16 : 74) * s, d: i ? Math.random() * 0.35 : 0 }); }
         [[1.25, 0.2], [0.4, 1.3]].forEach(function(r, q) { var w = wave(new THREE.RingGeometry(0.86, 1, 96), q ? 0xffd0a0 : 0xbfeaff, boss.position, (q ? 260 : 420) * s, 3.4 + q); w.lookAt(tv.copy(boss.position).addScaledVector(U, 100).addScaledVector(N, 60 - q * 150)); });
         wreckI = out(new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1), std(0x1c2026, 0xff5a1a, 0.35), 240)); wreckI.frustumCulled = false;
         for (i = 0; i < 240; i++) { var q = { p: boss.localToWorld(new THREE.Vector3(rnd(16), rnd(12), rnd(76))), v: new THREE.Vector3(rnd(1), rnd(1), rnd(1)).normalize().multiplyScalar((14 + Math.random() * 46) * s), s: new THREE.Vector3(1 + Math.random() * 5, 0.6 + Math.random() * 2, 1 + Math.random() * 8).multiplyScalar(s * (i < 30 ? 1.4 : 0.55)), w: rnd(1.6), r: Math.random() * 6 }; if (i % 4 === 0) q.v.addScaledVector(N, 40 * s); wrecks.push(q); }
       }
       if (did.boom) {
         var e = clock - did.t0; if (e > 0.3) boss.visible = false;
-        did.balls.forEach(function(b) { k = Math.max(0, e - b.d); var u = b.m.material.uniforms; u.time.value += dt * 0.55; u.heat.value = 0.42 + 0.6 * Math.exp(-k * 2.2) - k * 0.055; u.fade.value = 1; b.m.scale.setScalar(Math.max(0.01, b.r * (1 - Math.exp(-k * 2.4)) * (1 + k * 0.06))); b.m.rotation.y += dt * 0.05; });
+        did.balls.forEach(function(b) { k = Math.max(0, e - b.d); var u = b.m.material.uniforms; u.time.value += dt * 0.55; u.heat.value = 0.74 + 0.38 * Math.exp(-k * 2) - k * 0.05; b.m.scale.setScalar(Math.max(0.01, b.r * (1 - Math.exp(-k * 2.4)) * (1 + k * 0.06))); b.m.rotation.y += dt * 0.05; });
         wrecks.forEach(function(q, n) { q.p.addScaledVector(q.v, dt); q.r += q.w * dt; O3.position.copy(q.p); O3.rotation.set(q.r, q.r * 0.7, 0); O3.scale.copy(q.s); O3.updateMatrix(); wreckI.setMatrixAt(n, O3.matrix); }); wreckI.instanceMatrix.needsUpdate = true;
         if (e < 0.3) shake = 4; else if (e > 1.5 && once('hitwave')) { shake = 3; _sfxExplosion(true); }                    // the shock wave catches you up
       }
