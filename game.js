@@ -9436,13 +9436,14 @@
   // charge (glow + aim line) and then fire a heavy beam that stays put; a spinal
   // gun lobs heavy shells. Every 33% of hull lost, more of it wakes up.
   // Shots hit its real shape (hull boxes), and you can't fly through it.
-  var AEGIS = { len: 300, scale: 2, speed: 10, turn: 0.08, keep: 520,
+  // bigTurn: the 1.2 km one. At 600 m out you circle at ~0.047 rad/s: it must turn slower than that or its rear is out of reach
+  var AEGIS = { len: 300, scale: 2, speed: 10, turn: 0.08, bigTurn: 0.014, keep: 520,
                 turretDmg: 15, turretSpd: 72, beamDps: 110, beamR: 4.5, beamLen: 900 };   // x BOSS_DMG_MULT
   var _bTmp = new THREE.Vector3(), _bTmp2 = new THREE.Vector3(), _bTmp3 = new THREE.Vector3(), _bQ = new THREE.Quaternion(), _bM = new THREE.Matrix4();
 
   var _lastBoss = null;
   // kind: 'aegis' (classic), 'dread' (the Syndicate Dreadnought, level 200's
-  // decoy) or 'big' (the real Aegis, town-sized, weak only at a small exhaust vent on its top deck)
+  // decoy) or 'big' (the real Aegis, town-sized, taken apart gun by gun)
   function spawnBoss(opts) {
     opts = opts || {};
     var kind = opts.kind || 'aegis', dread = kind === 'dread', big = kind === 'big';
@@ -9467,9 +9468,12 @@
       for (var k = 0; k < 4; k++) box(0.6, 5, 9, s * 24.3, -2, -4 + k * 15, glowBlue);
     });
     // Bridge tower with window bands
-    box(14, 16, 22, 0, 15, 38, trim); hb(14, 16, 22, 0, 15, 38);
-    box(9, 7, 12, 0, 26, 42, hull2); hb(9, 7, 12, 0, 26, 42);
-    [18, 21].forEach(function(y) { box(14.2, 0.8, 0.4, 0, y, 26.8, glowBlue); });
+    var bridge = new THREE.Group(); g.add(bridge);
+    bridge.add(box(14, 16, 22, 0, 15, 38, trim)); hb(14, 16, 22, 0, 15, 38);
+    bridge.add(box(9, 7, 12, 0, 26, 42, hull2)); hb(9, 7, 12, 0, 26, 42);
+    var winM = big ? M(0x2a1a04, 0xffa53a, 0.75) : glowBlue;      // the real Aegis: lit windows, somebody could be sitting there
+    [18, 21].forEach(function(y) { bridge.add(box(14.2, 0.8, 0.4, 0, y, 26.8, winM)); });
+    if (big) { bridge.add(box(9.2, 1.8, 0.4, 0, 27, 35.9, winM)); [-1, 1].forEach(function(s) { bridge.add(box(0.4, 1.8, 10, s * 4.6, 27, 42, winM)); }); }
     // The Aegis's eye: a lit sensor at the bow
     var eye = new THREE.Mesh(new THREE.SphereGeometry(2.6, 18, 12), dread ? M(0x200606, 0xff3a1a, 2.2) : M(0x101820, 0x9ff6ff, 2.2)); eye.position.set(0, 1.5, -83); g.add(eye);
     // Spinal light strip + greebles (seeded so it's the same every time)
@@ -9485,14 +9489,14 @@
       var n = new THREE.Mesh(new THREE.CylinderGeometry(4, 5, 10, 16), hull2); n.rotation.x = Math.PI / 2; n.position.set(p[0], p[1], 69); g.add(n);
       var gl = new THREE.Mesh(new THREE.CircleGeometry(3.8, 20), M(0x220a04, 0xff7a2a, 2.0)); gl.position.set(p[0], p[1], 74.2); g.add(gl);
     });
-    // The real Aegis: two huge outboard thrusters, both armoured. Its one flaw is
-    // a small exhaust vent on the top deck near the stern: hit that or nothing.
-    var weakRing = null, weakGlow = null, weakBox = null, gatlings = [], pods = [];
+    // The real Aegis: two huge outboard thrusters, and a small exhaust vent on the
+    // top deck near the stern (one of its weak points, see the modules below).
+    var weakRing = null, weakGlow = null, weakBox = null, gatlings = [], pods = [], mods = [], nozs = [], cannon = null;
     if (big) {
       [-1, 1].forEach(function(s) {
         var pod = new THREE.Mesh(new THREE.CylinderGeometry(7, 8, 30, 18), trim); pod.rotation.x = Math.PI / 2; pod.position.set(s * 27, -2, 58); g.add(pod);
         box(6, 4, 16, s * 21.5, -2, 50, hull2);
-        var noz = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24), M(0x2a0c02, 0xff8a2a, 2.4)); noz.position.set(s * 27, -2, 73.1); g.add(noz);
+        var noz = new THREE.Mesh(new THREE.CircleGeometry(6.4, 24), M(0x2a0c02, 0xff8a2a, 2.4)); noz.position.set(s * 27, -2, 73.1); g.add(noz); nozs.push(noz);
         for (var a = 0; a < 6; a++) {                        // armour plates bolted all round
           var an = a / 6 * Math.PI * 2, pl = box(5, 2, 26, s * 27 + Math.cos(an) * 8.2, -2 + Math.sin(an) * 8.2, 57, trim);
           pl.rotation.z = an + Math.PI / 2;
@@ -9506,7 +9510,9 @@
       weakRing = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.35, 8, 32), new THREE.MeshBasicMaterial({ color: 0xffb347, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false }));
       weakRing.rotation.x = Math.PI / 2; weakRing.position.set(0, 9.4, 60); g.add(weakRing);
       weakBox = { c: [0, 8.8, 60], h: [2.6, 1.4, 2.6], weak: true };
-      hit.unshift(weakBox);                                  // tested first: it sits on the spine's hitbox
+      // The spinal cannon under the bow
+      cannon = new THREE.Group(); cannon.position.set(0, -7.5, -74); g.add(cannon);
+      var cb = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.5, 20, 12), trim); cb.rotation.x = Math.PI / 2; cannon.add(cb); cannon.add(new THREE.Mesh(new THREE.BoxGeometry(4, 3.4, 8), hull2));
       // Gatling turrets on the sponsons: six spinning barrels each
       [-1, 1].forEach(function(s, i) {
         var base = new THREE.Group(); base.position.set(s * 19, 3, -30); g.add(base);
@@ -9528,13 +9534,13 @@
     if (big || dread) {
       // Rocket pods on the spine: 3 x 3 tubes each
       [-1, 1].forEach(function(s) {
-        var pod = box(6, 4.4, 6, s * 9, 10.2, 12, hull2);
+        var podB = box(6, 4.4, 6, s * 9, 10.2, 12, hull2);
         var face = new THREE.Group(); face.position.set(s * 9, 10.2, 8.9); g.add(face);
         for (var tx = -1; tx <= 1; tx++) for (var ty = -1; ty <= 1; ty++) {
           var tube = new THREE.Mesh(new THREE.CircleGeometry(0.62, 10), M(0x050506)); tube.position.set(tx * 1.6, ty * 1.25, 0); tube.rotation.y = Math.PI; face.add(tube);
         }
         var lamp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 0.2), M(0x220a04, 0xff8a3a, 0.4)); lamp.position.set(0, 2.2, -0.1); face.add(lamp);
-        pods.push({ face: face, lamp: lamp });
+        pods.push({ face: face, lamp: lamp, box: podB });
       });
     }
     // The Dreadnought's own guns: missile racks on the sponsons, and one small railgun on the bridge
@@ -9581,8 +9587,28 @@
       var core = new THREE.Mesh(new THREE.CylinderGeometry(beamR * 0.45, beamR * 0.45, 1, 14), new THREE.MeshBasicMaterial({ color: 0xffeeee }));
       var glow = new THREE.Mesh(new THREE.CylinderGeometry(beamR, beamR, 1, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, side: THREE.DoubleSide, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
       [aim, core, glow].forEach(function(m) { m.visible = false; m.frustumCulled = false; scene.add(m); });
-      return { lens: lens, aim: aim, core: core, glow: glow, state: 'idle', t: 0, dir: new THREE.Vector3(0, 0, -1) };
+      return { arm: arm, lens: lens, aim: aim, core: core, glow: glow, state: 'idle', t: 0, dir: new THREE.Vector3(0, 0, -1) };
     });
+
+    // The real Aegis: every gun and weak point is a module with its own hitbox and health.
+    // Tested before the hull's boxes. kind 'gun' stops firing when it dies; kind 'weak' hurts the hull in full
+    if (big) {
+      var mod = function(name, kind, hpK, obj, o, boxes) {
+        var m = { name: name, kind: kind, hpK: hpK, obj: obj, o: o, dead: false, c: boxes[0][0], flash: 0 };
+        boxes.forEach(function(b) { mods.boxes.push({ c: b[0], h: b[1], m: m, weak: kind === 'weak' }); }); mods.push(m); return m;
+      };
+      mods.boxes = [];
+      turrets.forEach(function(T) { var P = T.head.parent.position; mod('TURRET', 'gun', 0.015, T.head, T, [[[P.x, P.y + T.up * 2.4, P.z], [2.6, 2.4, 3]]]); });
+      gatlings.forEach(function(G) { var P = G.head.parent.position; mod('GATLING', 'gun', 0.025, G.head, G, [[[P.x, P.y + 2.2, P.z - 1], [2.8, 2.8, 4]]]); });
+      pods.forEach(function(P) { mod('ROCKET POD', 'gun', 0.025, P.box, P, [[P.box.position.toArray(), [3, 2.2, 3]]]); });
+      emitters.forEach(function(em, i) { mod('BEAM EMITTER', 'gun', 0.04, em.arm, em, [[[i ? 11 : -11, -1, -64], [2.4, 2.4, 11]]]); });
+      mod('SPINAL CANNON', 'gun', 0.03, cannon, cannon, [[[0, -7.5, -74], [2.2, 2.2, 10]]]);
+      mod('BRIDGE', 'weak', 0.2, bridge, null, [[[0, 15, 38], [7, 8, 11]], [[0, 26, 42], [4.5, 3.5, 6]]]).id = 'bridge';
+      mod('SENSOR EYE', 'weak', 0.12, eye, null, [[[0, 1.5, -83], [3, 3, 3]]]).id = 'eye';
+      nozs.forEach(function(n) { mod('THRUSTER', 'weak', 0.12, n, null, [[[n.position.x, -2, 74], [7, 7, 3]]]).id = 'engine'; });
+      weakBox.m = { name: 'EXHAUST VENT', kind: 'weak', id: 'vent', dead: false, c: weakBox.c, flash: 0 }; mods.push(weakBox.m); mods.boxes.push(weakBox);
+      hit = mods.boxes.concat(hit);
+    }
 
     // Hit flash: a faint shell around the hull
     var shield = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), new THREE.MeshBasicMaterial({ color: 0xff5533, transparent: true, opacity: 0, depthWrite: false }));
@@ -9596,7 +9622,7 @@
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
       dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
       range: big ? 2600 : 900, keep: big ? 1000 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: beamR,
-      tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox,
+      tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox, mods: big ? mods : null, cannon: cannon,
       gatlings: gatlings, pods: pods, racks: racks, rail: rail, mslCd: 9, mslN: 0, mslT: 0, rocketCd: 7, salvo: 0, salvoT: 0, podI: 0
     };
     if (opts.prop) {                                         // just the model, for cutscenes: no fight, no beams, no voice
@@ -9620,54 +9646,104 @@
     if (dread) _taunt.forget();                               // a new run at level 200
   }
 
-  // The real Aegis only takes full damage at its exhaust vent. Every hit that
-  // finds the hull goes through _bossHit, which records which box it struck;
-  // damage from anything else (beams, zaps, splash) counts if you're aiming at it.
-  var _awO = new THREE.Vector3(), _awD = new THREE.Vector3();
-  function _aimingAtWeak(boss) {
-    var W = boss.userData.weakBox; if (!W) return false;
+  // The real Aegis is hurt module by module. A round that finds one goes through _bossHit, which
+  // records it; other damage (zaps, splash, beams) counts for the module you're aiming at.
+  // Guns: destroy them and they stop firing. Weak points: the hull takes it all, and each has its own effect.
+  var _awO = new THREE.Vector3(), _awD = new THREE.Vector3(), _charM = null;
+  function _modDead(ud, id) { return !!(ud.mods && ud.mods.some(function(m) { return m.id === id && m.dead; })); }
+  function _aimMod(boss, pad) {
     boss.worldToLocal(_awO.copy(camera.position));
     _awD.set(0, 0, -1).applyQuaternion(camera.quaternion).add(camera.position); boss.worldToLocal(_awD); _awD.sub(_awO).normalize();
-    var t0 = -Infinity, t1 = Infinity;
-    for (var a = 0; a < 3; a++) {
-      var o = a === 0 ? _awO.x : a === 1 ? _awO.y : _awO.z, d = a === 0 ? _awD.x : a === 1 ? _awD.y : _awD.z;
-      var lo = W.c[a] - W.h[a] - 2, hi = W.c[a] + W.h[a] + 2;
-      if (Math.abs(d) < 1e-6) { if (o < lo || o > hi) return false; continue; }
-      var ta = (lo - o) / d, tb = (hi - o) / d;
-      if (ta > tb) { var tt = ta; ta = tb; tb = tt; }
-      t0 = Math.max(t0, ta); t1 = Math.min(t1, tb);
-      if (t0 > t1) return false;
-    }
-    return t1 > 0;
+    var O = [_awO.x, _awO.y, _awO.z], D = [_awD.x, _awD.y, _awD.z], best = null, bt = Infinity;
+    boss.userData.mods.boxes.forEach(function(B) {
+      if (B.m.dead) return;
+      var t0 = 0, t1 = Infinity;
+      for (var a = 0; a < 3; a++) {
+        var lo = B.c[a] - B.h[a] - pad, hi = B.c[a] + B.h[a] + pad;
+        if (Math.abs(D[a]) < 1e-6) { if (O[a] < lo || O[a] > hi) return; continue; }
+        var ta = (lo - O[a]) / D[a], tb = (hi - O[a]) / D[a];
+        t0 = Math.max(t0, Math.min(ta, tb)); t1 = Math.min(t1, Math.max(ta, tb)); if (t0 > t1) return;
+      }
+      if (t0 < bt) { bt = t0; best = B.m; }
+    });
+    return best;
   }
+  // Where to point at an enemy: its middle, or on the real Aegis the module nearest your nose
+  function _aimPt(e) { return e.userData.aimP || e.position; }
+  function _aimTick(boss, ud) {
+    var best = null, bs = -Infinity;
+    _awD.set(0, 0, -1).applyQuaternion(camera.quaternion);
+    for (var i = 0; i < ud.mods.length; i++) {
+      var m = ud.mods[i]; if (m.dead) continue;
+      boss.localToWorld(_awO.set(m.c[0], m.c[1], m.c[2])).sub(camera.position);
+      var L = _awO.length(), k = _awO.dot(_awD) / (L || 1) - L / 12000 + (m === ud.aimM ? 0.004 : 0);      // sticks a little, so the lock doesn't flicker
+      if (k > bs) { bs = k; best = m; }
+    }
+    ud.aimM = best;
+    if (best) boss.localToWorld((ud.aimP = ud.aimP || new THREE.Vector3()).set(best.c[0], best.c[1], best.c[2]));
+  }
+  // Lock-on damage (arcs, seeker beams) lands on that module
+  function _aimHit(e) { var ud = e.userData; if (ud.mods) { ud._hitMod = ud.aimM; ud._weakT = performance.now(); } }
   function _armourHp(boss) {
     var ud = boss.userData, cur = ud.hp, pingT = 0;
+    ud.mods.forEach(function(m) { m.hp = m.maxHp = m.hpK ? ud.maxHp * m.hpK : Infinity; });
     delete ud.hp;
     Object.defineProperty(ud, 'hp', { enumerable: true, configurable: true,
       get: function() { return cur; },
       set: function(v) {
         if (v < cur && cur > 0) {
-          var recent = ud._weakT && performance.now() - ud._weakT < 80;
-          var weak = recent ? ud._weakHit : _aimingAtWeak(boss);
+          var recent = ud._weakT && performance.now() - ud._weakT < 80, m = recent ? ud._hitMod : _aimMod(boss, 2), d = cur - v;
           ud._weakT = 0;
-          if (!weak) {
-            v = cur - (cur - v) * 0.03;
+          if (!m || m.dead) {
+            v = cur - d * 0.03;
             var now = performance.now();
-            if (now - pingT > 4500) { pingT = now; _acx.callout('ARMOURED — HIT THE EXHAUST VENT', 'miss'); }
-          } else if (ud.weakRing) ud.weakRing.material.opacity = 1;
+            if (now - pingT > 4500) { pingT = now; _acx.callout('ARMOURED — HIT A GUN OR A WEAK POINT', 'miss'); }
+          } else {
+            m.flash = 1; if (m.id === 'vent') ud.weakRing.material.opacity = 1;
+            d = Math.min(d, m.hp); m.hp -= d;
+            v = cur - (m.kind === 'weak' ? d : d * 0.15);
+            if (m.hp <= 0) { if (m.kind === 'gun') v -= ud.maxHp * 0.01; if (v > 0) _modBreak(boss, m); }
+          }
         }
         cur = v;
       } });
   }
+  // A module is shot off: it goes black, stops working and burns
+  function _modBreak(boss, m) {
+    var ud = boss.userData, o = m.o, p = boss.localToWorld(new THREE.Vector3(m.c[0], m.c[1], m.c[2]));
+    m.dead = true; if (o) o.dead = true;
+    _charM = _charM || new THREE.MeshStandardMaterial({ color: 0x08080a, roughness: 1, metalness: 0 }); _charM._shared = true;
+    m.obj.traverse(function(x) { if (x.isMesh) x.material = _charM; });
+    if (o && o.gun) { o.gun.rotation.x = -0.35; o.head.rotation.z = 0.35; }      // barrels droop
+    if (o && o.lens) { o.state = 'idle'; o.aim.visible = o.core.visible = o.glow.visible = false; o.lens.material = _charM; }
+    if (o && o.lamp) o.lamp.material.emissiveIntensity = 0;
+    for (var i = 0; i < 4; i++) explode(tv0.copy(p).add(_awD.set((Math.random() - 0.5) * 40, (Math.random() - 0.5) * 24, (Math.random() - 0.5) * 40)), i % 2 ? 0xff5a1a : 0xffb04a, 26);
+    _flashAt(0xff8a3a, 8, 300, p, 420); _sfxExplosion(true); _buzz(60);
+    _acx.callout(m.name + ' DESTROYED', 'kill');
+    var say = { bridge: 'Bridge is gone! Nobody\'s aiming those guns any more.', eye: 'You blinded it! That beam can\'t follow you now.', engine: _enginesLeft(ud) ? 'Thruster down. It can barely turn.' : 'Both thrusters gone. It\'s dead in space!' }[m.id];
+    if (say) _acx.radio('OVERWATCH · MIRA SOL', say, true); else _taunt.gun();
+  }
+  var tv0 = new THREE.Vector3();
+  function _enginesLeft(ud) { return ud.mods.filter(function(m) { return m.id === 'engine' && !m.dead; }).length; }
+  function _modsTick(boss, ud, dt) {
+    ud.mods.forEach(function(m) { m.flash = Math.max(0, m.flash - dt * 4); });
+    _aimTick(boss, ud);
+    if ((ud.burnT = (ud.burnT || 0) - dt) > 0) return;
+    var dead = ud.mods.filter(function(m) { return m.dead; }); ud.burnT = 0.35; if (!dead.length) return;
+    var m = dead[Math.floor(Math.random() * dead.length)];
+    explode(boss.localToWorld(tv0.set(m.c[0] + (Math.random() - 0.5) * 3, m.c[1], m.c[2] + (Math.random() - 0.5) * 3)), Math.random() < 0.5 ? 0xff6a2a : 0x3a3a3e, 4);
+  }
 
   // Is a world point inside (or within pad of) the Aegis's hull?
-  function _bossHit(boss, pos, pad) {
-    var p = boss.worldToLocal(_bTmp3.copy(pos)), B = boss.userData.hitBoxes;
+  // modsOnly: gun rounds. They fly through the real Aegis's plating and only stop at a working gun or weak point
+  function _bossHit(boss, pos, pad, modsOnly) {
+    var p = boss.worldToLocal(_bTmp3.copy(pos)), M = boss.userData.mods, B = M && modsOnly ? M.boxes : boss.userData.hitBoxes;
     pad = pad || 0;
     for (var i = 0; i < B.length; i++) {
       var c = B[i].c, h = B[i].h;
+      if (B[i].m && B[i].m.dead) continue;
       if (Math.abs(p.x - c[0]) < h[0] + pad && Math.abs(p.y - c[1]) < h[1] + pad && Math.abs(p.z - c[2]) < h[2] + pad) {
-        if (boss.userData.weakBox) { boss.userData._weakHit = !!B[i].weak; boss.userData._weakT = performance.now(); }
+        if (M) { boss.userData._hitMod = B[i].m || null; boss.userData._weakHit = !!B[i].weak; boss.userData._weakT = performance.now(); }
         return true;
       }
     }
@@ -9740,6 +9816,7 @@
       low: ['Your hull is held together by hope and tape. Mostly tape.', 'Any last words? Keep them short. I am bored.', 'One more hit, Arden. Say hello to Kai for me.', 'I can hear your heartbeat from here. It sounds terrified.'],
       far: ['Leaving so soon? Coward. Kai would be embarrassed.', 'Run, Flynn. It is what you did at Kepler.', 'The fight is over HERE, Arden. Do you need a map?'],
       heat: ['You overheated your own guns. I did not have to do anything.', 'Guns too hot? Try blowing on them.', 'Click. Click. That is the sound of you losing.'],
+      gun: ['That was MY gun! I liked that gun!', 'I have more guns than you have friends, Arden.', 'Stop taking me apart! That is RUDE!', 'You broke it. You are paying for that.', 'Fine. I did not need that one. ...I needed that one.'],
       again: ['You died. And you came BACK? Embarrassing. Do it again.', 'Oh good, it is you. I was hoping for somebody better.', 'Back for more? I kept your spot warm. And on fire.', 'Shall we skip to the part where you explode?', 'I have killed you before, Arden. You were not memorable.']
     };
     var bag = {}, last = '', lastT = 0, T = 0, idle = 0, cd = {}, hp0 = 0, hurt = 0, u0 = 1, vent = 0, low = false, met = false, beg = false;
@@ -9760,6 +9837,7 @@
         if (big) met = true; _acx.radio('THE AEGIS', line, true);
       },
       forget: function() { met = false; },
+      gun: function() { if (!beg) say('gun', 14); },
       phase: function() { lastT = T; idle = 9; },             // it has just said something bigger
       beam: function(touched) { if (beg) return; if (touched) say('beam', 14, true); else if (Math.random() < 0.75) say('dodge', 12); },
       tick: function(ud, dt, dist, pct) {
@@ -9807,9 +9885,10 @@
     _bM.lookAt(_bTmp3.set(0, 0, 0), desired, _yUp);          // matrix -z axis = desired = the nose
     _bQ.setFromRotationMatrix(_bM);
     var braced = ud.emitters.some(_beamLocked);           // firing its beam: it holds dead still
-    if (!braced) boss.quaternion.rotateTowards(_bQ, AEGIS.turn * dt);
+    var engines = ud.mods ? ud.mods.filter(function(m) { return m.id === 'engine' && !m.dead; }).length / 2 : 1;      // thrusters shot off: half the turn, then none
+    if (!braced) boss.quaternion.rotateTowards(_bQ, (ud.big ? AEGIS.bigTurn : AEGIS.turn) * engines * dt);
     var fwd = ud.fwd.set(0, 0, -1).applyQuaternion(boss.quaternion);
-    var spd = braced ? 0 : dist > ud.keep ? AEGIS.speed : ud.big ? 0 : AEGIS.speed * 0.3;   // the real Aegis holds there: its nose is 660 m ahead of its middle
+    var spd = braced || !engines || (ud.big && toP.dot(fwd) < 0) ? 0 : dist > ud.keep ? AEGIS.speed : ud.big ? 0 : AEGIS.speed * 0.3;   // the real Aegis holds there: its nose is 660 m ahead of its middle
     if (ud.weakRing) {                                    // the weak point pulses so you can find it
       var wp = 0.55 + 0.35 * Math.sin(performance.now() * 0.006);
       ud.weakRing.material.opacity = Math.max(wp, ud.weakRing.material.opacity - dt * 3);
@@ -9817,12 +9896,16 @@
       ud.weakGlow.material.emissiveIntensity = 2.2 + 1.4 * wp;
     }
     boss.position.addScaledVector(fwd, spd * dt);
+    if (ud.mods) _modsTick(boss, ud, dt);
+    var blind = ud.mods && _modDead(ud, 'bridge'), wild = blind ? 5 : 1;      // no bridge: nobody is aiming
 
     // ── Turrets: track with lead, fire when the deck can see you ──
     var live = ud.phase === 1 ? 4 : ud.phase === 2 ? 6 : 8, rate = ud.phase === 1 ? 1.9 : ud.phase === 2 ? 1.35 : 0.95;
     var lead = _bTmp2.copy(camera.position).addScaledVector(flight.vel, Math.min(2.5, dist / ud.tSpd) * 0.8);
     for (var i = 0; i < ud.turrets.length; i++) {
       var T = ud.turrets[i];
+      if (T.dead) continue;
+      if (ud.big) lead = _leadFrom(T.tip, ud.tSpd, 6);
       // aim the head (yaw) and gun (pitch) at the lead point, in the turret's own frame
       var lp = T.head.parent.worldToLocal(_bTmp3.copy(lead));
       var yaw = Math.atan2(-lp.x, -lp.z);
@@ -9836,9 +9919,9 @@
       var tipW = T.tip.getWorldPosition(_bTmp3);
       var up = _bTmp2.set(0, T.up, 0).applyQuaternion(boss.quaternion);
       var toward = new THREE.Vector3().subVectors(lead, tipW).normalize();
-      if (toward.dot(up) < -0.05) { T.cd = 0.4; continue; }   // the hull is in the way
-      T.cd = rate * (0.8 + Math.random() * 0.5);
-      toward.x += (Math.random() - 0.5) * 0.03; toward.y += (Math.random() - 0.5) * 0.03; toward.normalize();
+      if (!ud.big && toward.dot(up) < -0.05) { T.cd = 0.4; continue; }   // the hull is in the way (the real Aegis's rounds pass through its own)
+      T.cd = rate * (0.8 + Math.random() * 0.5) * (blind ? 1.5 : 1);
+      toward.x += (Math.random() - 0.5) * 0.03 * wild; toward.y += (Math.random() - 0.5) * 0.03 * wild; toward.normalize();
       var m = new THREE.Mesh(_bossBarrageGeo, _bossBarrageMat);
       m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, toward); scene.add(m);
       if (ud.big) m.scale.setScalar(3);
@@ -9851,13 +9934,14 @@
     if (ud.dread) _dreadGuns(boss, ud, dist, dt);
 
     // ── Spinal gun: a heavy shell now and then ──
-    if (!ud.dread && (ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
+    if (!ud.dread && !(ud.cannon && ud.cannon.dead) && (ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
 
     // ── Bow beams: charge (glow + aim line), then sweep toward you ──
     ud.beamCd -= dt;
-    if (ud.beamCd <= 0 && !ud.dread) {
+    var guns = ud.emitters.map(function(em, k) { return k; }).filter(function(k) { return !ud.emitters[k].dead && (!ud.big || _inBeamArc(ud, ud.emitters[k])); });
+    if (ud.beamCd <= 0 && guns.length) {                    // (behind the bow, or both emitters gone: it waits)
       ud.beamCd = ud.phase === 1 ? 9 : ud.phase === 2 ? 7 : 5;
-      var which = ud.phase === 3 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
+      var which = ud.phase === 3 ? guns : [guns[Math.floor(Math.random() * guns.length)]];
       which.forEach(function(k) {
         var em = ud.emitters[k];
         if (em.state !== 'idle') return;
@@ -9873,18 +9957,28 @@
     _bossTrail = Math.max(pct, _bossTrail - dt * 18);
     bossHpFill.style.width = pct + '%';
     bossHpTrail.style.width = _bossTrail + '%';
-    bossHpPct.textContent = (ud.big ? 'EXHAUST VENT ' : 'HULL ') + Math.ceil(pct) + '%  ·  PHASE ' + ud.phase + ' / 3';
+    bossHpPct.textContent = 'HULL ' + Math.ceil(pct) + '%  ·  ' + (ud.mods ? 'GUNS ' + ud.mods.filter(function(m) { return m.kind === 'gun' && !m.dead; }).length + '  ·  ' : '') + 'PHASE ' + ud.phase + ' / 3';
   }
 
   // The real Aegis's extra guns: gatling turrets hose you in bursts, rocket pods
   // fire salvos that home in for a few seconds and then fly straight (break
   // hard and they overshoot)
   var _aegisRocketGeo = new THREE.CylinderGeometry(0.55, 0.55, 4.6, 6);
+  // Where a round leaving this muzzle now will meet you. (From the muzzle, not the ship's middle:
+  // on a 1.2 km hull that's a second or two of difference, and it missed everyone behind it)
+  var _ldP = new THREE.Vector3(), _ldV = new THREE.Vector3();
+  function _leadFrom(tip, spd, max) {
+    tip.getWorldPosition(_ldP); _ldV.copy(camera.position);
+    for (var k = 0; k < 2; k++) { var t = Math.min(max, _ldP.distanceTo(_ldV) / spd); _ldV.copy(camera.position).addScaledVector(flight.vel, t); }
+    return _ldV;
+  }
   function _aegisGuns(boss, ud, dist, dt) {
     var fit = _shipFit().dmg, up = _bTmp2.set(0, 1, 0).applyQuaternion(boss.quaternion).clone();
     var liveG = ud.phase === 1 ? 1 : 2, gapG = ud.phase === 1 ? 4.6 : ud.phase === 2 ? 3.6 : 2.6, gSpd = 300;
+    var wild = _modDead(ud, 'bridge') ? 4 : 1;
     ud.gatlings.forEach(function(G) {
-      var lead = _bTmp3.copy(camera.position).addScaledVector(flight.vel, Math.min(3, dist / gSpd));
+      if (G.dead) return;
+      var lead = _leadFrom(G.tip, gSpd, 6);
       var lp = G.head.parent.worldToLocal(lead.clone());
       var yaw = Math.atan2(-lp.x, -lp.z);
       G.head.rotation.y += Math.max(-1.6 * dt, Math.min(1.6 * dt, ((yaw - G.head.rotation.y + Math.PI * 3) % (Math.PI * 2)) - Math.PI));
@@ -9904,8 +9998,7 @@
       G.shot = 1 / 14;
       var tipW = G.tip.getWorldPosition(new THREE.Vector3());
       var dir = new THREE.Vector3().subVectors(lead, tipW).normalize();
-      if (dir.dot(up) < -0.05) return;                         // the hull is in the way
-      dir.x += (Math.random() - 0.5) * 0.035; dir.y += (Math.random() - 0.5) * 0.035; dir.z += (Math.random() - 0.5) * 0.035; dir.normalize();
+      dir.x += (Math.random() - 0.5) * 0.035 * wild; dir.y += (Math.random() - 0.5) * 0.035 * wild; dir.z += (Math.random() - 0.5) * 0.035 * wild; dir.normalize();      // no blind spot: its rounds pass through the hull
       var m = new THREE.Mesh(ebGeo, _getEMat(0xffd84a));
       m.position.copy(tipW); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.set(3, 9, 3); scene.add(m);
       eBullets.push({ mesh: m, dir: dir, life: 9, spd: gSpd, dmg: AEGIS.turretDmg * 0.16 * BOSS_DMG_MULT * fit * (ud.soft || 1) });
@@ -9913,10 +10006,12 @@
     });
     // Rockets
     ud.pods.forEach(function(P) { P.lamp.material.emissiveIntensity = Math.max(0.4, P.lamp.material.emissiveIntensity - dt * 3); });
+    var pods = ud.pods.filter(function(P) { return !P.dead; });
+    if (!pods.length) { ud.salvo = 0; return; }
     if (ud.salvo > 0) {
       if ((ud.salvoT -= dt) <= 0) {
         ud.salvoT = 0.16; ud.salvo--;
-        var P = ud.pods[ud.podI++ % ud.pods.length];
+        var P = pods[ud.podI++ % pods.length];
         var src = P.face.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.4, -1));
         var dir = new THREE.Vector3().subVectors(camera.position, src).normalize().addScaledVector(up, 0.6).normalize();
         var m = new THREE.Mesh(_aegisRocketGeo, _getEMat(0xff8a3a));
@@ -9979,7 +10074,10 @@
   var BEAM_CHARGE = 1.6, BEAM_LOCK = 0.5, BEAM_DRAG = 0.5, BEAM_PULL = 1.5;
   function _beamLocked(em) { return em.state === 'fire' || (em.state === 'charge' && em.t >= BEAM_CHARGE - BEAM_LOCK); }
   // One emitter's charge / fire cycle
+  // The real Aegis's emitters only reach the half of the sky ahead of them
+  function _inBeamArc(ud, em) { return _awD.subVectors(camera.position, em.lens.getWorldPosition(_awO)).dot(ud.fwd) > 0; }
   function _bossBeam(boss, em, dt) {
+    if (em.dead) return;
     var src = em.lens.getWorldPosition(_bTmp3);
     em.lens.material.emissiveIntensity = em.state === 'charge' ? 0.4 + em.t * 2 : em.state === 'fire' ? 3.2 : Math.max(0.4, em.lens.material.emissiveIntensity - dt * 2);
     if (em.state === 'idle') return;
@@ -9990,7 +10088,7 @@
       mesh.scale.set(1, len, 1);
     }
     if (em.state === 'charge') {
-      var lk = _beamLocked(em); if (!lk) em.dir.subVectors(camera.position, src).normalize();
+      var lk = _beamLocked(em); if (!lk && (!boss.userData.mods || (_inBeamArc(boss.userData, em) && !_modDead(boss.userData, 'eye')))) em.dir.subVectors(camera.position, src).normalize();      // blinded, it can't follow you
       em.aim.visible = true; em.aim.material.opacity = lk ? 0.95 : 0.25 + 0.5 * Math.abs(Math.sin(em.t * 18));
       place(em.aim, boss.userData.beamLen); if (lk) { em.aim.scale.x = em.aim.scale.z = 4; if (!em.beeped) { em.beeped = true; _sfxLockOn(); } }
       if (em.t >= BEAM_CHARGE) { em.state = 'fire'; em.t = 0; em.aim.visible = false; em.core.visible = em.glow.visible = true; _sfxExplosion(true); }
@@ -10415,7 +10513,7 @@
   function _fireZap() {
     var o = camera.position, cosC = Math.cos((wep.cone || 5) * Math.PI / 180), best = null, bestC = cosC;
     for (var k = 0; k < enemies.length; k++) {
-      _wxV.subVectors(enemies[k].position, o);
+      _wxV.subVectors(_aimPt(enemies[k]), o);
       var L = _wxV.length();
       if (L > wep.range || L < 0.1) continue;
       var c = _wxV.dot(_fwd) / L;
@@ -10425,19 +10523,19 @@
     }
     var col = wep.rainbow ? _RAINBOW[Math.floor(Math.random() * _RAINBOW.length)] : wep.col;
     var start = _zapS.copy(o).addScaledVector(_fwd, 1.5);
-    var end = best ? _zapE.copy(best.position) : _zapE.copy(o).addScaledVector(_fwd, wep.range);
+    var end = best ? _zapE.copy(_aimPt(best)) : _zapE.copy(o).addScaledVector(_fwd, wep.range);
     if (wep.jagged) _arcBolt(start, end, col);
     else { _zapPts[0] = start; _zapPts[1] = end; _lineFx(_zapPts, 2, col, 0.09); }
     _muzzleFlash(col, 3, 12, 40);
     if (!best) return;
     var dmg = wep.dmg * _dmgScale();
-    if (wep.killRange && best.position.distanceTo(o) > wep.killRange) dmg *= wep.farMult;   // past 100 m: a peashooter
+    if (wep.killRange && _aimPt(best).distanceTo(o) > wep.killRange) dmg *= wep.farMult;   // past 100 m: a peashooter
     if (_chActive && _chMods.playerDmgMult) dmg *= _chMods.playerDmgMult;
     if (wep.crit && Math.random() * 100 < wep.crit) dmg *= (wep.critMult || 2);
-    best.userData.hp -= dmg; flashShield(best);
+    _aimHit(best); best.userData.hp -= dmg; flashShield(best);
     if (gameMode === 'training') _trainingOnShotHit();
     _juice.hit();
-    if (Math.random() < 0.3) explode(best.position, col, 6);
+    if (Math.random() < 0.3) explode(_aimPt(best), col, 6);
     if (best.userData.hp <= 0) _pendingKills.push(best);
   }
 
@@ -10863,7 +10961,7 @@
     if (!lockAcquired || !lockTarget || !lockTarget.parent) return;
     var tgt = lockTarget;
     var startPos = camera.position.clone().addScaledVector(_fwd, 6.0);
-    var dir = new THREE.Vector3().subVectors(tgt.position, startPos).normalize();
+    var dir = new THREE.Vector3().subVectors(_aimPt(tgt), startPos).normalize();
     var m = new THREE.Mesh(_geoCache.railHvy, _getMat(wep.col));
     m.quaternion.setFromUnitVectors(_yUp, dir);
     m.position.copy(startPos);
@@ -11037,12 +11135,12 @@
       var e = enemies[j];
       _tempV.subVectors(e.position, orig);
       var along = _tempV.dot(dir);
-      if (along < 0 || along > maxLen + 2.5) continue;      // beyond the beam's end (its range, or a wall)
+      if (!e.userData.mods && (along < 0 || along > maxLen + 2.5)) continue;      // beyond the beam's end (its range, or a wall)
       var perpSq = _tempV.lengthSq() - along * along;
       if (e.userData.hitBoxes) {
         var hitB = false;
-        for (var sa = Math.max(0, along - 100); sa <= Math.min(maxLen, along + 100) && !hitB; sa += 6)
-          hitB = _bossHit(e, _beamProbe.copy(orig).addScaledVector(dir, sa), beamR);
+        for (var big = e.userData.mods, sa = big ? 0 : Math.max(0, along - 100); sa <= (big ? maxLen : Math.min(maxLen, along + 100)) && !hitB; sa += big ? 12 : 6)
+          hitB = _bossHit(e, _beamProbe.copy(orig).addScaledVector(dir, sa), beamR, true);
         if (!hitB) continue;
         e.userData.hp -= dmgPerTick * _dmgScale(); flashShield(e);
         if (e.userData.hp <= 0) { killEnemy(j); j = Math.min(j, enemies.length - 1); }
@@ -11143,13 +11241,13 @@
       return;
     }
 
-    var rawDist = camera.position.distanceTo(lockTarget.position);
+    var rawDist = camera.position.distanceTo(_aimPt(lockTarget));
     if (rawDist < 1.5) return;
 
-    var beamDir = new THREE.Vector3().subVectors(lockTarget.position, camera.position).normalize();
+    var beamDir = new THREE.Vector3().subVectors(_aimPt(lockTarget), camera.position).normalize();
     // Offset start 1.5 units forward from camera to avoid near-clip issues
     var startPt = camera.position.clone().addScaledVector(beamDir, 1.5);
-    var endPt   = lockTarget.position.clone();
+    var endPt   = _aimPt(lockTarget).clone();
     // Terrain between you and the target: the beam ends on the rock and does no damage
     var apexReach = _beamReach(camera.position, beamDir, rawDist);
     var apexBlocked = apexReach < rawDist - 3;
@@ -11221,7 +11319,7 @@
     // Apply DPS — crit doubles it (nothing while the target is behind terrain)
     if (!apexBlocked) {
       var dps = wep.dmg * (isCrit ? 2 : 1) * _dmgScale();
-      lockTarget.userData.hp -= dps * dt * _markMul(lockTarget);
+      _aimHit(lockTarget); lockTarget.userData.hp -= dps * dt * _markMul(lockTarget);
       flashShield(lockTarget);
       if (lockTarget.userData.hp <= 0) {
         var idx = enemies.indexOf(lockTarget);
@@ -11607,7 +11705,7 @@
     ).normalize();
     var m = new THREE.Mesh(_bossHeavyGeo, _bossHeavyMat);
     var bigB = boss.userData.big;
-    if (boss.userData.hitBoxes) { m.position.set(0, 1.5, -90); boss.localToWorld(m.position); m.scale.setScalar(bigB ? 7 : 2.2); }
+    if (boss.userData.hitBoxes) { m.position.set(0, bigB ? -7.5 : 1.5, -90); boss.localToWorld(m.position); m.scale.setScalar(bigB ? 7 : 2.2); }
     else m.position.copy(boss.position).addScaledVector(dir, 18);
     if (bigB) dir.subVectors(camera.position, m.position).normalize();
     scene.add(m);
@@ -15405,8 +15503,8 @@
       fade(0, '#fff', 1600); sub(null);
       showWaveMsg('THE AEGIS');
       spawnBoss({ kind: 'big' });
-      later(2600, function() { if (phase === 'aegis') _acx.radio('OVERWATCH · MIRA SOL', "It's the size of a city. Kai's report: there's a heat-exhaust vent on its top deck, near the stern. It's tiny, and it's the only thing that isn't armoured. Get above it!", true); });
-      later(9000, function() { if (phase === 'aegis') _acx.callout('WEAK POINT: EXHAUST VENT — TOP DECK, STERN', 'kill'); });
+      later(2600, function() { if (phase === 'aegis') _acx.radio('OVERWATCH · MIRA SOL', "It's the size of a city, so take it apart. Shoot a gun off and that gun is done. Weak points: the bridge, the eye on its nose, both thrusters, and Kai's exhaust vent behind the bridge. Its beam can't reach behind it!", true); });
+      later(9000, function() { if (phase === 'aegis') _acx.callout('GET BEHIND IT — THE BEAM ONLY FIRES FORWARD', 'kill'); });
       refreshHUD(); refreshMissileHUD();
     }
 
@@ -16148,7 +16246,7 @@
       b.life -= dt;
 
       if (b.homing && b.target && b.target.parent) {
-        _toTarget.subVectors(b.target.position, b.mesh.position).normalize();
+        _toTarget.subVectors(_aimPt(b.target), b.mesh.position).normalize();
         // Missiles: gentle 0.12 lerp. ULTIMATE homing bolts: 0.25 — enough to
         // curve onto targets that drift, but not so sharp the bullet reverses direction.
         b.dir.lerp(_toTarget, b.isMissile ? 0.12 : 0.25); b.dir.normalize();
@@ -16266,10 +16364,10 @@
         var hitDist;
         if (enemies[j].userData.hitBoxes) {
           // The Aegis: test its hull (and halfway back along the step, so fast rounds can't skip through)
-          hitDist = _bossHit(enemies[j], b.mesh.position, b.isMissile ? 2 : 0.5) ? 0 : Infinity;
+          hitDist = _bossHit(enemies[j], b.mesh.position, b.isMissile ? 2 : 0.5, true) ? 0 : Infinity;
           for (var _sn = Math.max(1, Math.ceil(_bStepLen / 6)), _si = 1; _si <= _sn && hitDist; _si++) {
             _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen * _si / _sn);
-            if (_bossHit(enemies[j], _sweptPrev, 0.5)) hitDist = 0;
+            if (_bossHit(enemies[j], _sweptPrev, 0.5, true)) hitDist = 0;
           }
         } else if (_bStepLen > hitR) {
           _sweptPrev.copy(b.mesh.position).addScaledVector(b.dir, -_bStepLen);
@@ -16716,7 +16814,7 @@
         if (b.life <= 0 || (_planet && _solidAt(b.mesh.position))) { _freeMesh(b.mesh); allyBullets.splice(i,1); continue; }
         var abHit = false;
         for (var j = enemies.length-1; j >= 0; j--) {
-          if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
+          if (enemies[j].userData.hitBoxes ? !_bossHit(enemies[j], b.mesh.position, 0.5, true) : b.mesh.position.distanceTo(enemies[j].position) >= 2.4) continue;
           enemies[j].userData.hp -= b.dmg * _markMul(enemies[j]);
           if (enemies[j].userData._hpPrev !== undefined) enemies[j].userData._hpPrev -= b.dmg;   // wingmen's hits don't feed Siphon
           flashShield(enemies[j]);
@@ -17747,7 +17845,7 @@
     }
 
     function inFront(e) {
-      tv.subVectors(e.position, camera.position);
+      tv.subVectors(_aimPt(e), camera.position);
       var d = tv.length(); if (d < 0.01) return { d: d, dot: 1 };
       return { d: d, dot: tv.divideScalar(d).dot(fwd) };
     }
@@ -17894,8 +17992,8 @@
         var tg = m.target && m.target.parent && enemies.indexOf(m.target) >= 0 ? m.target : null;
         if (m.target && !tg) m.target = null;                         // target died elsewhere: fly on
         if (tg) {
-          var off = steer(m, tg.position, MD.turn || STDM.turn, dt);
-          if (off > STDM.loseAngle && m.mesh.position.distanceTo(tg.position) > 8) { m.target = null; m.missed = true; }
+          var off = steer(m, _aimPt(tg), MD.turn || STDM.turn, dt);
+          if (off > STDM.loseAngle && m.mesh.position.distanceTo(_aimPt(tg)) > 8) { m.target = null; m.missed = true; }
         }
         m.mesh.position.addScaledVector(m.dir, m.spd * dt);
         m.mesh.quaternion.setFromUnitVectors(_yUp, m.dir);
@@ -17907,7 +18005,7 @@
         }
         var hit = null;
         for (var j = 0; j < enemies.length; j++) {
-          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3) : m.mesh.position.distanceTo(enemies[j].position) < 5 * (enemies[j].userData.size || 1)) { hit = enemies[j]; break; }
+          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3, true) : m.mesh.position.distanceTo(enemies[j].position) < 5 * (enemies[j].userData.size || 1)) { hit = enemies[j]; break; }
         }
         if (hit) {
           var ud = hit.userData;
@@ -17916,7 +18014,7 @@
           // target, so the sector damage bonus doesn't apply on top (it made one
           // missile a kill from level ~10 up).
           var od = _abDmg();
-          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * MD.bossFrac * _dmgScale() : Math.max(30, (ud.maxHp || 100) * MD.frac) * od;
+          var dmg = ud.isBoss ? (ud.maxHp || BOSS_HP) * MD.bossFrac * _dmgScale() * (ud.mods ? 0.35 : 1) : Math.max(30, (ud.maxHp || 100) * MD.frac) * od;
           ud.hp -= dmg * _markMul(hit);
           flashShield(hit);
           if (MD.stun) _stun(hit, MD.stun);
@@ -22844,7 +22942,27 @@
       }
       ctx.lineWidth = Math.max(1, 1.6 * _uiScale);
     }
+    // The real Aegis's modules: weak points are always marked, guns only when close; the one
+    // you're pointing at shows its name and health
+    function drawMods(s, cx, cy) {
+      var B = bossRef, M = B && B.parent && B.userData.mods; if (!M || playerRespawning || gameState !== 'playing') return;
+      var near = null, nd = 46 * s, L = [];
+      M.forEach(function(m) {
+        if (m.dead) return; var d = B.localToWorld(v.set(m.c[0], m.c[1], m.c[2])).distanceTo(camera.position), weak = m.kind === 'weak';
+        if (!weak && d > 700) return; var p = toScreen(v); if (!p || p.x < 0 || p.y < 0 || p.x > W || p.y > H) return;
+        var o = { m: m, x: p.x, y: p.y, d: d, weak: weak }, k = Math.hypot(p.x - cx, p.y - cy); L.push(o); if (k < nd) { nd = k; near = o; }
+      });
+      ctx.lineWidth = Math.max(1, 1.6 * s);
+      L.forEach(function(o) {
+        var z = (o.weak ? 8 : 5) * s + o.m.flash * 5 * s, col = o.m.flash > 0.3 ? '#ffffff' : o.weak ? '#ffd23a' : 'rgba(255,90,80,0.85)';
+        ctx.strokeStyle = col; ctx.beginPath(); ctx.moveTo(o.x, o.y - z); ctx.lineTo(o.x + z, o.y); ctx.lineTo(o.x, o.y + z); ctx.lineTo(o.x - z, o.y); ctx.closePath(); ctx.stroke();
+        if (o !== near) { return; }
+        text(o.m.name + '  ' + fmtR(o.d), o.x, o.y - z - 7 * s, 'center', 12, col);
+        if (o.m.maxHp !== Infinity) { ctx.strokeRect(o.x - 24 * s, o.y + z + 5 * s, 48 * s, 5 * s); ctx.fillStyle = col; ctx.fillRect(o.x - 24 * s, o.y + z + 5 * s, 48 * s * o.m.hp / o.m.maxHp, 5 * s); }
+      });
+    }
     function drawBasic(s, cx, cy) {
+      drawMods(s, cx, cy);
       ctx.shadowColor = 'rgba(63,169,255,0.6)';
       var D = Math.PI / 180, R = 62 * s, S = _acx.state;
       // Airspeed: bottom-left of the crosshair, filling outward from the bottom
@@ -22876,7 +22994,7 @@
       }
       // Lock circle: closes on the target while locking, red ring once locked
       if (S.target && S.target.parent) {
-        var sk = toScreen(S.target.position);
+        var sk = toScreen(_aimPt(S.target));
         if (sk) {
           if (S.locked) {
             ctx.strokeStyle = RED; ctx.shadowColor = 'rgba(255,77,94,0.6)'; ctx.lineWidth = Math.max(2, 2.4 * s);
@@ -23087,7 +23205,7 @@
       }
       // Seeker circle closes on the target while locking; turns red when locked
       if (S.target && S.target.parent && !playerRespawning) {
-        var sk = toScreen(S.target.position);
+        var sk = toScreen(_aimPt(S.target));
         if (sk) {
           var lockFrac = Math.min(1, S.lockT / STDM.lockTime);
           if (S.locked) {
@@ -23174,6 +23292,7 @@
         }
       }
 
+      drawMods(s, chase && aimP ? aimP.x : hudCx, chase && aimP ? aimP.y : hudCy);
       // ── Target designator + lead pipper ─────────────────────────────────
       ctx.shadowColor = 'rgba(255,179,71,0.6)';
       var tgt = pickTarget();
@@ -23182,7 +23301,7 @@
         if (pp && dt > 0) { var ev = estVel.get(e) || new THREE.Vector3(); ev.subVectors(e.position, pp).divideScalar(dt); estVel.set(e, ev); }
         if (!pp) prevPos.set(e, e.position.clone()); else pp.copy(e.position);
       }
-      if (tgt) {
+      if (tgt && !tgt.userData.mods) {      // (the real Aegis has its own marks: drawMods)
         var ts = toScreen(tgt.position);
         var dist = camera.position.distanceTo(tgt.position);
         if (ts) {
@@ -24365,7 +24484,7 @@
     journey: function() { return _explore._jstate(); },
     jset: function(b) { _explore._jset(b); },
     campaign: function(n) { startCampaignLevel(n); },
-    killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { var u = enemies[i].userData; u._weakHit = true; u._weakT = performance.now(); u.hp = 0; killEnemy(i); return true; } return false; },
+    killBoss: function() { for (var i = 0; i < enemies.length; i++) if (enemies[i].userData.isBoss) { var u = enemies[i].userData; u._hitMod = u.weakBox && u.weakBox.m; u._weakT = performance.now(); u.hp = 0; killEnemy(i); return true; } return false; },
     l200: function(p) { _l200._jump(p); return _l200.phase(); },
     foe: function() { var e = enemies.find(function(x) { return !x.userData.isBoss; }); return e ? { style: e.userData.style && e.userData.style.id, gun: e.userData.gun && e.userData.gun.id, hp: Math.round(e.userData.maxHp), d: Math.round(e.position.distanceTo(camera.position)), state: e.userData.ai && e.userData.ai.state, skill: e.userData.ai && +e.userData.ai.skill.toFixed(2) } : null; },
     eShots: function() { return eBullets.length; },
