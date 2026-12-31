@@ -9431,7 +9431,8 @@
   // ── Boss factory ───────────────────────────────────────────────────────────
   // ── The Aegis: capital-ship boss ──────────────────────────────────────────
   // ~300 m long (your fighter is ~7 m): a slow warship that turns toward you
-  // and keeps its distance. Eight cannon turrets track you; two bow emitters
+  // and keeps its distance. Eight cannon turrets track you; two bow emitters (not on the
+  // Dreadnought: it has rockets, missiles and a small railgun instead)
   // charge (glow + aim line) and then sweep a heavy beam toward you; a spinal
   // gun lobs heavy shells. Every 33% of hull lost, more of it wakes up.
   // Shots hit its real shape (hull boxes), and you can't fly through it.
@@ -9522,6 +9523,9 @@
         var tip = new THREE.Mesh(new THREE.SphereGeometry(0.5, 8, 6), M(0x221a04, 0xffd84a, 0)); tip.position.set(0, 0, -5.4); gun.add(tip);
         gatlings.push({ head: head, gun: gun, spin: spin, tip: tip, cd: 3 + i * 1.6, burst: 0, shot: 0, spinV: 0, order: i });
       });
+    }
+
+    if (big || dread) {
       // Rocket pods on the spine: 3 x 3 tubes each
       [-1, 1].forEach(function(s) {
         var pod = box(6, 4.4, 6, s * 9, 10.2, 12, hull2);
@@ -9532,6 +9536,21 @@
         var lamp = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.3, 0.2), M(0x220a04, 0xff8a3a, 0.4)); lamp.position.set(0, 2.2, -0.1); face.add(lamp);
         pods.push({ face: face, lamp: lamp });
       });
+    }
+    // The Dreadnought's own guns: missile racks on the sponsons, and one small railgun on the bridge
+    var racks = [], rail = null;
+    if (dread) {
+      [-1, 1].forEach(function(s) {
+        var rack = box(7, 2.2, 10, s * 19, 4, -6, hull2); rack.rotation.x = 0.18; var mouth = new THREE.Group(); mouth.position.set(s * 19, 5.4, -10); g.add(mouth); racks.push(mouth);
+        for (var k = -1; k <= 1; k++) { var ms = new THREE.Mesh(new THREE.ConeGeometry(0.7, 2.6, 6), M(0x8a8f96)); ms.rotation.x = -Math.PI / 2 + 0.18; ms.position.set(k * 2.1, 0, 0); mouth.add(ms); }
+      });
+      var rb = new THREE.Group(); rb.position.set(0, 30, 41); g.add(rb); rb.add(new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.8, 1.2, 8), trim));
+      var rh = new THREE.Group(); rh.position.y = 1.5; rb.add(rh); [-0.32, 0.32].forEach(function(x) { var br = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.4, 9), trim); br.position.set(x, 0, -3.6); rh.add(br); });
+      var rl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.2, 8.4), M(0x04141c, 0x5ad8ff, 0.3)); rl.position.z = -3.6; rh.add(rl); var rt = new THREE.Object3D(); rt.position.z = -8.4; rh.add(rt);
+      rail = { base: rb, head: rh, lamp: rl, tip: rt, cd: 5, t: 0, state: 'idle', dir: new THREE.Vector3(0, 0, -1) };
+      rail.aim = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 1, 5), new THREE.MeshBasicMaterial({ color: 0x5ad8ff, transparent: true, opacity: 0.4, depthWrite: false }));
+      rail.core = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 1, 6), new THREE.MeshBasicMaterial({ color: 0xd8f6ff, transparent: true, depthWrite: false }));
+      [rail.aim, rail.core].forEach(function(m) { m.visible = false; m.frustumCulled = false; if (!opts.prop) scene.add(m); });
     }
 
     // Cannon turrets: base yaws, barrels pitch. 'up' says which way the deck faces.
@@ -9553,13 +9572,14 @@
     });
 
     // Bow beam emitters
-    var emitters = [-1, 1].map(function(s) {
+    var beamR = big ? 9 : AEGIS.beamR;
+    var emitters = (dread ? [] : [-1, 1]).map(function(s) {
       var arm = new THREE.Mesh(new THREE.BoxGeometry(4, 4, 22), hull2); arm.position.set(s * 11, -1, -62); g.add(arm);
       var lens = new THREE.Mesh(new THREE.SphereGeometry(2.2, 16, 10), M(0x200606, 0xff2a1a, 0.4)); lens.position.set(s * 11, -1, -73.5); g.add(lens);
       // Charge line (thin) + beam (core + glow), hidden until used
       var aim = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 1, 6), new THREE.MeshBasicMaterial({ color: 0xff3a2a, transparent: true, opacity: 0.6, depthWrite: false }));
-      var core = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 1, 10), new THREE.MeshBasicMaterial({ color: 0xffeeee }));
-      var glow = new THREE.Mesh(new THREE.CylinderGeometry(big ? 10 : AEGIS.beamR, big ? 10 : AEGIS.beamR, 1, 14), new THREE.MeshBasicMaterial({ color: 0xff3020, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      var core = new THREE.Mesh(new THREE.CylinderGeometry(beamR * 0.45, beamR * 0.45, 1, 14), new THREE.MeshBasicMaterial({ color: 0xffeeee }));
+      var glow = new THREE.Mesh(new THREE.CylinderGeometry(beamR, beamR, 1, 28), new THREE.MeshBasicMaterial({ color: 0xff3020, side: THREE.DoubleSide, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
       [aim, core, glow].forEach(function(m) { m.visible = false; m.frustumCulled = false; scene.add(m); });
       return { lens: lens, aim: aim, core: core, glow: glow, state: 'idle', t: 0, dir: new THREE.Vector3(0, 0, -1) };
     });
@@ -9575,12 +9595,13 @@
       hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
       dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
-      range: big ? 2600 : 900, keep: big ? 1500 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: big ? 10 : AEGIS.beamR,
+      range: big ? 2600 : 900, keep: big ? 1500 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: beamR,
       tSpd: big ? 150 : AEGIS.turretSpd, tLife: big ? 16 : 5, weakRing: weakRing, weakGlow: weakGlow, weakBox: weakBox,
-      gatlings: gatlings, pods: pods, rocketCd: 7, salvo: 0, salvoT: 0, podI: 0
+      gatlings: gatlings, pods: pods, racks: racks, rail: rail, mslCd: 9, mslN: 0, mslT: 0, rocketCd: 7, salvo: 0, salvoT: 0, podI: 0
     };
     if (opts.prop) {                                         // just the model, for cutscenes: no fight, no beams, no voice
       emitters.forEach(function(m) { [m.aim, m.core, m.glow].forEach(function(o) { scene.remove(o); o.geometry.dispose(); o.material.dispose(); }); });
+      if (rail) [rail.aim, rail.core].forEach(function(o) { o.geometry.dispose(); o.material.dispose(); });
       return g;
     }
     if (big) _armourHp(g);
@@ -9591,6 +9612,7 @@
     bossRef = g;
     bossHpWrap.style.display = 'block';
     bossHpTxt.textContent = dread ? 'SYNDICATE DREADNOUGHT' : BOSS_NAME;
+    bossHpWrap.querySelector('.boss-hp-sub').textContent = dread ? '' : 'IMPERIAL AI WARSHIP';
     _bossTrail = 100;
     if (opts.quiet) { g.userData.quiet = true; g.userData.say = opts.say; return; }
     if (dread) _acx.radio('SYNDICATE DREADNOUGHT', 'Imperial fighter. Power down your weapons and you might live to regret it.', true);
@@ -9825,13 +9847,14 @@
     }
 
     if (ud.big) _aegisGuns(boss, ud, dist, dt);
+    if (ud.dread) _dreadGuns(boss, ud, dist, dt);
 
     // ── Spinal gun: a heavy shell now and then ──
-    if ((ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
+    if (!ud.dread && (ud.shellCd -= dt) <= 0) { ud.shellCd = ud.phase === 3 ? 3.5 : 5.5; fireBossHeavyShell(boss); }
 
     // ── Bow beams: charge (glow + aim line), then sweep toward you ──
     ud.beamCd -= dt;
-    if (ud.beamCd <= 0) {
+    if (ud.beamCd <= 0 && !ud.dread) {
       ud.beamCd = ud.phase === 1 ? 9 : ud.phase === 2 ? 7 : 5;
       var which = ud.phase === 3 ? [0, 1] : [Math.random() < 0.5 ? 0 : 1];
       which.forEach(function(k) {
@@ -9840,8 +9863,7 @@
         em.state = 'charge'; em.t = 0; em.touched = false;
         em.dir.subVectors(camera.position, em.lens.getWorldPosition(_bTmp3)).normalize();
       });
-      if (ud.dread) _acx.callout('BEAM CHARGING', 'kill');
-      else { _acx.callout('THE DESTROYER IS CHARGING', 'kill'); if (!ud.saidDes) { ud.saidDes = true; _acx.radio('THE AEGIS', 'You know this light, Arden. Your brother saw it too. This is the Destroyer.', true); } }
+      { _acx.callout('THE DESTROYER IS CHARGING', 'kill'); if (!ud.saidDes) { ud.saidDes = true; _acx.radio('THE AEGIS', 'You know this light, Arden. Your brother saw it too. This is the Destroyer.', true); } }
     }
     ud.emitters.forEach(function(em) { _bossBeam(boss, em, dt); });
 
@@ -9909,6 +9931,44 @@
     }
   }
 
+  // The Dreadnought: rockets (a fast salvo that flies straight), missiles (a pair or more that home in
+  // for a few seconds) and a tiny railgun (a thin line, a moment to move, a solid hit if you don't)
+  function _dreadGuns(boss, ud, dist, dt) {
+    var k = BOSS_DMG_MULT * _shipFit().dmg * (ud.soft || 1), R = ud.rail, near = dist < ud.range, up = new THREE.Vector3(0, 1, 0).applyQuaternion(boss.quaternion);
+    function launch(src, dir, size, col, o) {
+      var m = new THREE.Mesh(_aegisRocketGeo, _getEMat(col)); m.position.copy(src); m.quaternion.setFromUnitVectors(_yUp, dir); m.scale.setScalar(size); scene.add(m);
+      o.mesh = m; o.dir = dir; o.rocket = true; eBullets.push(o); _flashAt(col, 4, 26, src, 110);
+    }
+    ud.pods.forEach(function(P) { P.lamp.material.emissiveIntensity = Math.max(0.4, P.lamp.material.emissiveIntensity - dt * 3); });
+    if (ud.salvo > 0) {
+      if ((ud.salvoT -= dt) <= 0) {
+        ud.salvoT = 0.13; ud.salvo--; var P = ud.pods[ud.podI++ % ud.pods.length], src = P.face.localToWorld(new THREE.Vector3((Math.random() - 0.5) * 3, (Math.random() - 0.5) * 2.4, -1)), spd = 105;
+        var dir = camera.position.clone().addScaledVector(flight.vel, Math.min(4, src.distanceTo(camera.position) / spd)).sub(src).normalize(); dir.x += (Math.random() - 0.5) * 0.09; dir.y += (Math.random() - 0.5) * 0.09; dir.z += (Math.random() - 0.5) * 0.09;
+        launch(src, dir.normalize(), 0.9, 0xff8a3a, { life: 9, spd: spd, dmg: AEGIS.turretDmg * 1.4 * k }); P.lamp.material.emissiveIntensity = 3;
+      }
+    } else if (near && (ud.rocketCd -= dt) <= 0) { ud.rocketCd = ud.phase === 1 ? 8 : ud.phase === 2 ? 6.4 : 5; ud.salvo = ud.phase === 3 ? 8 : 6; ud.salvoT = 0.3; _acx.callout('ROCKETS', 'miss'); }
+    if (ud.mslN > 0) {
+      if ((ud.mslT -= dt) <= 0) {
+        ud.mslT = 0.45; ud.mslN--; var from = ud.racks[ud.mslN % 2].getWorldPosition(new THREE.Vector3());
+        launch(from, camera.position.clone().sub(from).normalize().addScaledVector(up, 0.8).normalize(), 1.4, 0xffe08a, { life: 14, spd: 74, homing: 0.028, homeT: 6.5, dmg: AEGIS.turretDmg * 2.6 * k });
+      }
+    } else if (near && (ud.mslCd -= dt) <= 0) { ud.mslCd = ud.phase === 1 ? 11 : ud.phase === 2 ? 9 : 7; ud.mslN = ud.phase === 1 ? 2 : ud.phase === 2 ? 3 : 4; ud.mslT = 0.2; _acx.callout('MISSILES INBOUND — BREAK!', 'kill'); }
+    // The railgun: tracks you, stops tracking for a moment, then fires
+    var lp = R.base.worldToLocal(camera.position.clone()); R.head.rotation.set(Math.max(-0.5, Math.min(1.3, Math.atan2(lp.y - 1.5, Math.hypot(lp.x, lp.z)))), Math.atan2(-lp.x, -lp.z), 0, 'YXZ');
+    R.lamp.material.emissiveIntensity = R.state === 'charge' ? 0.4 + R.t * 2 : Math.max(0.3, R.lamp.material.emissiveIntensity - dt * 4);
+    function line(m) { m.position.copy(R.tip.getWorldPosition(_bTmp3)).addScaledVector(R.dir, 450); m.quaternion.setFromUnitVectors(_yUp, R.dir); m.scale.set(1, 900, 1); }
+    if (R.state === 'idle') {
+      if (R.core.visible) { R.core.material.opacity -= dt * 4; if (R.core.material.opacity <= 0) R.core.visible = false; }
+      if ((R.cd -= dt) <= 0 && near && lp.y > -0.2 * Math.hypot(lp.x, lp.z)) { R.state = 'charge'; R.t = 0; }
+      return;
+    }
+    R.t += dt; var tip = R.tip.getWorldPosition(new THREE.Vector3()); if (R.t < 0.75) R.dir.subVectors(camera.position, tip).normalize(); R.aim.visible = true; R.aim.material.opacity = R.t < 0.75 ? 0.3 : 0.8; line(R.aim);
+    if (R.t < 1.1) return;
+    R.state = 'idle'; R.cd = ud.phase === 1 ? 5.5 : ud.phase === 2 ? 4.5 : 3.5; R.aim.visible = false; R.core.visible = true; R.core.material.opacity = 1; line(R.core); R.lamp.material.emissiveIntensity = 3; _flashAt(0x5ad8ff, 5, 30, tip, 120); _play('laser', 0.6);
+    var rel = camera.position.clone().sub(tip), along = rel.dot(R.dir);
+    if (along > 0 && along < 900 && rel.lengthSq() - along * along < 4 && !playerRespawning) { hp -= _takeDmg(AEGIS.turretDmg * 2 * k * DPS_SCALE); showDamage(); if (hp <= 0) { hp = 0; refreshHUD(); triggerGameOver(); } }
+  }
+
   var BEAM_CREEP = 9;   // m/s, at your distance (you cruise at about 28)
   // One emitter's charge / fire cycle
   function _bossBeam(boss, em, dt) {
@@ -9937,11 +9997,11 @@
     }
     place(em.core, boss.userData.beamLen); place(em.glow, boss.userData.beamLen);
     em.glow.material.opacity = 0.35 + Math.random() * 0.2;
-    // Damage if you're inside the beam
+    // Damage only if you're inside the cylinder you can see: not a metre past its edge
     var rel = _bTmp2.subVectors(camera.position, src), along = rel.dot(em.dir);
     if (along > 0 && along < boss.userData.beamLen && !playerRespawning) {
       var off = Math.sqrt(Math.max(0, rel.lengthSq() - along * along));
-      if (off < boss.userData.beamR + 2.2) {
+      if (off < boss.userData.beamR * 0.97) {
         em.touched = true;
         hp -= _takeDmg(AEGIS.beamDps * BOSS_DMG_MULT * _shipFit().dmg * (boss.userData.soft || 1) * DPS_SCALE * dt);
         showDamage();
@@ -9955,6 +10015,7 @@
   function _clearBossBeams(boss) {
     if (!boss || !boss.userData.emitters) return;
     boss.userData.emitters.forEach(function(em) { [em.aim, em.core, em.glow].forEach(function(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); }); });
+    if (boss.userData.rail) [boss.userData.rail.aim, boss.userData.rail.core].forEach(function(m) { scene.remove(m); m.geometry.dispose(); m.material.dispose(); });
   }
 
   function mesh(geo, mat) {
@@ -13822,7 +13883,7 @@
     }
     function label() {
       var s = STEPS[step], w = s.w; E('pro-title').textContent = 'CHAPTER 2 · THE RIFT · YOU ARE FLYNN ARDEN';
-      E('pro-text').textContent = s.kind === 'mira' ? 'MIRA SOL · FAST, BUT FRAGILE' : 'UNIVERSE ' + s.n.toLocaleString('en-US') + ' · ' + (w.last ? 'YOU KNOW WHAT YOU HAVE TO DO' : w.boss ? 'BRING IT DOWN' : 'LEFT: ' + Math.max(0, left)); E('pro-obj').style.display = _rift.boss() ? 'none' : 'block'; bossSub.textContent = s.kind === 'mira' ? 'FAST, BUT FRAGILE' : 'UNIVERSE ' + (s.n || 0).toLocaleString('en-US');
+      E('pro-text').textContent = s.kind === 'mira' ? 'MIRA SOL · FAST, BUT FRAGILE' : 'UNIVERSE ' + s.n.toLocaleString('en-US') + ' · ' + (w.last ? 'YOU KNOW WHAT YOU HAVE TO DO' : w.boss ? 'BRING IT DOWN' : 'LEFT: ' + Math.max(0, left)); E('pro-obj').style.display = _rift.boss() ? 'none' : 'block'; bossSub.textContent = s.kind === 'mira' ? 'AN OLD FRIEND' : s.w.boss === 'dread' ? '' : 'UNIVERSE ' + (s.n || 0).toLocaleString('en-US');
     }
     var bossSub = bossHpWrap.querySelector('.boss-hp-sub');
     function startFight(s) {
@@ -24265,7 +24326,7 @@
     die: function() { hp = 0; triggerGameOver(); },
     l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
-    beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR + 2.2, d: r.length() }; }) : []; },
+    beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR * 0.97, d: r.length() }; }) : []; },
     taunts: _taunt, rift: _rift,
     l200Win: function() { _l200._win(); }, l200Sub: function() { return document.getElementById('l2-sub').innerText; },
     pilot: _pilot,
