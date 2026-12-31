@@ -1688,7 +1688,7 @@
       quote: "\"Kai's Wing, form on Arden. This is it.\"",
       speaker: "Overwatch — Mira Sol" },
     // ═══ DAY 7, DUSK — OMEGA ELITES (Levels 175-199): the wall ═══
-    { title: "THE WALL",
+    { title: "FIFTY SHIPS",
       body: "The Omega guard holds a wall of fifty ships between you and the warship's forward hangar. Behind the hangar is the core Kai told you about.\n\nSix hours to sunset.",
       quote: "\"Omega guard, hold. Nothing passes.\"",
       speaker: "The Voice" },
@@ -7175,7 +7175,7 @@
     document.getElementById('cp-prologue-btn').style.display = J.beat > 0 ? '' : 'none';      // a new journey opens with it anyway
     if (campaignBestLevel >= CAMPAIGN_MAX && J.beat >= CAMPAIGN_MAX - 1) {
       cpProgressEl.textContent  = '★  CAMPAIGN COMPLETE  ★';
-      cpContinueBtn.textContent = 'RETURN TO THE WALL';
+      cpContinueBtn.textContent = 'RETURN TO THE SYNDICATE';
     } else if (J.beat > 0) {
       cpProgressEl.textContent  = J.day + ' · ' + J.sector + '  ·  ' + J.beat + ' / ' + (CAMPAIGN_MAX - 1) + ' HUNTERS DOWN';
       cpContinueBtn.textContent = 'CONTINUE  ·  ' + J.sector;
@@ -17305,7 +17305,7 @@
     _pad.poll(dt);
     _tickFlashes(dt);
     _shFlashTick(dt);
-    _finisher.tick(dt); _intro.tick(dt); _rift.tick(dt);
+    _finisher.tick(dt); _intro.tick(dt); _rift.tick(dt); _explore.sceneTick(dt);
     update(dt);
     _juice.tick(dt);
     if (gameMode === 'team') _pvp.tick(dt);
@@ -17588,6 +17588,8 @@
     if (ic) return ic;                                   // the opening
     var xc = _rift.camera();
     if (xc) return xc;                                   // chapter 2's cutscenes
+    var ec = _explore.sceneCam();
+    if (ec) return ec;                                   // arriving at the Dreadnought
     var lc = _l200.camera();
     if (lc) return lc;                                   // level 200: the interrogation room
     return (_isChase() || _isShowcase()) ? _chaseCam : camera;
@@ -19709,7 +19711,7 @@
 
     // ── System build / teardown ─────────────────────────────────────────────
     // ══ Campaign journey: the campaign as one open run to the Dreadnought ═══
-    // Eight sectors, one per campaign day, from Kepler Station to the Wall. Each
+    // Eight sectors, one per campaign day, from Kepler Station to the Syndicate. Each
     // has a checkpoint outpost (repair, restock, save, hangar, story and intel;
     // the game is paused while you're docked), its hunters waiting at beacons
     // around the sector, and a gate on to the next sector that opens once
@@ -19729,10 +19731,10 @@
         intro: "Past Halvard, the pilots don't fly for money. The Shadow Blades are people who swore themselves to the warship, flying black ships from the foundries in the Drift. They think it's going to save everyone." },
       { name: 'THE LINKED VEIL', day: 'DAY 6', tier: 'PHANTOM ELITES', a: 125, b: 149, cp: 'VEIL RELAY', lm: 'relay', star: 0xc8dcff, planet: 0x8a5fa8, x: 71, y: 34,
         intro: "Phantom Elites: pilots wired into the machine, flying as one mind. Their relays hang all through the Veil, and every one of them is listening for you." },
-      { name: 'EMBER APPROACH', day: 'DAY 7 · DAWN', tier: 'VOID REAPERS', a: 150, b: 174, cp: 'EMBER STATION', lm: 'pipes', star: 0xff9f7f, planet: 0xb08a4a, x: 82, y: 58,
-        intro: "Dawn on the last day. Ember Station fuels the warship's fleet, and the Void Reapers guard its lines. Hold here, patch up, and keep going." },
-      { name: 'THE WALL', day: 'DAY 7 · DUSK', tier: 'OMEGA GUARD', a: 175, b: 199, cp: 'LAST LIGHT', lm: 'cathedral', star: 0xffc89a, planet: 0x3a6ea5, x: 92, y: 32,
-        intro: "Dusk. The Omega Guard is the last wall between you and the Dreadnought. Past them is the target you left Kepler Station for." }
+      { name: 'THE WALL', day: 'DAY 7 · DAWN', tier: 'VOID REAPERS', a: 150, b: 174, cp: 'EMBER STATION', lm: 'pipes', star: 0xff9f7f, planet: 0xb08a4a, x: 82, y: 58,
+        intro: "Dawn on the last day. They call this the Wall. Ember Station fuels the warship's fleet, and the Void Reapers guard its lines. Hold here, patch up, and keep going." },
+      { name: 'THE SYNDICATE', day: 'DAY 7 · DUSK', tier: 'OMEGA GUARD', a: 175, b: 199, cp: 'LAST LIGHT', lm: 'cathedral', star: 0xffc89a, planet: 0x3a6ea5, x: 92, y: 32,
+        intro: "Dusk. You're past the Wall, in the heart of the Syndicate. The Omega Guard is all that stands between you and the Dreadnought. Past them is the target you left Kepler Station for." }
     ];
     // ── Places to find in every sector: enterable outposts, rubble fields,
     // parking lots and gutted hulls. Each hides one log (a terminal, a black
@@ -19771,15 +19773,15 @@
         half: ['We feel that. All of us feel that.', 'Why do you fight alone?'],
         low: ['The link is breaking— I can hear myself—', 'We are— I am— afraid.'],
         dead: ['Thank— you—', 'I remember my name—'] },
-      { open: ['Imperial on the approach! Deny it!', 'No further. Nothing passes Ember.'],
+      { open: ['Imperial on the approach! Deny it!', 'No further. Nothing passes the Wall.'],
         hit: ['Deny the approach! Deny it!', 'Not one metre closer to the Dreadnought!', 'For the Voice!'],
         half: ['No retreat orders on file! None!', 'You will not reach Ember!'],
         low: ['The ledger ends here—', 'Omega, take over, take over!'],
         dead: ['For— the Voice—', 'Deny— the—'] },
-      { open: ['Omega Guard, weapons free.', 'The Wall stands. You don\'t.'],
-        hit: ['The Wall holds!', 'Guard, hold the line!', 'This is as far as you go, Imperial.'],
+      { open: ['Omega Guard, weapons free.', 'The Guard stands. You don\'t.'],
+        hit: ['The Guard holds!', 'Hold the line! Hold it!', 'This is as far as you go, Imperial.'],
         half: ['You\'re good. The Guard is better.', 'Every slot on that apron is a friend of mine!'],
-        low: ['The Wall— is breaking—', 'Guard, I can\'t hold her!'],
+        low: ['The Guard— is breaking—', 'All ships, I can\'t hold her!'],
         dead: ['Tell it— the Guard did its job—', 'End it— for us—'] } ];
     var POI_KIND = {
       outpost: { verb: 'ACCESS TERMINAL',   hint: 'THE TERMINAL IS INSIDE — FLY IN THROUGH THE DOOR' },
@@ -19898,13 +19900,13 @@
           'They always rebuild. Whatever feeds the Dreadnought cannot be allowed to stop.' ] },
         { kind: 'hangar', name: 'REAPER ARMOURY', who: 'ARMOURY LEDGER', lines: [
           'Void Reaper loadouts, standing order: deny the approach. No retreat orders on file.',
-          'Last line before the Wall. If the Imperial pilot reaches Ember, the Omega Guard takes over.',
+          'We are the Wall. If the Imperial pilot gets past Ember, the Omega Guard takes over.',
           'If the Omega Guard fails — ledger ends.' ] } ],
       [ { kind: 'outpost', name: 'THE LAST CHAPEL', who: 'CHAPLAIN', lines: [
-          'We built a chapel at the edge of the Wall so the Guard would have somewhere to pray.',
+          'We built a chapel behind the Wall so the Guard would have somewhere to pray.',
           'They stopped coming after the link. The warship has no use for prayer.',
           'I\'ll leave the candles lit. Fly safe, whoever you are.' ] },
-        { kind: 'rubble', name: 'THE BROKEN WALL', who: 'WALL SEGMENT CORE', lines: [
+        { kind: 'rubble', name: 'THE BROKEN BASTION', who: 'BASTION SEGMENT CORE', lines: [
           'Segment fourteen integrity: zero.',
           'Breach logged. Attacker: one fighter. Imperial. Ancient.',
           'Forwarding upstream. Response: let it come.' ] },
@@ -19938,7 +19940,7 @@
       if (d.found && typeof d.found === 'object') Object.keys(d.found).forEach(function(k) { if (Array.isArray(d.found[k])) foundL[k] = d.found[k].filter(function(x) { return typeof x === 'number' && x >= 0 && x < 8; }); });
       var w = (Array.isArray(d.wing) ? d.wing : []).filter(function(x) { return x && typeof x.n === 'string' && x.l > 0; }).slice(0, WING_MAX)
         .map(function(x) { return { n: x.n.slice(0, 40), l: Math.min(CAMPAIGN_MAX - 1, x.l | 0), h: Math.max(0.05, Math.min(1, +x.h || 1)) }; });
-      return { beat: beat, cleared: cleared, found: foundL, wing: w, asked: d.asked ? 1 : 0 };
+      return { beat: beat, cleared: cleared, found: foundL, wing: w, asked: d.asked ? 1 : 0, met: d.met ? 1 : 0 };
     }
     function persistJ() { if (jSave) try { localStorage.setItem(jKey(), JSON.stringify(jSave)); } catch (e) {} }
     // ── Roguelike story: a sector only saves when you dock or clear it. Die or quit and
@@ -19997,12 +19999,8 @@
       return add(g);
     }
     function dreadMesh(pos, faceTo) {
-      var g = new THREE.Group(); g.position.copy(pos); add(g);
-      var dark = metal(0x2a2d33, 0.7), hull = metal(0x4a4f57, 0.6), red = emi(0xff3a1a, 1.4), eng = emi(0xff7a2a, 1.6);
-      function B(w, h, d, x, y, z, m) { var o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m || dark); o.position.set(x, y, z); g.add(o); return o; }
-      B(220, 110, 900, 0, 0, 0); B(160, 70, 520, 0, 80, 60, hull); B(60, 120, 90, 0, 170, 220, hull); B(300, 26, 260, 0, -60, -220);
-      for (var i = 0; i < 12; i++) { B(6, 6, 6, 112, 10, -400 + i * 72, red); B(6, 6, 6, -112, 10, -400 + i * 72, red); }
-      for (var e = -1; e <= 1; e++) B(50, 50, 10, e * 70, 0, 455, eng);
+      var g = spawnBoss({ prop: true, kind: 'dread' }); _mergeStatic(g); g.userData = {}; g.scale.setScalar(6);     // the ship you fight, 900 m long out here
+      g.position.copy(pos); add(g);
       g.lookAt(faceTo); g.rotateY(Math.PI / 2);
       for (var k = -3; k <= 3; k++) { tv.set(0, 0, k * 130).applyQuaternion(g.quaternion).add(pos); rocks.push({ x: tv.x, y: tv.y, z: tv.z, r: 115 }); }
       return g;
@@ -20028,7 +20026,7 @@
       var back = st.gates.filter(function(g) { return g.to < idx; })[0];
       var sp = back ? back.pos.clone().multiplyScalar(0.5).add(tv.set(0, 60, 0)) : new THREE.Vector3(-1100, 20, 300);
       st.station = { kind: 'station', name: S.cp, pos: sp, R: STN_R, mesh: buildStation(sp) };
-      // The last sector ends at the Dreadnought, straight on past the Wall
+      // The last sector ends at the Dreadnought, straight on past the Omega Guard
       var fwd = back ? back.pos.clone().setY(0).normalize().negate() : new THREE.Vector3(1, 0, 0);
       if (idx === J_SECT.length - 1) {
         var dp = fwd.clone().multiplyScalar(2250).add(tv.set(0, 160, 0));
@@ -20098,7 +20096,13 @@
 
       if (gameState === 'playing') muster();
       updateHudStatic();
-      _acx.radio('MIRA', S.name.charAt(0) + S.name.slice(1).toLowerCase() + '. ' + (huntersLeft() ? huntersLeft() + ' hunters on the scope.' : 'Sector is clear.') + ' Checkpoint is ' + S.cp.charAt(0) + S.cp.slice(1).toLowerCase() + '.');
+      if (st.dread && !jSave.met) return;                       // the Dreadnought speaks first
+      arrivalCall();
+    }
+    function titled(n) { return n.toLowerCase().replace(/(^|\s)[a-z]/g, function(c) { return c.toUpperCase(); }); }
+    function arrivalCall() {
+      var S = st.sys.J;
+      _acx.radio('MIRA', titled(S.name) + '. ' + (huntersLeft() ? huntersLeft() + ' hunters on the scope.' : 'Sector is clear.') + ' Checkpoint is ' + titled(S.cp) + '.');
     }
 
     function campNav(L) {
@@ -20165,7 +20169,7 @@
       var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
       if (g) return gateLocked(g) ? 'GATE LOCKED  ·  ' + huntersLeft() + ' HUNTERS LEFT IN SECTOR' : K + '  ·  JUMP TO ' + cl.sys[g.to].name;
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750)
-        return jSave.beat >= CAMPAIGN_MAX - 1 ? K + '  ·  ASSAULT THE DREADNOUGHT' : 'THE DREADNOUGHT  ·  BREAK THE WALL FIRST (' + huntersLeft() + ' LEFT)';
+        return jSave.beat >= CAMPAIGN_MAX - 1 ? K + '  ·  ASSAULT THE DREADNOUGHT' : 'THE DREADNOUGHT  ·  BREAK THE GUARD FIRST (' + huntersLeft() + ' LEFT)';
       var q = nearPoi();
       if (q) {
         if (q.iPos.distanceTo(camera.position) < POI_REACH) return K + '  ·  ' + (q.found ? 'REPLAY LOG' : POI_KIND[q.type].verb) + '  ·  ' + q.name;
@@ -20206,7 +20210,7 @@
       }
       if (st.dread && st.dread.pos.distanceTo(camera.position) < 750) {
         if (jSave.beat >= CAMPAIGN_MAX - 1) { finalAssault(); return; }
-        msg('BREAK THE WALL FIRST', 'kill'); return;
+        msg('BREAK THE GUARD FIRST', 'kill'); return;
       }
       var q = nearPoi();
       if (q && q.iPos.distanceTo(camera.position) < POI_REACH) { readPoi(q); return; }
@@ -20219,7 +20223,7 @@
     function campScan() {
       st.scanCd = 3; st.pulse = { t: 0, range: 2600 };
       var h = nearHunter(1e9);
-      if (!h) { msg(st.dread ? 'THE WALL IS DOWN' : 'SECTOR CLEAR', 'hit'); _acx.radio('MIRA', st.dread ? 'Nothing left between you and the Dreadnought.' : 'Sector is clear. The gate is open.'); return; }
+      if (!h) { msg(st.dread ? 'THE GUARD IS DOWN' : 'SECTOR CLEAR', 'hit'); _acx.radio('MIRA', st.dread ? 'Nothing left between you and the Dreadnought.' : 'Sector is clear. The gate is open.'); return; }
       st.navSel = h.key; renderNav(true);
       msg(huntersLeft() + ' HUNTERS IN SECTOR', 'hit'); _sfxLockOn();
       _acx.radio('MIRA', 'Nearest hunter: ' + h.name.toLowerCase().replace('hunter ', '') + ', ' + fmtDist(h.pos.distanceTo(camera.position)) + '. Warp when ready.');
@@ -20493,13 +20497,53 @@
         jBank();                                              // a cleared sector stays cleared
         setTimeout(function() { msg('SECTOR CLEARED  ·  PROGRESS SAVED', 'kill'); }, 1600);
         var nx = cl.sys[st.sys.id + 1];
-        _acx.radio('MIRA', nx ? 'That\'s the last of them. Gate to ' + nx.name.toLowerCase() + ' is open. Dock at ' + S.cp.toLowerCase() + ' first if you need it.'
-                              : 'The Wall is down. The Dreadnought is all that\'s left.');
+        _acx.radio('MIRA', nx ? 'That\'s the last of them. Gate to ' + titled(nx.name) + ' is open. Dock at ' + titled(S.cp) + ' first if you need it.'
+                              : 'The Guard is down. The Dreadnought is all that\'s left.');
         if (nx) st.navSel = 'g' + nx.id; else if (st.dread) st.navSel = 'dread';
-      } else _acx.radio('MIRA', left + (left === 1 ? ' hunter' : ' hunters') + ' left in ' + S.name.toLowerCase() + '.');
+      } else _acx.radio('MIRA', left + (left === 1 ? ' hunter' : ' hunters') + ' left in ' + titled(S.name) + '.');
       renderNav(true); updateHudStatic();
     }
+    // ── First time in the Syndicate: the Dreadnought is waiting ──
+    var arr = null, arrDom = null, ARR_LEN = 8.4;
+    function arrive8() {
+      if (!arrDom) {
+        arrDom = { overlay: E('fin-overlay'), sub: E('fin-sub'), skip: E('fin-skip'), fade: E('fin-fade') };
+        arrDom.skip.addEventListener('click', function() { if (arr) arriveEnd(); });
+        document.addEventListener('keydown', function(e) { if (arr && (e.code === 'Escape' || e.code === 'Space' || e.code === 'Enter')) { e.preventDefault(); e.stopImmediatePropagation(); arriveEnd(); } }, true);
+      }
+      jSave.met = 1; try { var d = JSON.parse(localStorage.getItem(jKey()) || 'null'); if (d) { d.met = 1; localStorage.setItem(jKey(), JSON.stringify(d)); } } catch (e) {}   // seen, even if you die before docking
+      arr = { t: 0, cam: new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 1, 9000), eye: new THREE.PointLight(0xff4a2a, 0, 900) };
+      arr.eye.position.set(0, 3, -92); st.dread.mesh.add(arr.eye);
+      arr.lens = new THREE.Mesh(new THREE.SphereGeometry(2.9, 16, 10), new THREE.MeshBasicMaterial({ color: 0xff5a30, transparent: true, opacity: 0 })); arr.lens.position.set(0, 1.5, -83); st.dread.mesh.add(arr.lens);
+      gameState = 'cutscene'; _releaseTriggers(); hideTouchControls(); document.body.classList.add('cine', 'ex-scene'); try { document.exitPointerLock(); } catch (e) {}
+      arrDom.sub.className = 'enemy'; arrDom.sub.innerHTML = ''; arrDom.sub.style.opacity = 0; arrDom.skip.style.display = ''; arrDom.overlay.style.display = 'block';
+      _sfxExplosion(true);
+    }
+    function arriveEnd() {
+      if (!arr) return;
+      if (st && st.dread) { st.dread.mesh.remove(arr.eye); st.dread.mesh.remove(arr.lens); } arr.lens.geometry.dispose(); arr.lens.material.dispose(); arr = null;
+      arrDom.overlay.style.display = 'none'; arrDom.sub.style.opacity = 0; arrDom.sub.className = ''; arrDom.fade.style.opacity = 0; document.body.classList.remove('cine', 'ex-scene');
+      if (!st || gameMode !== 'explore') return;
+      gameState = 'playing'; mouseDx = mouseDy = 0; showTouchControls(); try { document.body.requestPointerLock(); } catch (e) {}
+      arrivalCall();
+    }
+    function arriveTick(dt) {
+      if (!arr) return;
+      if (!st || !st.dread || gameState !== 'cutscene') { arriveEnd(); return; }
+      var t = arr.t += dt, c = arr.cam, m = st.dread.mesh, k, a = window.innerWidth / window.innerHeight;
+      if (Math.abs(c.aspect - a) > 0.001) { c.aspect = a; c.updateProjectionMatrix(); }
+      function at(x, y, z, lx, ly, lz) { m.updateMatrixWorld(); c.position.copy(m.localToWorld(tv.set(x, y, z))); c.up.set(0, 1, 0); c.lookAt(m.localToWorld(tv2.set(lx, ly, lz))); }
+      if (t < 3.6) { k = t / 3.6; at(62 - k * 14, 5 + k * 9, 66 - k * 96, 0, 4, 10 - k * 60); }      // down its whole length, stern to bow
+      else { k = (t - 3.6) / (ARR_LEN - 3.6); at(17 - k * 6, 5 - k * 2, -121 + k * 8, 0, 2, -80); }        // and round to look it in the eye
+      var on = Math.max(0, Math.min(1, (t - 4.1) / 0.25)); arr.lens.material.opacity = on * (0.8 + 0.2 * Math.sin(t * 9)); arr.eye.intensity = on * 2.2;
+      if (on > 0 && !arr.lit) { arr.lit = true; _sfxLockOn(); _buzz(120); }
+      if (t > 4.7 && !arr.said) { arr.said = true; arrDom.sub.innerHTML = '<b>THE DREADNOUGHT</b>I\'ve been expecting you.'; arrDom.sub.style.opacity = 1; }
+      arrDom.fade.style.background = '#000'; arrDom.fade.style.opacity = t < 0.5 ? 1 - t * 2 : t > ARR_LEN - 0.4 ? Math.min(1, (t - ARR_LEN + 0.4) / 0.35) : 0;
+      for (var i = 0; i < backdrop.length; i++) backdrop[i].obj.position.copy(backdrop[i].base).add(c.position);      // the sky rides with this camera
+      if (t >= ARR_LEN) arriveEnd();
+    }
     function tickCamp(dt, now) {
+      if (st.dread && !jSave.met && !arr && !st.warp && gameState === 'playing') { arrive8(); return; }
       (st.pois || []).forEach(function(q, qi) {
         if (q.pos.distanceTo(camera.position) > 1500) return;
         q.built.flick.forEach(function(f, fi) { f.visible = Math.sin(now * 0.003 + fi * 2.1 + qi) > -0.85 || Math.random() < 0.5; });
@@ -20538,7 +20582,7 @@
       }
     }
     // Hunters spot you from further away the deeper you go: 1.1 km in Kepler
-    // Reach up to ~2.3 km at the Wall. The story comes in a bit before that.
+    // Reach up to ~2.3 km in the Syndicate. The story comes in a bit before that.
     function sightRange() { return 1100 + 170 * (st && st.sys ? st.sys.id : 0); }
     function txRange() { return sightRange() + 1400; }
     // Heat, like a pursuit at a high wanted level: each sector deeper, hunters
@@ -20657,7 +20701,7 @@
       E('exs-diag').innerHTML = [['HULL', 'REPAIRED · ' + Math.round(maxHp)], ['MISSILES', 'RESTOCKED'], ['CHECKPOINT', 'SAVED'], ['SHIP POWER', '×' + fit.r.toFixed(2)]]
         .map(function(r) { return '<div class="exs-row"><span>' + r[0] + '</span><b>' + r[1] + '</b></div>'; }).join('');
       var intel;
-      if (jSave.beat >= CAMPAIGN_MAX - 1) intel = '<p class="exs-clue">The Wall is down. The Dreadnought is holding station past the last beacon. Everything you\'ve done this week was for this.</p>';
+      if (jSave.beat >= CAMPAIGN_MAX - 1) intel = '<p class="exs-clue">The Guard is down. The Dreadnought is holding station past the last beacon. Everything you\'ve done this week was for this.</p>';
       else {
         var fid = _fightId(nx);
         intel = '<div class="exs-row"><span>HUNTERS LEFT</span><b>' + left + ' / ' + n + '</b></div>' +
@@ -22195,6 +22239,7 @@
         st = null; levelCfg = null;
       },
       flightLocked: function() { return !!(st && (st.warp || countingDown())); },
+      sceneTick: arriveTick, sceneCam: function() { return arr ? arr.cam : null; },
       danger: function() { return st && st.sys ? 1 - st.sys.sec : 0.3; },
       tick: function(dt) {
         if (!st) return;
@@ -22339,6 +22384,7 @@
       _cx: function() { return cxList.map(function(cx) { return { name: cx.name, entry: cx.entry && cx.entry.toArray(), center: cx.center.toArray(), R: cx.R, links: (cx.links || []).map(function(L) { return [L.a, L.b]; }), box: [cx.box.min.toArray(), cx.box.max.toArray()], goal: cx.goal, rooms: cx.rooms.map(function(r) { return { name: r.name, c: r.c.toArray(), floor: r.floor, w: r.w, d: r.d, h: r.h }; }), tasks: cx.tasks.map(function(T) { return { kind: T.kind, game: T.game, pos: T.pos.toArray(), done: T.done, rings: T.rings && T.rings.map(function(r) { return r.position.toArray(); }) }; }) }; }); },
       _scan: scan, _warp: warp, _nav: cycleNav, _act: interact, _undock: undock, _sell: sell,
       _select: function(i) { var L = navList(); if (L[i]) st.navSel = keyOf(L[i]); },
+      _gate: function() { return st.gates.filter(function(g) { return g.to > st.sys.id; }).map(function(g) { return g.pos.toArray(); })[0]; }, _use: function() { campInteract(); }, _beat: function(b) { jSave.beat = b; },
       _goto: function(i) { enterSystem(i); gameState = 'playing'; dom.station.style.display = 'none'; },
       _solve: function() { if (st.lore) solvePuzzle(); }
     };
