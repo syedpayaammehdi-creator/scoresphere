@@ -986,7 +986,7 @@
   var LEVEL_LORE = [
     // ═══ DAY 1 — CORSAIRS (Levels 1-25): leaving the capital ═══
     { title: "THE LAST RUNWAY",
-      body: "It's 3169. Two years ago the Syndicate ambushed Kepler Station, on the edge of Halvard Reach, and killed every pilot the Empire had. Every one but you. They shot your guns off, and you and your brother Kai ran for it. Then a beam from an empty sky took Kai out from beside you, and went on to tear open Earth-728403.\n\nThe Empire never trained another wing. Now its colonies are falling one by one. Half the capital is dead under the bombardment. In the last hangar you find an old Vanguard nobody bothered to scrap: the same model Kai flew. You haven't flown since that day. You take it off the last working runway. Seven days of fuel. One target: whatever killed Kai.",
+      body: "It's 3169. Two years ago the Syndicate ambushed Kepler Station, on the edge of Halvard Reach, and killed every pilot the Empire had. Every one but you. They shot your guns off, and you and your brother Kai ran for it. Then a beam from an empty sky took Kai out from beside you, and went on to tear open Earth-728403.\n\nThe Empire never trained another wing. The capital has been under siege ever since: two years of bombardment, and half of it is dead. The colonies are falling one by one. In the last hangar you find an old Vanguard nobody bothered to scrap: the same model Kai flew. You haven't flown since that day. You take it off the last working runway. Seven days of fuel. One target: whatever killed Kai.",
       quote: "\"An Imperial fighter? I thought they buried all of those.\"",
       speaker: "Corsair Scout — Dren Hask" },
     { title: "STILL FLYING",
@@ -12367,10 +12367,10 @@
   //            takes him. Nothing is left but ash and the recorder he ejected.
   //   surface  The Destroyer walks across a city on Earth-728403.
   //   after    3169:
-  //   3. The capital today, burning under bombardment while the dead are counted.
+  //   3. The siege of the capital, two years in nine seconds: 3167 to 3169, day by day.
   //   4. The last hangar: you take an old Vanguard, the model Kai flew.
   var _intro = (function() {
-    var T2 = 9.5, T3 = 17.2, T4 = 28.0, FIRE = 13.0, TOLL = 2143806512;
+    var T2 = 9.5, T3 = 17.2, T4 = 33.8, FIRE = 13.0, TOLL = 2143806512;
     var H = new THREE.Vector3(0, -20000, 0);                  // the hangar set, far below everything
     var on = false, t = 0, scn = 0, done = null, root = null, cam = null, saved = null, held = [], dom = null, skipT = -1, subIdx = -1, shake = 0, lastA = 0, lastB = 0;
     var S = {}, tv = new THREE.Vector3(), tw = new THREE.Vector3(), tl = new THREE.Vector3();
@@ -12380,6 +12380,7 @@
         [0.7, 3.3, 'KAI ARDEN · WING LEAD', 'They\'re breaking! One more pass and it\'s over!'],
         [3.6, 6.5, 'THE AEGIS', 'Probability of victory: ninety-four percent. Insufficient.'],
         [6.7, 9.0, 'KAI ARDEN · WING LEAD', 'Aegis, hold fire! My people are in there! HOLD FI—'],
+        [9.7, 12.2, 'FLYNN ARDEN', 'Kai! Those are OURS! It\'s killing our own people!'],
         [12.7, 15.0, 'THE AEGIS', 'Victory guaranteed.'],
         [16.4, 19.8, 'ADMIRAL TEAGUE', 'Twenty-five of our own, to guarantee a fight we\'d already won. Shut it down.'],
         [20.2, 22.6, 'KAI ARDEN · WING LEAD', 'Shutting it down isn\'t enough. Send it away.'],
@@ -12401,15 +12402,17 @@
         [0.6, 2.7, 'CIVIL DEFENCE · EARTH-728403', 'All citizens to the shelters. This is not a dr—'],
         [5.0, 7.8, 'IMPERIAL FLEET CONTROL', 'There\'s no ship up there! It\'s coming out of nowhere!'],
         [8.6, 12.2, 'IMPERIAL FLEET CONTROL', 'It\'s cutting straight through the crust. The whole district\'s gone.'] ] },
-      after: { t0: 17.2, end: 39.5, cuts: [[3, 17.2], [4, 28.0]], subs: [
-        [19.4, 23.2, 'OVERWATCH · MIRA SOL', 'Two billion dead since the shields fell. Half the planet is burning.'],
-        [23.6, 27.6, 'ADMIRAL TEAGUE', 'The Empire has eight days left. We have no fleet, and no pilots.'],
-        [29.2, 32.2, 'ADMIRAL TEAGUE', 'That\'s an old Vanguard. It\'s scrap. And you haven\'t flown since Kepler, Flynn.'],
-        [32.5, 35.4, 'FLYNN ARDEN', 'It\'s the same model Kai flew. He taught me everything I know.'],
-        [35.7, 38.6, 'OVERWATCH · MIRA SOL', 'Then it\'s the last fighter we have. Runway\'s yours, Flynn.'] ] }
+      after: { t0: 17.2, end: 45.3, cuts: [[3, 17.2], [4, 33.8]], subs: [
+        [18.0, 21.0, 'IMPERIAL FLEET CONTROL', 'The beam has stopped. The bombers haven\'t.'],
+        [22.7, 25.6, 'IMPERIAL FLEET CONTROL', 'Day four hundred. The shields are down. Nobody is coming.'],
+        [26.0, 29.4, 'OVERWATCH · MIRA SOL', 'Two years under siege. Two billion dead. Half the planet is burning.'],
+        [29.8, 33.2, 'ADMIRAL TEAGUE', 'The Empire has eight days left. We have no fleet, and no pilots.'],
+        [35.0, 38.0, 'ADMIRAL TEAGUE', 'That\'s an old Vanguard. It\'s scrap. And you haven\'t flown since Kepler, Flynn.'],
+        [38.3, 41.2, 'FLYNN ARDEN', 'It\'s the same model Kai flew. He taught me everything I know.'],
+        [41.5, 44.4, 'OVERWATCH · MIRA SOL', 'Then it\'s the last fighter we have. Runway\'s yours, Flynn.'] ] }
     };
     var ORDER = ['exile', 'ambush', 'surface', 'after'], queue = [], P = null;
-    var CARDS = { 3: ['EARTH-728403', 'THE IMPERIAL CAPITAL · TODAY, 3169'], 4: ['HANGAR 9', 'THE LAST RUNWAY'],
+    var CARDS = { 4: ['HANGAR 9', 'THE LAST RUNWAY · TODAY, 3169'],
                   5: ['THE ALIEN FRONT', '3161'], 6: ['KEPLER STATION', 'THREE DAYS LATER'], 7: ['UNKNOWN STAR SYSTEM', '3167 · SIX YEARS LATER'], 8: ['EARTH-728403', 'THE SURFACE · 3167'] };
     function E(id) { return document.getElementById(id); }
     function key() { return 'aegis_intro_seen_' + (_currentUser || '~guest'); }
@@ -12529,14 +12532,22 @@
       var rg = new THREE.CylinderGeometry(0.7, 0.7, 1, 6); rg.rotateX(Math.PI / 2);
       for (var r = 0; r < 7; r++) { var m2 = add(new THREE.Mesh(rg, new THREE.MeshBasicMaterial({ color: 0xff8a4a, transparent: true, opacity: 0.9, depthWrite: false }))); m2.visible = false; S.rays.push({ m: m2, t: 0.3 + r * 0.45, hit: null }); }
       S.scars = [];
-      dom.toll.style.display = 'block'; dom.tolll.textContent = 'CONFIRMED DEAD';
+      // How it looked on day one: blue. This fades off the burnt planet as the siege goes on.
+      S.was = earth(PR * 1.003, 0xa8a8a8); S.was.position.copy(PC); S.was.children[0].material.transparent = true; S.was.children[0].material.depthWrite = false; S.was.children[0].material.emissive.setHex(0xffffff); S.was.children[0].material.emissiveMap = S.was.children[0].material.map; S.was.children[0].material.emissiveIntensity = 0.42; S.yr = 0;
+      dom.toll.style.display = 'block'; dom.tolll.textContent = 'CONFIRMED DEAD'; dom.card.style.opacity = '1';
     }
     function scene3(dt) {
-      S.pl.rotation.y += dt * 0.012;
+      // Two years of siege in nine seconds
+      var sg = Math.max(0, Math.min(1, (t - T3 - 0.6) / 9)), day = 1 + Math.floor(sg * 729), yr = day < 190 ? 3167 : day < 555 ? 3168 : 3169;
+      if (yr !== S.yr) { if (S.yr) { shake = 0.7; _sfxExplosion(true); } S.yr = yr; }
+      dom.card.innerHTML = '<b>' + yr + '</b>SIEGE OF EARTH-728403 · DAY ' + day;
+      S.pl.material.emissiveIntensity = 0.1 + 1.4 * sg; S.was.children[0].material.opacity = 1 - ease(sg * 1.15); S.was.children[1].material.opacity = 0.16 * (1 - sg);
+      S.ships.forEach(function(f, i) { f.visible = i < 2 + sg * 6; });                    // more of them every month
+      S.pl.rotation.y += dt * (sg < 1 ? 0.09 : 0.012); S.was.rotation.y = S.pl.rotation.y;
       S.wrecks.forEach(function(d, i) { d.rotation.x += dt * 0.12; d.rotation.z += dt * (i % 2 ? 0.09 : -0.07); d.position.x += dt * (i % 2 ? 0.5 : -0.4); });
       S.rays.forEach(function(q, i) {
         q.t -= dt;
-        if (q.t <= 0 && !q.hit) {                              // a strike: a line of fire down to the surface, and a bloom where it lands
+        if (q.t <= 0 && !q.hit && S.ships[i].visible) {                              // a strike: a line of fire down to the surface, and a bloom where it lands
           var a = rnd(0.95), b = -0.05 + Math.random() * 0.75;
           q.hit = new THREE.Vector3(Math.sin(a) * Math.cos(b), Math.sin(b), Math.cos(a) * Math.cos(b)).multiplyScalar(PR + 1).add(PC);
           var from = S.ships[i].position; q.m.position.copy(from).lerp(q.hit, 0.5); q.m.lookAt(q.hit); q.m.scale.set(1, 1, from.distanceTo(q.hit)); q.m.visible = true; q.life = 0.45;
@@ -12544,9 +12555,10 @@
           _sfxExplosion(false); shake = Math.max(shake, 0.12);
         } else if (q.hit) { q.life -= dt; q.m.material.opacity = Math.max(0, q.life / 0.45); if (q.life <= 0) { q.hit = null; q.m.visible = false; q.t = 0.7 + Math.random() * 1.8; } }
       });
+      S.scars = S.scars.filter(function(s) { if (s.t < 2.2) return true; root.remove(s.m); s.m.geometry.dispose(); s.m.material.dispose(); return false; });   // faded: gone, or the siege gets slower every second
       S.scars.forEach(function(s) { s.t += dt; s.m.scale.setScalar(4 + Math.min(26, s.t * 20)); s.m.material.opacity = Math.max(0.0, 0.9 - s.t * 0.42); });
       var k = seg(T3, T4); look(-26 + k * 40, 16 - k * 8, 40 - k * 22, k * 14 - 6, 22 - k * 12, -300);
-      dom.tolln.textContent = Math.floor(TOLL * (0.62 + 0.38 * Math.min(1, (t - T3) / (T4 - T3 - 1.6)))).toLocaleString('en-US');
+      dom.tolln.textContent = Math.floor(TOLL * (0.04 + 0.93 * sg + 0.03 * Math.min(1, (t - T3) / (T4 - T3 - 1.6)))).toLocaleString('en-US');
     }
 
     // ══ 4. The last hangar ══
@@ -12580,20 +12592,20 @@
       for (var d = 0; d < 70; d++) { var du = add(new THREE.Mesh(dg, dm)); du.position.set(rnd(14), Math.random() * 11, 4 + rnd(16)); S.dust.push(du); }
     }
     function scene4(dt) {
-      var walk = seg(T4 + 0.3, 32.4), up = seg(33.6, 34.6), go = Math.max(0, t - 36.2), u = S.p.userData;
+      var walk = seg(T4 + 0.3, 38.2), up = seg(39.4, 40.4), go = Math.max(0, t - 42), u = S.p.userData;
       S.p.position.set(9 - walk * 6.2, up * 2.4, -16 + walk * 19); S.p.lookAt(tl.set(H.x, H.y + S.p.position.y, H.z + 6));
-      var sw = walk > 0 && walk < 1 ? Math.sin(t * 7) * 0.6 : 0; u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw * 0.7; u.armR.rotation.x = walk < 1 ? sw * 0.7 : -1.3 * seg(32.4, 32.9);   // a hand on the hull
-      S.p.visible = t < 34.6;
-      S.jet.position.set(0, 2.1 + seg(35.2, 36.2) * 1.2, 4 + go * go * 13); S.jet.rotation.x = -Math.min(0.12, go * 0.06);
-      S.eng.position.set(0, S.jet.position.y, S.jet.position.z - 5.4); S.eng.material.opacity = seg(35, 35.6) * (0.6 + Math.random() * 0.25); S.eng.scale.set(1, 0.6 + go * 0.7 + Math.random() * 0.2, 1);
-      if (t > 35 && !S.lit) { S.lit = true; _sfxMissile(); shake = 0.2; if (S.spot) { S.spot.color.setHex(0x9fd8ff); } }
+      var sw = walk > 0 && walk < 1 ? Math.sin(t * 7) * 0.6 : 0; u.legL.rotation.x = sw; u.legR.rotation.x = -sw; u.armL.rotation.x = -sw * 0.7; u.armR.rotation.x = walk < 1 ? sw * 0.7 : -1.3 * seg(38.2, 38.7);   // a hand on the hull
+      S.p.visible = t < 40.4;
+      S.jet.position.set(0, 2.1 + seg(41, 42) * 1.2, 4 + go * go * 13); S.jet.rotation.x = -Math.min(0.12, go * 0.06);
+      S.eng.position.set(0, S.jet.position.y, S.jet.position.z - 5.4); S.eng.material.opacity = seg(40.8, 41.4) * (0.6 + Math.random() * 0.25); S.eng.scale.set(1, 0.6 + go * 0.7 + Math.random() * 0.2, 1);
+      if (t > 40.8 && !S.lit) { S.lit = true; _sfxMissile(); shake = 0.2; if (S.spot) { S.spot.color.setHex(0x9fd8ff); } }
       if (go > 0) shake = Math.max(shake, 0.12);
       if (S.glow) S.glow.intensity = 2.2 + Math.sin(t * 5) * 0.25 + (Math.random() < 0.04 ? 1.2 : 0);
       S.dust.forEach(function(d, i) { d.position.y -= dt * 0.14; d.position.x += Math.sin(t + i) * dt * 0.1; if (d.position.y < 0) d.position.y = 11; });
       if (t - lastB > 2.3) { lastB = t; shake = Math.max(shake, 0.16); _sfxExplosion(false); }                      // the bombardment, overhead
       function L(a, b, c, x, y, z) { look(H.x + a, H.y + b, H.z + c, H.x + x, H.y + y, H.z + z); }
-      if (t < 32.4) L(16 - walk * 3, 5.2 - walk * 1.4, -25 + walk * 8, 1, 2.6, 5);
-      else if (t < 35.0) L(8.5, 3.6, 13.5, 0.5, 2.4, 3.6);
+      if (t < 38.2) L(16 - walk * 3, 5.2 - walk * 1.4, -25 + walk * 8, 1, 2.6, 5);
+      else if (t < 40.8) L(8.5, 3.6, 13.5, 0.5, 2.4, 3.6);
       else L(5.5, 3.4, -9 + Math.min(20, go * go * 5), 0, 3.4, S.jet.position.z + 6);
     }
 
@@ -12661,7 +12673,7 @@
       S.wing = _fleet.make(add(vanguard(0x3f6fb0, 0.55)), 25, root); S.foes = _fleet.make(add(_alienJet(0x46ff9a)), 18, root);
       S.up = []; S.lost = 0; S.gone = [];
       for (var i = 0; i < 25; i++) S.up.push({ i: i });
-      S.kai = add(vanguard(0xc0392b, 0.6)); S.kai.scale.setScalar(2.2);
+      S.kai = add(vanguard(0xc0392b, 0.6)); S.kai.scale.setScalar(2.2); S.fly = add(vanguard(0x3f6fb0, 0.6)); S.fly.scale.setScalar(2.2);       // Kai, and you on his wing
     }
     function scene5(dt) {
       var i, T = 9.1, FIN = 12.5;
@@ -12669,6 +12681,7 @@
       for (i = 0; i < 18; i++) { if (S.gone['f' + i]) S.foes.hide(i); else { _fleet.loop(i + 40, t * 0.85, 190, S.c, tv, tw); S.foes.set(i, tv, tw, 2.6); } }
       S.wing.flush(); S.foes.flush();
       S.kai.position.set(-40 + Math.sin(t) * 6, 40 + Math.sin(t * 1.4) * 3, -800 - t * 2); S.kai.lookAt(tl.set(-20, 20, -1000)); S.kai.rotateZ(Math.sin(t * 0.9) * 0.3);
+      S.fly.position.copy(S.kai.position).add(tv.set(13 + Math.sin(t * 0.8) * 1.5, -4 + Math.sin(t * 1.2) * 1.2, 7)); S.fly.quaternion.copy(S.kai.quaternion);
       if (t - lastA > 0.45 && t < T) { lastA = t; boom(tv.set(rnd(170), rnd(60), S.c.z + rnd(150)).clone(), false); }
       var c = seg(6.4, T);
       if (t > 6.4 && !S.hum) { S.hum = true; _sfxLockOn(); _flashAt(0xff5a2a, 5, 900, S.focus, 2600); }
