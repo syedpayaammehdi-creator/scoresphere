@@ -2708,7 +2708,7 @@
     function select(i) {
       sel = (i + items.length) % items.length;
       items.forEach(function(el, k) { el.classList.toggle('sel', k === sel); });
-      desc.textContent = items[sel].getAttribute('data-desc') || '';
+      desc.textContent = '';                                         // only used for messages now
     }
     items.forEach(function(el, k) {
       el.addEventListener('mouseenter', function() { select(k); });
@@ -3010,21 +3010,46 @@
     ability      = ABILITIES[cb.ability] || null;
     if (scene) _refreshPlayerShip(b && compileBuild(b, lvlOf) ? b : STARTER_BUILD);
   }
-  function applyShip() { applyBuild(build); _cockpitWrap(); }
-  // A Prestige Wrap also covers the nose you see from the cockpit
-  function _cockpitWrap() {
-    var c = _cockpit; if (!c) return;
-    var id = skin && _own(PRESTIGE_WRAPS, skin.wrap) && WRAP_SCENE[skin.wrap] ? skin.wrap : null;
-    if (c.wrap && c.wrap.id === id) return;
-    if (c.wrap) { c.wrap.mat.dispose(); c.wrap = null; }
-    c.noseParts.forEach(function(m, i) { m.material = c.noseMats[i]; m.onBeforeRender = function() {}; });
-    if (!id) return;
-    var mat = _wrapMat(id);
-    mat.uniforms.uRim.value = 0.25;                                  // seen edge-on from the seat: keep the glare off your view
-    c.noseParts[0].material = mat;                                   // the nose wears the wrap; stripes go to its trim colour
-    c.noseParts[1].material = c.noseParts[2].material = new THREE.MeshBasicMaterial({ color: new THREE.Color(PRESTIGE_WRAPS[id].glow) });
-    _wrapAttach(mat, c.nose);
-    c.wrap = { id: id, mat: mat };
+  function applyShip() { applyBuild(build); }
+  // The nose you see from the cockpit is your ship's own: same part, paint,
+  // pattern, wrap and nose art. Rebuilt whenever the player ship is.
+  function _cockpitNose() {
+    var c = _cockpit, b = _playerShipB; if (!c || !b || c.noseKey === _playerShipKey) return;
+    c.noseKey = _playerShipKey;
+    if (c.noseShip) { c.nose.remove(c.noseShip); c.noseMats.forEach(function(m) { m.dispose(); }); }
+    var g = c.noseShip = new THREE.Group(), s = _shipDims(b), mt = _shipMats(b, 0xc0392b, skin);
+    var nz = _buildNose(g, b.nose, s.W, s.H, s.L, mt.hull, mt.dark, mt.trim, mt.engMat);
+    _noseArt(g, skin, nz);
+    // Ship space is +Z forward; sit it so every nose starts just under the
+    // glare shield, whatever the core's size
+    var ky = 0.36 / (s.H * 0.5);
+    g.rotation.y = Math.PI; g.scale.set(0.76 / (s.W * 0.65), ky, 2.25);
+    g.position.set(0, 0.36 - s.H * 0.5 * ky, s.L * 0.275 * 2.25);
+    // The canopy sun is strong: own, darker copies so pale paint doesn't glare
+    var own = {}; c.noseMats = [];
+    g.traverse(function(o) {
+      if (!o.isMesh || !o.material.isMeshStandardMaterial) return;
+      var m = own[o.material.uuid];
+      if (!m) {
+        m = own[o.material.uuid] = o.material.clone(); c.noseMats.push(m);
+        // pale paint comes down the most, dark paint barely moves
+        m.color.multiplyScalar(0.62 / (1 + 2 * Math.max(m.color.r, m.color.g, m.color.b)));
+        m.emissiveIntensity *= 0.18; m.envMapIntensity *= 0.45;
+        m.roughness = Math.min(1, m.roughness * 0.5 + 0.45);
+      }
+      o.material = m;
+    });
+    c.nose.add(g);
+    if (mt.wrap) {
+      c.noseMats.push(mt.hull);
+      _wrapAttach(mt.hull, g);
+      mt.hull.uniforms.uRim.value = 0.25;                            // seen edge-on from the seat: keep the glare off your view
+      // the same part of the artwork the real nose wears, not the whole picture squeezed onto it
+      _playerShip.traverse(function(o) {
+        var u = o.isMesh && o.material.uniforms;
+        if (u && u.uBox) { mt.hull.uniforms.uBox.value.copy(u.uBox.value); mt.hull.uniforms.uBoxY.value.copy(u.uBoxY.value); }
+      });
+    }
   }
 
   // Campaign hull scales with sector level, mirroring the player damage scale,
@@ -7875,19 +7900,9 @@
     box(0.02, 0.02, 0.02, M.red, 0, 0.41, -0.015, 0, 0, 0, stickPivot);      // trigger hat
     box(0.012, 0.025, 0.012, M.hull, 0.022, 0.4, 0.01, 0, 0, 0, stickPivot);
 
-    // ── Ship nose ahead of the canopy, X-wing style ──────────────────────────
+    // ── Ship nose ahead of the canopy: filled in by _cockpitNose ─────────────
     var nose = new THREE.Group();
     nose.position.set(0, -0.98, -1.6); grp.add(nose);
-    var noseBody = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.62, 4.4, 8, 1), M.hull);
-    noseBody.rotation.x = -Math.PI / 2; noseBody.position.z = -2.2; noseBody.scale.set(1.25, 1, 0.55); nose.add(noseBody);
-    var stripeL = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.02, 3.6), M.red);
-    stripeL.position.set(-0.32, 0.3, -2.1); stripeL.rotation.y = -0.08; nose.add(stripeL);
-    var stripeR = stripeL.clone(); stripeR.position.x = 0.32; stripeR.rotation.y = 0.08; nose.add(stripeR);
-    box(0.5, 0.02, 0.5, M.orange, 0, 0.33, -0.9, 0, 0, 0, nose);
-    [-1, 1].forEach(function(s) {                                           // sensor bumps + panel lines
-      box(0.08, 0.05, 0.4, M.frame, s * 0.2, 0.3, -3.2, 0, 0, 0, nose);
-      box(0.01, 0.01, 2.6, M.dark, s * 0.12, 0.33, -1.9, 0, 0, 0, nose);
-    });
 
     // ── Interior light: warm low key light so panels read as solid ──────────
     // On the camera, not in grp: hiding grp (chase view, kill cam) would drop
@@ -7900,8 +7915,8 @@
     camera.add(grp);
     _cockpit = { grp: grp, stick: stickPivot, thr: thrPivot, mfdL: mfdL, mfdR: mfdR,
                  caution: caution, warning: warning, leds: leds, t: 0, mfdT: 0,
-                 lights: [key, fill], nose: nose, noseParts: [noseBody, stripeL, stripeR], noseMats: [noseBody.material, stripeL.material, stripeR.material], wrap: null };
-    _cockpitWrap();
+                 lights: [key, fill], nose: nose, noseShip: null, noseMats: [], noseKey: '' };
+    _cockpitNose();
     _mergeStatic(grp, [stickPivot, thrPivot, nose, caution, warning].concat(leds));
   }
 
@@ -9192,13 +9207,10 @@
     return { sx: sx, sy: sy, len: len, z0: z0, conform: { st: st, id: id }, decal: { x: (d0.x + d1.x) / 2, z: (d0.z + d1.z) / 2, y: (d0.yc + d1.yc) / 2,
              h: Math.min(d0.y, d1.y) * (st.sec === 'chine' ? 0.7 : 1.3), w: (d1.z - d0.z) * 1.05, ang: Math.atan2(d0.x - d1.x, d1.z - d0.z) } };
   }
-  function buildShipFromBuild(b, stripeCol, sk, iff) {
+  function _shipDims(b) { var c = CORE_STYLE[b.core] || CORE_STYLE.vanguard; return { L: c.len, W: c.w, H: c.h }; }
+  function _shipMats(b, stripeCol, sk, iff) {
     sk = sk || {};
-    var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
-    var eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion;
-    var wings = PART_BY_ID[b.wings] || PART_BY_ID.sparrow;
-    var g = new THREE.Group();
-    var hs = HULL_STYLE[b.hull] || HULL_STYLE.frame;
+    var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard, eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion, hs = HULL_STYLE[b.hull] || HULL_STYLE.frame;
     // Paint: a skin overrides the factory colours; in team modes (iff) the
     // stripes keep the team colour so friend and foe stay readable
     var fin = _own(PAINT_FINISH, sk.finish) ? PAINT_FINISH[sk.finish] : PAINT_FINISH.satin;
@@ -9207,8 +9219,47 @@
     var dark  = wrap ? _std(0x15171c, 0.45, 0.6) : _std(_hx(sk.accent, 0x4a4f57), 0.7, 0.45);
     var trim  = wrap ? _std(_hx(wrap.trim), 0.4, 0.4, _hx(wrap.trim)) : _std(_hx(sk.trim, core.trim), 0.55, 0.25);
     var stripe = wrap && !iff ? trim : _std(iff || !sk.stripe ? (stripeCol || 0xc0392b) : _hx(sk.stripe), 0.55, 0.25);
-    var glass = _mat('glass', function() { return new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.6, emissive: 0x0a2233, emissiveIntensity: 0.5 }); });
     var engCol = _hx(wrap ? wrap.glow : sk.glow, eng.col), engMat = _glow(engCol);
+    return { hull: hull, dark: dark, trim: trim, stripe: stripe, engCol: engCol, engMat: engMat, wrap: wrap };
+  }
+  function _noseArt(g, sk, nz) {
+    sk = sk || {};
+    // Nose art on the nose itself: on its flat flanks, tilted to the taper
+    if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.conform) {
+      [-1, 1].forEach(function(s) {
+        var d = new THREE.Mesh(_noseDecalGeo(nz.conform.st, nz.conform.id, s), _decalMat(_noseTex(sk.nose, s < 0)));
+        d.position.set(0, 0, nz.z0); d.scale.set(nz.sx, nz.sy, nz.len); g.add(d);
+      });
+    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.decal) {
+      var nd = nz.decal, ht2 = nd.h, wid2 = Math.min(nd.w, ht2 * 2.4);
+      [-1, 1].forEach(function(s) {
+        var d = _decal(_noseTex(sk.nose, s < 0), g);
+        d.position.set(s * (nd.x + 0.006), nd.y, nd.z);
+        d.rotation.set(0, s * (Math.PI / 2 - nd.ang), 0);
+        d.scale.set(wid2, ht2, 1);
+      });
+    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz) {
+      var shrink = 1 - nz.tip, len = nz.len;
+      // near the wide base of the nose, as tall as the flank is there
+      var fc = 0.3, ht = nz.sy * (1 - shrink * fc) * 2 * 0.88, wid = Math.min(len * 0.58, ht * 2.4);
+      var nxv = len, nzv = nz.sx * shrink, nl = Math.sqrt(nxv * nxv + nzv * nzv);
+      [-1, 1].forEach(function(s) {
+        var d = _decal(_noseTex(sk.nose, s < 0), g), half = nz.sx * (1 - shrink * fc);
+        d.position.set(s * (half + 0.006 * nxv / nl), 0, nz.z0 + len * fc + 0.006 * nzv / nl);
+        d.rotation.set(0, Math.atan2(s * nxv / nl, nzv / nl), 0);
+        d.scale.set(wid, ht, 1);
+      });
+    }
+  }
+  function buildShipFromBuild(b, stripeCol, sk, iff) {
+    sk = sk || {};
+    var core = CORE_STYLE[b.core] || CORE_STYLE.vanguard;
+    var eng = ENGINE_STYLE[b.engine] || ENGINE_STYLE.ion;
+    var wings = PART_BY_ID[b.wings] || PART_BY_ID.sparrow;
+    var g = new THREE.Group();
+    var hs = HULL_STYLE[b.hull] || HULL_STYLE.frame;
+    var mt = _shipMats(b, stripeCol, sk, iff), wrap = mt.wrap, hull = mt.hull, dark = mt.dark, trim = mt.trim, stripe = mt.stripe, engCol = mt.engCol, engMat = mt.engMat;
+    var glass = _mat('glass', function() { return new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.6, emissive: 0x0a2233, emissiveIntensity: 0.5 }); });
     var L = core.len, W = core.w, H = core.h;
 
     // Fuselage: main body, tapered nose, cockpit, spine and panel detail
@@ -9268,32 +9319,7 @@
       d.quaternion.copy(ws.mesh.quaternion).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-Math.PI / 2, 0, s > 0 ? Math.PI : 0)));
       d.scale.set(es, es, 1);
     });
-    // Nose art on the nose itself: on its flat flanks, tilted to the taper
-    if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.conform) {
-      [-1, 1].forEach(function(s) {
-        var d = new THREE.Mesh(_noseDecalGeo(nz.conform.st, nz.conform.id, s), _decalMat(_noseTex(sk.nose, s < 0)));
-        d.position.set(0, 0, nz.z0); d.scale.set(nz.sx, nz.sy, nz.len); g.add(d);
-      });
-    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz && nz.decal) {
-      var nd = nz.decal, ht2 = nd.h, wid2 = Math.min(nd.w, ht2 * 2.4);
-      [-1, 1].forEach(function(s) {
-        var d = _decal(_noseTex(sk.nose, s < 0), g);
-        d.position.set(s * (nd.x + 0.006), nd.y, nd.z);
-        d.rotation.set(0, s * (Math.PI / 2 - nd.ang), 0);
-        d.scale.set(wid2, ht2, 1);
-      });
-    } else if (sk.nose && NOSE_DRAW[sk.nose] && nz) {
-      var shrink = 1 - nz.tip, len = nz.len;
-      // near the wide base of the nose, as tall as the flank is there
-      var fc = 0.3, ht = nz.sy * (1 - shrink * fc) * 2 * 0.88, wid = Math.min(len * 0.58, ht * 2.4);
-      var nxv = len, nzv = nz.sx * shrink, nl = Math.sqrt(nxv * nxv + nzv * nzv);
-      [-1, 1].forEach(function(s) {
-        var d = _decal(_noseTex(sk.nose, s < 0), g), half = nz.sx * (1 - shrink * fc);
-        d.position.set(s * (half + 0.006 * nxv / nl), 0, nz.z0 + len * fc + 0.006 * nzv / nl);
-        d.rotation.set(0, Math.atan2(s * nxv / nl, nzv / nl), 0);
-        d.scale.set(wid, ht, 1);
-      });
-    }
+    _noseArt(g, sk, nz);
 
     // Weapons on their real hardpoints (mount x/y scaled onto the wing span)
     var wMat = _std(0x2b2f35, 0.5, 0.6);
@@ -17573,7 +17599,7 @@
   // Gameplay always uses `camera` as the ship (position, aim, physics). In chase
   // view a second camera trails behind and the player's built ship model is
   // drawn at the ship's pose; the cockpit is hidden.
-  var _chaseCam = null, _renderPass = null, _playerShip = null, _playerShipKey = '', _chaseSnap = true;
+  var _chaseCam = null, _renderPass = null, _playerShip = null, _playerShipB = null, _playerShipKey = '', _chaseSnap = true;
   var camView = (function() { try { return localStorage.getItem('sa_cam2') || 'cockpit'; } catch (e) { return 'cockpit'; } }());
   var _cvFwd = new THREE.Vector3(), _cvUp = new THREE.Vector3(), _cvWant = new THREE.Vector3(), _cvLook = new THREE.Vector3();
   var _cvFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);  // model nose is +Z
@@ -17848,8 +17874,9 @@
       o.material.roughness = Math.min(1, o.material.roughness + 0.15);
     });
     _playerShip.visible = false;
-    _playerShipKey = key;
+    _playerShipKey = key; _playerShipB = b;
     scene.add(_playerShip);
+    _cockpitNose();
   }
 
   function _updateViewCams(dt) {
@@ -24759,7 +24786,7 @@
     squad: function() { var f = function(o) { var u = o.userData; return { name: u.name, hp: Math.round(u.hp), max: Math.round(u.maxHp), ab: u.abKind, on: u.abOn, wait: Math.round(u.abWait), gun: u.gun && u.gun.id, skill: u.botSkill, vis: o.visible }; }; return { allies: allies.map(f), foes: enemies.map(f), score: [teamPlayerKills, teamEnemyKills], own: kills, wing: _wingKills, t: teamMatchTimer }; },
     lobby: _lobby, lineup: _squad,
     build: function() { return build && _copyBuild(build); },
-    setBuildRaw: function(b) { build = b; applyShip(); },
+    setBuildRaw: function(b, sk) { build = b; if (sk) skin = sk; applyShip(); },
     grant: function(n, lvl, art) { chips += n; if (art) artifacts += art; if (lvl) campaignBestLevel = Math.max(campaignBestLevel, lvl); saveProgress(); _artUi(); return { chips: chips, campaign: campaignBestLevel, artifacts: artifacts }; },
     parts: function() { return { owned: Object.assign({}, ownedParts), chips: chips, artifacts: artifacts, sprays: sprays, unlocks: Object.assign({}, unlocks), skin: JSON.parse(JSON.stringify(skin)) }; },
     grantSprays: function(n) { gainSprays(n, 'TEST'); return sprays; },
