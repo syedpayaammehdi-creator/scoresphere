@@ -1584,6 +1584,8 @@
     .rift-ch { background: rgba(255,255,255,0.05); border: 1px solid rgba(150,160,255,0.3); color: #dfe4ff; font: 600 14px 'Barlow Condensed', sans-serif; letter-spacing: 1px; padding: 10px 12px; text-align: left; cursor: pointer; } .rift-ch:hover, .rift-ch:focus { border-color: #9fb4ff; background: rgba(120,120,255,0.18); } .rift-ch:disabled { opacity: 0.35; cursor: default; }
     #rift-num { position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%); text-align: center; opacity: 0; transition: opacity .25s; color: #fff; font: 800 clamp(44px, 11vw, 140px)/1 'Barlow Condensed', sans-serif; font-variant-numeric: tabular-nums; letter-spacing: 3px; text-shadow: 4px 0 0 rgba(58,107,255,.9), -4px 0 0 rgba(160,75,255,.9), 0 4px 24px #000; } #rift-num small { display: block; font-size: 0.2em; letter-spacing: 0.4em; text-shadow: 0 2px 10px #000; }
     #rift-end { position: absolute; left: 0; right: 0; top: 44%; text-align: center; opacity: 0; transition: opacity 1s; color: #fff; font: 800 clamp(48px, 10vw, 120px)/1 'Barlow Condensed', sans-serif; letter-spacing: 14px; text-shadow: 0 4px 24px #000; }
+    #rift-win { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; text-align: center; opacity: 0; pointer-events: none; color: #fff; background: linear-gradient(90deg, transparent, rgba(8,4,16,0.72) 25%, rgba(8,4,16,0.72) 75%, transparent); transition: opacity .6s; font: 600 18px 'Barlow Condensed', sans-serif; letter-spacing: 4px; } #rift-win.on { opacity: 1; }
+    #rift-win small { font-size: 18px; letter-spacing: 8px; color: #c79bff; } #rift-win b { font: 800 clamp(60px, 13vw, 150px)/1 'Barlow Condensed', sans-serif; letter-spacing: 12px; color: #ffd36a; text-shadow: 0 4px 0 #a04a12, 0 8px 30px #000; } #rift-win i { font-style: normal; margin-top: 14px; color: var(--ink-2); } #rift-win i b { font: inherit; letter-spacing: inherit; color: var(--accent); text-shadow: none; }
     #fin-hud.nobar #fin-bar { display: none !important; } #fin-hud.run.dust #fin-bar { display: block; }
     /* the parts of the finisher you play */
     #fin-overlay.play { pointer-events: auto; touch-action: none; cursor: crosshair; }
@@ -2442,6 +2444,7 @@
   <div id="fin-overlay">
     <div class="fin-bar top"></div><div class="fin-bar bottom"></div>
     <div id="rift-num"></div><div id="rift-end">THE END</div>
+    <div id="rift-win"><small>MIRA SOL · DEFEATED</small><b>VICTORY</b><span id="rift-win-stats"></span><i id="rift-win-key"></i></div>
     <div id="intro-card"></div>
     <div id="intro-toll"><span id="intro-toll-l">CONFIRMED DEAD</span><b id="intro-toll-n">0</b></div>
     <div id="fin-sub"></div>

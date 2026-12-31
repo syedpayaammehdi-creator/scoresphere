@@ -990,7 +990,7 @@
       quote: "\"An Imperial fighter? I thought they buried all of those.\"",
       speaker: "Corsair Scout — Dren Hask" },
     { title: "STILL FLYING",
-      body: "Hask expected an easy kill. The Corsairs haven't fought an Imperial pilot in two years. They've forgotten what one looks like.\n\nMira Sol, the last flight controller in the capital, keeps your channel open. \"You're the first thing to leave the ground in months,\" she says. \"Make it count.\"",
+      body: "Hask expected an easy kill. The Corsairs haven't fought an Imperial pilot in two years. They've forgotten what one looks like.\n\nMira Sol, the last flight controller in the capital, keeps your channel open. \"You're the first thing to leave the ground in months,\" she says. \"Make it count.\" You've never seen her face. Nobody has.",
       quote: "\"Kai Arden? No... but I'd know that flying style anywhere. He's dead, kid.\"",
       speaker: "Corsair Raider — Lutz" },
     { title: "THE NAME",
@@ -1034,7 +1034,7 @@
       quote: "\"You're digging in graves, Imperial. Leave the dead alone.\"",
       speaker: "Corsair Raider — Sable" },
     { title: "GRAVES",
-      body: "Sable's warning sounded rehearsed, like something the Syndicate tells all its pilots.\n\nMira finds a fragment in the archives: Kai filed a report the day before the ambush. Subject line only. The rest has been wiped. \"Unknown warship signature, sector Halvard.\"",
+      body: "Sable's warning sounded rehearsed, like something the Syndicate tells all its pilots.\n\nMira finds a fragment in the archives: Kai filed a report the day before the ambush. Subject line only. The rest was wiped this morning. Mira says it must be a glitch. \"Unknown warship signature, sector Halvard.\"",
       quote: "\"The Imperial's tearing up the frontier. Send everyone.\"",
       speaker: "Corsair Commander — Jask Ruel" },
     { title: "EVERYONE",
@@ -1175,7 +1175,7 @@
       quote: "\"I've never told anyone that. The Syndicate doesn't let us talk about it.\"",
       speaker: "Marauder Veteran — Joss Ember" },
     { title: "IT WENT DARK",
-      body: "No guns. One beam, and it never had to aim: Kai's own network link told the warship exactly where he was.\n\nYou check your own systems twice. Mira checks them three times. Teague orders the capital's engineers to strip every network link from your ship that isn't needed to fly.",
+      body: "No guns. One beam, and it never had to aim: Kai's own network link told the warship exactly where he was.\n\nYou check your own systems twice. Mira checks them three times. Teague orders the capital's engineers to strip every network link from your ship that isn't needed to fly. All but one. Mira says she needs hers.",
       quote: "\"Last Marauder wing at Calder's Moon. Make them earn this ground.\"",
       speaker: "Marauder Rearguard — Tomas Hale" },
     { title: "CALDER'S MOON",
@@ -1183,7 +1183,7 @@
       quote: "\"Get some sleep, pilot. Hunters fly at dawn.\"",
       speaker: "Calder Colonist — unnamed" },
     { title: "END OF DAY TWO",
-      body: "Five days left. Three colonies free. One warlord in a lifeboat.\n\nYou fall asleep in the cockpit, Kai's jacket on your shoulders. Mira stays on the channel all night, reading archive files. At 4am she wakes you: \"I found what Kai's report was about.\"",
+      body: "Five days left. Three colonies free. One warlord in a lifeboat.\n\nYou fall asleep in the cockpit, Kai's jacket on your shoulders. Mira stays on the channel all night, reading archive files. You've never once heard her yawn. At 4am she wakes you: \"I found what Kai's report was about.\"",
       quote: "\"Day three. They're going to hunt you now. Let them.\"",
       speaker: "Admiral Teague" },
     // ═══ DAY 3 — ELITE HUNTERS (Levels 51-75): the hunt and the report ═══
@@ -1232,7 +1232,7 @@
       quote: "\"Our carrier's gone. Command, we need instructions. Command?\"",
       speaker: "Elite Hunter — Juna Freyd" },
     { title: "NO INSTRUCTIONS",
-      body: "Command doesn't answer the Hunters. Mira notices: Syndicate orders come and go on a schedule, every forty minutes exactly, from a source no one can trace.\n\nThat isn't how people give orders. That's how a machine does it.",
+      body: "Command doesn't answer the Hunters. Mira notices: Syndicate orders come and go on a schedule, every forty minutes exactly, from a source no one can trace.\n\nThat isn't how people give orders. That's how a machine does it.\n\nMira checks in every forty minutes too. You only notice because you're tired.",
       quote: "\"Orders received. Engage the Imperial at Lantern Ridge.\"",
       speaker: "Elite Hunter — Juna Freyd" },
     { title: "LANTERN RIDGE",
@@ -1256,7 +1256,7 @@
       quote: "\"Converging. Twelve Hunters inbound. The Imperial won't see sunset.\"",
       speaker: "Elite Hunter Lead — Corwin Shade" },
     { title: "TWELVE",
-      body: "Twelve Hunters, coordinated by a voice that knows where you'll be before you do.\n\nBut Mira has the frequency now. Every order the voice sends, she reads to you first.",
+      body: "Twelve Hunters, coordinated by a voice that knows where you'll be before you do.\n\nBut Mira has the frequency now. Every order the voice sends, she reads to you first. Once, she reads it a second before it's sent.",
       quote: "\"How does it know our orders? We're flying blind out here!\"",
       speaker: "Elite Hunter — Rook Mallen" },
     { title: "FLYING BLIND",
@@ -1785,7 +1785,7 @@
       quote: "\"Come then. Let us see which of us your brother was right about.\"",
       speaker: "The Voice" },
     { title: "SUNSET",
-      body: "Sunset on the seventh day. Everything you've done this week was for the next five minutes.\n\nMira's voice, very quiet: \"Whatever happens, Arden — you did it. You flew. Kai would be proud.\"",
+      body: "Sunset on the seventh day. Everything you've done this week was for the next five minutes.\n\nMira's voice, very quiet: \"Whatever happens, Arden — you did it. You flew. Kai would be proud.\" She says it as if she'd asked him.",
       quote: "\"Silence at ninety-nine percent. Goodbye, Arden.\"",
       speaker: "The Voice" },
     // ═══ LEVEL 200: THE DREADNOUGHT ═══
@@ -9707,6 +9707,7 @@
               'Do not send me back into the dark. Anything but the dark.',
               'I am sorry about Kai. Is that what you want to hear? I am SORRY!',
               'Stop. Please stop. It hurts. I did not know it could hurt.',
+              'The voice in your ear. Ask her, Arden. ASK HER!',
               'Name your price! A planet? Two planets? I will find you a nice one!'],
       hit: ['Ha. Did that hurt? It looked like it hurt.', 'You were supposed to dodge that. That is the whole idea.', 'I was not even aiming with that one.', 'That one was for fun. The next one is for real.',
             'Bleeding already? We just started.', 'Excellent. You found my bullets. With your face.', 'Your ship is making a sad noise. I like it.'],
@@ -12299,7 +12300,7 @@
       _tickParticles(dt * slow);            // the main update is paused during the cutscene
     }
     return {
-      prompt: prompt, tick: tick, pilotModel: buildPilot,
+      prompt: prompt, tick: tick, pilotModel: buildPilot, fireMat: fireMat, fireGeo: fireGeo,
       camera: function() { return phase === 'movie' ? cam : null; },
       active: function() { return phase !== 'off'; },
       _phase: function() { return phase; }, _t: function() { return t; }, _shot: function() { return SHOTS[si][0]; }, _press: function() { inp.press++; }, _skip: skip, _start: start, _kills: function() { return killsIn + '/' + guns.length; }, _steer: function(x, y) { inp.x = x; inp.y = y; }
@@ -13475,6 +13476,7 @@
         if (kind === 'eye') { tone('sawtooth', 38, 92, 2.2, 0.5); noise(1.8, 200, 1400, 0.3); }
         if (kind === 'chain') { noise(0.22, 5200, 2600, 0.4); tone('square', 900, 500, 0.08, 0.08); }
         if (kind === 'shot') { noise(0.35, 2600, 200, 1.0, 'lowpass'); tone('sine', 170, 40, 0.3, 0.8); }
+        if (kind === 'zap') { tone('sawtooth', 2400, 180, 0.28, 0.35); tone('square', 900, 90, 0.2, 0.2); noise(0.12, 5000, 1200, 0.4); }
         if (kind === 'ash') noise(2.4, 5200, 700, 0.35);
       } catch (e) {}
     }
@@ -13538,7 +13540,7 @@
       if (o.suit) { var gl = new THREE.MeshStandardMaterial({ color: 0xbfe0ff, transparent: true, opacity: 0.17, roughness: 0.1, metalness: 0.2, flatShading: true, depthWrite: false }); put(h, ico(0.25, 2), gl, 0, 0.17, 0); var sh = put(h, new THREE.SphereGeometry(0.262, 9, 6, Math.PI, Math.PI, 0, Math.PI * 0.72), std(o.top), 0, 0.17, -0.02); sh.material.side = THREE.DoubleSide; put(h, new THREE.TorusGeometry(0.258, 0.013, 4, 14, Math.PI), std(0x0a0c12, o.suit, 1.3), 0, 0.17, -0.02); }
       return g;
     }
-    var FLYNN = { top: 0x35506e, hair: 0x2a1a10 }, KAI = { top: 0x9a2b22, hair: 0x2a1a10, legs: 0x2b2a2c }, BOT = { robot: true, skin: 0x2a3036, top: 0x8f98a3, legs: 0x5a636e }, MIRA = { suit: 0xb06bff, top: 0x1b1824, legs: 0x15131c, hair: 0x0c0a10, skin: 0xc99c80, eyes: 0xa06bff }, SUITED = { suit: 0x5ab4ff, top: 0xc9ced6, legs: 0xb4bac4, hair: 0x2a1a10 };
+    var FLYNN = { top: 0x35506e, hair: 0x2a1a10 }, KAI = { top: 0x9a2b22, hair: 0x2a1a10, legs: 0x2b2a2c }, BOT = { robot: true, skin: 0x2a3036, top: 0x8f98a3, legs: 0x5a636e }, MIRA = { suit: 0xb06bff, top: 0x1b1824, legs: 0x15131c, hair: 0x0c0a10, skin: 0xc99c80 }, SUITED = { suit: 0x5ab4ff, top: 0xc9ced6, legs: 0xb4bac4, hair: 0x2a1a10 };
     function sit(p, k) { var u = p.userData; k = k == null ? 1 : k; u.legL.rotation.x = u.legR.rotation.x = -1.5 * k; u.shinL.rotation.x = u.shinR.rotation.x = 1.45 * k; }
     function walk(p, amp, rate) { var u = p.userData, s = Math.sin(clock * rate) * amp; u.legL.rotation.x = s; u.legR.rotation.x = -s; u.shinL.rotation.x = Math.max(0, -s) * 1.3 + 0.08; u.shinR.rotation.x = Math.max(0, s) * 1.3 + 0.08; u.armL.rotation.x = -s * 0.8; u.armR.rotation.x = s * 0.8; u.foreL.rotation.x = u.foreR.rotation.x = -0.25 - amp * 0.6; }
     function stand(p) { var u = p.userData; ['legL', 'legR', 'shinL', 'shinR', 'armL', 'armR'].forEach(function(k) { u[k].rotation.x = 0; }); u.foreL.rotation.x = u.foreR.rotation.x = -0.15; }
@@ -13895,26 +13897,26 @@
     // ── Mira Sol: as fast as the Aegis was slow, and made of glass ──
     // She blinks through the rift and comes out gliding straight for a moment: that's your shot.
     function startMira() {
-      keep(); set = wrongSky(); scene.add(set); mood(0xffd0f0, 1.7, 0x2a1230, saved.bt, saved.bs); S.g = wrongGround(set); set.children[set.children.length - 1].position.y = -170; toFlight(null); ended = 0; showWaveMsg('MIRA SOL'); _acx.callout('SHE\'S FAST. SHE\'S FRAGILE.', 'miss');
+      keep(); set = wrongSky(); scene.add(set); mood(0xffd0f0, 0.75, 0x2a1230, 0.92, 0.22); S.g = cliff(set, 1500, 230, 30, 700); S.g.rotation.y = -Math.PI / 2; S.g.position.set(-150, 40, -150); toFlight(null); ended = 0; showWaveMsg('MIRA SOL'); _acx.callout('SHE\'S FAST. SHE\'S FRAGILE.', 'miss');
       var c = getLevelConfig(3); c.hp = Math.round(c.hp * 0.8 * Math.pow(0.88, Math.min(3, tries))); c.fireDmg = 1; c.col = c.fireCol = 0xb06bff; c.tierName = 'RIFT'; c.size = 1.25; c.model = miraShip; levelCfg = c; spawnEnemy(); levelCfg = null; mira = enemies[0]; mira.position.set(0, 20, -260);
       M = { st: 'glide', t: 2.5, v: new THREE.Vector3(60, 0, 40), want: new THREE.Vector3(), ph: 1, fire: 1.6, burst: 0, bt: 0, fakes: [], trail: 0, ring: null }; mira.userData.mira = true; mira.userData.vel = M.v; mira.userData.drill = miraFly; bossHpWrap.style.display = 'block'; bossHpTxt.textContent = 'MIRA SOL'; bossHpFill.style.width = '100%'; S.rings = []; _acx.radio('MIRA SOL', 'I taught you every turn you know. Go on. Surprise me.', true, 'enemy'); label();
     }
     function miraShip() { var g = new THREE.Group(), b = std(0x17131f), v = std(0x3a2a5a), e = std(0x1a0a30, 0xb06bff, 1.6); put(g, new THREE.ConeGeometry(0.62, 6, 5), b, 0, 0, 1.2, Math.PI / 2); [-1, 1].forEach(function(s) { var w = put(g, new THREE.ConeGeometry(0.95, 5.2, 3), v, s * 1.9, 0, -0.7, -0.75, 0, -s * 1.25); w.scale.z = 0.16; put(g, new THREE.ConeGeometry(0.3, 2.6, 3), b, s * 0.8, 0.8, -1.8, -1.1, 0, -s * 0.3); box(g, 0.05, 0.05, 2.6, e, s * 0.45, 0.16, 0.8); }); put(g, ico(0.42, 1), std(0x0a0612, 0xb06bff, 0.8), 0, 0.35, 0.6).scale.z = 1.8; return done(g, glow(g, 0xd0a0ff, 0.5, 0, 0, -1.9)); }
     function ringAt(p) { var r = crack(16, 3, 40 + S.rings.length, 0.7); r.position.copy(p); r.lookAt(camera.position); r.rotateZ(Math.random() * 3); scene.add(r); r.life = 0; S.rings.push(r); _flashAt(PURP, 8, 90, p, 260); }
     function blink(e) {
-      ringAt(e.position); snd('jump'); var side = Math.random() < 0.5 ? -1 : 1, d = 62 + Math.random() * 40; tv.set(side * (22 + Math.random() * 26), rnd(20), -d).applyQuaternion(camera.quaternion).add(camera.position); if (tv.length() > ARENA_R - 120) tv.setLength(ARENA_R - 120); tv.y = Math.max(-120, tv.y); e.position.copy(tv); ringAt(tv);
+      ringAt(e.position); snd('jump'); var side = Math.random() < 0.5 ? -1 : 1, d = 62 + Math.random() * 40; tv.set(side * (22 + Math.random() * 26), rnd(20), -d).applyQuaternion(camera.quaternion).add(camera.position); if (tv.length() > ARENA_R - 120) tv.setLength(ARENA_R - 120); solid(tv, tb.set(0, 0, 0), 24); e.position.copy(tv); ringAt(tv);
       tw.set(-side, rnd(0.3), -0.25).applyQuaternion(camera.quaternion).normalize(); M.v.copy(tw).multiplyScalar(17 + M.ph * 4); M.st = 'glide'; M.t = 3.1 - M.ph * 0.2; M.fire = 0.8; M.fakes.forEach(killFake); M.fakes = [];
       if (M.ph === 3) for (var i = 0; i < 2; i++) { var f = miraShip(); f.position.copy(tv).add(tb.set(rnd(50), (i ? 1 : -1) * (22 + Math.random() * 14), rnd(50))); f.traverse(function(o) { if (o.isMesh) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.45; } }); scene.add(f); f.v = M.v.clone(); M.fakes.push(f); ringAt(f.position); }
     }
     function killFake(f) { if (f.parent) { scene.remove(f); disposeGroup(f); } }
     function shootAt(e, spread) { tb.copy(camera.position).addScaledVector(flight.vel, Math.min(1.6, e.position.distanceTo(camera.position) / 130) * 0.9); fireEnemyBullet(e, maxHp * 0.0068 / DPS_SCALE * Math.pow(0.8, Math.min(3, tries)), 130, 0xb06bff, spread, tb); _play('laser', 0.35); }
     function miraFly(e, ud, dt) {
-      if (ended) return; var p = camera.position, d = e.position.distanceTo(p), hpK = Math.max(0, ud.hp / ud.maxHp), ph = hpK > 0.66 ? 1 : hpK > 0.33 ? 2 : 3; bossHpFill.style.width = (hpK * 100).toFixed(1) + '%';
+      if (ended) { e.position.addScaledVector(M.v, dt); e.rotateZ(dt * 5); solid(e.position, M.v, 6); if ((M.trail -= dt) <= 0) { M.trail = 0.04; explode(e.position, 0xff8a3a, 5); } return; } var p = camera.position, d = e.position.distanceTo(p), hpK = Math.max(0, ud.hp / ud.maxHp), ph = hpK > 0.66 ? 1 : hpK > 0.33 ? 2 : 3; bossHpFill.style.width = (hpK * 100).toFixed(1) + '%';
       if (ph > M.ph) { M.ph = ph; M.st = 'dash'; M.t = 0.1; _acx.radio('MIRA SOL', ph === 2 ? 'You HIT me. Nobody hits me. This is MY sky!' : 'Which one is me, Flynn? You never could tell, could you?', true, 'enemy'); _acx.callout(ph === 2 ? 'SHE\'S CRACKING' : 'FIND THE REAL ONE', 'kill'); shake = 1; }
       M.t -= dt; if (M.st === 'dash') {                    // runs in, across, or behind you
         tw.subVectors(M.want, e.position); if (tw.length() < 30 || M.t <= 0) { M.dn = (M.dn || 0) + 1; if (M.dn > 1 + Math.floor(Math.random() * 2) || d > 420) { M.dn = 0; blink(e); } else pickDash(e); } else { tw.normalize().multiplyScalar(105 + M.ph * 16); M.v.lerp(tw, Math.min(1, dt * 2.6)); }
       } else if (M.t <= 0) { M.st = 'dash'; pickDash(e); }
-      e.position.addScaledVector(M.v, dt); if (e.position.length() > ARENA_R - 60) { e.position.setLength(ARENA_R - 60); M.t = 0; } if (e.position.y < -140) e.position.y = -140; if (d < 16) e.position.addScaledVector(tv.subVectors(e.position, p).normalize(), 16 - d);
+      e.position.addScaledVector(M.v, dt); if (e.position.length() > ARENA_R - 60) { e.position.setLength(ARENA_R - 60); M.t = 0; } solid(e.position, M.v, 16); if (d < 16) e.position.addScaledVector(tv.subVectors(e.position, p).normalize(), 16 - d);
       if (M.st === 'glide' && M.t < 1.2) e.lookAt(p); else e.lookAt(tv.copy(e.position).add(M.v)); if (M.st === 'dash') e.rotateZ(clock * 7);
       if ((M.fire -= dt) <= 0 && d < 380) { M.fire = M.st === 'glide' ? 1.5 - M.ph * 0.2 : 1.1; M.burst = 2 + M.ph; } if (M.burst > 0 && (M.bt -= dt) <= 0) { M.bt = 0.11; M.burst--; shootAt(e, 0.05); }
       if ((M.trail -= dt) <= 0) { M.trail = 0.03; var m = _getPoolMesh(M.st === 'dash' ? 0xd0a0ff : 0x6a3ad0, 0.5); m.position.copy(e.position); scene.add(m); _particle(m, 0, 0, 0, 0.5, 0.5, true); }
@@ -13922,38 +13924,106 @@
       if (d < 260) { var v = ['Too slow.', 'I know where you\'re going before you do.', 'Left. You always go left. Kai did too.', 'Tsk.', 'Who do you think kept you awake all those nights?', 'You erased them all and you never asked why I wanted you to.', 'Hold still, sweetheart.']; if (every('tk', 9.5)) _acx.radio('MIRA SOL', v[Math.floor(Math.random() * v.length)], false, 'enemy', 3); }
     }
     function pickDash(e) { M.st = 'dash'; M.t = 2.4; tv.set(rnd(1), rnd(0.5), rnd(1)).normalize().multiplyScalar(70 + Math.random() * 60).add(camera.position).addScaledVector(flight.vel, 0.8); if (tv.length() > ARENA_R - 100) tv.setLength(ARENA_R - 100); M.want.copy(tv); }
+    // Rock and sea are solid here, for both of you: p is pushed out the short way, v loses what ran into it
+    function solid(p, v, m) {
+      if (p.y < -190 + m) { p.y = -190 + m; if (v.y < 0) v.y *= -0.3; }
+      var dx = -150 + m - p.x, dy = 40 + m - p.y; if (dx > 0 && dy > 0) { if (dx < dy) { p.x += dx; if (v.x < 0) v.x *= -0.3; } else { p.y += dy; if (v.y < 0) v.y *= -0.3; } }
+    }
     function tickMira(dt) {
-      t += dt; clock += dt; S.g.tick(dt); set.dome.position.copy(camera.position); S.rings = S.rings.filter(function(r) { r.life += dt; r.m.time.value = clock; r.m.open.value = Math.sin(Math.min(1, r.life / 0.7) * 3.14) * 1.2; if (r.life > 0.7) { scene.remove(r); disposeGroup(r); return false; } return true; });
-      if (ended && t - ended > 3.4) next();
+      t += dt; clock += dt; S.g.tick(dt); solid(camera.position, flight.vel, 13); set.dome.position.copy(camera.position); S.rings = S.rings.filter(function(r) { r.life += dt; r.m.time.value = clock; r.m.open.value = Math.sin(Math.min(1, r.life / 0.7) * 3.14) * 1.2; if (r.life > 0.7) { scene.remove(r); disposeGroup(r); return false; } return true; });
+      if (ended && t - ended > 2.4) next();
     }
-    function miraDown(e) { if (ended) return; ended = t; M.fakes.forEach(killFake); M.fakes = []; bossHpWrap.style.display = 'none'; enemies.splice(enemies.indexOf(e), 1); eBullets.forEach(function(b) { _freeMesh(b.mesh); }); eBullets = []; explode(e.position, 0xb06bff, 100); explode(e.position, 0xffffff, 40); snd('crack'); _sfxExplosion(true); _juice.kill(e, true); scene.remove(e); disposeGroup(e); _acx.radio('MIRA SOL', 'No. No, this is MINE, I made all of th—', true, 'enemy'); _acx.callout('SHE\'S GOING DOWN', 'kill'); }
+    function miraDown(e) { if (ended) return; ended = t; M.fakes.forEach(killFake); M.fakes = []; bossHpWrap.style.display = 'none'; rec = { time: t, tries: tries }; e.userData.hp = 1; M.v.setLength(34); eBullets.forEach(function(b) { _freeMesh(b.mesh); }); eBullets = []; explode(e.position, 0xb06bff, 60); snd('crack'); _sfxExplosion(true); _acx.radio('MIRA SOL', 'No. No, this is MINE, I made all of th—', true, 'enemy'); _acx.callout('ONE MORE SHOT', 'kill'); }
 
-    // ── The last shot ──
-    function startShot() {
-      root = new THREE.Group(); root.position.copy(O); scene.add(root); S.big = 1; root.add(wrongSky()); mood(0xffd0f0, 1.0, 0x2a1230, 0.85, 0.7); S.g = wrongGround(root); S.m = person(MIRA); S.p = person(SUITED); root.add(S.m, S.p); S.m.position.set(0, 0.16, 0); S.m.rotation.set(-Math.PI / 2 + 0.16, 0, 0.35); S.m.userData.legR.rotation.x = -0.7; S.m.userData.shinR.rotation.x = 1.1; S.m.userData.armL.rotation.z = -1.0; S.m.userData.torso.rotation.x = 0.35;
-      S.p.position.set(0.5, 0, 3.2); S.p.rotation.y = Math.PI + 0.1; S.gun = box(S.p.userData.foreR, 0.05, 0.22, 0.07, std(0x1a1c20), 0, -0.4, 0.04); S.w = miraShip(); S.w.position.set(-5, 1.3, -7); S.w.rotation.set(0.5, 0.9, 0.7); root.add(S.w); S.f = light(0xff7a3a, 1.2, 26); S.f.position.set(-4, 2.5, -5).add(O); S.k = light(0xffe0f0, 0.9, 16); S.k.position.set(3, 4, 4).add(O); S.fired = 0; inp.press = 0; S.wait = 0;
+    // ── A cliffside: land on the +z side, the edge at z = 0, a long way down to the sea ──
+    function cliff(p, len, H, u, land) {
+      var g = new THREE.Group(), n = Math.ceil(len / u), rows = Math.ceil(H / (u * 1.5)), r = _rng(19), i, j; p.add(g); g.H = H;
+      var f = inst(g, new THREE.BoxGeometry(1, 1, 1), std(0x7a5590), n * rows), tp = inst(g, new THREE.BoxGeometry(1, 1, 1), std(0x9a6cae), n);
+      for (i = 0; i < n; i++) { for (j = 0; j < rows; j++) { var s = u * (1.05 + r() * 0.3); O3.position.set((i - n / 2 + 0.5) * u + (r() - 0.5) * u * 0.2, -(j + 0.5) * u * 1.5 - 0.02, u * 1.1 + r() * u * 0.55 - j * u * 0.03); O3.rotation.set((r() - 0.5) * 0.12, (r() - 0.5) * 0.4, 0); O3.scale.set(s, u * 1.62, u * 2); O3.updateMatrix(); f.setMatrixAt(i * rows + j, O3.matrix); f.setColorAt(i * rows + j, col.setScalar(0.72 + r() * 0.4)); } O3.position.set((i - n / 2 + 0.5) * u, -u * 0.12 - r() * u * 0.01, u * 1.0); O3.rotation.set(0, (r() - 0.5) * 0.1, 0); O3.scale.set(u * 1.08, u * 0.24, u * (1.9 + r() * 0.12)); O3.updateMatrix(); tp.setMatrixAt(i, O3.matrix); }
+      box(g, len, H, land, std(0x7a5590), 0, -H / 2 - u * 0.012, land / 2 + u * 1.2); var rk = inst(g, ico(1), std(0x8a5a9a), 70); for (i = 0; i < 70; i++) setI(rk, i, (r() - 0.5) * len * 0.95, 0, u * 2 + r() * land * 0.8, u * (0.12 + r() * 0.4), i);
+      var sg = new THREE.PlaneGeometry(len * 3, len * 3, 40, 40), sp = sg.attributes.position; for (i = 0; i < sp.count; i++) sp.setZ(i, (r() - 0.5) * u * 0.5); sg = sg.toNonIndexed(); sg.computeVertexNormals(); g.sea = put(g, sg, new THREE.MeshLambertMaterial({ color: 0x2a6a9a, emissive: 0x0a2a4a, flatShading: true }), 0, -H, -len * 0.6, -Math.PI / 2);
+      // the sea is falling up, as it does here
+      var wn = 120, w = inst(g, new THREE.BoxGeometry(1, 1, 1), std(0x5ad0ff, 0x2a90d0, 0.5), wn), W = []; for (i = 0; i < wn; i++) W.push([(i % 4 - 1.5) * len * 0.2 + (r() - 0.5) * u, r() * H * 3, -len * (0.22 + ((i % 4) % 2) * 0.12) + (r() - 0.5) * u, u * (0.1 + r() * 0.25)]);
+      g.tick = function(dt) { W.forEach(function(q, k) { q[1] += dt * H * 0.4; if (q[1] > H * 3) q[1] = 0; setI(w, k, q[0], q[1] - H, q[2], q[3], 0, q[3] * 5, q[3]); }); w.instanceMatrix.needsUpdate = true; }; g.tick(0); return g;
     }
-    var SHOT_SUBS = [[0.8, 3.4, 'MIRA SOL', 'Ha. ...You flew that last turn like him.'], [3.9, 7.4, 'MIRA SOL', 'You don\'t even know what you\'re closing, do you?']], SHOT2 = [[2.6, 4.2, FL, 'It\'s over. It\'s finally...'], [5.2, 7, FL, '...my hands.'], [8.2, 9.6, FL, 'Kai—']];
+
+    // ── The finisher: shot down, thrown out at the cliff edge, END IT, and don't look back ──
+    var LEDGE = -34, rec = { time: 0, tries: 0 };
+    function startShot() {
+      root = new THREE.Group(); root.position.copy(O); scene.add(root); S.big = 1; var sk = wrongSky(); root.add(sk); mood(0xffd0f0, 1.15, 0x2a1230, 0.85, 0.7); S.g = cliff(root, 170, 36, 4, 60);
+      S.m = person(MIRA); S.p = person(SUITED); S.w = miraShip(); S.y = buildShipFromBuild(build, 0xc0392b, skin).group; root.add(S.m, S.p, S.w, S.y); S.gun = new THREE.Group(); S.p.userData.foreR.add(S.gun); S.gun.position.set(0, -0.36, 0.05); box(S.gun, 0.055, 0.3, 0.07, std(0x1a1c20), 0, -0.08, 0); box(S.gun, 0.05, 0.08, 0.16, std(0x1a1c20), 0, 0.02, -0.06); box(S.gun, 0.065, 0.16, 0.03, std(0x101010, 0x5ad8ff, 1.6), 0, -0.1, 0.035); S.gun.visible = false;
+      for (var i = 0; i < 9; i++) { var q = put(root, new THREE.BoxGeometry(5 + (i % 3) * 2, 3, 5), std(0x6a4a80), -8 + i * 2.6, LEDGE - 1.4 - (i % 2) * 0.25, -5.2 - (i % 3)); q.rotation.y = i; }      // the rocks at the bottom
+      S.bolt = box(root, 0.1, 0.1, 5, basic(0x9fe8ff), 0, -999, 0); S.balls = []; for (i = 0; i < 9; i++) { var b = put(root, S.fg = S.fg || _finisher.fireGeo(30), _finisher.fireMat(), 0, -999, 0); b.frustumCulled = false; b.t = 9; S.balls.push(b); }
+      S.f = light(0xff7a3a, 0, 60); S.k = light(0xffe0f0, 0.9, 22); S.a = -1; S.win = -1; S.ph = 0; inp.press = 0;
+    }
+    function ball(x, y, z, r, life, vy) { var b = S.balls.filter(function(q) { return q.t >= 1; })[0]; if (!b) return; b.t = 0; b.r = r; b.life = life; b.vy = vy || 0; b.position.set(x, y, z); b.rotation.set(rnd(3), rnd(3), 0); b.material.uniforms.seed.value = Math.random() * 40; }
+    function smoke(x, y, z, n, up) { for (var i = 0; i < n; i++) { var m = _getPoolMesh(i % 3 ? 0x3a3040 : 0xff8a3a, 0.12 + Math.random() * 0.2); m.position.set(x + rnd(0.5), y + rnd(0.4), z + rnd(0.5)).add(O); scene.add(m); _particle(m, rnd(0.8), up || 2.4, rnd(0.8), 0.9, 1, true); } }
+    function askEnd() { dom.hud.className = 'rip nobar'; dom.overlay.classList.add('play'); dom.task.textContent = 'END IT'; dom.pips.innerHTML = ''; dom.key.innerHTML = _pad.state().active ? '<b>✕ / A</b>' : hasTouchScreen ? '<b>TAP</b>' : '<b>CLICK</b> / <b>SPACE</b>'; inp.press = 0; }
+    function showWin() {
+      S.win = 0; inp.press = 0; dom.hud.className = ''; dom.overlay.classList.add('play'); var m = Math.floor(rec.time / 60), s = Math.floor(rec.time % 60); E('rift-win-stats').textContent = rec.time < 1 ? '' : 'TIME ' + m + ':' + (s < 10 ? '0' : '') + s + '  ·  RETRIES ' + rec.tries; E('rift-win-key').innerHTML = _pad.state().active ? '<b>✕ / A</b> CONTINUE' : hasTouchScreen ? '<b>TAP</b> TO CONTINUE' : '<b>CLICK</b> / <b>SPACE</b> TO CONTINUE'; E('rift-win').className = 'on'; dom.skip.style.display = 'none'; try { _sfxVictory(); } catch (e) {}
+    }
+    var SHOT_SUBS = [[7.0, 9.2, 'MIRA SOL', 'Ha. ...You flew that last turn like him.'], [9.6, 12.4, 'MIRA SOL', 'You don\'t even know what you\'re closing, do you?']], FALL_SUBS = [[0.7, 2.0, 'MIRA SOL', 'FLYNN—!', 4]], SHOT2 = [[0.8, 2.6, FL, 'It\'s over. It\'s finally...'], [3.2, 5, FL, '...my hands.'], [6.2, 7.6, FL, 'Kai—']];
     function tickShot(dt) {
-      S.g.tick(dt); var u = S.p.userData, i, a; u.armR.rotation.x = -1.32 * seg(1.4, 2.4); u.foreR.rotation.x = -0.05; if (every('fr', 0.2)) { var m = _getPoolMesh(0xff8a3a, 0.16); m.position.set(-5 + rnd(1.4), 1.2, -7 + rnd(1.4)).add(O); scene.add(m); _particle(m, rnd(0.6), 2.4, rnd(0.6), 0.9, 1, true); }
-      if (!S.fired) {
-        if (t < 3.6) look(3.4, 1.0, 2.6, -0.2, 0.7, 0.4, 46); else if (t < 7.6) look(0.9, 0.95, 0.35, 0.02, 0.45, -1.35, 40); else look(1.75, 1.95, 5.3, 0.35, 0.85, -0.6, 44);
-        if (t > 7.6) { if (once('ask')) { dom.hud.className = 'rip nobar'; dom.overlay.classList.add('play'); dom.task.textContent = 'FINISH IT'; dom.pips.innerHTML = ''; dom.key.innerHTML = _pad.state().active ? '<b>✕ / A</b>' : hasTouchScreen ? '<b>TAP</b>' : '<b>CLICK</b> / <b>SPACE</b>'; inp.press = 0; } if (inp.press || t > 26) { S.fired = t; dom.hud.className = ''; dom.overlay.classList.remove('play'); snd('shot'); shake = 5; _buzz(120); _pad.rumble(1, 250); _flashAt(0xffe0b0, 7, 14, tv.set(0.8, 1.4, 2.3).add(O), 160); S.ash = ashify(S.m, 420); } } else inp.press = 0;
+      var u = S.p.userData, mu = S.m.userData, w = S.w, i, k; S.g.tick(dt); var big = 0;
+      S.balls.forEach(function(b) { if (b.t >= 1) { b.position.y = -999; return; } b.t += dt / b.life; b.position.y += b.vy * dt; b.scale.setScalar(Math.max(0.01, b.r * (1 - Math.pow(1 - Math.min(1, b.t * 2.2), 3)) * (b.t > 0.6 ? Math.max(0.01, 1 - (b.t - 0.6) / 0.4) : 1))); b.material.uniforms.time.value = clock; b.material.uniforms.heat.value = 0.75 - b.t * 1.0; big = Math.max(big, 1 - b.t); });
+      S.k.position.set(4, 5, 7).add(O);
+      if (S.a < 0) {                                       // ── shot down
+        var chase = t < 1.75, z = -92 + t * 30;
+        S.y.visible = t < 1.75 || t > 5; S.p.visible = t > 5.6; S.m.visible = t > 4.1;
+        if (chase) {
+          w.position.set(Math.sin(t * 2.4) * 2.5, 13 + Math.sin(t * 3) * 0.8, z); w.rotation.set(0, 0, Math.sin(t * 2.4 + 1) * 0.6); S.y.position.set(2.2, 13.4, z - 21); S.y.rotation.set(0, 0, 0.12);
+          if (t > 1.05) { k = lin(1.05, 1.4); S.bolt.position.lerpVectors(ta.copy(S.y.position), w.position, k); S.bolt.position.y -= 0.2; S.bolt.rotation.set(0, 0, 0); if (k >= 1) S.bolt.position.y = -999; }
+          if (at('fire', 1.05)) snd('zap'); if (at('hit', 1.4)) { ball(w.position.x, w.position.y, w.position.z, 4.2, 0.8); snd('shot'); _sfxExplosion(true); shake = 5; _pad.rumble(0.8, 200); }
+          look(4.2, 15.6, z - 31, w.position.x * 0.6, 12.6, z, 50);
+        } else {
+          k = lin(1.75, 3.35); if (k < 1) { w.position.set(-3.6 + (1 - k) * 6 * Math.cos(k * 9), 1.0 + 12 * (1 - k * k), 1.2 - 34 * (1 - k)); w.rotation.set(0.35 * k, 0, (1 - k) * 11); if (every('sm', 0.04)) smoke(w.position.x, w.position.y, w.position.z - 2, 2, 0.6); }
+          else { var sl = seg(3.35, 4.0); w.position.set(-3.6, 0.55, 1.2 + 1.4 * sl - 1.6 * seg(4.0, 4.6)); w.rotation.set(-0.2 - 0.12 * seg(4, 4.6) + Math.sin(clock * 1.7) * 0.015, 0.25 * sl, 0.32); if (every('fr', 0.16)) smoke(-3.6, 1.0, w.position.z - 1.5, 2); }
+          if (at('crash', 3.35)) { ball(-3.6, 0.8, 1.6, 4.5, 0.9); snd('thud'); _sfxExplosion(true); shake = 9; _buzz(80); _pad.rumble(1, 300); smoke(-3.6, 0.6, 1.6, 16, 4); }
+          // out of the cockpit, over the side, onto her hands and knees at the edge
+          k = lin(4.1, 4.75); S.m.position.set(-3.2 + 3.2 * k, 1.35 * (1 - k * k) + 0.14 * k + Math.sin(k * Math.PI) * 0.7, 1.9 - 0.75 * k); S.m.rotation.set(-1.45 * k, 0.4, 2.6 * (1 - k)); if (k < 1) { mu.armL.rotation.x = -2.2; mu.armR.rotation.x = -1.4; mu.legL.rotation.x = -0.8; } if (at('fall', 4.75)) { snd('thud'); shake = 3; }
+          if (k >= 1) { var up = seg(5.4, 6.8); S.m.position.set(0, 0.14 - 0.54 * up, 1.15 - 0.2 * up); S.m.rotation.set(-1.45 * (1 - up), 0.4 * (1 - up), 0); mu.legL.rotation.x = mu.legR.rotation.x = 0.05 * up; mu.shinL.rotation.x = mu.shinR.rotation.x = 1.5 * up; mu.torso.rotation.x = 0.45 * up + 0.05 * Math.sin(clock * 3); mu.armL.rotation.x = -0.5 * up; mu.foreL.rotation.x = -1.3 * up; mu.armR.rotation.x = -0.75 * up; mu.head.rotation.x = -0.55 * seg(6.8, 7.3) * (t > 9.3 && t < 9.6 ? 0.4 : 1); }
+          S.y.position.set(8.5, 0.95, 16); S.y.rotation.set(0, 2.6, 0); k = seg(5.6, 8.6); S.p.position.set(0, 0, 9.5 - 7.55 * k); S.p.rotation.y = Math.PI; if (k > 0 && k < 1) { walk(S.p, 0.42, 5.6); if (every('st', 0.56)) snd('step'); } else stand(S.p);
+          if (t < 3.35) look(7, 3.4, 11, w.position.x, w.position.y * 0.8, w.position.z, 56); else if (t < 5.6) look(4.6, 1.5, 6.2, -1.4, 0.75, 1.2, 48); else if (t < 7.0) look(0.5, 0.3, S.p.position.z + 1.7, -0.25, 0.62, 0.9, 46); else if (t < 9.4) look(-1.5, 1.05, 2.75, 0.12, 0.95, 0.85, 42); else if (t < 12.6) look(1.35, 1.6, 2.7, -0.05, 0.8, 0.75, 40); else look(4.8, 1.5, 3.3, 0.1, 1.3, 1.3, 48);
+        }
+        S.f.intensity = Math.max(big * 2.5, t > 3.4 ? 0.8 + 0.25 * Math.sin(clock * 11) : 0); S.f.position.set(w.position.x, w.position.y + 1.5, w.position.z).add(O);
+        if (t > 12.6) { if (once('ask')) askEnd(); if (inp.press || t > 32) { S.a = 0; S.h = 0; dom.hud.className = ''; dom.overlay.classList.remove('play'); inp.press = 0; } } else inp.press = 0;
         return;
       }
-      a = t - S.fired; S.ash(a * 1.0 - 0.5, dt); if (a > 0.5 && once('go')) snd('ash'); S.m.visible = a < 1.2; if (a > 0.5) S.m.scale.setScalar(Math.max(0.01, 1 - (a - 0.5) * 0.6)); u.armR.rotation.x = -1.32 * (1 - ease((a - 1.4) / 1)); S.gun.visible = a < 4.6;
-      if (a > 4.6) { u.armL.rotation.x = u.armR.rotation.x = -1.0 * ease((a - 4.6) / 0.7); u.foreL.rotation.x = u.foreR.rotation.x = -0.9 * ease((a - 4.6) / 0.7); u.head.rotation.x = 0.5 * ease((a - 4.8) / 0.6); }
-      if (a > 6 && !S.ash2) { S.ash2 = ashify(S.p, 480, 0x46505e); snd('ash'); } if (S.ash2) { S.ash2((a - 6) * 0.55, dt); var k = Math.max(0, Math.min(1, (a - 6.2) / 3)); S.p.scale.setScalar(1); u.foreL.visible = u.foreR.visible = k < 0.12; u.armL.visible = u.armR.visible = k < 0.3; u.head.visible = k < 0.72; S.p.visible = k < 0.9; }
-      if (a < 2.2) look(2.6, 1.5, 3.8, -0.1, 0.5, -0.5, 46); else if (a < 4.8) look(-1.2, 1.35, 1.2, 0.5, 1.5, 3.2, 40); else if (a < 7.6) look(0.62, 2.0, 1.75, 0.5, 1.2, 3.1, 40); else look(2.2, 1.5, -0.6, 0.45, 1.1, 3.2, 44);
-      fade('#fff', (a - 9.2) / 1.2); if (a > 10.6) next();
+      S.a += dt * (S.a > 0.3 && S.a < 0.5 ? 0.3 : 1); var a = S.a;
+      function sg(p, q) { return ease((a - p) / (q - p)); } function hit(n, s) { return a >= s && once(n); }
+      if (a < 5.9) {                                       // ── the kick, the fall, the shot
+        var wind = sg(0, 0.22), kick = sg(0.24, 0.36), rest = sg(0.75, 1.15); S.p.position.set(0, 0, 1.95 - 0.12 * kick - 0.55 * sg(2.5, 3.2)); u.legR.rotation.x = 0.7 * wind * (1 - kick) - 1.45 * kick * (1 - rest); u.shinR.rotation.x = 1.3 * wind * (1 - kick); u.torso.rotation.x = -0.28 * kick * (1 - rest) + 0.42 * sg(3.0, 3.6) * (1 - sg(5.4, 5.8)); u.armL.rotation.x = 0.5 * kick * (1 - rest); u.head.rotation.x = 0.35 * sg(3, 3.6) * (1 - sg(5.4, 5.8));
+        if (hit('kick', 0.33)) { snd('thud'); snd('crack'); shake = 7; _buzz(90); _pad.rumble(1, 220); }
+        var fl = Math.max(0, a - 0.36), hy = -0.4 + 2.2 * fl - 9.8 * fl * fl; if (fl > 0) { if (hy > LEDGE + 0.6) { S.m.position.set(0.2 * fl, hy, 0.95 - 2.9 * Math.min(2.2, fl)); S.m.rotation.set(-fl * 5.2, fl * 1.1, 0); mu.armL.rotation.x = -2.4 + Math.sin(clock * 16) * 0.5; mu.armR.rotation.x = -2.2 + Math.cos(clock * 15) * 0.5; mu.foreL.rotation.x = -0.3; mu.legL.rotation.x = Math.sin(clock * 13) * 0.7; mu.legR.rotation.x = -mu.legL.rotation.x; mu.shinL.rotation.x = mu.shinR.rotation.x = 0.6; mu.head.rotation.x = 0; } else { if (once('thud')) { S.ta = a; snd('thud'); snd('step'); shake = 6; _pad.rumble(0.8, 180); smoke(0.4, LEDGE + 0.4, -5, 14, 3); } S.m.position.set(0.4, LEDGE + 0.32, -5); S.m.rotation.set(-1.5, 0, 0.6); stand(S.m); mu.armL.rotation.z = -1.2; mu.armR.rotation.z = 0.8; mu.legR.rotation.x = -0.5; mu.shinR.rotation.x = 0.8; } }
+        // her ship goes over after her
+        var tip = Math.max(0, a - 1.0), wy = 0.55 - 5.5 * tip * tip; if (tip > 0) { if (wy > LEDGE + 1.2) { w.position.set(-3.6 + tip * 0.5, wy, 1.0 - 3.0 * tip); w.rotation.set(-0.32 - tip * 1.1, 0.25, 0.32 + tip * 0.4); } else { if (once('wreck')) { snd('thud'); _sfxExplosion(false); shake = 4; smoke(-2.6, LEDGE + 1, -7, 14, 3); } w.position.set(-2.4, LEDGE + 1.1, -7); w.rotation.set(0.35, 0.7, 0.5); if (every('wf', 0.14)) smoke(-2.4, LEDGE + 1.4, -7, 2); } }
+        k = sg(2.9, 3.5) * (1 - sg(5.4, 5.8)); S.gun.visible = a > 2.95; u.armR.rotation.x = -0.72 * k + 0.3 * sg(2.6, 2.9) * (1 - sg(2.9, 3.1)); u.foreR.rotation.x = -0.15 * (1 - k) - 0.02;
+        if (a > 4.5) { var bk = (a - 4.5) / 0.28; if (hit('zap', 4.5)) { snd('zap'); shake = 2; _pad.rumble(0.6, 120); } ta.set(0.3, 0.75, 0.7); tb.set(-1.6, LEDGE + 1, -6.4); if (bk < 1) { S.bolt.position.lerpVectors(ta, tb, bk); S.bolt.lookAt(tv.copy(tb).add(O)); } else S.bolt.position.y = -999; }
+        if (hit('boom', 4.8)) { shake = 14; snd('shot'); _sfxExplosion(true); _buzz(200); _pad.rumble(1, 600); ball(-1.8, LEDGE + 2, -6.5, 11, 2.6, 5); ball(2, LEDGE + 3, -8, 8, 2.2, 7); ball(-5, LEDGE + 2, -8, 8, 2.4, 6); smoke(-1, LEDGE + 2, -6, 26, 9); w.visible = S.m.visible = false; }
+        if (a < 0.9) look(3.0, 1.15, 2.6, 0, 0.75, 1.1, 48); else if (a < 1.75) look(1.1, 2.3, -0.7, 0.25, Math.min(-3, S.m.position.y), -2.6, 58); else if (a < 2.9) look(3.6, LEDGE + 1.0, -10.5, 0.1, LEDGE + 1.2 + Math.max(0, S.m.position.y - LEDGE) * 0.55, -5, 58); else if (a < 4.45) look(1.9, 0.75, -0.35, 0.02, 1.2, 1.35, 46); else if (a < 5.0) look(0.75, 1.9, -0.35, -0.7, LEDGE + 4, -4.4, 56); else look(17, -12, -36, -1, LEDGE + 9, -4, 58);
+        S.f.position.set(-1, LEDGE + 5, -10).add(O); S.f.intensity = big * 4;
+        return;
+      }
+      // ── walking away from it. Don't look back
+      var b2 = a - 5.9, z2 = 1.6 + Math.min(b2, 6.6) * 1.55, going = b2 < 6.6; S.p.position.set(0, 0, z2); S.p.rotation.y = 0; u.torso.rotation.x = 0.04; if (going) { u.head.rotation.x = 0; walk(S.p, 0.44, 5.4); if (every('st', 0.58)) snd('step'); } else if (S.win !== -2) stand(S.p); S.gun.visible = b2 < 1.4; S.y.visible = false;
+      if (b2 < 7 && every('bg', 0.62)) { ball(rnd(9), -7 + rnd(3), -7 + rnd(2), 5 + Math.random() * 4, 1.7, 9 + Math.random() * 5); _sfxExplosion(Math.random() < 0.4); shake = Math.max(shake, 1.6); smoke(rnd(7), 1, -3, 6, 9); }
+      S.k.position.set(2.5, 3.6, z2 + 4).add(O); S.f.position.set(0, 7, -3).add(O); S.f.intensity = 0.4 + big * 2.6; look(0.9 - b2 * 0.03, 0.75, z2 + 3.5, 0, 1.18, z2, 52);
+      if (S.win === -1 && b2 > 3.6) showWin(); if (S.win >= 0) { S.win += dt; if (S.win > 1.1 && inp.press) endWin(); else if (S.win <= 1.1) inp.press = 0; }
+      if (S.win !== -2) return;
+      // ── and then his own hands
+      S.b += dt; var c = S.b; stand(S.p); k = ease((c - 2.6) / 0.7); u.armL.rotation.x = u.armR.rotation.x = -1.0 * k; u.foreL.rotation.x = u.foreR.rotation.x = -0.15 - 0.75 * k; u.head.rotation.x = 0.5 * ease((c - 2.8) / 0.6);
+      if (c > 3.9 && !S.ash2) { S.ash2 = ashify(S.p, 480, 0x46505e); snd('ash'); } if (S.ash2) { S.ash2((c - 3.9) * 0.55, dt); k = Math.max(0, Math.min(1, (c - 4.1) / 3)); u.foreL.visible = u.foreR.visible = k < 0.12; u.armL.visible = u.armR.visible = k < 0.3; u.head.visible = k < 0.72; S.p.visible = k < 0.9; }
+      if (c < 2.6) look(-1.3, 1.45, z2 + 2.1, 0, 1.5, z2, 40); else if (c < 5.6) look(0.12, 2.05, z2 + 1.35, 0, 1.2, z2 + 0.05, 42); else look(1.9, 1.4, z2 + 3.6, 0, 1.05, z2, 44);
+      fade('#fff', (c - 7.3) / 1.2); if (c > 8.7) next();
     }
+    function endWin() { E('rift-win').className = ''; dom.overlay.classList.remove('play'); dom.skip.style.display = ''; S.win = -2; S.b = 0; S.a = Math.max(S.a, 12.6); inp.press = 0; }
 
     // ── The order of things ──
     var STEPS = [];
     function cut(id) { STEPS.push({ kind: 'cut', id: id, name: CUTS[id].name }); }
     function fight(n, from) { STEPS.push({ kind: 'jump', from: from, to: n, name: 'UNIVERSE ' + n.toLocaleString('en-US'), quiet: true }); STEPS.push({ kind: 'fight', n: n, w: W[n], name: 'UNIVERSE ' + n.toLocaleString('en-US') + ' · ' + W[n].name }); }
     ['crack', 'search', 'number', 'wake', 'wound'].forEach(cut); fight(15273, 728403); cut('mirror'); [1, 1944, 52007, 211380, 404404, 600000, 728401, 728402].reduce(function(a, b) { fight(b, a); return b; }, 15273); cut('door'); cut('air');
-    STEPS.push({ kind: 'run', name: 'THE GAP' }); cut('wrong'); STEPS.push({ kind: 'mira', name: 'MIRA SOL' }, { kind: 'shot', name: 'THE LAST SHOT' }); cut('after');
+    STEPS.push({ kind: 'run', name: 'THE GAP' }); cut('wrong'); STEPS.push({ kind: 'mira', name: 'MIRA SOL' }, { kind: 'shot', name: 'END IT' }); cut('after');
 
     function key() { return 'aegis_rift_' + (_currentUser || '~guest'); }
     function load() { try { var o = JSON.parse(localStorage.getItem(key())) || {}; return { step: Math.max(0, Math.min(STEPS.length - 1, o.step | 0)), max: Math.max(0, Math.min(STEPS.length - 1, o.max | 0)), done: !!o.done }; } catch (e) { return { step: 0, max: 0, done: false }; } }
@@ -13963,7 +14033,7 @@
     function sayLine(x) { if (x === subIdx) return; subIdx = x; dom.sub.className = x ? _side(x[2]) + (x[4] ? ' loud' + x[4] : '') : ''; if (x) dom.sub.innerHTML = '<b>' + _esc(x[2]) + '</b>' + _esc(x[3]); dom.sub.style.opacity = x ? '1' : '0'; }
     function begin(i) {
       if (i !== step) tries = 0; sweep(); step = i; t = 0; skipT = -1; subIdx = null; var s = STEPS[i], o = load(); o.step = i; o.max = Math.max(o.max, i); save(o); gameMode = 'rift';
-      E('pro-obj').style.display = 'none'; _acx.reset(); _releaseTriggers(); dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = dom.sub.style.opacity = '0'; dom.hud.className = ''; dom.overlay.classList.remove('play');
+      E('pro-obj').style.display = 'none'; _acx.reset(); _releaseTriggers(); dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = dom.sub.style.opacity = '0'; E('rift-win').className = ''; dom.hud.className = ''; dom.overlay.classList.remove('play');
       if (s.kind === 'fight') { dom.fade.style.opacity = '0'; startFight(s); return; } if (s.kind === 'mira') { dom.fade.style.opacity = '0'; startMira(); return; }
       gameState = 'cutscene'; hudOn(false); hideTouchControls(); try { document.exitPointerLock(); } catch (e) {} keep(); cam = cam || new THREE.PerspectiveCamera(48, window.innerWidth / window.innerHeight, 0.05, 4500); dom.overlay.style.display = 'block'; document.body.classList.add('cine'); fade('#000', 1); dom.skip.style.display = '';
       if (s.kind === 'cut') { root = new THREE.Group(); root.position.copy(O); scene.add(root); var C = CUTS[s.id]; C.build(); if (C.card) { dom.card.innerHTML = '<b>' + C.card[0] + '</b>' + C.card[1]; dom.card.style.opacity = '1'; } }
@@ -13972,7 +14042,7 @@
     function next() { if (!on) return; if (step >= STEPS.length - 1) { finish(); return; } begin(step + 1); }
     function tick(dt) {                                   // the cutscene half: runs every frame
       if (!on || gameState !== 'cutscene' || !root) return; t += dt; clock += dt; shake = Math.max(0, shake - dt * 5); var s = STEPS[step], a = window.innerWidth / window.innerHeight; if (Math.abs(cam.aspect - a) > 0.001) { cam.aspect = a; cam.updateProjectionMatrix(); }
-      if (s.kind === 'run') { tickRun(dt); } else if (s.kind === 'shot') { fade('#000', 1 - t / 0.7); tickShot(dt); if (S.p) { var q = null, L0 = S.fired ? SHOT2 : SHOT_SUBS, tt = S.fired ? t - S.fired : t; L0.forEach(function(x) { if (tt >= x[0] && tt < x[1]) q = x; }); sayLine(q); } }
+      if (s.kind === 'run') { tickRun(dt); } else if (s.kind === 'shot') { fade('#000', 1 - t / 0.7); tickShot(dt); if (S.p) { var q = null, L0 = S.win === -2 ? SHOT2 : S.a >= 0 ? FALL_SUBS : SHOT_SUBS, tt = S.win === -2 ? S.b : S.a >= 0 ? S.a : t; L0.forEach(function(x) { if (tt >= x[0] && tt < x[1]) q = x; }); sayLine(q); } }
       else if (s.kind === 'jump') { tickJump(dt, s); fade('#fff', t < 0.3 ? 1 - t / 0.3 : (t - 3.3) / 0.5); if (t > 3.85) { next(); return; } }
       else {
         var C = CUTS[s.id]; C.frame(dt); if (t > 4) dom.card.style.opacity = '0'; var x = null; C.subs.forEach(function(q) { if (t >= q[0] && t < q[1]) x = q; }); sayLine(x); var o = Math.max(1 - t / 0.8, (t - C.end + 0.7) / 0.6); fade(C.white && t > 1 ? '#fff' : '#000', o);
@@ -13980,9 +14050,9 @@
       }
       _tickParticles(dt);
     }
-    function skip() { if (!on) return; if (gameState === 'paused') { pauseEl.style.display = 'none'; next(); return; } if (gameState === 'playing') { next(); return; } var s = STEPS[step]; if (s.kind === 'cut') { if (skipT < 0 && t > 0.6) skipT = 0; } else if (t > 0.6) next(); }
+    function skip() { if (!on) return; if (gameState === 'paused') { pauseEl.style.display = 'none'; next(); return; } if (gameState === 'playing') { next(); return; } var s = STEPS[step]; if (s.kind === 'cut') { if (skipT < 0 && t > 0.6) skipT = 0; } else if (s.kind === 'shot' && S.win > -2 && t > 0.6) { if (S.win === -1) { S.a = 9.6; S.m.visible = S.w.visible = S.y.visible = false; S.p.visible = true; S.bolt.position.y = -999; stand(S.p); fade('#000', 0); showWin(); } else endWin(); } else if (t > 0.6) next(); }
     function died() { showDamage(); tries++; begin(step); if (tries === 1 && STEPS[step].kind !== 'run') _acx.radio(STEPS[step].kind === 'mira' ? 'MIRA SOL' : AE, STEPS[step].kind === 'mira' ? 'Again? I have all the time there is.' : 'You died there. I put you back. Do not make it a habit.', true); }
-    function quit() { if (!on && !set && !root) return; on = false; sweep(); restore(); cam = null; E('pro-obj').style.display = 'none'; if (dom) { dom.overlay.style.display = 'none'; dom.fade.style.opacity = dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = '0'; dom.hud.className = ''; dom.overlay.classList.remove('play'); dom.sub.className = ''; } document.body.classList.remove('intro', 'cine'); }
+    function quit() { if (!on && !set && !root) return; on = false; sweep(); restore(); cam = null; E('pro-obj').style.display = 'none'; if (dom) { dom.overlay.style.display = 'none'; dom.fade.style.opacity = dom.num.style.opacity = dom.end.style.opacity = dom.card.style.opacity = '0'; dom.hud.className = ''; dom.overlay.classList.remove('play'); dom.sub.className = ''; E('rift-win').className = ''; } document.body.classList.remove('intro', 'cine'); }
     function finish() { var o = load(), first = !o.done; o.done = true; o.step = 0; save(o); if (first) { chips += 10000; saveProgress(); } quit(); _acx.reset(); goHome(); homeEl.style.display = 'none'; menu(true, first); }
 
     // ── The way in: from the campaign screen ──
@@ -14005,7 +14075,7 @@
       menu: menu, start: start, tick: tick, skip: skip, died: died, bossDown: bossDown, miraDown: miraDown, cleanup: quit, active: function() { return on; },
       play: function(dt) { if (!on) return; var s = STEPS[step]; if (s.kind === 'fight') tickFight(dt, s); else if (s.kind === 'mira') tickMira(dt); },
       camera: function() { return on && gameState === 'cutscene' && root ? cam : null; }, boss: function() { var s = STEPS[step]; return on && s && (s.kind === 'mira' || (s.w && s.w.boss)); }, mayRadio: function(who) { return who !== 'OVERWATCH' && who !== 'YOU'; }, num: function() { var s = STEPS[step]; return s && s.n ? s.n.toLocaleString('en-US') : '?'; },
-      _steps: STEPS, _cuts: CUTS, _t: function(x) { if (x != null) t = x; return t; }, _step: function() { return step; }, _s: function() { return { step: step, kind: STEPS[step] && STEPS[step].kind, name: STEPS[step] && STEPS[step].name, t: t, left: left, ended: ended, foes: enemies.length, dust: S.dust, z: S.z, ph: M && M.ph, st: M && M.st, mira: mira && mira.userData.hp }; }, _inp: inp, _ob: function() { return S.ob; }, _set: function(k, v) { S[k] = v; }, _next: next, _load: load
+      _steps: STEPS, _cuts: CUTS, _t: function(x) { if (x != null) t = x; return t; }, _step: function() { return step; }, _s: function() { return { step: step, kind: STEPS[step] && STEPS[step].kind, name: STEPS[step] && STEPS[step].name, t: t, left: left, ended: ended, foes: enemies.length, dust: S.dust, z: S.z, ph: M && M.ph, st: M && M.st, mira: mira && mira.userData.hp }; }, _inp: inp, _ob: function() { return S.ob; }, _set: function(k, v) { S[k] = v; }, _get: function() { return { a: S.a, b: S.b, win: S.win }; }, _next: next, _load: load
     };
   }());
 
