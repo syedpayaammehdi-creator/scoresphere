@@ -12,6 +12,7 @@ const { cleanLook } = require('./server/skin.js');
 const { createSocial } = require('./server/social.js');
 const { createNames } = require('./server/names.js');
 const { createStore } = require('./server/store.js');
+const { createRacing } = require('./server/racing.js');
 const { createExplore, SNAP_HZ: EX_HZ, LEGIONS: EX_LEGIONS } = require('./server/explore.js');
 const { powerOf, load: loadParts } = require('./server/power.js');
 const { createSaveCheck } = require('./server/savecheck.js');
@@ -221,6 +222,9 @@ function presenceChanged(u) { social.friendsOf(u).forEach(function (f) { if (soc
 const sync = createSync();
 const rankedLooks = new Map();   // user -> { build, skin } sent with ranked_queue_join
 setInterval(sync.tick, Math.round(1000 / SNAP_HZ));
+// Online races (server/racing.js), keyed per socket
+const racing = createRacing();
+setInterval(racing.tick, 125);
 // Exploration lobbies + races (server/explore.js), keyed per socket
 const explore = createExplore({ blocked: function (a, b) {
   return social.blockedBy(a).indexOf(b) >= 0 || social.blockedBy(b).indexOf(a) >= 0;
@@ -494,7 +498,7 @@ async function handleAuth(socket, msg) {
     if (acc && msg.token) { acc.sessions = (acc.sessions || []).filter(function (h) { return h !== sha256(String(msg.token)); }); saveAccounts(); }
     if (socket._user) socketsOf(socket._user).delete(socket);
     chatSockets.delete(socket);
-    explore.leave('x' + socket._sid);
+    explore.leave('x' + socket._sid); racing.leave('x' + socket._sid);
     socket._user = null; socket._display = null; socket._chatName = null;
   }
 }
@@ -527,10 +531,11 @@ const KNOWN_TYPES = { join:1, ally_kills:1, chat_join:1, chat_msg:1, chat_leave:
                       friends_list:1, friend_add:1, friend_accept:1, friend_decline:1, friend_cancel:1, friend_remove:1,
                       friend_block:1, friend_unblock:1, dm_send:1, dm_history:1, friend_invite:1, invite_answer:1,
                       ex_join:1, ex_leave:1, ex_state:1, race_challenge:1, race_answer:1, race_ring:1, race_quit:1,
+                      rc_join:1, rc_leave:1, rc_state:1, rc_gate:1,
                       legion_pick:1, ex_pvp:1, ex_hit:1, ex_died:1, pz_solve:1 };
 // Ship-sync traffic is high-rate by design (15 state updates/s), so it skips the
 // general flood counter and has its own per-socket caps in the handlers below
-const HIGH_RATE = { pvp_state:1, pvp_hit:1, ex_state:1, ex_hit:1 };
+const HIGH_RATE = { pvp_state:1, pvp_hit:1, ex_state:1, ex_hit:1, rc_state:1 };
 
 function handle(socket, raw) {
   let msg; try { msg = JSON.parse(raw); } catch (e) { msg = null; }
@@ -585,7 +590,22 @@ function handle(socket, raw) {
       break;
     }
     case 'pvp_died': { const id = syncId(socket); if (id) sync.died(id); break; }
-    // Exploration lobbies + races
+    // Race mode
+    case 'rc_join':
+      racing.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, build: msg.build, skin: msg.skin,
+                    out: function (m) { send(socket, m); } });
+      break;
+    case 'rc_leave': racing.leave('x' + socket._sid); break;
+    case 'rc_state': {
+      const t = Date.now();                          // at most 20 updates/s per socket
+      if (t - (socket._rcT || 0) >= 1000) { socket._rcT = t; socket._rcN = 0; }
+      if (++socket._rcN > 20) break;
+      racing.state('x' + socket._sid, msg);
+      break;
+    }
+    case 'rc_gate': racing.gate('x' + socket._sid, msg.rid, msg.n); break;
+    // Exploration lobbies + races. The game no longer starts races here (Race is its
+    // own mode), but older downloaded builds still do, so the messages stay.
     case 'ex_join':
       explore.join({ id: 'x' + socket._sid, user: socket._user, name: socket._display, sys: msg.sys | 0, build: msg.build, skin: msg.skin,
                      legion: socket._user && accounts[socket._user] ? accounts[socket._user].legion : null,
@@ -743,7 +763,7 @@ function onClose(socket) {
     // Last connection gone: leave the ranked queue, or forfeit a running match
     if (!socketsOf(socket._user).size) { ranked.leave(socket._user); sync.leave('u:' + socket._user); presenceChanged(socket._user); }
   }
-  if (socket._sid) { sync.leave('s' + socket._sid); explore.leave('x' + socket._sid); }
+  if (socket._sid) { sync.leave('s' + socket._sid); explore.leave('x' + socket._sid); racing.leave('x' + socket._sid); }
   if (chatSockets.has(socket)) {
     chatSockets.delete(socket);
     broadcastChat({type:'chat_presence',count:chatSockets.size});

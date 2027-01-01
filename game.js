@@ -5858,7 +5858,7 @@
     }
     // Sprays balance, and the unlock bar while trying something on
     var bar = '<div class="pt-spr"><span>' + SPR_SYM + ' <b>' + sprays.toLocaleString() + '</b> SPRAYS</span>' +
-              '<i>Win ranked (+' + SPR_RANKED + '), online team battles (+' + SPR_TEAM + ') and races (+' + SPR_RACE + '), open lore vaults (+' + SPR_VAULT + '), clear every 10th campaign level (+' + SPR_CAMPAIGN + ').</i></div>';
+              '<i>Win ranked (+' + SPR_RANKED + '), online team battles (+' + SPR_TEAM + ') and the Race mode (+' + SPR_RACE + '), open lore vaults (+' + SPR_VAULT + '), clear every 10th campaign level (+' + SPR_CAMPAIGN + ').</i></div>';
     if (_tryOn) {
       var tc = _tryCost(_tryOn), what = tc.keys.map(_prettyKey).join(' + ');
       if (tc.train != null) bar += '<div class="pt-try"><span>PREVIEWING <b>' + what + '</b> · FINISH UNIT ' + TR_UNITS[tc.train].icon + ' · ' + TR_UNITS[tc.train].name + ' IN TRAINING TO EARN IT</span>' +
@@ -6784,9 +6784,9 @@
              _state: function() { return { now: now && { type: now.s.type, phase: now.phase, left: now.left }, out: out, expo: expo, spots: spots, dome: D, list: list }; } };
   }());
 
-  function _buildPlanetMap(seed) {
+  function _buildPlanetMap(seed, biome) {
     _clearTeamMap();
-    var map = AegisTerrain.generate(seed, { res: hasTouchScreen ? 112 : 160, lite: hasTouchScreen });
+    var map = AegisTerrain.generate(seed, { res: hasTouchScreen ? 112 : 160, lite: hasTouchScreen, biome: biome });
     var built = AegisTerrain.build(THREE, map);
     built.objects.forEach(function(o) { scene.add(o); _teamMapObjs.push(o); });
     _teamMapColliders = built.colliders.slice();
@@ -7965,6 +7965,7 @@
       }
     }
     for (var i = 0; i < enemies.length; i++) blip(enemies[i].position, gameMode === 'team' ? _cssHex(false) : '#ff4d5e', enemies[i].userData.isBoss ? 9 : 5);
+    _race.blips(function(p, col) { blip(p, col, 5); });
     for (var j = 0; j < allies.length; j++) blip(allies[j].position, gameMode === 'team' ? _cssHex(true) : '#33ccff', 5);
     g.fillStyle = '#5dff9c'; g.beginPath(); g.moveTo(cx, cy - 7); g.lineTo(cx - 5, cy + 5); g.lineTo(cx + 5, cy + 5); g.fill();
     g.fillStyle = '#ffb347'; g.font = '11px "Barlow Condensed", sans-serif'; g.textAlign = 'right';
@@ -9394,13 +9395,14 @@
   }
 
   // Random part combinations for AI wingmen, so allies show off the builder
-  function _randomAllyBuild() {
-    function pick(list) { return list[Math.floor(Math.random() * list.length)]; }
+  function _randomAllyBuild(rnd) {
+    rnd = rnd || Math.random;
+    function pick(list) { return list[Math.floor(rnd() * list.length)]; }
     var cores = CORES.filter(function(c) { return !c.campaignReward; });
     var guns = WEAPONS.filter(function(w) { return !isSpecialWeapon(w); });
     var a = pick(guns).id;
     return { hull: pick(HULLS).id, core: pick(cores).id, wings: pick(WINGS).id, engine: pick(ENGINES).id, nose: pick(NOSES).id,
-      weapons: [a, Math.random() < 0.6 ? a : pick(guns).id] };
+      weapons: [a, rnd() < 0.6 ? a : pick(guns).id] };
   }
 
   // ── Enemy factory ──────────────────────────────────────────────────────────
@@ -15814,7 +15816,7 @@
     if (_trS || gameMode === 'training') _exitTrainingLesson();
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'tutorial') _tut.cleanup();
-    _prologue.cleanup(); _rift.cleanup();
+    _prologue.cleanup(); _rift.cleanup(); _race.cleanup();
     if (gameMode === 'explore') _explore.leave();
     if (gameState !== 'levelcomplete') _ranked.forfeit();
     // Quitting a daily challenge mid-run used to leave it switched on, so its
@@ -15897,6 +15899,7 @@
   function triggerGameOver() {
     if (gameMode === 'trial') { exitTrial(); return; }
     if (gameMode === 'rift') { _rift.died(); return; }
+    if (gameMode === 'race') { _race.crash(); return; }               // back to the last gate
     if (gameMode === 'prologue') { _prologue.died(); return; }      // straight back to the start of the mission
     if (gameMode === 'explore') { _explore.onDeath(); return; }
     if (gameMode === 'team')  { startPlayerRespawn(); return; }
@@ -16801,14 +16804,15 @@
     if (_pStunT > 0) {                    // stunned: held dead still, controls locked
       _pStunT -= dt; curThrust = 0;
       flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.throttle = 0; _releaseTriggers();
-    } else if (!(gameMode === 'explore' && _explore.flightLocked())) _updateFlight(dt, _mdx, _mdy);
+    } else if (!(gameMode === 'explore' && _explore.flightLocked()) && !_race.held()) _updateFlight(dt, _mdx, _mdy);
     if (gameMode === 'explore') { _explore.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'tutorial') { _tut.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'prologue') { _prologue.tick(dt); if (gameState !== 'playing') return; }
     if (gameMode === 'rift') { _rift.play(dt); if (gameState !== 'playing') return; }
+    if (gameMode === 'race') { _race.tick(dt); if (gameState !== 'playing') return; }
 
-    if (gameMode === 'team' && _teamMapBoundary > 0) {
-      if (_planet) { _planetQuirks(dt); _planetGroundCheck(dt); }
+    if ((gameMode === 'team' || gameMode === 'race') && _teamMapBoundary > 0) {
+      if (_planet && !_race.held()) { _planetQuirks(dt); _planetGroundCheck(dt); }
       _pushOutOfObstacles(camera.position, 2.2);
       var pb = _teamMapBoundary - 2;
       if (camera.position.x >  pb) camera.position.x =  pb;
@@ -16851,7 +16855,7 @@
     for (var mi = 0; mi < mounts.length; mi++) if (mounts[mi].cd > 0) mounts[mi].cd -= _gunDt;
     // Split triggers -> the primary slot drives the special-weapon logic below,
     // the other slot fires through _fireSecondaries
-    if (_prologue.disarmed(_trig[0] || _trig[1])) _trig[0] = _trig[1] = _trigJust[0] = _trigJust[1] = false;     // your guns were shot off
+    if (_prologue.disarmed(_trig[0] || _trig[1]) || _race.disarmed(_trig[0] || _trig[1])) _trig[0] = _trig[1] = _trigJust[0] = _trigJust[1] = false;     // your guns were shot off
     shooting = !!_trig[primaryMount];
     shootJustPressed = !!_trigJust[primaryMount];
     _firing = _trig[0] || _trig[1];
@@ -17057,7 +17061,7 @@
           // level 100 (boss) handled via killEnemy → triggerVictory
         } else if (gameMode === 'team' || gameMode === 'explore') {
           // Team: enemies respawn via _respawnQueue. Explore: sites spawn their own
-        } else if (gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'prologue' || gameMode === 'rift') {
+        } else if (gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'prologue' || gameMode === 'rift' || gameMode === 'race') {
           // Flight school and the academy place their own rings, drones and enemies
         } else if (gameMode === 'trial') {
           // Keep spawning fresh waves of easy bots
@@ -17339,15 +17343,15 @@
         }
         var burn = now[0] && flight.boostFuel > 0.01;                   // ✕ / A (hold): afterburner
         if (burn) { flight.boost = true; boostTog = true; } else if (boostTog) { flight.boost = false; boostTog = false; }
-        var invite = ex && (visible('exi-yes') || visible('ch-free'));
+        var invite = ex && visible('ch-free');
         if (down(2)) tap('KeyG');                                       // □ / X: ability
-        if (down(1)) tap(invite ? 'KeyN' : 'KeyL');                    // ○ / B: link fire (race invite: decline)
-        if (down(3)) tap(invite ? 'KeyY' : 'Space');                  // △ / Y: scan · action prompts (race invite: accept)
+        if (down(1)) tap(invite ? 'KeyN' : 'KeyL');                    // ○ / B: link fire (camp choice: N)
+        if (down(3)) tap(invite ? 'KeyY' : 'Space');                  // △ / Y: scan · action prompts (camp choice: Y)
         if (down(10)) _toggleYaw();                                     // L3: YAW
         if (down(11)) _toggleSuperRoll();                               // R3: S-ROLL
         hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad ▲▼: thrusters
         if (down(14)) tap(ex ? 'KeyM' : 'Tab');                        // d-pad ◀: nav / next target
-        if (down(15)) { if (ex) tap('KeyX'); }                         // d-pad ▶: warp
+        if (down(15)) { if (ex || gameMode === 'race') tap('KeyX'); }                         // d-pad ▶: warp
         // right stick: flick a direction (re-arms when it comes back to centre)
         var rm = Math.max(Math.abs(rx), Math.abs(ry)), rDown = ry > 0.5 && ry >= Math.abs(rx);
         hold('hg', 'KeyT', rDown);                                            // ▼ (hold): high-G turn
@@ -17384,7 +17388,7 @@
           if (on && !trig[t]) { trig[t] = true; _pullTrigger(t); }
           else if (!on && trig[t]) { trig[t] = false; _releaseTrigger(t); }
         }
-        var invite = ex && (visible('exi-yes') || visible('ch-free'));
+        var invite = ex && visible('ch-free');
         if (down(0)) tap('Space');                                   // A: scan / action prompt
         if (down(1)) tap(invite ? 'KeyN' : 'KeyG');                 // B: ability
         if (down(2)) tap(ex ? 'KeyZ' : 'Tab');                      // X: target / dock, gate, challenge
@@ -17395,7 +17399,7 @@
         if (down(9)) tap('Escape');                                  // Menu: pause
         if (down(10)) { boostTog = !boostTog; flight.boost = boostTog; }   // L3: afterburner on / off
         if (boostTog && flight.boostFuel <= 0.01) { boostTog = false; flight.boost = false; }
-        if (down(11)) { if (ex) tap('KeyX'); else if (gameState === 'playing' && !_l200.camera()) _toggleSuperRoll(); }   // R3: warp / super roll
+        if (down(11)) { if (ex || gameMode === 'race') tap('KeyX'); else if (gameState === 'playing' && !_l200.camera()) _toggleSuperRoll(); }   // R3: warp / super roll
         hold('up', 'KeyF', now[12]); hold('dn', 'KeyC', now[13]);    // d-pad: heave up / down
       } else {
         if (Object.keys(held).length || trig[0] || trig[1] || ownStick || ownRoll || ownThr || ownYaw || boostTog) releaseAll();
@@ -17568,6 +17572,7 @@
     update(dt);
     _juice.tick(dt);
     if (gameMode === 'team') _pvp.tick(dt);
+    if (gameMode === 'race') _race.draw(dt);
     _updateTargetArrows();
     _updateEnemyHealthBars();
     _acx.tick(dt); _pilot.tick(dt); _visor.tick(dt); _pain.tick(dt);
@@ -18034,7 +18039,7 @@
 
     function fire() {
       if (gameState !== 'playing' || playerRespawning) return;
-      if (_prologue.disarmed(true)) return;
+      if (_prologue.disarmed(true) || _race.disarmed(true)) return;
       if (gameMode === 'training' && !_trMslOk()) { callout('MISSILES OFFLINE · GUNS ONLY', 'miss'); return; }
       _breakCloak();
       if (st.ammo <= 0) { callout('NO MISSILES', 'miss'); return; }
@@ -18118,7 +18123,7 @@
       if (gameState !== st.lastState) {
         if (playing && st.lastState !== 'paused') {
           reset(gameMode === 'explore');                 // the journey's story carries on across docking and jumps
-          if (gameMode !== 'explore' && gameMode !== 'prologue') radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
+          if (gameMode !== 'explore' && gameMode !== 'prologue' && gameMode !== 'race') radio('OVERWATCH', gameMode === 'team' ? 'All wings, engage. Weapons free.' : pick(['Bogeys inbound. Weapons free.', 'Contacts on radar. Cleared to engage.', 'This is Overwatch. Hunt them down.']));
         } else if (!playing && gameState !== 'paused') reset(gameMode === 'explore');
         st.lastState = gameState;
       }
@@ -18320,7 +18325,7 @@
     var RULE = { start: [1, 60], kill: [0.45, 9], streak: [0.8, 20], hit: [0.4, 18], low: [1, 40], missile: [0.55, 16], evade: [0.6, 14], heat: [0.6, 30], dry: [1, 40], boost: [0.15, 45], storm: [1, 25], back: [1, 10], boss: [1, 90], bosskill: [1, 5], clear: [0.7, 30], fly: [1, 40] };
     var T = 0, gapT = 0, last = {}, lastLine = '', on = false, foeT = -99, hadFoes = false, flyT = 25, killT = -99, p = {}, hist = [];
     function set(k) { var a = L[k]; if (gameMode === 'prologue') return YOUNG[k] || a; if (gameMode === 'explore' ? _explore.camp() : gameMode === 'campaign') return a.concat(CAMP[k] || []); return a; }
-    function quiet() { return gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'trial' || playerRespawning; }
+    function quiet() { return gameMode === 'tutorial' || gameMode === 'training' || gameMode === 'trial' || gameMode === 'race' || playerRespawning; }
     function say(k, urgent) {
       var R = RULE[k];
       if (quiet() || !_acx.free() || T < gapT - (urgent ? 4 : 0) || (last[k] !== undefined && T - last[k] < R[1]) || Math.random() > R[0]) return false;
@@ -21164,7 +21169,6 @@
     }
     function warp() {
       if (!st || gameState !== 'playing') return;
-      if (racing()) { if (!countingDown()) forfeit(); return; }
       if (st.warp) { st.warp = null; endWarpFx(); msg('WARP CANCELLED'); return; }
       if (CAMP && !navTarget() && st.obj) { st.navSel = st.obj.key; navCache = null; }
       var t = navTarget();
@@ -21262,8 +21266,6 @@
       for (var i = 0; i < st.gates.length; i++) {
         if (st.gates[i].pos.distanceTo(camera.position) < 90) { jump(st.gates[i]); return; }
       }
-      var cp = challengeTarget();
-      if (cp) { challenge(cp); return; }
       msg('NOTHING IN RANGE');
     }
     function jump(g) {
@@ -21287,7 +21289,7 @@
       settleDown();
       gameState = 'docked'; st.warp = null; endWarpFx(); cxHide(); cxClosePanel(true);
       if (CAMP) { wing().forEach(function(w) { w.h = 1; }); clearAllies(); wingHud(); if (choice) closeChoice(); tagEls.forEach(function(t) { t.style.display = 'none'; }); }
-      sendDocked(); hideInvite();
+      sendDocked();
       save.home = st.sys.id; persist();
       _releaseTriggers(); hideTouchControls();
       try { document.exitPointerLock(); } catch (e) {}
@@ -21501,10 +21503,7 @@
       else if (besideStation()) p = st.station.name.toUpperCase() + '  ·  FLY IN THROUGH THE BAY TO DOCK';
       else {
         var g = st.gates.filter(function(g) { return g.pos.distanceTo(camera.position) < 90; })[0];
-        var cp = !g && challengeTarget();
         if (g) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  JUMP TO ' + cl.sys[g.to].name;
-        else if (racing()) p = countingDown() ? 'ENGINES HOT…' : 'FLY THROUGH THE RINGS  ·  ' + (hasTouchScreen ? 'WARP' : 'X') + ' FORFEIT';
-        else if (cp) p = (hasTouchScreen ? 'ACT' : 'Z') + '  ·  CHALLENGE ' + cp.name.toUpperCase() + ' TO A RACE';
         else if (st.denPeace) p = 'PIRATE DEN  ·  ' + (hasTouchScreen ? 'TAP ☮ PEACEFUL' : 'PRESS P') + ' TO DECLARE PvP AND RAID IT';
         else if (taskPrompt()) p = taskPrompt();
         else if (lorePrompt()) p = lorePrompt();
@@ -21516,24 +21515,16 @@
       if (dom.prompt.textContent !== p) dom.prompt.textContent = p;
       dom.prompt.style.display = p ? '' : 'none';
       // On-screen markers
-      var L = navList(), W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0, rm = raceMarker();
-      if (rm) L = L.concat([rm]);
+      var L = navList(), W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
       L.forEach(function(n) {
         if (n.kind === 'pilot') return;                     // pilots carry their own name tags
         tv.copy(n.pos).project(rc);
-        var edge = false;
-        if (n.kind === 'ring' && (tv.z > 1 || Math.abs(tv.x) > 0.95 || Math.abs(tv.y) > 0.92)) {
-          // Next race ring off-screen: pin it to the screen edge on its side
-          tv2.copy(n.pos).applyMatrix4(rc.matrixWorldInverse);
-          var ex = tv2.x, ey = tv2.y, k = Math.max(Math.abs(ex) / 0.95, Math.abs(ey) / 0.92) || 1;
-          tv.x = ex / k; tv.y = ey / k; tv.z = 0; edge = true;
-        }
         if (tv.z > 1 || tv.x < -1.05 || tv.x > 1.05 || tv.y < -1.05 || tv.y > 1.05) return;
         var el = markPool[used];
         if (!el) { el = document.createElement('div'); el.className = 'exm'; dom.marks.appendChild(el); markPool.push(el); }
         used++;
-        var sel = keyOf(n) === st.navSel || n.kind === 'ring';
-        el.className = 'exm ' + n.kind + (sel ? ' sel' : '') + (edge ? ' edge' : '');
+        var sel = keyOf(n) === st.navSel;
+        el.className = 'exm ' + n.kind + (sel ? ' sel' : '');
         el.style.transform = 'translate(' + Math.round((tv.x + 1) / 2 * W) + 'px,' + Math.round((1 - tv.y) / 2 * H) + 'px)';
         var txt = (sel ? n.name + '  ' : '') + fmtDist(n.pos.distanceTo(camera.position));
         if (el.textContent !== txt) el.textContent = txt;
@@ -21579,7 +21570,6 @@
         b.addEventListener('touchstart', function(e) { e.preventDefault(); fn(); }, { passive: false });
         b.addEventListener('click', fn);
       }
-      tap('exi-yes', function() { answerInvite(true); }); tap('exi-no', function() { answerInvite(false); });
       tap('ch-end', function() { choose(false); }); tap('ch-free', function() { choose(true); });
       tap('ex-pvp', togglePvp);
       tap('touch-scan-btn', scan); tap('touch-nav-btn', cycleNav); tap('touch-warp-btn', warp); tap('touch-act-btn', interact);
@@ -21592,8 +21582,6 @@
         else if (e.code === 'KeyP') togglePvp();
         else if (choice && (e.code === 'KeyY' || e.code === 'Digit2')) choose(true);
         else if (choice && (e.code === 'KeyN' || e.code === 'Digit1')) choose(false);
-        else if (e.code === 'KeyY' && net.invite) answerInvite(true);
-        else if (e.code === 'KeyN' && net.invite) answerInvite(false);
       });
     }
 
@@ -21657,7 +21645,7 @@
 
     // ── PvP ──
     function togglePvp() {
-      if (!st || CAMP || racing()) return;
+      if (!st || CAMP) return;
       var want = !(pvp.on && !pvp.offAt);
       if (net.on && _net.isReady()) _net.send({ type: 'ex_pvp', on: want });
       else { pvp.local = true; if (want) setPvp(true, 0); else setPvp(true, PVP_OFF_MS); }
@@ -21774,7 +21762,7 @@
     function canFight(s) { return pvp.on && war.live && s.pvp && !sameLegion(myLegion, s.legion); }
     var hitAcc = {}, stunAcc = {}, hitT = 0;
     function pvpBullets(dt) {
-      if (!pvp.on || !net.on || racing()) return;
+      if (!pvp.on || !net.on) return;
       var foes = livePeers().filter(canFight);
       if (foes.length) {
         for (var b = pBullets.length - 1; b >= 0; b--) {
@@ -22074,21 +22062,18 @@
     }
 
 
-    // ── Other pilots + races (server/explore.js) ───────────────────────────
+    // ── Other pilots (server/explore.js) ───────────────────────────
     // Signed-in explorers join a lobby per star system and see each other.
-    // Fly within CH_RANGE of a pilot and press Z / ACT to challenge them; the
-    // server lays out a ring course between you, counts down and judges it.
-    var NET_SEND = 1 / 8, INTERP_MS = 200, MAX_EXTRAP_MS = 800, CH_RANGE = 750, BUF_MAX = 20, nJit = _netJitter(1 / 8), nV = new THREE.Vector3();
-    var net = { on: false, sys: -1, you: 0, peers: {}, clockOff: null, renderOff: null, sendT: 0, invite: null, sentT: 0, race: null, forfeitT: 0, endT: 0 };
+    var NET_SEND = 1 / 8, INTERP_MS = 200, MAX_EXTRAP_MS = 800, BUF_MAX = 20, nJit = _netJitter(1 / 8), nV = new THREE.Vector3();
+    var net = { on: false, sys: -1, you: 0, peers: {}, clockOff: null, renderOff: null, sendT: 0 };
     var nOut = { type: 'ex_state', p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0] };
     var labelPool = [], labelsEl = null, peerFlip = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.PI);
     var nA = new THREE.Vector3(), nB = new THREE.Vector3(), nQa = new THREE.Quaternion(), nQb = new THREE.Quaternion(), prevPos = new THREE.Vector3();
-    var raceGeo = null, raceMat = null;
 
     function esc(t) { return _esc(String(t == null ? "" : t)); }
     function netOk() { return _loggedIn && !_guest; }
     function netJoin(sysIdx) {
-      clearPeers(); clearRace();
+      clearPeers();
       war = noWar();
       net.sys = sysIdx;
       if (!netOk()) return;
@@ -22099,8 +22084,7 @@
     function netLeave() {
       if (net.on && _net.isReady()) _net.send({ type: 'ex_leave' });
       net.on = false; net.sys = -1;
-      clearPeers(); clearRace(); hideInvite();
-      E('ex-race').style.display = 'none';
+      clearPeers();
     }
     function sendDocked() { if (net.on && _net.isReady()) _net.send({ type: 'ex_state', d: 1 }); }
     function sendState() {
@@ -22181,15 +22165,15 @@
     }
     function peerLabels() {
       if (!labelsEl) labelsEl = E('pvp-labels');
-      var W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0, rival = net.race && net.race.rival.nid;
+      var W = window.innerWidth, H = window.innerHeight, rc = _renderCam(), used = 0;
       livePeers().forEach(function(s) {
         tv.copy(s.root.position); tv.y += 3.2; tv.project(rc);
         if (tv.z > 1 || Math.abs(tv.x) > 1.02 || Math.abs(tv.y) > 1.02) return;
         var el = labelPool[used] || (labelPool[used] = labelsEl.appendChild(document.createElement('div')));
         used++;
-        var foe = canFight(s), cls = 'pvp-tag ' + (foe ? 'foe' : s.nid === rival ? 'rival' : 'pilot'), Lg = legionOf(s.legion);
+        var foe = canFight(s), cls = 'pvp-tag ' + (foe ? 'foe' : 'pilot'), Lg = legionOf(s.legion);
         if (el.className !== cls) el.className = cls;
-        var col = foe || s.nid === rival || !Lg ? '' : Lg.col;
+        var col = foe || !Lg ? '' : Lg.col;
         if (el.style.color !== col) el.style.color = col;
         var d = s.root.position.distanceTo(camera.position), txt = (s.pvp ? '⚔ ' : '') + s.name + (Lg ? ' · ' + Lg.name.split(' ')[0] : '') + (d > 60 ? '  ' + fmtDist(d) : '');
         if (el.textContent !== txt) el.textContent = txt;
@@ -22217,154 +22201,6 @@
       });
       for (var i = used; i < labelPool.length; i++) labelPool[i].style.display = 'none';
     }
-    // Who Z / ACT would challenge: the selected pilot if close, else the nearest close one
-    function challengeTarget() {
-      if (!net.on || net.race || st.warp) return null;
-      var best = null, bd = CH_RANGE;
-      livePeers().forEach(function(s) {
-        var d = s.root.position.distanceTo(camera.position);
-        if (st.navSel === 'p' + s.nid && d < CH_RANGE) { best = s; bd = -1; }
-        else if (d < bd) { best = s; bd = d; }
-      });
-      return best;
-    }
-    function challenge(s) {
-      var t = performance.now();
-      if (t - net.sentT < 4000) { msg('CHALLENGE SENT — WAITING'); return; }
-      net.sentT = t;
-      sendState();
-      _net.send({ type: 'race_challenge', to: s.nid });
-    }
-
-    // ── Invites ──
-    function showInvite(m) {
-      net.invite = { from: m.from, name: m.name, until: performance.now() + (m.ttl || 20000), ttl: m.ttl || 20000 };
-      var box = E('ex-invite');
-      box.querySelector('.exi-t').innerHTML = '<b>' + esc(m.name) + '</b> challenges you to a race';
-      box.querySelector('.exi-s').textContent = 'A ring course from here to a finish point. Winner takes a prize.' + (hasTouchScreen ? '' : '  [Y] accept  ·  [N] decline');
-      box.style.display = 'block';
-      _sfxLockOn(); _buzz(30);
-    }
-    function hideInvite() { net.invite = null; E('ex-invite').style.display = 'none'; }
-    function answerInvite(yes) {
-      if (!net.invite) return;
-      if (yes) sendState();
-      _net.send({ type: 'race_answer', from: net.invite.from, yes: !!yes });
-      hideInvite();
-    }
-
-    // ── Races ──
-    function startRace(m) {
-      clearRace(); hideInvite();
-      if (st.warp) { st.warp = null; endWarpFx(); }
-      if (gameState === 'docked') { dom.station.style.display = 'none'; gameState = 'playing'; showTouchControls(); }
-      var R = net.race = { rid: m.rid, rival: m.rival, n: m.rings.length, idx: 0, rivalN: 0, ringR: m.ringR || 14,
-                           goAt: performance.now() + m.startIn, maxMs: m.maxMs || 240000, rings: [], meshes: [], beacon: null, done: false, result: null };
-      if (!raceGeo) {
-        raceGeo = new THREE.TorusGeometry(1, 0.06, 8, 48);
-        raceMat = { next: new THREE.MeshBasicMaterial({ color: 0xffb347 }), later: new THREE.MeshBasicMaterial({ color: 0x3fb8ff, transparent: true, opacity: 0.45 }),
-                    done: new THREE.MeshBasicMaterial({ color: 0x5dff9c, transparent: true, opacity: 0.25 }), fin: new THREE.MeshBasicMaterial({ color: 0xffe14a }) };
-      }
-      // Start grid, nose on the first ring
-      camera.position.fromArray(m.grid);
-      tm.lookAt(camera.position, tv2.fromArray(m.look), upV);
-      camera.quaternion.setFromRotationMatrix(tm); _resetFlight();
-      prevPos.copy(camera.position);
-      var prev = camera.position.clone();
-      m.rings.forEach(function(a, i) {
-        var pos = new THREE.Vector3().fromArray(a), nrm = pos.clone().sub(prev).normalize();
-        var mesh = new THREE.Mesh(raceGeo, raceMat.later);
-        mesh.scale.setScalar(R.ringR); mesh.position.copy(pos); mesh.lookAt(tv.copy(pos).add(nrm));
-        scene.add(mesh);
-        R.rings.push({ pos: pos, n: nrm }); R.meshes.push(mesh);
-        prev = pos;
-      });
-      // The finish point: a light pillar you can see from the start
-      var last = R.rings[R.n - 1].pos;
-      R.beacon = new THREE.Mesh(new THREE.CylinderGeometry(2.5, 2.5, 900, 10, 1, true),
-        new THREE.MeshBasicMaterial({ color: 0xffe14a, transparent: true, opacity: 0.22, depthWrite: false, side: THREE.DoubleSide }));
-      R.beacon.position.copy(last); scene.add(R.beacon);
-      paintRace();
-      st.navSel = null;
-      _acx.radio('RACE CONTROL', 'Race against ' + m.rival.name + ': ' + R.n + ' rings to the finish beacon. Engines hot on GO.');
-    }
-    function paintRace() {
-      var R = net.race; if (!R) return;
-      R.meshes.forEach(function(mesh, i) { mesh.material = i < R.idx ? raceMat.done : i === R.idx ? (i === R.n - 1 ? raceMat.fin : raceMat.next) : raceMat.later; });
-    }
-    function clearRace() {
-      var R = net.race; if (!R) return;
-      R.meshes.forEach(function(mesh) { scene.remove(mesh); });
-      if (R.beacon) { scene.remove(R.beacon); R.beacon.geometry.dispose(); R.beacon.material.dispose(); }
-      E('ex-race-cd').style.display = 'none';
-      net.race = null;
-    }
-    function racing() { return !!(net.race && !net.race.done); }
-    function countingDown() { return !!(net.race && !net.race.done && performance.now() < net.race.goAt); }
-    function forfeit() {
-      var t = performance.now();
-      if (t - net.forfeitT > 2500) { net.forfeitT = t; msg(hasTouchScreen ? 'TAP WARP AGAIN TO FORFEIT' : 'PRESS X AGAIN TO FORFEIT', 'kill'); return; }
-      _net.send({ type: 'race_quit' });
-    }
-    function tickRace() {
-      var R = net.race; if (!R || R.done) return;
-      var t = performance.now(), cd = E('ex-race-cd');
-      if (t < R.goAt) {
-        var k = Math.ceil((R.goAt - t) / 1000), txt = String(Math.min(3, k));
-        cd.style.display = k <= 3 ? 'block' : 'none';
-        if (cd.textContent !== txt) { cd.textContent = txt; if (k <= 3) { try { _play('confirm', 0.4); } catch (e) {} } }
-        flight.vel.set(0, 0, 0);
-        prevPos.copy(camera.position);
-        return;
-      }
-      if (!R.went) { R.went = true; cd.textContent = 'GO'; cd.style.display = 'block'; setTimeout(function() { if (cd.textContent === 'GO') cd.style.display = 'none'; }, 900); _buzz(40); }
-      var r = R.rings[R.idx];
-      if (r) {
-        var a = tv.copy(prevPos).sub(r.pos).dot(r.n), b = tv.copy(camera.position).sub(r.pos).dot(r.n);
-        if (a < 0 && b >= 0) {                              // crossed the ring's plane this frame
-          tv.copy(camera.position).sub(r.pos).addScaledVector(r.n, -b);
-          if (tv.length() < R.ringR) {
-            sendState();
-            _net.send({ type: 'race_ring', rid: R.rid, n: R.idx });
-            R.idx++; paintRace();
-            _flashAt(0x5dff9c, 3, 40, r.pos, 200);
-            try { _play('confirm', 0.6); } catch (e) {}
-            if (R.idx >= R.n) msg('FINISH', 'hit');
-          }
-        }
-      }
-      prevPos.copy(camera.position);
-    }
-    function endRace(m) {
-      var R = net.race; if (!R || R.rid !== m.rid) return;
-      R.done = true;
-      var won = m.winner && m.winner === net.you, txt;
-      if (won && m.prize) { chips += m.prize; saveProgress(); }
-      if (won && m.why === 'finish') gainSprays(SPR_RACE, 'RACE WIN');
-      if (won) txt = m.why === 'finish' ? 'YOU WIN  ·  ' + fmtTime(m.ms) + (m.prize ? '  ·  +' + m.prize + ' \ue001' : '') : esc(R.rival.name.toUpperCase()) + ' LEFT  ·  YOU WIN';
-      else if (m.winner) txt = esc(String(m.name).toUpperCase()) + ' WINS  ·  ' + fmtTime(m.ms);
-      else txt = m.why === 'timeout' ? 'RACE TIMED OUT' : 'RACE CALLED OFF';
-      R.result = net.lastResult = { txt: txt, won: won };
-      net.endT = performance.now();
-      msg(won ? 'VICTORY' : m.winner ? 'DEFEAT' : 'RACE OVER', won ? 'hit' : 'kill');
-      _acx.radio('RACE CONTROL', won ? (m.why === 'finish' ? 'First across the line! ' + (m.prize ? m.prize + ' chips wired to your account.' : 'Bragging rights are yours.') : R.rival.name + ' pulled out. The win is yours.')
-                                     : m.winner ? m.name + ' took it. Rematch?' : 'Race over. No winner.');
-      setTimeout(function() { if (net.race === R) clearRace(); }, 400);
-    }
-    function fmtTime(ms) { var s = ms / 1000; return Math.floor(s / 60) + ':' + ('0' + (s % 60).toFixed(1)).slice(-4); }
-    function raceHud() {
-      var el = E('ex-race'), R = net.race, t = performance.now(), last = net.lastResult;
-      if (R && !R.done) {
-        var el2 = t < R.goAt ? 'GET READY' : fmtTime(t - R.goAt);
-        var h = '<b>RACE</b><i>vs</i>' + esc(R.rival.name.toUpperCase()) + '<i>·</i>RING ' + Math.min(R.idx + 1, R.n) + '/' + R.n + '<i>·</i>RIVAL ' + R.rivalN + '/' + R.n + '<i>·</i>' + el2;
-        if (el.innerHTML !== h) el.innerHTML = h;
-        el.className = ''; el.style.display = 'block';
-      } else if (last && t - net.endT < 6000) {
-        var h2 = '<b>' + last.txt + '</b>';
-        if (el.innerHTML !== h2) el.innerHTML = h2;
-        el.className = last.won ? 'won' : ''; el.style.display = 'block';
-      } else el.style.display = 'none';
-    }
     function netTick(dt) {
       if (!net.on) return;
       net.sendT += dt;
@@ -22372,28 +22208,11 @@
       else if (st.warp && net.sendT >= 0.25) { net.sendT = 0; sendState(); }
       placePeers(dt);
       peerLabels();
-      tickRace();
-      if (net.invite) {
-        var left = net.invite.until - performance.now();
-        if (left <= 0) hideInvite();
-        else E('ex-invite').querySelector('.exi-bar').style.transform = 'scaleX(' + (left / net.invite.ttl).toFixed(3) + ')';
-      }
-    }
-    function raceMarker() {
-      var R = net.race; if (!R || R.done || !R.rings[R.idx]) return null;
-      return { kind: 'ring', name: R.idx === R.n - 1 ? 'FINISH' : 'RING ' + (R.idx + 1), pos: R.rings[R.idx].pos };
     }
     _net.on('ex_hello', function(m) { if (!net.on || m.sys !== net.sys) return; net.you = m.you; clearPeers(); m.peers.forEach(addPeer); renderNav(true); });
     _net.on('ex_peer', function(m) { if (net.on) { addPeer(m.peer); _acx.radio('NAV', m.peer.name + ' has entered the system.'); } });
     _net.on('ex_gone', function(m) { if (net.on) dropPeer(m.nid); });
     _net.on('ex_snap', function(m) { if (net.on) onSnap(m); });
-    _net.on('race_invite', function(m) { if (net.on && st && !racing()) showInvite(m); });
-    _net.on('race_sent', function(m) { if (net.on) msg('CHALLENGE SENT TO ' + String(m.name).toUpperCase()); });
-    _net.on('race_declined', function(m) { if (net.on) msg(String(m.name).toUpperCase() + ' DECLINED', 'kill'); });
-    _net.on('race_error', function(m) { if (net.on) _acx.radio('RACE CONTROL', m.text); });
-    _net.on('race_start', function(m) { if (net.on && st) startRace(m); });
-    _net.on('race_prog', function(m) { if (net.race && net.race.rid === m.rid) net.race.rivalN = m.n; });
-    _net.on('race_end', function(m) { if (net.on) endRace(m); });
     _net.on('auth_ok', function() { if (net.on && st) { net.you = 0; _net.send({ type: 'ex_join', sys: net.sys, build: build, skin: skin }); if (gameState === 'docked') sendDocked(); } });
     _net.on('auth_ok', function(m) { setLegion(m.legion === undefined ? null : m.legion); });
     _net.on('legion', function(m) { setLegion(m.legion); });
@@ -22432,7 +22251,7 @@
       dropTask(m.id); renderNav(true);
     });
     _net.on('pz_reward', function(m) { if (net.on && st && !CAMP) payTask(m.chips, !!m.you, String(m.solver || '')); });
-    _net.on('_close', function() { if (!net.on) return; if (!CAMP && war.live) { war = noWar(); clearBots(); } if (pvp.on && !CAMP) { pvp.local = true; setPvp(false, 0); } clearPeers(); if (net.race) { clearRace(); net.lastResult = { txt: 'CONNECTION LOST', won: false }; net.endT = performance.now(); } hideInvite(); });
+    _net.on('_close', function() { if (!net.on) return; if (!CAMP && war.live) { war = noWar(); clearBots(); } if (pvp.on && !CAMP) { pvp.local = true; setPvp(false, 0); } clearPeers(); });
 
     // ── Public ─────────────────────────────────────────────────────────────
     return {
@@ -22498,7 +22317,7 @@
         camera.position.set(0, 0, 0); camera.quaternion.set(0, 0, 0, 1); _resetFlight();
         st = null; levelCfg = null;
       },
-      flightLocked: function() { return !!(st && (st.warp || countingDown())); },
+      flightLocked: function() { return !!(st && st.warp); },
       sceneTick: arriveTick, sceneCam: function() { return arr ? arr.cam : null; },
       danger: function() { return st && st.sys ? 1 - st.sys.sec : 0.3; },
       tick: function(dt) {
@@ -22548,7 +22367,6 @@
         if (!CAMP) { tickTasks(dt, now); tickMining(dt); pvpBullets(dt); tickBots(); pvpBadge(false); }
         netTick(dt);
         tickHud();
-        raceHud();
       },
       onDown: function(e) { offer(e); },
       wingLost: wingLost, choose: choose,
@@ -22631,11 +22449,9 @@
                                            nav: navList().map(function(n) { return n.name; }), navSel: st.navSel, warp: st.warp && st.warp.phase, cargo: save.cargo.slice(), gameState: gameState,
                                            station: st.station && st.station.pos.toArray(), gates: st.gates.map(function(g) { return { to: g.to, pos: g.pos.toArray() }; }),
                                            lore: st.lore && { type: st.sys.L.puzzle.type, order: st.sys.L.puzzle.order, piece: st.lore.piece, solved: st.lore.solved, done: st.lore.done, pz: st.lore.pz.toArray(), lm: st.lore.pos.toArray(), step: st.lore.step, res: st.lore.res, src: st.lore.src && st.lore.src.toArray(), vault: st.lore.vault && st.lore.vault.pos.toArray(), shards: st.lore.shards.map(function(x) { return x.pos.toArray(); }), beacons: st.lore.beacons.map(function(b) { return b.pos.toArray(); }), rings: st.lore.rings && st.lore.rings.rings.map(function(x) { return { q: x.q, node: x.node.getWorldPosition(new THREE.Vector3()).toArray() }; }), outposts: st.lore.outposts.length, opos: st.lore.outposts.map(function(o) { return o.pos.toArray(); }) }, relics: (save.relics || []).slice(), shardsGot: (save.shards || []).length }; },
-      _net: function() { var R = net.race; return { on: net.on, you: net.you, sys: net.sys, invite: net.invite && net.invite.name, last: net.lastResult || null,
+      _net: function() { return { on: net.on, you: net.you, sys: net.sys,
                                 peers: livePeers().map(function(p) { return { nid: p.nid, name: p.name, pos: p.root.position.toArray() }; }),
-                                race: R && { rid: R.rid, idx: R.idx, n: R.n, rivalN: R.rivalN, done: R.done, goIn: R.goAt - performance.now(), rings: R.rings.map(function(r) { return r.pos.toArray(); }) },
-                                prompt: dom && dom.prompt.textContent, raceHud: E('ex-race').textContent }; },
-      _answer: answerInvite,
+                                prompt: dom && dom.prompt.textContent }; },
       panelOpen: function() { return !!cxPanel; }, closePanel: function() { cxClosePanel(); },
       _seg: function(a, b) { return segBlocked(new THREE.Vector3().fromArray(a), new THREE.Vector3().fromArray(b), 8); },
       _warpPlan: function() { var w = st.warp; if (!w) return null; var out = [], t = w.target; out.push([t.kind, t.name, t.pos.toArray().map(Math.round)]); var n = w.next; while (n) { out.push([n.kind, n.name, n.pos.toArray().map(Math.round)]); n = n.next; } return out; },
@@ -23651,6 +23467,7 @@
         if (el > 25) line(px - 3 * s, py - z - 3 * s, px + 3 * s, py - z - 3 * s); else if (el < -25) line(px - 3 * s, py + z + 3 * s, px + 3 * s, py + z + 3 * s);
       }
       for (var ai = 0; ai < allies.length; ai++) if (allies[ai].parent) blip(allies[ai].position, gameMode === 'team' ? _cssHex(true) : '#4fd1ff', 'ally');
+      _race.blips(blip);
       if (_wx.blind()) { if ((performance.now() / 300 | 0) % 2) text('NO SIGNAL', rx, ry - 12 * s, 'center', 10, RED); }
       else for (var ei = 0; ei < enemies.length; ei++) if (enemies[ei].parent && !enemies[ei].userData.downed) blip(enemies[ei].position, enemies[ei] === tgt ? RED : gameMode === 'team' ? _cssHex(false) : 'rgba(255,90,90,0.9)', enemies[ei] === tgt ? 'tgt' : 'e');
       if ((performance.now() / 160 | 0) % 2) S.eMsls.forEach(function(em) { if (em.tracking) blip(em.mesh.position, '#ffffff', 'msl'); });
@@ -23781,6 +23598,366 @@
     input.addEventListener('keyup', function(e) { e.stopPropagation(); });
 
     return { reset: reset };
+  }());
+
+  // ── Race ──────────────────────────────────────────────────────────────────
+  // Its own mode: three laps of a gate circuit on an alien world, against AI or
+  // up to five other pilots online. Circuits and the AI rivals live in
+  // js/race.js; rivals are a function of (seed, time), so an online grid's empty
+  // slots are filled the same way on every screen. Guns are locked.
+  var _race = (function() {
+    var A = window.AegisRace, E = function(id) { return document.getElementById(id); };
+    var LIGHTS = 4.2, RESET_T = 1.3, ICE = 0x58d6ff, GOLD = 0xffc23d;
+    var R = null, wait = false, pick = 0, level = 1, waitEnd = 0;
+    var v = new THREE.Vector3(), v2 = new THREE.Vector3(), fw = new THREE.Vector3(), rt = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0), m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), qr = new THREE.Quaternion();
+    var at = { p: [0, 0, 0], d: [0, 0, 0] }, prevPos = new THREE.Vector3(), ringGeo = null, mats = null, tags = [], out = { type: 'rc_state', p: [0, 0, 0], q: [0, 0, 0, 1], v: [0, 0, 0] };
+
+    function fmt(ms) { var s = Math.max(0, ms) / 1000; return Math.floor(s / 60) + ':' + ('0' + (Math.floor(s * 100) / 100 % 60).toFixed(2)).slice(-5); }
+    function ord(n) { return n + (n === 1 ? 'ST' : n === 2 ? 'ND' : n === 3 ? 'RD' : 'TH'); }
+    // ── personal bests, per pilot ──
+    function bestKey() { return 'sa_race_best_' + (_currentUser || '~guest'); }
+    function bests() { try { return JSON.parse(localStorage.getItem(bestKey())) || {}; } catch (e) { return {}; } }
+    function setBest(id, ms) { var b = bests(); if (b[id] && b[id] <= ms) return false; b[id] = Math.round(ms); try { localStorage.setItem(bestKey(), JSON.stringify(b)); } catch (e) {} return true; }
+
+    // ── Setup screen ──
+    function drawMap(cv, T) {
+      var c = cv.getContext('2d'), P = A.path(T.gates), W = cv.width, H = cv.height, x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, pts = [], i;
+      for (i = 0; i <= 160; i++) { P.at(i / 160 * P.len, at); pts.push([at.p[0], at.p[2]]); x0 = Math.min(x0, at.p[0]); x1 = Math.max(x1, at.p[0]); z0 = Math.min(z0, at.p[2]); z1 = Math.max(z1, at.p[2]); }
+      var k = Math.min((W - 24) / (x1 - x0), (H - 24) / (z1 - z0)), X = function(p) { return W / 2 + (p[0] - (x0 + x1) / 2) * k; }, Y = function(p) { return H / 2 + (p[1] - (z0 + z1) / 2) * k; };
+      c.clearRect(0, 0, W, H); c.lineJoin = 'round';
+      c.beginPath(); pts.forEach(function(p, j) { c[j ? 'lineTo' : 'moveTo'](X(p), Y(p)); }); c.closePath();
+      c.lineWidth = 7; c.strokeStyle = 'rgba(255,255,255,0.10)'; c.stroke(); c.lineWidth = 3; c.strokeStyle = '#58d6ff'; c.stroke();
+      c.fillStyle = '#ffc23d'; c.fillRect(X(pts[0]) - 5, Y(pts[0]) - 5, 10, 10);
+    }
+    function paintSetup() {
+      var b = bests(), box = E('race-tracks');
+      if (!box.children.length) A.TRACKS.forEach(function(T, i) {
+        var d = document.createElement('button'); d.className = 'btn rt-card'; d.id = 'rt-' + T.id;
+        d.innerHTML = '<canvas width="220" height="130"></canvas><b>' + T.name + '</b><span></span><em></em>';
+        d.addEventListener('click', function() { pick = i; paintSetup(); }); box.appendChild(d); drawMap(d.firstChild, T);
+      });
+      A.TRACKS.forEach(function(T, i) {
+        var d = box.children[i]; d.classList.toggle('on', i === pick);
+        d.querySelector('span').textContent = AegisTerrain.BIOMES[T.biome].name + ' · ' + (T.len / 10).toFixed(0) + ' KM';
+        d.querySelector('em').textContent = b[T.id] ? 'BEST ' + fmt(b[T.id]) : 'NO TIME YET';
+      });
+      Array.prototype.forEach.call(E('race-levels').children, function(d, i) { d.classList.toggle('on', i === level); });
+      E('race-online').textContent = _loggedIn && !_guest ? 'RACE ONLINE' : 'ONLINE NEEDS AN ACCOUNT';
+      E('race-online').disabled = !(_loggedIn && !_guest);
+      E('race-pick').style.display = wait ? 'none' : ''; E('race-lobby').style.display = wait ? '' : 'none';
+    }
+    function open() {
+      if (gameState !== 'home') return;
+      homeEl.style.display = 'none'; E('race-screen').style.display = 'flex'; say(''); paintSetup();
+    }
+    function close() { leaveLobby(); E('race-screen').style.display = 'none'; homeEl.style.display = ''; updateHomeInfo(); }
+    function say(t) { E('race-note').textContent = t; }
+
+    // ── Online lobby ──
+    function online() {
+      if (!_loggedIn || _guest) return;
+      if (!_net.isReady()) { _net.connect(); say('Connecting to the server. Try again in a moment.'); return; }
+      wait = true; waitEnd = 0; say(''); E('race-names').innerHTML = ''; E('race-count').textContent = 'JOINING…';
+      _net.send({ type: 'rc_join', build: build, skin: skin }); paintSetup();
+    }
+    function leaveLobby() { if (wait) { wait = false; _net.send({ type: 'rc_leave' }); } paintSetup(); }
+    _net.on('rc_lobby', function(m) {
+      if (!wait) return;
+      waitEnd = performance.now() + m.startIn;
+      var h = ''; for (var i = 0; i < m.max; i++) h += m.names[i] ? '<div class="' + (i === m.you ? 'me' : '') + '">' + _esc(m.names[i]) + '</div>' : '<div class="ai">AI pilot</div>';
+      E('race-names').innerHTML = h;
+    });
+    setInterval(function() { if (wait && waitEnd) E('race-count').textContent = 'STARTS IN ' + Math.max(0, Math.ceil((waitEnd - performance.now()) / 1000)); }, 250);
+    _net.on('rc_start', function(m) {
+      if (!wait || gameState !== 'home' || !A.TRACKS[m.track]) { _net.send({ type: 'rc_leave' }); return; }
+      wait = false;
+      begin({ track: m.track, seed: m.seed, level: 1, slot: m.slot, grid: m.grid, rid: m.rid, goAt: performance.now() + m.startIn });
+    });
+    _net.on('rc_prog', function(m) { var s = R && R.online && R.cars[m.slot]; if (s && s.human) s.n = m.n; });
+    _net.on('rc_fin', function(m) {
+      var s = R && R.online && R.cars[m.slot]; if (!s) return;
+      s.done = m.ms; s.n = R.last + 1; if (s.me) R.time = m.ms;
+      if (R.over) results(); else if (!s.me) _acx.callout(s.name.toUpperCase() + ' FINISHED', 'miss');
+    });
+    _net.on('rc_gone', function(m) { var s = R && R.online && R.cars[m.slot]; if (s && s.human) gone(s); });
+    _net.on('rc_over', function() { if (R && R.online) offline(); });
+    _net.on('_close', function() { if (wait) { wait = false; say('Lost the connection to the server.'); paintSetup(); } if (R && R.online) offline(); });
+    _net.on('rc_snap', function(m) {
+      if (!R || !R.online) return;
+      var t = performance.now(), off = m.t - t; _netArrive(R.jit, t);
+      R.off = R.off === null ? off : R.off + (off - R.off) * (off > R.off ? 0.05 : 0.3);
+      m.s.forEach(function(r) {
+        var s = R.cars[r[0]]; if (!s || !s.human) return;
+        var b = s.buf, e = b.length >= 12 ? b.shift() : { t: 0, p: new THREE.Vector3(), q: new THREE.Quaternion(), v: new THREE.Vector3() };
+        e.t = m.t; e.p.set(r[1], r[2], r[3]); e.q.set(r[4], r[5], r[6], r[7]); e.v.set(r[8], r[9], r[10]); b.push(e);
+      });
+    });
+    function gone(s) { s.out = !s.done; s.root.visible = false; if (R.over) results(); }
+    // The server went away: finish the race you're in, everyone else human is out
+    function offline() { R.online = false; R.cars.forEach(function(s) { if (s.human && !s.done) gone(s); }); if (R.over) results(); }
+
+    // ── The circuit ──
+    function buildCourse() {
+      if (!ringGeo) {
+        ringGeo = new THREE.TorusGeometry(A.GATE_R, 0.55, 6, 40); ringGeo._shared = true;
+        mats = {}; [['next', 0x8fe9ff, 1], ['then', ICE, 0.5], ['far', ICE, 0.2], ['line', GOLD, 1], ['line2', GOLD, 0.35]].forEach(function(d) { mats[d[0]] = new THREE.MeshBasicMaterial({ color: d[1], transparent: true, opacity: d[2], fog: false }); });
+      }
+      R.g = new THREE.Group(); scene.add(R.g);
+      R.gates = R.T.gates.map(function(g, i) {
+        R.P.at(R.P.gateS(i), at);
+        var o = { p: new THREE.Vector3().fromArray(g), n: new THREE.Vector3().fromArray(at.d), m: new THREE.Mesh(ringGeo, mats.far) };
+        o.m.position.copy(o.p); o.m.lookAt(v.copy(o.p).add(o.n)); R.g.add(o.m); return o;
+      });
+      // the racing line, as dashes of light
+      var pos = [], s, step = 9;
+      for (s = 0; s < R.P.len; s += step) { R.P.at(s, at); pos.push(at.p[0], at.p[1] - 4, at.p[2]); R.P.at(s + step * 0.45, at); pos.push(at.p[0], at.p[1] - 4, at.p[2]); }
+      var g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+      R.dash = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: ICE, transparent: true, opacity: 0.45, blending: THREE.AdditiveBlending, depthWrite: false }));
+      R.g.add(R.dash); paintGates();
+    }
+    function paintGates() {
+      var n = R.gates.length, i = R.n % n;
+      R.gates.forEach(function(o, k) { var d = (k - i + n) % n, line = k === 0 && R.n > 0; o.m.material = d === 0 ? (line ? mats.line : mats.next) : line ? mats.line2 : d === 1 ? mats.then : mats.far; o.m.scale.setScalar(1); });
+    }
+    function spot(s, side, h, pos, quat, bank) {
+      R.P.at(s, at); fw.fromArray(at.d); rt.crossVectors(fw, up).normalize();
+      pos.fromArray(at.p).addScaledVector(rt, side); pos.y += h;
+      quat.setFromRotationMatrix(m4.lookAt(v2.set(0, 0, 0), fw, up));
+      if (bank) quat.multiply(qr.setFromAxisAngle(v2.set(0, 0, 1), bank));
+    }
+    // A rival's ship, name and paint all come from the seed too
+    function aiCar(slot, names) {
+      var rnd = A.rng(R.seed * 31 + slot), L = PILOT_NAMES.filter(function(n) { return names.indexOf(n) < 0; }), name = L[Math.floor(rnd() * L.length)]; names.push(name);
+      var b = _randomAllyBuild(rnd), col = [0xff5a4a, 0xffb347, 0x5dff9c, 0xc08bff, 0xff7ac8, 0x4fa8ff][slot % 6];
+      return car(slot, name, b, null, col, { ai: A.rival(R.P, R.seed, slot, R.level, A.LAPS, R.k) });
+    }
+    function car(slot, name, b, sk, col, o) {
+      var s = { slot: slot, name: name, n: 0, done: 0, out: false, col: col, root: new THREE.Group(), buf: [], ai: o.ai || null, human: !!o.human };
+      var M; try { M = buildShipFromBuild(_safeBuild(b), col, _cleanSkin(sk)); } catch (e) { M = buildShipFromBuild(STARTER_BUILD, col); }
+      M.group.quaternion.copy(_cvFlip); s.root.add(M.group); scene.add(s.root); return s;
+    }
+
+    // ── Start ──
+    function begin(o) {
+      say('BUILDING THE CIRCUIT…'); E('race-go').disabled = true;
+      setTimeout(function() { E('race-go').disabled = false; say(''); if (gameState === 'home' || gameState === 'over') setup(o); }, 40);
+    }
+    function setup(o) {
+      cleanup();
+      var T = A.TRACKS[o.track];
+      gameMode = 'race'; levelCfg = null; wave = 1;
+      homeEl.style.display = goEl.style.display = pauseEl.style.display = 'none'; E('race-screen').style.display = E('race-res').style.display = 'none';
+      hudEl.style.display = 'block'; crosshair.style.display = 'block'; bossHpWrap.style.display = 'none'; bossRef = null; allyHudEl.style.display = 'none';
+      score = 0; kills = 0; _prepPlayerForRun(); heat = 0; overheated = false; fireCd = 0; waveTimer = 0; mouseDx = 0; mouseDy = 0; spawnQ = 0;
+      missileAmmo = MAX_MISSILES; reloadTimer = 0; venomCharges = MAX_VENOM_CHARGES; venomRechargeTimer = 0; lockTarget = null; lockTimer = 0; lockAcquired = false;
+      burstQueue = []; playerRespawning = false; playerRespTimer = 0; _respawnQueue = []; playerRespOverlay.style.display = 'none'; _killCam.stop(); _releaseTriggers();
+      enemies.concat(pBullets).concat(eBullets).concat(particles).concat(allies).concat(allyBullets).forEach(function(x) { var m = x.mesh || x; if (m.parent) m.parent.remove(m); });
+      enemies = []; pBullets = []; eBullets = []; particles = []; allies = []; allyBullets = [];
+      _buildPlanetMap(T.seed, T.biome);
+      // AI keep pace with the ship you bring, so a slow hull still has a race (online they fly stock)
+      R = { T: T, track: o.track, P: A.path(T.gates), seed: o.seed, level: o.level, online: !!o.rid, rid: o.rid || 0, goAt: o.goAt || 0, slot: o.slot, k: o.rid ? 1 : 0.4 + 0.6 * speedMult,
+            t: -LIGHTS, n: 0, last: T.gates.length * A.LAPS, lap0: 0, lapBest: 0, time: 0, over: false, crash: 0, jit: _netJitter(0.125), off: null, ro: null, sendT: 0, lit: -1, missT: 0, slipT: 0, place: 0, cars: [], g: null };
+      document.body.classList.add('racing');
+      buildCourse();
+      var names = [_displayName || 'YOU'].concat((o.grid || []).map(function(g) { return g.name; })), i;
+      for (i = 0; i < A.GRID; i++) {
+        var hu = (o.grid || []).filter(function(g) { return g.slot === i; })[0];
+        if (i === o.slot) R.cars[i] = { slot: i, name: _displayName || 'YOU', n: 0, done: 0, me: true, col: 0xffffff };
+        else R.cars[i] = hu ? car(i, String(hu.name), hu.build, hu.skin, 0x7cc4ff, { human: true }) : aiCar(i, names);
+      }
+      var g = A.gridSlot(o.slot);
+      spot(-g.back, g.side, 0, camera.position, camera.quaternion, 0); _resetFlight(); prevPos.copy(camera.position);
+      R.cars.forEach(function(s) { if (s.root) { var h = A.gridSlot(s.slot); spot(-h.back, h.side, 0, s.root.position, s.root.quaternion, 0); } });
+      _prewarm(); gameState = 'playing'; refreshHUD(); refreshMissileHUD(); refreshVenomHUD(); showTouchControls(); E('race-hud').style.display = 'block';
+      try { document.body.requestPointerLock(); } catch (e) {}
+    }
+
+    // ── Every frame ──
+    function dist(s) {                                      // metres raced: laps + gates behind you + how far to the next one
+      if (s.ai) return s.ai.s;
+      var n = s.me ? R.n : s.n, N = R.gates.length, next = Math.floor(n / N) * R.P.len + R.P.gateS(n), prev = n ? Math.floor((n - 1) / N) * R.P.len + R.P.gateS(n - 1) : -60;
+      var p = s.me ? camera.position : s.root.position; return Math.max(prev, next - p.distanceTo(R.gates[n % N].p));
+    }
+    function order() {
+      return R.cars.slice().sort(function(a, b) {
+        var fa = fin(a), fb = fin(b); if (fa || fb) return (fa || 1e12) - (fb || 1e12);
+        return (a.out ? 1 : 0) - (b.out ? 1 : 0) || dist(b) - dist(a);
+      });
+    }
+    function fin(s) { return s.ai ? s.ai.done * 1000 : s.me ? R.time : s.done; }
+    function tick(dt) {
+      if (!R || R.over) return;
+      if (R.goAt) R.t = (performance.now() - R.goAt) / 1000; else R.t += dt;
+      _planetT += dt;
+      lights();
+      if (R.t < 0) { flight.vel.set(0, 0, 0); flight.ang.set(0, 0, 0); flight.throttle = 1; prevPos.copy(camera.position); moveCars(dt); net(dt); return; }
+      if (R.crash > 0) { R.crash -= dt; if (R.crash <= 0) respawn(); }
+      else gates();
+      if (R.over) return;
+      moveCars(dt); slip(dt); net(dt);
+    }
+    function lights() {
+      var k = R.t >= 0 ? 0 : Math.min(4, Math.ceil(-R.t)), cd = E('race-cd');
+      if (!k && R.lit === 0 && R.t > 0.9) { R.lit = -2; cd.style.display = 'none'; }
+      if (k === R.lit || R.lit === -2) return; R.lit = k;
+      cd.textContent = k > 3 ? '' : k || 'GO'; cd.className = k ? '' : 'go'; cd.style.display = k > 3 || R.t > 0.9 ? 'none' : 'block';
+      if (k > 3) return;
+      try { _play('confirm', k ? 0.4 : 0.8); } catch (e) {}
+      if (k === 3) _acx.radio('RACE CONTROL', R.T.name.charAt(0) + R.T.name.slice(1).toLowerCase() + ', ' + A.LAPS + ' laps. Follow the gates.');
+      if (!k) _buzz(40);
+    }
+    function gates() {
+      var N = R.gates.length, o = R.gates[R.n % N], a = v.copy(prevPos).sub(o.p).dot(o.n), b = v.copy(camera.position).sub(o.p).dot(o.n);
+      if (a < 0 && b >= 0) {
+        v.lerpVectors(prevPos, camera.position, a / (a - b)).sub(o.p);      // where you crossed the gate's plane
+        var d = v.length();
+        if (d < A.GATE_R + 2.5) pass(o);
+        else if (d < 90 && performance.now() - R.missT > 2500) { R.missT = performance.now(); _acx.callout('MISSED GATE  ·  ' + (hasTouchScreen ? 'RESET' : _pad.inUse() ? 'R3 RESET' : 'X TO RESET'), 'miss'); }
+      }
+      prevPos.copy(camera.position);
+    }
+    function pass(o) {
+      var N = R.gates.length, t = R.t * 1000;
+      if (R.online) { sendState(); _net.send({ type: 'rc_gate', rid: R.rid, n: R.n }); }
+      R.n++;
+      flight.boostFuel = Math.min(1, flight.boostFuel + 0.12); hp = Math.min(maxHp, hp + maxHp * 0.04);
+      _flashAt(ICE, 3, 45, o.p, 180); _buzz(12); try { _play('confirm', 0.45); } catch (e) {}
+      if (R.n === 1) R.lap0 = t;                           // over the start line
+      else if (R.n % N === 1) {
+        var lap = t - R.lap0; R.lap0 = t; var best = !R.lapBest || lap < R.lapBest; if (best) R.lapBest = lap;
+        if (R.n <= R.last) _acx.callout((R.n === R.last - N + 1 ? 'FINAL LAP  ·  ' : 'LAP ') + fmt(lap), best ? 'kill' : 'hit');
+      }
+      if (R.n > R.last) finish(t); else paintGates();
+    }
+    // Tuck in behind another ship and its wake tops up your afterburner
+    function slip(dt) {
+      if (R.crash > 0) return;
+      fw.set(0, 0, -1).applyQuaternion(camera.quaternion); var hit = false;
+      R.cars.forEach(function(s) { if (!s.root || !s.root.visible) return; v.copy(s.root.position).sub(camera.position); var d = v.length(); if (d > 7 && d < 42 && v.dot(fw) / d > 0.94) hit = true; });
+      R.slipT = hit ? R.slipT + dt : 0;
+      if (R.slipT > 0.35) { flight.boostFuel = Math.min(1, flight.boostFuel + 0.16 * dt); if (!R.slipOn) _acx.callout('SLIPSTREAM', 'hit'); R.slipOn = true; } else if (!hit) R.slipOn = false;
+    }
+    function moveCars(dt) {
+      var now = performance.now();
+      if (R.off !== null) R.ro = R.ro === null || Math.abs(R.off - R.ro) > 400 ? R.off : R.ro + Math.max(-dt * 80, Math.min(dt * 80, R.off - R.ro));
+      var rtm = now + (R.ro || 0) - _netDelay(R.jit, dt, 120, 350);
+      R.cars.forEach(function(s) {
+        if (s.ai) {
+          var r = s.ai.to(Math.max(0, R.t)); spot(r.s, r.side, r.up, v, q, Math.max(-1.1, Math.min(1.1, R.P.bend(r.s + 10) * r.v * 1.5)));
+          s.root.position.copy(v); if (dt > 0) s.root.quaternion.slerp(q, 1 - Math.exp(-5 * dt)); return;
+        }
+        if (!s.human || s.out || !s.buf.length) return;
+        var b = s.buf, n = b.length, z = b[n - 1];
+        if (rtm >= z.t) { v.copy(z.p).addScaledVector(z.v, _softExtrap(rtm - z.t, 300) / 1000); _netSmooth(s, v, z.q, z.v, dt); return; }
+        for (var i = n - 2; i >= 0; i--) if (b[i].t <= rtm) { var a = b[i], c = b[i + 1], f = (rtm - a.t) / Math.max(1, c.t - a.t); v.copy(a.p).lerp(c.p, f); q.copy(a.q).slerp(c.q, f); _netSmooth(s, v, q, c.v, dt); return; }
+      });
+    }
+    function sendState() { camera.position.toArray(out.p); camera.quaternion.toArray(out.q); flight.vel.toArray(out.v); _net.send(out); }
+    function net(dt) { if (!R.online) return; R.sendT += dt; if (R.sendT >= 0.1) { R.sendT = 0; sendState(); } }
+
+    // ── Crashes and resets: back to the last gate at half speed ──
+    function crash() {
+      if (!R || R.over || R.crash > 0) return;
+      hp = maxHp; R.crash = RESET_T; explode(camera.position, 0xff8a3a, 40); _flashAt(0xff8a3a, 8, 70, camera.position, 300); _acx.callout('CRASHED', 'miss'); refreshHUD();
+    }
+    function reset() { if (!R || R.over || gameState !== 'playing' || R.t < 0 || R.crash > 0) return; R.crash = RESET_T; _acx.callout('BACK TO THE LAST GATE', 'miss'); }
+    function respawn() {
+      R.crash = 0; hp = maxHp;
+      var s = R.n ? R.P.gateS(R.n - 1) + 4 : -A.gridSlot(R.slot).back, f = flight.boostFuel;
+      spot(s, 0, 0, camera.position, camera.quaternion, 0); _resetFlight(); flight.boostFuel = f; flight.throttle = 1;
+      flight.vel.set(0, 0, -1).applyQuaternion(camera.quaternion).multiplyScalar(THRUST * speedMult * 0.5); prevPos.copy(camera.position); refreshHUD();
+    }
+
+    // ── Finish ──
+    function finish(t) {
+      R.time = R.time || t; R.over = true; R.best = setBest(R.T.id, R.time);
+      var pos = order().filter(function(s) { return fin(s) && fin(s) < R.time; }).length, L = A.LEVELS[R.level];
+      R.pos = pos + 1; R.prize = Math.round(A.PRIZES[pos] * L.pay / 10) * 10;
+      chips += R.prize; if (pos === 0) gainSprays(SPR_RACE, 'RACE WIN'); saveProgress();
+      _releaseTriggers(); gameState = 'over'; hudEl.style.display = crosshair.style.display = 'none'; hideTouchControls(); hideTags(); E('race-hud').style.display = E('race-cd').style.display = 'none';
+      try { document.exitPointerLock(); } catch (e) {}
+      R.cars.forEach(function(s) { if (s.ai && !s.ai.done) s.fin = A.finishTime(R.P, R.seed, s.slot, R.level, A.LAPS, R.k) * 1000; });
+      results(); E('race-res').style.display = 'flex';
+    }
+    function results() {
+      var t = function(s) { return fin(s) || s.fin || 0; };
+      var L = R.cars.slice().sort(function(a, b) { return (t(a) || 1e12) - (t(b) || 1e12); });
+      E('rr-pos').textContent = ord(R.pos); E('rr-pos').className = R.pos === 1 ? 'win' : '';
+      E('rr-title').textContent = R.T.name + (R.pos === 1 ? '  ·  VICTORY' : '');
+      E('rr-rows').innerHTML = L.map(function(s, i) {
+        return '<div class="' + (s.me ? 'me' : '') + '"><i>' + (i + 1) + '</i><b>' + _esc(s.name) + (s.ai ? ' <small>AI</small>' : '') + '</b><span>' + (t(s) ? i ? '+' + ((t(s) - t(L[0])) / 1000).toFixed(2) : fmt(t(s)) : s.out ? 'OUT' : 'RACING') + '</span></div>';
+      }).join('');
+      E('rr-info').innerHTML = 'TIME <b>' + fmt(R.time) + '</b>' + (R.best ? ' <em>NEW BEST</em>' : '') + ' &nbsp; BEST LAP <b>' + fmt(R.lapBest) + '</b> &nbsp; <b>+' + R.prize + ' \ue001</b>';
+      E('rr-again').textContent = R.rid ? 'RACE ONLINE AGAIN' : 'RACE AGAIN';
+    }
+    function again() {
+      if (!R) return;
+      if (R.rid) { goHome(); open(); online(); return; }
+      begin({ track: R.track, seed: (Math.random() * 1e9) | 0, level: R.level, slot: A.GRID - 1 });
+    }
+
+    // ── HUD ──
+    function hideTags() { tags.forEach(function(el) { el.style.display = 'none'; }); E('race-mark').style.display = 'none'; }
+    function set(id, t) { var el = E(id); if (el.textContent !== t) el.textContent = t; }
+    function draw(dt) {
+      if (!R) return;
+      if (R.over) { if (gameState === 'over') { if (R.goAt) R.t = (performance.now() - R.goAt) / 1000; else R.t += dt; moveCars(dt); } return; }
+      if (gameState !== 'playing') { hideTags(); return; }
+      var L = order(), me = 0, N = R.gates.length, i, d0 = dist(R.cars[R.slot]); L.forEach(function(s, k) { if (s.me) me = k; });
+      if (R.t > 3 && R.place && me + 1 < R.place) _acx.callout('P' + (me + 1), 'kill'); R.place = me + 1;
+      set('rh-pos', String(me + 1)); set('rh-of', '/' + L.length); set('rh-lap', Math.max(1, Math.min(A.LAPS, Math.ceil(R.n / N))) + '/' + A.LAPS); set('rh-time', fmt(Math.max(0, R.t) * 1000));
+      R.listT = (R.listT || 0) - dt;
+      if (R.listT <= 0) {
+        R.listT = 0.3;
+        E('rh-list').innerHTML = L.map(function(s, k) { var g = (dist(s) - d0) / Math.max(12, THRUST * speedMult); return '<div class="' + (s.me ? 'me' : '') + '"><i>' + (k + 1) + '</i>' + _esc(s.name) + '<span>' + (s.me ? '' : s.out ? 'OUT' : fin(s) ? 'FIN' : (g > 0 ? '-' : '+') + Math.abs(g).toFixed(1)) + '</span></div>'; }).join('');
+      }
+      // the next gate breathes; its marker sticks to the screen edge when it's behind you
+      var o = R.gates[R.n % N]; o.m.scale.setScalar(1 + Math.sin(performance.now() / 180) * 0.03);
+      var rc = _renderCam(), W = window.innerWidth, H = window.innerHeight, mk = E('race-mark');
+      v2.copy(o.p).applyMatrix4(rc.matrixWorldInverse); var ahead = v2.z < 0, ex = v2.x, ey = v2.y; v.copy(o.p).project(rc);
+      var edge = !ahead || Math.abs(v.x) > 0.92 || Math.abs(v.y) > 0.86;
+      if (edge) { var k = Math.max(Math.abs(ex) / 0.9, Math.abs(ey) / 0.8) || 1; v.x = ex / k; v.y = ey / k; }
+      mk.style.display = ''; mk.className = edge ? 'edge' : ''; mk.style.transform = 'translate(' + Math.round((v.x + 1) / 2 * W) + 'px,' + Math.round((1 - v.y) / 2 * H) + 'px)';
+      mk.firstChild.style.transform = edge ? 'rotate(' + Math.atan2(ex, ey).toFixed(2) + 'rad)' : '';
+      set('race-mark-t', R.n === R.last ? 'FINISH' : edge ? 'GATE' : '');
+      i = 0;
+      R.cars.forEach(function(s) {
+        if (!s.root || !s.root.visible) return;
+        v.copy(s.root.position); v.y += 3; var dd = v.distanceTo(camera.position); v.project(rc); if (v.z > 1 || Math.abs(v.x) > 1 || Math.abs(v.y) > 1 || dd > 420) return;
+        var el = tags[i] || (tags[i] = E('race-hud').appendChild(document.createElement('div'))); i++; el.className = 'rc-tag'; if (el.textContent !== s.name) el.textContent = s.name;
+        el.style.opacity = dd < 120 ? 1 : 0.55; el.style.display = ''; el.style.transform = 'translate(' + Math.round((v.x + 1) / 2 * W) + 'px,' + Math.round((1 - v.y) / 2 * H) + 'px) translate(-50%,-100%)';
+      });
+      for (; i < tags.length; i++) tags[i].style.display = 'none';
+    }
+    function cleanup() {
+      document.body.classList.remove('racing'); E('race-hud').style.display = E('race-cd').style.display = E('race-res').style.display = 'none'; hideTags();
+      if (!R) return;
+      if (R.online) _net.send({ type: 'rc_leave' });
+      if (R.g) { scene.remove(R.g); R.dash.geometry.dispose(); R.dash.material.dispose(); }
+      R.cars.forEach(function(s) { if (s.root) { disposeGroup(s.root); scene.remove(s.root); } });
+      R = null;
+    }
+
+    E('race-btn').addEventListener('click', open);
+    E('race-back').addEventListener('click', close);
+    E('race-cancel').addEventListener('click', leaveLobby);
+    E('race-online').addEventListener('click', online);
+    E('race-go').addEventListener('click', function() { begin({ track: pick, seed: (Math.random() * 1e9) | 0, level: level, slot: A.GRID - 1 }); });
+    Array.prototype.forEach.call(E('race-levels').children, function(d, i) { d.addEventListener('click', function() { level = i; paintSetup(); }); });
+    E('rr-again').addEventListener('click', again);
+    E('rr-pick').addEventListener('click', function() { goHome(); open(); });
+    E('rr-home').addEventListener('click', function() { goHome(); });
+    E('touch-reset-btn').addEventListener('touchstart', function(e) { e.preventDefault(); reset(); }, { passive: false });
+    E('touch-reset-btn').addEventListener('click', reset);
+    document.addEventListener('keydown', function(e) { if (gameMode === 'race' && e.code === 'KeyX' && !e.repeat) reset(); });
+    return {
+      tick: tick, draw: draw, crash: crash, cleanup: cleanup,
+      held: function() { return !!R && (R.t < 0 || R.crash > 0); },
+      disarmed: function(trying) { if (gameMode !== 'race') return false; if (trying && R && performance.now() - (R.gunT || 0) > 2500) { R.gunT = performance.now(); _acx.callout('GUNS LOCKED', 'miss'); } return true; },
+      blips: function(blip) { if (!R) return; R.cars.forEach(function(s) { if (s.root && s.root.visible) blip(s.root.position, '#ffb347', 'ally'); }); blip(R.gates[R.n % R.gates.length].p, '#58d6ff', 'msl'); },
+      _s: function() { return R && { t: R.t, n: R.n, last: R.last, over: R.over, pos: R.pos, time: R.time, place: R.place, online: R.online, prize: R.prize, crash: R.crash, rid: R.rid, R: R, order: order().map(function(s) { return s.name; }) }; },
+      _path: function() { return R && R.P; }
+    };
   }());
 
   // ── Ranked 5v5 (server-matched team score race) ────────────────────────────
@@ -24635,7 +24812,7 @@
     mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
-    setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hudGlow: function() { return _jetHud._g(); }, hpNow: function() { return hp; },
+    race: _race, sim: function(dt) { update(dt); if (gameMode === "race") _race.draw(dt); }, flight: flight, setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hudGlow: function() { return _jetHud._g(); }, hpNow: function() { return hp; },
     frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,

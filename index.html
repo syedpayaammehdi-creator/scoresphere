@@ -1667,16 +1667,43 @@
     .exm.station { color: #ffc46a; } .exm.gate { color: #58d6ff; } .exm.site { color: #5dff9c; } .exm.signal { color: #9fb3c8; opacity: .8; }
     .exm.sel { color: var(--accent); font-weight: 700; font-size: 12px; }
     /* Exploration: other pilots + races */
-    .exm.pilot { color: #7cc4ff; } .exm.ring { color: #ffb347; font-weight: 700; font-size: 12px; }
-    .exm.edge::before { border-radius: 50%; }
-    .pvp-tag.pilot { color: #7cc4ff; } .pvp-tag.rival { color: #ffb347; }
-    #ex-race { display: none; position: absolute; top: 52px; left: 50%; transform: translateX(-50%); background: var(--panel);
-      border: 1px solid var(--line); border-top: 3px solid #ffb347; padding: 6px 16px; font-size: 14px; letter-spacing: 2px; white-space: nowrap;
-      zoom: var(--ui, 1); font-variant-numeric: tabular-nums; }
-    #ex-race b { color: #ffb347; font-weight: 700; } #ex-race i { font-style: normal; color: var(--ink-3); margin: 0 8px; }
-    #ex-race.won { border-top-color: #5dff9c; } #ex-race.won b { color: #5dff9c; }
-    #ex-race-cd { display: none; position: absolute; left: 50%; top: 34%; transform: translate(-50%, -50%); font-size: 110px; font-weight: 700;
-      color: #ffb347; text-shadow: 0 0 24px rgba(255,179,71,0.5); letter-spacing: 4px; }
+    .exm.pilot { color: #7cc4ff; }
+    .pvp-tag.pilot { color: #7cc4ff; }
+    /* ── Race ── */
+    #race-screen { background: radial-gradient(ellipse at center, rgba(6,14,22,0.94), rgba(0,0,0,0.97)); display: none; gap: 14px; }
+    #race-screen, #race-res { color: var(--ink); font-family: 'Barlow Condensed', sans-serif; }
+    #race-screen h2, #race-res h2 { margin: 0; font-size: 34px; letter-spacing: .06em; color: var(--ink); }
+    #race-tracks { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; max-width: min(1240px, 96vw); }
+    #race-tracks .rt-card { width: 196px; min-width: 0; margin: 0; padding: 8px 8px 10px; display: flex; flex-direction: column; align-items: center; gap: 1px; border: 1px solid var(--line-2); }
+    #race-tracks canvas { width: 100%; height: auto; }
+    #race-tracks b { font-size: 19px; letter-spacing: 1px; } #race-tracks span { font-size: 13px; color: var(--ink-3); letter-spacing: 1px; } #race-tracks em { font-style: normal; font-size: 14px; color: #ffc23d; }
+    #race-screen .on { border-color: #58d6ff !important; background: rgba(88,214,255,0.14) !important; }
+    .race-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; } .race-row .btn { margin: 0; min-width: 150px; }
+    #race-pick, #race-lobby { display: flex; flex-direction: column; align-items: center; gap: 14px; }
+    #race-note { min-height: 18px; font-size: 15px; color: #ffc23d; letter-spacing: 1px; }
+    #race-count { font-size: 24px; letter-spacing: 2px; color: #58d6ff; } #race-names { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; width: min(460px, 90vw); font-size: 18px; }
+    #race-names div { padding: 7px 12px; border: 1px solid var(--line-2); } #race-names .me { border-color: #58d6ff; } #race-names .ai { color: var(--ink-3); }
+    #race-hud { display: none; position: fixed; inset: 0; z-index: 30; pointer-events: none; font-family: 'Barlow Condensed', sans-serif; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.9); font-variant-numeric: tabular-nums; }
+    #rh-top { position: absolute; top: 12px; left: 18px; display: flex; gap: 20px; align-items: flex-end; zoom: var(--ui, 1); }
+    #rh-top div { display: flex; flex-direction: column; align-items: flex-start; line-height: 1; } #rh-top small { font-size: 12px; letter-spacing: 2px; color: #b9d3df; margin-bottom: 3px; }
+    #rh-top b { font-size: 27px; font-weight: 700; } #rh-top .p b { font-size: 46px; color: #ffc23d; } #rh-top .p i { font-style: normal; font-size: 20px; }
+    #rh-list { position: absolute; left: 16px; top: 82px; width: 200px; font-size: 15px; zoom: var(--ui, 1); }
+    #rh-list div { display: flex; gap: 8px; padding: 2px 7px; background: rgba(4,12,20,0.5); margin-bottom: 2px; } #rh-list i { font-style: normal; width: 10px; color: #ffc23d; } #rh-list span { margin-left: auto; color: #b9d3df; }
+    #rh-list .me { background: rgba(88,214,255,0.32); font-weight: 700; }
+    #race-mark { position: absolute; left: 0; top: 0; } #race-mark-i { position: absolute; left: -11px; top: -13px; width: 0; height: 0; border: 11px solid transparent; border-bottom: 20px solid #8fe9ff; border-top: 0; display: none; }
+    #race-mark.edge #race-mark-i { display: block; } #race-mark-t { position: absolute; top: 14px; left: 0; transform: translateX(-50%); font-size: 13px; font-weight: 700; letter-spacing: 2px; color: #8fe9ff; }
+    .rc-tag { position: absolute; left: 0; top: 0; font-size: 14px; letter-spacing: 1px; color: #ffcf7a; white-space: nowrap; }
+    #race-cd { display: none; position: fixed; z-index: 31; left: 50%; top: 32%; transform: translate(-50%,-50%); font: 700 130px 'Barlow Condensed', sans-serif; color: #ffc23d; text-shadow: 0 2px 18px rgba(0,0,0,0.7); pointer-events: none; } #race-cd.go { color: #5dff9c; }
+    #race-res { background: linear-gradient(rgba(0,0,0,0.55), rgba(0,0,0,0.8)); display: none; gap: 10px; }
+    #rr-pos { font-size: 84px; font-weight: 700; line-height: 1; color: var(--ink); } #rr-pos.win { color: #ffc23d; }
+    #rr-rows { width: min(460px, 92vw); font-size: 19px; font-variant-numeric: tabular-nums; } #rr-rows div { display: flex; gap: 12px; padding: 5px 12px; background: rgba(8,16,24,0.75); margin-bottom: 3px; }
+    #rr-rows i { font-style: normal; width: 14px; color: #ffc23d; } #rr-rows b { font-weight: 500; } #rr-rows small { color: var(--ink-3); } #rr-rows span { margin-left: auto; } #rr-rows .me { background: rgba(88,214,255,0.28); }
+    #rr-info { font-size: 18px; letter-spacing: 1px; } #rr-info em { font-style: normal; color: #5dff9c; }
+    body.racing #hud-score, body.racing #hud-wave, body.racing #hud-enemies, body.racing #hud-enemy-hp, body.racing #allyHud { display: none !important; }
+    body.touch #rh-list, body.racing #speed-hint { display: none; }
+    #touch-reset-btn { display: none !important; }
+    body.racing #touch-reset-btn { display: flex !important; align-items: center; justify-content: center; position: absolute; right: var(--tc-r); bottom: calc(var(--tc-b) + 10px); width: 72px; height: var(--tc-sm); color: #ffcf7a; background: rgba(50,30,0,0.4); border: 1.5px solid rgba(255,194,61,0.8); border-radius: 8px; font: 700 14px 'Barlow Condensed', sans-serif; pointer-events: auto; }
+    body.racing #touch-lfire-btn, body.racing #touch-fire-btn, body.racing #touch-msl-btn, body.racing #touch-link-btn, body.racing #touch-tgt-btn { display: none !important; }
     #choice { display: none; position: fixed; z-index: 45; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 94vw); text-align: center; pointer-events: auto;
       font-family: 'Barlow Condensed', sans-serif; color: var(--ink); }
     #choice .ch-who { font-size: 17px; letter-spacing: 1px; margin-bottom: 8px; text-shadow: 0 1px 4px #000; } #choice .ch-who b { color: #fff; letter-spacing: 2px; }
@@ -1690,14 +1717,6 @@
     #ch-bar { display: block; height: 3px; margin-top: 8px; background: var(--accent); transform-origin: 0 0; }
     body.touch #choice { width: min(400px, 46vw); } body.touch #choice button { font-size: 21px; padding: 10px 6px 8px; } body.touch #choice button small { font-size: 12px; }
     @media (orientation: portrait) { body.touch #choice { width: 92vw; } }
-    #ex-invite { display: none; position: fixed; z-index: 40; font-family: 'Barlow Condensed', sans-serif; color: var(--ink); left: 50%; top: 96px; transform: translateX(-50%); width: min(380px, 92vw); background: var(--panel);
-      border: 1px solid var(--line-2); border-left: 3px solid #ffb347; padding: 10px 14px; pointer-events: auto; zoom: var(--ui, 1); }
-    #ex-invite .exi-t { font-size: 16px; letter-spacing: 1px; } #ex-invite .exi-t b { color: #ffb347; }
-    #ex-invite .exi-s { font-size: 12px; color: var(--ink-3); letter-spacing: 1px; margin-top: 2px; }
-    #ex-invite .exi-b { display: flex; gap: 8px; margin-top: 8px; } #ex-invite .btn { flex: 1; font-size: 14px; padding: 8px; margin: 0; min-width: 0; letter-spacing: 2px; text-shadow: none; box-shadow: none; transform: none; }
-    #exi-yes { background: #ffb347; color: #17120a; border-color: #ffb347; }
-    #ex-invite .exi-bar { height: 2px; background: #ffb347; margin: 8px -14px -10px; transform-origin: 0 0; }
-    body.touch #ex-race { top: 54px; } body.touch #ex-invite { top: auto; bottom: 42%; }
     #ex-fade { position: fixed; inset: 0; background: #000; opacity: 0; transition: opacity .6s; pointer-events: none; z-index: 60; }
     #ex-station, #pro-station { display: none; position: fixed; inset: 0; z-index: 50; background: rgba(4,6,9,0.86); align-items: center; justify-content: center;
       font-family: 'Barlow Condensed', sans-serif; color: var(--ink); padding: 16px; }
@@ -1958,6 +1977,7 @@
     <nav id="main-menu" aria-label="Main menu">
       <div class="menu-group">Sortie</div>
       <button class="menu-item" id="start-btn">Exploration</button>
+      <button class="menu-item" id="race-btn">Race</button>
       <button class="menu-item" id="campaign-btn">Campaign</button>
       <button class="menu-item" id="challenge-btn">Daily Challenge</button>
       <button class="menu-item" id="arcade-btn">Arcade</button>
@@ -2001,10 +2021,9 @@
         <tr><td>Esc</td><td>Pause (closes a console panel)</td></tr>
         <tr><td>Space</td><td>Exploration: scan for signals</td></tr>
         <tr><td>M</td><td>Exploration: next destination</td></tr>
-        <tr><td>X</td><td>Exploration: warp to destination</td></tr>
-        <tr><td>Z</td><td>Exploration: dock / use jump gate / use a console / challenge a nearby pilot to a race</td></tr>
+        <tr><td>X</td><td>Exploration: warp to destination · Race: back to the last gate</td></tr>
+        <tr><td>Z</td><td>Exploration: dock / use jump gate / use a console</td></tr>
         <tr><td>H</td><td>Hide / show the HUD (mobile: the HUD button beside pause)</td></tr>
-        <tr><td>Y / N</td><td>Exploration: accept / decline a race challenge</td></tr>
         <tr><td>Arcade</td><td>W / S pitch · A / D turn · Q / E bank · Left or right click fires both guns · Space shield · Esc pause</td></tr>
       </table>
       <div class="cs-head" style="margin-top:14px">Controller <span class="cs-sub">Xbox · <i class="ps">PlayStation</i></span></div>
@@ -2293,6 +2312,28 @@
     <div id="th-bar-bg"><div id="th-bar" style="width:0%"></div></div>
   </div>
 
+  <!-- ═══ RACE: pick a circuit, in-race HUD, results ═══ -->
+  <div id="race-screen" class="screen">
+    <h2>RACE</h2>
+    <div id="race-pick">
+      <div id="race-tracks"></div>
+      <div class="race-row" id="race-levels"><button class="btn">ROOKIE</button><button class="btn">ACE</button><button class="btn">LEGEND</button></div>
+      <div class="race-row"><button class="btn btn-green" id="race-go">RACE</button><button class="btn btn-cyan" id="race-online">RACE ONLINE</button><button class="btn btn-red" id="race-back">← MENU</button></div>
+    </div>
+    <div id="race-lobby" style="display:none"><div id="race-count"></div><div id="race-names"></div><button class="btn btn-red" id="race-cancel">CANCEL</button></div>
+    <div id="race-note"></div>
+  </div>
+  <div id="race-hud">
+    <div id="rh-top"><div class="p"><small>POSITION</small><span><b id="rh-pos"></b><i id="rh-of"></i></span></div><div><small>LAP</small><b id="rh-lap"></b></div><div><small>TIME</small><b id="rh-time"></b></div></div>
+    <div id="rh-list"></div>
+    <div id="race-mark"><div id="race-mark-i"></div><div id="race-mark-t"></div></div>
+  </div>
+  <div id="race-cd"></div>
+  <div id="race-res" class="screen">
+    <div id="rr-pos"></div><h2 id="rr-title"></h2><div id="rr-rows"></div><div id="rr-info"></div>
+    <div class="race-row"><button class="btn btn-green" id="rr-again">RACE AGAIN</button><button class="btn" id="rr-pick">CHANGE CIRCUIT</button><button class="btn btn-red" id="rr-home">← MENU</button></div>
+  </div>
+
   <!-- ═══ DAILY CHALLENGE SCREEN ═══ -->
   <div id="challenge-screen" class="screen">
     <div class="ch-day-tag">⚡ DAILY CHALLENGE</div>
@@ -2493,8 +2534,6 @@
     <div id="ex-pvp" style="display:none"></div>
     <div id="ex-nav"><div id="ex-nav-h"></div><div id="ex-nav-rows"></div><div id="ex-cargo"></div></div>
     <div id="ex-prompt" style="display:none"></div>
-    <div id="ex-race"></div>
-    <div id="ex-race-cd"></div>
   </div>
   <div id="visor" aria-hidden="true"><div id="visor-edge"></div><div id="visor-puff"></div></div>
   <div id="visor-back" aria-hidden="true"><div id="visor-glare"></div><div id="visor-rim"></div></div>
@@ -2504,8 +2543,6 @@
   <div id="choice"><div class="ch-who"><b id="ch-name"></b> <span id="ch-say"></span></div>
     <div class="ch-row"><button id="ch-end" type="button"><kbd>1</kbd>End<small>He dies. <span id="ch-pay"></span></small></button>
     <button id="ch-free" type="button"><kbd>2</kbd>Free<small id="ch-deal"></small></button></div><i id="ch-bar"></i></div>
-  <div id="ex-invite"><div class="exi-t"></div><div class="exi-s"></div>
-    <div class="exi-b"><button class="btn" id="exi-yes">ACCEPT</button><button class="btn" id="exi-no">DECLINE</button></div><div class="exi-bar"></div></div>
   <div id="ex-fade"></div>
   <div id="ex-station">
     <div class="exs-box">
@@ -2557,6 +2594,7 @@
     <button id="touch-nav-btn">NAV</button>
     <button id="touch-warp-btn">WARP</button>
     <button id="touch-act-btn">ACT</button>
+    <button id="touch-reset-btn">RESET</button>
   </div>
 
   <!-- Shown briefly on launch (see the end of this file) -->
@@ -2574,6 +2612,7 @@
   <script src="config.js"></script>
   <script src="js/terrain.js"></script>
   <script src="js/weather.js"></script>
+  <script src="js/race.js"></script>
   <script src="js/arcade.js"></script>
   <script src="game.js"></script>
 </body>
