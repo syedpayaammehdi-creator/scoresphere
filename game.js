@@ -15495,7 +15495,8 @@
     }
     function guardCfg() {
       var c = getLevelConfig(196), fit = _shipFit();
-      c.hp = Math.round(c.hp * 0.9 * fit.hp);    // (x0.55 of the old, much spongier curve) c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
+      c.hp = Math.round(c.hp * 0.9 * fit.hp);    // (x0.55 of the old, much spongier curve)
+      c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
       c.col = 0xaa1a10; c.emit = 0x330000; c.fireCol = 0xff4a1a; c.tierName = 'SYNDICATE GUARD';
       return c;
     }
@@ -15517,7 +15518,7 @@
       ARENA_R = 2700;                                        // the hall is longer than the open arena
       camera.quaternion.set(0, 0, 0, 1); _resetFlight(); flight.throttle = 0.6;
       levelCfg = guardCfg(); spawnQ = 0;
-      spawnGuards(3, OP.door1 + 560, OP.door1 + 120);
+      spawnGuards(2, OP.door1 + 560, OP.door1 + 120);
       later(1600, function() { if (phase === 'escape') _acx.callout('HULL RESTORED — 100%', 'kill'); });
       flightUi(true); document.body.classList.remove('hud-off');
       fade(0, '#000', 900); sub(null);
@@ -15551,9 +15552,11 @@
     function tickEscape(dt) {
       if (!op) return;
       op.hurtCd -= dt;
-      if (pushOut(camera.position, 2.5)) {
-        flight.vel.multiplyScalar(0.35);
-        if (op.hurtCd <= 0) { op.hurtCd = 0.7; _acx.hurt(30 * ramMult); }
+      tw.copy(camera.position);
+      if (pushOut(camera.position, 2.5)) {                   // slide along walls; only flying into one hurts
+        tw.subVectors(camera.position, tw).normalize(); var into = -flight.vel.dot(tw);
+        if (into > 0) flight.vel.addScaledVector(tw, into * 1.15);
+        if (into > 12 && op.hurtCd <= 0) { op.hurtCd = 0.9; _acx.hurt(Math.min(25, into * 0.7) * ramMult); if (gameState !== 'playing') return; }
       }
       op.doors.forEach(function(d) {
         if (d.opening) d.open = Math.min(1, d.open + dt * 0.45);
@@ -15566,10 +15569,13 @@
         _acx.radio('OVERWATCH · MIRA SOL', '…rden? Arden! I\'ve got your transponder! Get out of there!', true);
       }
       if (B.stage === 2 && camera.position.z < OP.door1 - 20) {
-        B.stage = 3; spawnGuards(4, OP.door1 - 260, OP.z1 + 300);
+        B.stage = 3; B.more = 1; spawnGuards(2, OP.door1 - 260, OP.z1 + 300);      // a third joins once one of them is down
+        hp = Math.min(maxHp, hp + maxHp * 0.5); _acx.restock(); refreshHUD();
+        later(900, function() { if (phase === 'escape') _acx.callout('HULL REPAIRED +50%', 'kill'); });
         alive = enemies.length;                              // (counted before they came: the exit used to open at once)
         _acx.radio('SYNDICATE GUARD', 'He\'s through door one. All guards, kill him before the exit!', true);
       }
+      if (B.stage === 3 && B.more && alive < 2) { B.more--; spawnGuards(1, camera.position.z - 320 > OP.z1 + 120 ? camera.position.z - 320 : OP.z1 + 120, OP.z1 + 90); alive = enemies.length; }
       if (B.stage === 3 && alive === 0) {
         B.stage = 4; op.doors[1].opening = true;
         _acx.callout('EXIT OPEN — GO!', 'kill');
