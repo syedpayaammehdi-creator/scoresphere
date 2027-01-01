@@ -9495,7 +9495,7 @@
     function M(c, e, ei) { return new THREE.MeshStandardMaterial({ color: c, emissive: e || 0, emissiveIntensity: ei || 0, roughness: 0.85, metalness: 0.25 }); }
     var hull = M(0x1c2026), hull2 = M(0x15181d), trim = M(0x262b32), glowBlue = dread ? M(0x220a04, 0xff5a1a, 1.3) : M(0x0a1622, 0x3fb8ff, 1.3), glowRed = M(0x220806, 0xff3a1a, 1.4);
     function box(w, h, d, x, y, z, mat) { var m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat || hull); m.position.set(x, y, z); g.add(m); return m; }
-    var hit = [];
+    var hit = [], solid = null;
     function hb(w, h, d, x, y, z) { hit.push({ c: [x, y, z], h: [w / 2, h / 2, d / 2] }); }
 
     // Spine: stepped hull tapering to the bow (-z is forward)
@@ -9542,7 +9542,8 @@
           var an = a / 6 * Math.PI * 2, pl = box(5, 2, 26, s * 27 + Math.cos(an) * 8.2, -2 + Math.sin(an) * 8.2, 57, trim);
           pl.rotation.z = an + Math.PI / 2;
         }
-        hb(17, 17, 30, s * 27, -2, 58);
+        // (two crossed boxes, so the round pod has no square corners to hit)
+        hb(18, 13, 30, s * 27, -2, 58); hb(13, 18, 30, s * 27, -2, 58);
       });
       // The vent: a recessed grille with glowing slats, heat ring on top
       box(6.4, 0.8, 6.4, 0, 8.3, 60, trim);
@@ -9648,6 +9649,14 @@
       mod('SENSOR EYE', 'weak', 0.12, eye, null, [[[0, 1.5, -83], [3, 3, 3]]]).id = 'eye';
       nozs.forEach(function(n) { mod('THRUSTER', 'weak', 0.12, n, null, [[[n.position.x, -2, 74], [7, 7, 3]]]).id = 'engine'; });
       weakBox.m = { name: 'EXHAUST VENT', kind: 'weak', id: 'vent', dead: false, c: weakBox.c, flash: 0 }; mods.push(weakBox.m); mods.boxes.push(weakBox);
+      // What you can fly into: the plating above, plus each gun at its real size
+      solid = hit.slice();
+      turrets.forEach(function(T) { var P = T.head.parent.position; solid.push({ c: [P.x, P.y + T.up * 1.7, P.z], h: [2.3, 1.7, 2.3] }); });
+      gatlings.forEach(function(G) { var P = G.head.parent.position; solid.push({ c: [P.x, P.y + 1.5, P.z], h: [1.8, 1.6, 1.8] }); });
+      pods.forEach(function(P) { solid.push({ c: P.box.position.toArray(), h: [3, 2.2, 3] }); });
+      emitters.forEach(function(em, i) { solid.push({ c: [i ? 11 : -11, -1, -62], h: [2, 2, 11] }); });
+      solid.push({ c: [0, -0.5, 69], h: [12.5, 8, 5] });      // the four stern nozzles
+      solid.push({ c: [0, -7.5, -74], h: [2, 1.7, 4] }, { c: [0, -7.5, -74], h: [1.2, 1.2, 10] });
       hit = mods.boxes.concat(hit);
     }
 
@@ -9659,7 +9668,7 @@
     g.position.set(0, big ? -110 : 40, big ? -300 : dread ? -700 : -780);
     var hp = Math.round(BOSS_HP * (dread ? 0.7 : 0.85) * _shipFit().hp);
     g.userData = {
-      hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit,
+      hp: hp, maxHp: hp, isBoss: true, phase: 1, shield: shield, hitBoxes: hit, solid: solid,
       turrets: turrets, emitters: emitters, beamCd: 6, shellCd: 5, fwd: new THREE.Vector3(0, 0, 1), saidPhase: 1,
       dread: dread, big: big, voice: dread ? 'SYNDICATE DREADNOUGHT' : 'THE AEGIS',
       range: big ? 2600 : 900, keep: big ? 1000 : AEGIS.keep, beamLen: big ? 2800 : AEGIS.beamLen, beamR: beamR,
@@ -9790,9 +9799,12 @@
     }
     return false;
   }
-  // Push a world point out of the hull (player collision)
+  // Push a world point out of the hull (player collision). `pad` is in metres: the
+  // boxes are in the model's own units, and the real Aegis is modelled at 1/8 size.
+  // Solid boxes fit the plating you see; the (bigger) ones your shots test are not walls.
   function _bossPushOut(boss, pos, pad) {
-    var p = boss.worldToLocal(_bTmp3.copy(pos)), B = boss.userData.hitBoxes, moved = false;
+    var p = boss.worldToLocal(_bTmp3.copy(pos)), B = boss.userData.solid || boss.userData.hitBoxes, moved = false;
+    pad /= boss.scale.x;
     for (var i = 0; i < B.length; i++) {
       var c = B[i].c, h = B[i].h, dx = p.x - c[0], dy = p.y - c[1], dz = p.z - c[2];
       var ox = h[0] + pad - Math.abs(dx), oy = h[1] + pad - Math.abs(dy), oz = h[2] + pad - Math.abs(dz);
@@ -9803,6 +9815,16 @@
     if (moved) pos.copy(boss.localToWorld(p));
     return moved;
   }
+  // You against its hull: slide along it. Only flying INTO it costs speed or health
+  function _hullBump(boss) {
+    _bumpA.copy(camera.position);
+    if (!_bossPushOut(boss, camera.position, 4)) return 0;
+    _bumpA.subVectors(camera.position, _bumpA).normalize();
+    var into = -flight.vel.dot(_bumpA);
+    if (into > 0) flight.vel.addScaledVector(_bumpA, into * 1.15);
+    return Math.max(0, into);
+  }
+  var _bumpA = new THREE.Vector3();
 
   // ── The Aegis talks trash ──
   // It reacts to what you do, and gets nastier as it loses. Subtitles only. No line comes
@@ -12915,7 +12937,7 @@
       if (t > 1.2 && !ended && spawned < total && up < M.at) { live -= dt; if (live <= 0) { live = 0.7; foe(M); } }
       // the Aegis: cruising alongside, and firing on whatever you're fighting
       ship.position.z -= dt * 4; if (ship.position.z < -520) ship.position.z = -520;
-      if (_bossPushOut(ship, camera.position, 3)) flight.vel.multiplyScalar(0.3);
+      _hullBump(ship);
       if ((gunT -= dt) <= 0 && enemies.length) {
         gunT = 3.2; var e = enemies[Math.floor(Math.random() * enemies.length)];
         for (var i = 0; i < 3; i++) {
@@ -16833,9 +16855,9 @@
     }
 
     if (_l200.active()) { _l200.step(dt); if (gameState !== 'playing') return; }
-    if (bossRef && bossRef.userData.hitBoxes && _bossPushOut(bossRef, camera.position, 3)) {
-      flight.vel.multiplyScalar(0.3);                     // scraping the hull
-      if (_crashCd <= 0) { _crashCd = 0.6; _acx.hurt(25 * ramMult); }
+    if (bossRef && bossRef.userData.hitBoxes) {
+      var _bump = _hullBump(bossRef);
+      if (_bump > 10 && _crashCd <= 0) { _crashCd = 0.8; _acx.hurt(Math.min(25, _bump * 0.7) * ramMult); if (gameState !== 'playing') return; }
     }
     // Huge ships (Void Reapers) are solid: you scrape off their hull instead of flying through
     for (var _hs = 0; _hs < enemies.length; _hs++) {
@@ -18172,7 +18194,7 @@
         }
         var hit = null;
         for (var j = 0; j < enemies.length; j++) {
-          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, 3, true) : m.mesh.position.distanceTo(enemies[j].position) < 5 * (enemies[j].userData.size || 1)) { hit = enemies[j]; break; }
+          if (enemies[j].userData.hitBoxes ? _bossHit(enemies[j], m.mesh.position, enemies[j].userData.big ? 1 : 3, true) : m.mesh.position.distanceTo(enemies[j].position) < 5 * (enemies[j].userData.size || 1)) { hit = enemies[j]; break; }
         }
         if (hit) {
           var ud = hit.userData;
@@ -24812,7 +24834,7 @@
     mapHit: function(x, y, z) { return _bulletHitsMapCol(new THREE.Vector3(x, y, z)); },
     raw: function() { return { planet: _planet, scene: scene, bloom: bloomPass, renderer: renderer }; },
     explore: _explore,
-    race: _race, sim: function(dt) { update(dt); if (gameMode === "race") _race.draw(dt); }, flight: flight, setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hudGlow: function() { return _jetHud._g(); }, hpNow: function() { return hp; },
+    pushOut: function(b, p) { return _bossPushOut(b, p, 4); }, race: _race, sim: function(dt) { update(dt); if (gameMode === "race") _race.draw(dt); }, flight: flight, setHp: function(v) { hp = v; }, dmgScale: _dmgScale, hudGlow: function() { return _jetHud._g(); }, hpNow: function() { return hp; },
     frame: function(dt) { _realDt = dt; _frame(dt); },
     finisher: _finisher,
     tut: _tut,
