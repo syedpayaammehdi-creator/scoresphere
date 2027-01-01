@@ -1669,6 +1669,18 @@
     /* Exploration: other pilots + races */
     .exm.pilot { color: #7cc4ff; }
     .pvp-tag.pilot { color: #7cc4ff; }
+    /* ── The outpost's blast-door lock ── */
+    #door-hack { position: fixed; inset: 0; z-index: 9500; display: none; align-items: center; justify-content: center; background: rgba(0,0,0,0.5); }
+    #door-hack .cxp-box { width: auto; max-width: 96vw; display: flex; flex-direction: column; align-items: stretch; }
+    #dh-wrap { position: relative; align-self: center; margin: 10px 46px; } #dh-wrap > i { position: absolute; font-style: normal; font-size: 26px; line-height: 1; transform: translateY(-50%); }
+    #dh-in { left: -36px; } #dh-out { right: -38px; } #dh-in::after, #dh-out::before { content: ''; }
+    #dh-grid { display: grid; gap: 3px; width: min(330px, 54vh, 70vw); aspect-ratio: 1; }
+    .dh-t { padding: 0; margin: 0; min-width: 0; min-height: 0; aspect-ratio: 1; background: #141b23; border: 1px solid #33414e; border-radius: 4px; cursor: pointer; touch-action: manipulation; }
+    .dh-t:hover, .dh-t.pad-focus { border-color: #ffc23d; background: #1d2731; } .dh-t svg { display: block; width: 100%; height: 100%; transition: transform .14s; }
+    .dh-t path { stroke: #61707e; stroke-width: 7; } .dh-t circle { fill: #61707e; }
+    .dh-t.on path { stroke: #58d6ff; } .dh-t.on circle { fill: #c9f3ff; } #door-hack.ok .dh-t.on path { stroke: #5dff9c; }
+    #door-hack .cxp-msg { min-height: 20px; text-align: center; } #dh-mira { visibility: hidden; align-self: center; }
+
     /* ── Race ── */
     #race-screen { background: radial-gradient(ellipse at center, rgba(6,14,22,0.94), rgba(0,0,0,0.97)); display: none; gap: 14px; }
     #race-screen, #race-res { color: var(--ink); font-family: 'Barlow Condensed', sans-serif; }
@@ -2329,6 +2341,7 @@
     <div id="race-mark"><div id="race-mark-i"></div><div id="race-mark-t"></div></div>
   </div>
   <div id="race-cd"></div>
+  <div id="door-hack"></div>
   <div id="race-res" class="screen">
     <div id="rr-pos"></div><h2 id="rr-title"></h2><div id="rr-rows"></div><div id="rr-info"></div>
     <div class="race-row"><button class="btn btn-green" id="rr-again">RACE AGAIN</button><button class="btn" id="rr-pick">CHANGE CIRCUIT</button><button class="btn btn-red" id="rr-home">← MENU</button></div>

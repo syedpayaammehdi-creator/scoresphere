@@ -14511,7 +14511,7 @@
     function cleanup() {
       timers.forEach(clearTimeout); timers = [];
       clearSet();
-      phase = 'off'; t = 0; cam = null; actionWanted = null; B = null;
+      phase = 'off'; t = 0; cam = null; actionWanted = null; B = null; hackClose();
       ARENA_R = ARENA_BASE; indoorBloom(false);
       if (savedFar) { [camera, _chaseCam].forEach(function(c) { if (c) { c.far = savedFar; c.updateProjectionMatrix(); } }); savedFar = 0; }
       document.body.classList.remove('l2-brawl', 'l2-scene');
@@ -15495,7 +15495,8 @@
     }
     function guardCfg() {
       var c = getLevelConfig(196), fit = _shipFit();
-      c.hp = Math.round(c.hp * 0.9 * fit.hp);    // (x0.55 of the old, much spongier curve) c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
+      c.hp = Math.round(c.hp * 0.9 * fit.hp);    // (x0.55 of the old, much spongier curve)
+      c.fireDmg = Math.round(c.fireDmg * 0.8 * fit.dmg);
       c.col = 0xaa1a10; c.emit = 0x330000; c.fireCol = 0xff4a1a; c.tierName = 'SYNDICATE GUARD';
       return c;
     }
@@ -15517,7 +15518,7 @@
       ARENA_R = 2700;                                        // the hall is longer than the open arena
       camera.quaternion.set(0, 0, 0, 1); _resetFlight(); flight.throttle = 0.6;
       levelCfg = guardCfg(); spawnQ = 0;
-      spawnGuards(3, OP.door1 + 560, OP.door1 + 120);
+      spawnGuards(2, OP.door1 + 560, OP.door1 + 120);
       later(1600, function() { if (phase === 'escape') _acx.callout('HULL RESTORED — 100%', 'kill'); });
       flightUi(true); document.body.classList.remove('hud-off');
       fade(0, '#000', 900); sub(null);
@@ -15551,33 +15552,112 @@
     function tickEscape(dt) {
       if (!op) return;
       op.hurtCd -= dt;
-      if (pushOut(camera.position, 2.5)) {
-        flight.vel.multiplyScalar(0.35);
-        if (op.hurtCd <= 0) { op.hurtCd = 0.7; _acx.hurt(30 * ramMult); }
+      tw.copy(camera.position);
+      if (pushOut(camera.position, 2.5)) {                   // slide along walls; only flying into one hurts
+        tw.subVectors(camera.position, tw).normalize(); var into = -flight.vel.dot(tw);
+        if (into > 0) flight.vel.addScaledVector(tw, into * 1.15);
+        if (into > 12 && op.hurtCd <= 0) { op.hurtCd = 0.9; _acx.hurt(Math.min(25, into * 0.7) * ramMult); if (gameState !== 'playing') return; }
       }
       op.doors.forEach(function(d) {
         if (d.opening) d.open = Math.min(1, d.open + dt * 0.45);
         d.g.children.forEach(function(m) { m.position.x = m.userData.s * (OP.hw / 2 + d.open * OP.hw * 0.95); });
       });
       var alive = enemies.length;
-      if (B.stage === 1 && alive === 0) {
-        B.stage = 2; op.doors[0].opening = true;
-        _acx.callout('BLAST DOOR OPENING', 'kill');
-        _acx.radio('OVERWATCH · MIRA SOL', '…rden? Arden! I\'ve got your transponder! Get out of there!', true);
+      if ((B.stage === 1 || (B.stage === 3 && !B.more)) && alive === 0) {     // hall clear: the door is next
+        if (!B.clear) {
+          B.clear = true; _acx.callout(B.stage === 1 ? 'HALL CLEAR · HACK THE BLAST DOOR' : 'HALL CLEAR · HACK THE EXIT', 'kill');
+          _acx.radio('OVERWATCH · MIRA SOL', B.stage === 1 ? '…rden? Arden! I\'ve got your transponder! That door is sealed. Get up close and route the power to its lock!' : 'Last door, Arden. Same trick, bigger lock!', true);
+        }
+        var dz = B.stage === 1 ? OP.door1 : OP.z1 + 8;
+        if (camera.position.z < dz + 130 && performance.now() > (B.hackAt || 0)) { hack(B.stage === 1 ? 4 : 5, doorOpen); return; }
       }
       if (B.stage === 2 && camera.position.z < OP.door1 - 20) {
-        B.stage = 3; spawnGuards(4, OP.door1 - 260, OP.z1 + 300);
+        B.stage = 3; B.clear = false; B.more = 1; spawnGuards(2, OP.door1 - 260, OP.z1 + 300);      // a third joins once one of them is down
+        hp = Math.min(maxHp, hp + maxHp * 0.5); _acx.restock(); refreshHUD();
+        later(900, function() { if (phase === 'escape') _acx.callout('HULL REPAIRED +50%', 'kill'); });
         alive = enemies.length;                              // (counted before they came: the exit used to open at once)
         _acx.radio('SYNDICATE GUARD', 'He\'s through door one. All guards, kill him before the exit!', true);
       }
-      if (B.stage === 3 && alive === 0) {
-        B.stage = 4; op.doors[1].opening = true;
-        _acx.callout('EXIT OPEN — GO!', 'kill');
-      }
+      if (B.stage === 3 && B.more && alive < 2) { B.more--; spawnGuards(1, camera.position.z - 320 > OP.z1 + 120 ? camera.position.z - 320 : OP.z1 + 120, OP.z1 + 90); alive = enemies.length; }
       if (B.stage === 4 && camera.position.z < OP.z1 + 4) {
         B.stage = 5; fade(1, '#fff', 700);
         later(800, function() { if (phase === 'escape') enter('greet'); });
       }
+    }
+    function doorOpen() {
+      var first = B.stage === 1; B.hackAt = 0; B.stage = first ? 2 : 4; op.doors[first ? 0 : 1].opening = true;
+      _acx.callout(first ? 'BLAST DOOR OPENING' : 'EXIT OPEN — GO!', 'kill');
+    }
+    // The blast-door lock: an n x n board of wires, all turned the wrong way. Turn tiles
+    // until power runs from the left edge to the lock on the right. Flight is paused; no
+    // timer, and Mira offers to open it herself if you've been at it a while.
+    var PZ = null, DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0];
+    function wires(n) {                                      // sides: 1 up, 2 right, 4 down, 8 left
+      var m = [], a = Math.floor(Math.random() * n), b = Math.floor(Math.random() * n), path = null, i, k;
+      while (!path || path.length < n + 2 || path.length > n * 2.4) {      // a wandering route, left edge to right edge
+        path = [[0, a]]; var seen = {}; seen[a * n] = 1;
+        for (;;) {
+          var c = path[path.length - 1]; if (c[0] === n - 1 && c[1] === b) break;
+          var o = [0, 1, 2, 3].filter(function(d) { var x = c[0] + DX[d], y = c[1] + DY[d]; return x >= 0 && y >= 0 && x < n && y < n && !seen[y * n + x]; });
+          if (!o.length) { path = null; break; }
+          k = o[Math.floor(Math.random() * o.length)]; var q = [c[0] + DX[k], c[1] + DY[k]]; seen[q[1] * n + q[0]] = 1; path.push(q);
+        }
+      }
+      for (i = 0; i < n * n; i++) m.push([5, 3, 3, 7][Math.floor(Math.random() * 4)]);      // dead wires everywhere else
+      path.forEach(function(c, j) {
+        function side(o) { for (var d = 0; d < 4; d++) if (c[0] + DX[d] === o[0] && c[1] + DY[d] === o[1]) return 1 << d; }
+        m[c[1] * n + c[0]] = side(path[j - 1] || [-1, a]) | side(path[j + 1] || [n, b]);
+      });
+      return { n: n, m: m, a: a, b: b, path: path };
+    }
+    function turn(v) { return ((v << 1) | (v >> 3)) & 15; }
+    function live(W) {                                       // which tiles have power, and is the lock one of them?
+      var n = W.n, on = {}, todo = [], i = W.a * n; if (W.m[i] & 8) { on[i] = 1; todo.push(i); }
+      while (todo.length) {
+        i = todo.pop(); for (var d = 0; d < 4; d++) {
+          var x = i % n + DX[d], y = Math.floor(i / n) + DY[d], j = y * n + x;
+          if ((W.m[i] & (1 << d)) && x >= 0 && y >= 0 && x < n && y < n && !on[j] && (W.m[j] & (1 << ((d + 2) % 4)))) { on[j] = 1; todo.push(j); }
+        }
+      }
+      i = W.b * n + n - 1; return { on: on, open: !!(on[i] && (W.m[i] & 2)) };
+    }
+    function hack(n, done) {
+      if (PZ) return;
+      var W = wires(n), el = E('door-hack'), i, want = W.m.slice();
+      do for (i = 0; i < n * n; i++) { W.m[i] = want[i]; for (var k = Math.floor(Math.random() * 4); k > 0; k--) W.m[i] = turn(W.m[i]); } while (live(W).open || W.path.filter(function(c) { return W.m[c[1] * n + c[0]] === want[c[1] * n + c[0]]; }).length > 2);
+      PZ = { W: W, want: want, won: false, t0: performance.now(), done: done };
+      gameState = 'paused'; _releaseTriggers(); flight.boost = false; try { document.exitPointerLock(); } catch (e) {}
+      el.innerHTML = '<div class="cxp-box"><div class="cxp-head"><span>' + (n === 4 ? 'BLAST DOOR LOCK' : 'EXIT LOCK') + '</span><button id="dh-close" class="cxp-x">CLOSE</button></div>' +
+        '<div class="cxp-room">TURN THE TILES · CARRY THE POWER TO THE LOCK</div><div id="dh-wrap"><i id="dh-in">⚡</i><div id="dh-grid"></div><i id="dh-out">🔒</i></div><div class="cxp-msg"></div><button class="cxp-btn" id="dh-mira">LET MIRA OPEN IT</button></div>';
+      var g = E('dh-grid'); g.style.gridTemplateColumns = 'repeat(' + n + ', 1fr)';
+      E('dh-in').style.top = (W.a + 0.5) / n * 100 + '%'; E('dh-out').style.top = (W.b + 0.5) / n * 100 + '%';
+      W.m.forEach(function(v, j) {
+        var b = document.createElement('button'), h = '', deg = 0; b.className = 'dh-t'; b.setAttribute('aria-label', 'Turn tile ' + (j + 1));
+        [[1, 20, 0], [2, 40, 20], [4, 20, 40], [8, 0, 20]].forEach(function(s) { if (v & s[0]) h += '<path d="M20 20L' + s[1] + ' ' + s[2] + '"/>'; });
+        b.innerHTML = '<svg viewBox="0 0 40 40">' + h + '<circle cx="20" cy="20" r="4.5"/></svg>';
+        b.addEventListener('click', function() {
+          if (!PZ || PZ.won) return; W.m[j] = turn(W.m[j]); deg += 90; b.firstChild.style.transform = 'rotate(' + deg + 'deg)'; try { _play('confirm', 0.25); } catch (e) {} paint();
+        });
+        g.appendChild(b);
+      });
+      function paint() {
+        var L = live(W); Array.prototype.forEach.call(g.children, function(b, j) { b.classList.toggle('on', !!L.on[j]); });
+        if (L.open) win();
+      }
+      function win() {
+        if (!PZ || PZ.won) return; var me = PZ; me.won = true; el.classList.add('ok'); E('dh-out').textContent = '🔓'; el.querySelector('.cxp-msg').textContent = '✓ LOCK OPEN'; el.querySelector('.cxp-msg').className = 'cxp-msg ok';
+        try { _play('confirm', 0.9); } catch (e) {} _buzz(40);
+        setTimeout(function() { if (PZ === me) { hackClose(); done(); } }, 750);
+      }
+      PZ.win = win; E('dh-close').addEventListener('click', hackClose); E('dh-mira').addEventListener('click', win);
+      PZ.help = setTimeout(function() { if (PZ && PZ.W === W && !PZ.won) E('dh-mira').style.visibility = 'visible'; }, 40000);
+      el.classList.remove('ok'); el.style.display = 'flex'; paint();
+    }
+    function hackClose() {
+      if (!PZ) return; clearTimeout(PZ.help); PZ = null; var el = E('door-hack'); el.style.display = 'none'; el.innerHTML = '';
+      if (phase !== 'escape' || !B) return;
+      B.hackAt = performance.now() + 4000;                   // closed it early: it comes back in a moment if you stay by the door
+      flight.vel.multiplyScalar(0.2); gameState = 'playing'; try { document.body.requestPointerLock(); } catch (e) {}
     }
     function clampEnemy(e) {
       if (phase !== 'escape' || !op) return;
@@ -15716,6 +15796,7 @@
       camera: function() { return (phase === 'interro' || phase === 'brawl' || phase === 'kick' || phase === 'greet') && cam ? cam : null; },
       active: function() { return phase !== 'off'; },
       phase: function() { return phase; },
+      panelOpen: function() { return !!PZ; }, closePanel: hackClose, _pz: function() { return PZ; },
       _jump: function(p) { initUi(); cleanup(); ui.root.style.display = 'block'; enter(p); },
       _brawl: function() { if (!B || !P) return null; var A = B.attacker; return { pHp: P.hp, gHp: B.gHp, st: B.st === 'ko' || B.st === 'youko' ? B.st : (A ? A.st : 'guard'), atk: A && A.atk, red: !!(A && ATK[A.atk] && ATK[A.atk].red), tImpact: A && A.st === 'wind' ? A.wind - (B.T - A.st0) : null, broken: !!B.tdFoe, pSt: P.st, pPos: Math.round(P.pos), foes: foes.map(function(f) { return { name: f.name, st: f.st, hp: Math.round(f.hp), pos: Math.round(f.pos) }; }), stage: B.stage, intro: !!B.intro }; },
       _win: function() { if (!B.wave2) { callGuards(); return; } foes.forEach(function(f) { if (f.boss) ko(f); }); foes.forEach(function(f) { if (alive(f)) ko(f); }); },
@@ -15912,6 +15993,7 @@
     campaignEl.style.display = 'flex';
   }
   function resumeGame() {
+    if (_l200.panelOpen()) { _l200.closePanel(); return; }
     if (_explore.panelOpen && _explore.panelOpen()) { _explore.closePanel(); return; }   // Esc / Menu on a console panel closes it
     if (gameState !== 'paused') { pauseEl.style.display = 'none'; return; }   // stale pause menu: never start a flight behind the menus
     gameState='playing'; pauseEl.style.display='none';
@@ -24858,7 +24940,7 @@
     kills: function() { return { kills: kills, team: typeof teamPlayerKills !== 'undefined' ? teamPlayerKills : null }; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
-    l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    hackPz: function() { return _l200._pz(); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR * 0.97, d: r.length() }; }) : []; },
     taunts: _taunt, rift: _rift,
