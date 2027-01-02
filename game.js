@@ -2234,7 +2234,6 @@
 
   // Particle pool — reuse sphere meshes instead of creating/destroying each frame
   var _spPoolGeo = new THREE.SphereGeometry(1, 4, 4); // unit sphere, scaled per particle
-  var _spPool    = [];
   // Particle records and explosion rings are recycled too: no garbage per shot
   var _partPool = [], _ringPool = [];
   function _particle(mesh, vx, vy, vz, life, max, isPool) {
@@ -2297,22 +2296,70 @@
   }
 
   // Pull a sphere mesh from the pool (or create one if empty)
+  // Sparks, smoke and wreckage are drawn in batches: each kind is ONE instanced
+  // mesh, filled just before the scene is drawn. (As separate meshes a single
+  // kill was 250 extra draw calls: a visible hitch.) The things handed out are
+  // empty Object3Ds with a colour and an opacity; everything else treats them
+  // like any other object in the scene.
+  var _batches = [];
+  function _batch(geo, mat, cap) {
+    var B = { live: [], free: [], cap: cap, geo: geo.clone(), mat: mat, mesh: null };
+    B.op = new THREE.InstancedBufferAttribute(new Float32Array(cap), 1); B.op.setUsage(THREE.DynamicDrawUsage);
+    B.geo.setAttribute('aOp', B.op); B.geo._shared = mat._shared = true;
+    mat.onBeforeCompile = function(s) {                       // opacity per piece
+      s.vertexShader = 'attribute float aOp; varying float vOp;\n' + s.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vOp = aOp;');
+      s.fragmentShader = 'varying float vOp;\n' + s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.a *= vOp;');
+    };
+    mat.customProgramCacheKey = function() { return 'batch'; };
+    B.get = function(col) {
+      var o = B.free.pop();
+      if (!o) { o = new THREE.Object3D(); o.matrixAutoUpdate = false; o.material = { color: new THREE.Color(), opacity: 1 }; o.userData.B = B; }
+      o.material.color.setHex(col); o.material.opacity = 1; o.visible = true; o.rotation.set(0, 0, 0);
+      if (!o._live) { o._live = true; B.live.push(o); }
+      return o;
+    };
+    B.put = function(o) { if (o.parent) o.parent.remove(o); B.free.push(o); };
+    _batches.push(B); return B;
+  }
+  function _flushBatches() {
+    for (var q = 0; q < _batches.length; q++) {
+      var B = _batches[q], L = B.live, n = 0;
+      if (!B.mesh) {
+        B.mesh = new THREE.InstancedMesh(B.geo, B.mat, B.cap); B.mesh.frustumCulled = false; B.mesh.matrixAutoUpdate = false;
+        B.mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(B.cap * 3), 3);
+        B.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); B.mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+        scene.add(B.mesh);
+      }
+      var M = B.mesh, C = M.instanceColor.array;
+      for (var i = L.length - 1; i >= 0; i--) {
+        var o = L[i];
+        if (!o.parent) { o._live = false; L[i] = L[L.length - 1]; L.pop(); continue; }        // gone from the scene
+        if (!o.visible || n >= B.cap) continue;
+        o.updateMatrix(); o.matrix.toArray(M.instanceMatrix.array, n * 16);
+        C[n * 3] = o.material.color.r; C[n * 3 + 1] = o.material.color.g; C[n * 3 + 2] = o.material.color.b;
+        B.op.array[n++] = o.material.opacity;
+      }
+      M.count = n; if (!n && M._was === 0) continue;
+      M._was = n;
+      [M.instanceMatrix, M.instanceColor, B.op].forEach(function(a) { a.updateRange.count = Math.max(1, n) * a.itemSize; a.needsUpdate = true; });      // only what's in use goes to the graphics card
+    }
+  }
+  var _spBatch = null;
   function _getPoolMesh(col, scale) {
-    var m = _spPool.length
-      ? _spPool.pop()
-      : new THREE.Mesh(_spPoolGeo, new THREE.MeshBasicMaterial({
-          transparent: true, blending: THREE.AdditiveBlending, depthWrite: false,
-        }));
-    m.material.color.setHex(col);
-    m.material.opacity = 1;
-    m.scale.setScalar(scale);
+    if (!_spBatch) _initBatches();
+    var m = _spBatch.get(col); m.scale.setScalar(scale);
     return m;
+  }
+  function _initBatches() {
+    if (_spBatch) return;
+    _spBatch = _batch(_spPoolGeo, new THREE.MeshBasicMaterial({ transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }), 900);
+    _wreck.batches();
+    scene.onBeforeRender = _flushBatches; _flushBatches();
   }
 
   // Return a pool mesh after removing from scene
   function _returnPoolMesh(m) {
-    scene.remove(m);
-    _spPool.push(m);
+    if (m.userData.B) m.userData.B.put(m); else scene.remove(m);
   }
 
   // Bullet mesh pool. A Mesh carries a uuid string, two matrices and a
@@ -6268,6 +6315,7 @@
   function _prewarm() {
     if (!renderer || !scene) return;
     try {
+      _initBatches();
       if (!_warmKeep) {
         var cv = document.createElement('canvas'); cv.width = cv.height = 4;
         _warmTex = new THREE.CanvasTexture(cv);
@@ -6833,8 +6881,13 @@
       if (s.type === 'fog' && _planetT >= s.at && !W.inFog(s, D, p.x, p.z, _planetT)) return false;
       return !W.covered(s, p.x, p.y, p.z, solid);
     }
+    // Freezing and burning tick twice a second: a softer knock than a hit, but you feel every one
+    function stormFeel() {
+      dmgVig.style.opacity = '0.8'; vigTimer = Math.max(vigTimer, 0.26);
+      shakeAmount = Math.max(shakeAmount, 0.6); _buzz(25); _pad.rumble(0.4, 110);
+    }
     function hurt(d, soft) {
-      hp -= _takeDmg(d); _sfxHit(); if (soft) _buzz(12); else showDamage();       // soft: the veil already says it
+      hp -= _takeDmg(d); _sfxHit(); if (soft) stormFeel(); else showDamage();
       if (_chActive && _chMods.instantDeath) hp = 0;
       if (hp <= 0) { hp = 0; refreshHUD(); startPlayerRespawn(); return; }
       refreshHUD();
@@ -7091,11 +7144,9 @@
     }
   }
 
-  // ── Ship-on-ship collisions + solid world for everything ──────────────────
-  // Every ship is a sphere sized to its model. Ships never pass through each
-  // other: overlaps are pushed apart, and a hard hit (closing speed) damages
-  // both sides. Ramming a bot to death is your kill. Online pilots are moved
-  // by their own client, so a collision only shoves and hurts you.
+  // ── Solid world for everything ──────────────────
+  // Ships fly through each other. In exploration the bots still keep out of the
+  // rocks, each as a sphere sized to its model.
   var _colBox = new THREE.Box3(), _colSz = new THREE.Vector3();
   function _shipR(o) {
     var ud = o.userData;
@@ -10375,6 +10426,10 @@
     var emberMat = new THREE.MeshBasicMaterial({ color: 0xff5a1a, blending: THREE.AdditiveBlending, depthWrite: false });
     emberMat._shared = true;
     var box = new THREE.Box3(), sz = new THREE.Vector3(), tv = new THREE.Vector3();
+    var cb = null;
+    function batches() {                                     // flying pieces: one draw per shape, whatever the number
+      cb = [shardGeo, plateGeo, barGeo].map(function(g) { return _batch(g, new THREE.MeshStandardMaterial({ roughness: 0.75, metalness: 0.35 }), 160); });
+    }
     function charMat() { return _std(0x18191b, 0.95, 0.25); }
     function hullMat(ud) { return _std(ud.col || 0x8a9099, 0.6, 0.45); }
 
@@ -10385,8 +10440,8 @@
     function rnd(a) { return (Math.random() - 0.5) * 2 * a; }
     // One flying piece of the ship
     function chunk(pos, ud, r, power, life) {
-      var geos = [shardGeo, plateGeo, barGeo], g = geos[Math.floor(Math.random() * 3)];
-      var m = _poolMesh(g, Math.random() < 0.6 ? hullMat(ud) : charMat());
+      _initBatches();
+      var m = cb[Math.floor(Math.random() * 3)].get(Math.random() < 0.6 ? ud.col || 0x8a9099 : 0x18191b);
       var k = r * (0.12 + Math.random() * 0.2);
       m.scale.set(k * (0.6 + Math.random()), k * (0.6 + Math.random()), k * (0.6 + Math.random()));
       m.position.copy(pos).add(tv.set(rnd(r * 0.4), rnd(r * 0.3), rnd(r * 0.4)));
@@ -10480,7 +10535,7 @@
       for (var j = chunks.length - 1; j >= 0; j--) {
         var c = chunks[j];
         c.t -= dt;
-        if (c.t <= 0) { _freeMesh(c.m); chunks.splice(j, 1); continue; }
+        if (c.t <= 0) { _returnPoolMesh(c.m); chunks.splice(j, 1); continue; }
         c.v.multiplyScalar(Math.exp(-0.5 * dt)); c.v.y -= grav * dt;
         c.m.position.addScaledVector(c.v, dt);
         c.m.rotation.x += c.s.x * dt; c.m.rotation.y += c.s.y * dt; c.m.rotation.z += c.s.z * dt;
@@ -10494,10 +10549,10 @@
       }
     }
     function clear() {
-      chunks.forEach(function(c) { _freeMesh(c.m); });
+      chunks.forEach(function(c) { _returnPoolMesh(c.m); });
       chunks = []; downed = [];
     }
-    return { canDown: canDown, down: down, blast: blast, breakUp: breakUp, forget: forget, tick: tick, clear: clear,
+    return { batches: batches, canDown: canDown, down: down, blast: blast, breakUp: breakUp, forget: forget, tick: tick, clear: clear,
              state: function() { return { downed: downed.length, chunks: chunks.length }; } };
   }());
 
@@ -17147,18 +17202,7 @@
       var _bump = _hullBump(bossRef);
       if (_bump > 10 && _crashCd <= 0) { _crashCd = 0.8; _acx.hurt(Math.min(25, _bump * 0.7) * ramMult); if (gameState !== 'playing') return; }
     }
-    // Huge ships (Void Reapers) are solid: you scrape off their hull instead of flying through
-    for (var _hs = 0; _hs < enemies.length; _hs++) {
-      var _he = enemies[_hs], _hz = _he.userData.size || 1;
-      if (_hz < 1.5 || _he.userData.hitBoxes || _he.userData.downed) continue;
-      _tempV.subVectors(camera.position, _he.position);
-      var _hd = _tempV.length(), _hrr = 3.6 * _hz;
-      if (_hd < _hrr && _hd > 0.01) {
-        _tempV.multiplyScalar(1 / _hd); camera.position.addScaledVector(_tempV, _hrr - _hd);
-        var _hin = flight.vel.dot(_tempV); if (_hin < 0) flight.vel.addScaledVector(_tempV, -_hin * 1.3);
-        if (_crashCd <= 0 && !playerRespawning) { _crashCd = 0.6; _acx.hurt(20 * ramMult); }
-      }
-    }
+    // (No ship is solid, not even the huge Void Reapers: you fly straight through. Only the Aegis and the Dreadnought are.)
     _crashCd -= dt;
     var _gunDt = _abActive('overclock') ? dt * 1.6 : dt;     // Overclock: guns cycle 60% faster
     fireCd = Math.max(0, fireCd - _gunDt);
@@ -17844,12 +17888,13 @@
       }
       geo.attributes.position.needsUpdate = true;
     }
-    // A kill: a beat of hit-stop (solo modes only), a shake that scales with how close it was
+    // A kill: a shake that scales with how close it was (and a beat of slow motion
+    // for a boss: on ordinary kills that just looked like lag)
     function kill(e, boss) {
       var d = camera.position.distanceTo(e.position);
       tags.push({ p: e.position.clone(), t: 0, txt: boss ? 'TARGET DESTROYED' : 'DESTROYED', col: '#ff4d5e' });
       shakeAmount = Math.max(shakeAmount, (boss ? 2.2 : 0.4) + 1.1 * Math.max(0, 1 - d / 220));
-      if (gameMode === 'campaign' || gameMode === 'training' || _chActive) hitStop = boss ? 0.22 : 0.08;     // solo modes only: never desync a shared match
+      if (boss && (gameMode === 'campaign' || gameMode === 'training' || _chActive)) hitStop = 0.22;     // solo modes only: never desync a shared match
     }
     function down(e) {
       tags.push({ p: e.position.clone(), t: 0, txt: 'HIT · GOING DOWN', col: '#ffb347' });
@@ -23705,7 +23750,8 @@
       // ── breakaway X: about to ram something ──
       var hazard = false;
       for (var i = 0; i < enemies.length && !hazard; i++) {
-        var e = enemies[i], rr = 14 + (e.userData.size || 1) * 7 * (e.userData.isBoss ? 4 : 1);
+        var e = enemies[i], rr = 14 + (e.userData.size || 1) * 28;
+        if (!e.userData.isBoss || !e.userData.hitBoxes) continue;         // only the big bosses are solid
         _projV.subVectors(e.position, camera.position);
         var dd = _projV.length();
         if (dd < rr * 1.6 && _projV.dot(flight.vel) > dd * 0.6 * vl) hazard = true;
