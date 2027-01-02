@@ -284,8 +284,8 @@
       desc:'Six bursting shells in a wide spread. Shreds anything close.',
       wep:{ style:'spread-6',     rate:0.24,  dmg:13,  spd:95,  col:0xffcc55, heat:16, area:3 } },
     { id:'limpet',   name:'LIMPET',  size:'M', cost:13500, rarity:'epic',
-      desc:'Lobs a cluster of four sticky pods. They clamp onto a ship, or any surface, and blow up one second later.',
-      wep:{ style:'pods-4',       rate:0.70,  dmg:50,  spd:110, col:0xff4f9a, heat:24, stick:1.0, stickArea:11 } },
+      desc:'Twelve sticky pods, four to a shot. They drift toward the enemy you aim near, no lock needed, clamp on, and blow up 2 seconds later with splash.',
+      wep:{ style:'pods-4',       rate:0.55,  dmg:60,  spd:110, col:0xff4f9a, heat:0, mag:12, reload:2.6, stick:2.0, stickArea:11, drift:2.2 } },
     { id:'tesla',    name:'TESLA',   size:'M', cost:14000, rarity:'epic',
       desc:'A fan of lightning bolts that each jump to two more enemies.',
       wep:{ style:'quad-fan',     rate:0.18,  dmg:10,  spd:130, col:0x66ccff, heat:10.6, chain:2 } },
@@ -475,7 +475,7 @@
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
-      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1);
+      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1) * (w.drift ? 1.1 : 1);
     // short-range guns (ARCLIGHT) only land full damage inside killRange: scored at 40%
     // so their up-close damage can be terrifying without lifting build power / campaign scaling
     return ((STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0)) * (w.killRange ? RANGE_SCORE : 1);
@@ -488,6 +488,7 @@
   }
   // Long-run damage for weapons limited by ammo/charges instead of heat
   function weaponOwnSustain(w) {
+    if (w.mag) { var mt = w.mag / (STYLE_PROJ[w.style] || 1) * w.rate; return weaponBurst(w) * mt / (mt + w.reload); }      // magazine, then reload
     switch (w.style) {
       case 'missile':     return 1.4 * w.dmg;
       case 'revoker':     return weaponBurst(w);
@@ -3070,7 +3071,7 @@
     if (typeof _acx !== 'undefined') _acx.reset();   // fresh missiles + rails for this ship, every run
     maxHp = _modeMaxHp(); hp = maxHp;
     for (var i = 0; i < mounts.length; i++) mounts[i].cd = 0;
-    _resetAbility();
+    _magFill(); _resetAbility();
   }
 
   // ── Core abilities (Q / touch ABILITY button) ──────────────────────────────
@@ -3593,6 +3594,7 @@
     switch (id) {
       case 'refuel': flight.boostFuel = 1; _pulseFx(camera.position, 8, 0x5fb4e8, 0.4); break;
       case 'restock': {
+        _magFill();
         missileAmmo = _chActive && _chMods.noMissiles ? 0 : MAX_MISSILES; reloadTimer = 0;
         if (missileAmmo) _acx.restock();
         heat = Math.max(0, heat - 40); if (overheated && heat <= 60) overheated = false;
@@ -5714,7 +5716,9 @@
     if (w.knock < 0)   t.push('TETHER');
     if (w.split)       t.push('SPLITS');
     if (w.grow)        t.push('ACCRETES');
-    if (w.stick)       t.push('STICKY PODS ×4');
+    if (w.stick)       t.push('STICKY · ' + w.stick + 'S FUSE');
+    if (w.drift)       t.push('SLIGHT HOMING');
+    if (w.mag)         t.push(w.mag + ' AMMO · ' + w.reload + 'S RELOAD');
     if (w.seek)        t.push('SEEKING');
     if (w.rear)        t.push('AFT FIRE');
     if (w.rainbow)     t.push('SPECTRAL');
@@ -10652,7 +10656,8 @@
     if (w.split)  { o.split = w.split; o.splitT = 0.3; }
     if (w.accel)  o.accel = w.accel;
     if (w.stick)  { o.stick = w.stick; o.stickArea = w.stickArea; }
-    o.wx = !!(w.bounce || w.knock || w.grow || w.wobble || w.seek || w.split || w.accel);
+    if (w.drift)  o.drift = w.drift;
+    o.wx = !!(w.bounce || w.knock || w.grow || w.wobble || w.seek || w.split || w.accel || w.drift);
     return o;
   }
   var _wxV = new THREE.Vector3(), _wxV2 = new THREE.Vector3();
@@ -10666,6 +10671,14 @@
         if (d < bd) { bd = d; best = enemies[k]; }
       }
       if (best) { _wxV.subVectors(best.position, b.mesh.position).normalize(); b.dir.lerp(_wxV, Math.min(1, b.seek * dt)).normalize(); }
+    }
+    if (b.drift) {                                        // a slight pull toward the enemy nearest its path (only ones ahead of it)
+      var dt0 = null, dc = 0.88;
+      for (var q = 0; q < enemies.length; q++) {
+        _wxV.subVectors(_aimPt(enemies[q]), b.mesh.position); var dl = _wxV.length(); if (dl > 200 || dl < 0.1) continue;
+        var cs = _wxV.dot(b.dir) / dl; if (cs > dc) { dc = cs; dt0 = enemies[q]; }
+      }
+      if (dt0) { _wxV.subVectors(_aimPt(dt0), b.mesh.position).normalize(); b.dir.lerp(_wxV, Math.min(1, b.drift * dt)).normalize(); }
     }
     if (b.wobble) {
       b.wPh += dt * 9;
@@ -10816,6 +10829,23 @@
   // The non-primary slot is always a stateless projectile weapon (one special
   // per ship, and the special is always the primary), so it fires on its own
   // trigger and cooldown into the shared heat pool.
+  // Guns with a magazine (LIMPET): no heat, but they run dry and reload
+  function _magTake(m) {
+    var w = m && m.w; if (!w || !w.mag) return true;
+    if (m.rl > 0) return false;
+    if (m.ammo == null) m.ammo = w.mag;
+    m.ammo = Math.max(0, m.ammo - (STYLE_PROJ[w.style] || 1)); m.idle = 0;
+    if (!m.ammo) { m.rl = w.reload; _blip('square', 320, 180, 0.08, 0.1); }
+    return true;
+  }
+  function _magTick(dt) {
+    for (var i = 0; i < mounts.length; i++) {
+      var m = mounts[i], w = m.w; if (!w.mag) continue;
+      if (m.rl > 0) { m.rl -= dt; if (m.rl <= 0) { m.rl = 0; m.ammo = w.mag; _blip('square', 420, 760, 0.07, 0.12); } }
+      else if (m.ammo != null && m.ammo < w.mag && (m.idle += dt) > 2.5) { m.rl = w.reload * (1 - m.ammo / w.mag); }      // topped up when you stop firing
+    }
+  }
+  function _magFill() { for (var i = 0; i < mounts.length; i++) { mounts[i].ammo = null; mounts[i].rl = 0; mounts[i].idle = 0; } }
   function _fireSecondaries() {
     if (overheated) return;
     var prev = wep, fired = false;
@@ -10825,6 +10855,7 @@
       if (m.cd > 0) continue;
       if (m.w.style === 'apex-beam') continue;          // continuous: driven from update()
       if (m.w.style === 'missile') continue;            // Swarm launchers fire from the missile button
+      if (!_magTake(m)) continue;
       if (!fired) { _aimVectors(); fired = true; }
       m.cd = m.w.rate;
       heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
@@ -10844,7 +10875,7 @@
 
   // ── Master dispatcher — fires the primary hardpoint ─────────────────────
   function fireCannons() {
-    if (overheated || fireCd > 0) return;
+    if (overheated || fireCd > 0 || !_magTake(mounts[primaryMount])) return;
     fireCd = wep.rate;
     heat   = Math.min(100, heat + wep.heat * 0.45 * _heatGainMult());
     if (gameMode === 'training') _trainingOnShot();
@@ -17202,7 +17233,7 @@
     }
 
     // Secondary hardpoints fire alongside whatever the primary is doing
-    _fireSecondaries();
+    _fireSecondaries(); _magTick(dt);
     if (_secApex) {
       _syncStdLock();
       var _pw = wep; wep = _secApex.w;
@@ -18563,7 +18594,7 @@
     // Nothing waiting, and no story line on screen: room for you to say something
     function free() { return !radioQ.length && !(radioT > 0 && radioCur && !radioCur.live); }
     return { tick: tick, free: free, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
-             restock: function() { st.ammo = capacity(); },
+             restock: function() { st.ammo = capacity(); _magFill(); },
              radioState: function() { return { cur: radioCur ? radioCur.who + ': ' + radioCur.line : null, tx: radioCur ? radioCur.tx || null : null, q: radioQ.map(function(m) { return m.who + ': ' + m.line; }), hist: radioHist.slice() }; },
              radioSkip: function() { for (var n = 0; n < 200 && (radioCur || radioQ.length); n++) nextRadio(); radioT = 0; },
              enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
@@ -23760,6 +23791,11 @@
       var guns = (build && build.weapons ? build.weapons : []).map(function(id) { return PART_BY_ID[id] ? PART_BY_ID[id].name : id; });
       if (_prologue.disarmed()) text('GUNS  DESTROYED', mx, my + 46 * s, 'left', 10, RED);
       else text('GUN  ' + (guns[0] === guns[1] ? guns[0] + ' x2' : guns.join(' / ')), mx, my + 46 * s, 'left', 10, overheated ? RED : GREEN);
+      for (var gi = 0, gy = 62; gi < mounts.length; gi++) {     // guns with a magazine: what's left, right under the crosshair
+        var gm = mounts[gi]; if (!gm.w.mag || _prologue.disarmed()) continue;
+        var am = gm.ammo == null ? gm.w.mag : gm.ammo;
+        text(gm.rl > 0 ? 'RELOAD ' + gm.rl.toFixed(1) : gm.w.name + ' ' + am + '/' + gm.w.mag, cx, cy + gy * s, 'center', 12, gm.rl > 0 ? AMBER : GREEN); gy += 15;
+      }
       if (ability) {
         var abOn = _abActive(ability.id), abR = abilityCd ? Math.max(0, 1 - _abCd / abilityCd) : 1;
         text('SP   ' + ability.name + '  ' + (abOn ? 'ACTIVE' : _abCd > 0 ? Math.round(abR * 100) + '%' : 'READY'), mx, my + 60 * s, 'left', 10, abOn ? AMBER : _abCd > 0 ? GREEN_DIM : GREEN);
@@ -25114,7 +25150,7 @@
     kills: function() { return { kills: kills, team: typeof teamPlayerKills !== 'undefined' ? teamPlayerKills : null }; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
-    hackPz: function() { return _l200._pz(); }, duck: _duck._dbg, pods: function() { return _pods.map(function(P) { return !!P.e; }); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    hackPz: function() { return _l200._pz(); }, duck: _duck._dbg, mags: function() { return mounts.map(function(m) { return [m.ammo, m.rl]; }); }, pods: function() { return _pods.map(function(P) { return !!P.e; }); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR * 0.97, d: r.length() }; }) : []; },
     taunts: _taunt, rift: _rift,
