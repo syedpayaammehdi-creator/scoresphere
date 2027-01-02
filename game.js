@@ -334,8 +334,8 @@
       desc:'Close-range shockwave around the ship. Can stun.',
       wep:{ style:'nova-aoe',     rate:0.35,  dmg:155, spd:0,   col:0x00ffcc, heat:38, area:30, stun:0.4 } },
     { id:'revoker', name:'REVOKER',       size:'H', cost:27000, rarity:'legendary',
-      desc:'Magnetic dart that hits on the way out and on the way back. No heat.',
-      wep:{ style:'revoker',      rate:0,     dmg:72,  spd:220, col:0x00ffbb, heat:0, maxRange:50 } },
+      desc:'Magnetic dart that hits on the way out, and 50% harder on the way back. No heat.',
+      wep:{ style:'revoker',      rate:0,     dmg:72,  spd:220, col:0x00ffbb, heat:0, maxRange:50, ret:1.5, catchT:0.12 } },
     { id:'ionlance', name:'LANCE',    size:'H', cost:28000, rarity:'legendary',
       desc:'Hold fire for a continuous beam that cuts through every enemy in line.',
       wep:{ style:'beam',         rate:0.22,  dmg:360, spd:0,   col:0xaa00ff, heat:9, pierce:true } },
@@ -11332,7 +11332,7 @@
       mesh: m, dir: _fwd.clone().normalize(), life: 12, spd: wep.spd, dmg: wep.dmg,
       pierce: false, pierced: 0, area: 0, col: wep.col,
       isPlasma: false, isShard: false, trailTimer: 0,
-      isRevoker: true, returning: false,
+      isRevoker: true, returning: false, ret: wep.ret || 1, catchT: wep.catchT || 0,
       launchPos: camera.position.clone(),
       maxRange: wep.maxRange || 28,
       lastHitEnemy: null, lastHitTimer: 0
@@ -16773,7 +16773,7 @@
       if (b.isRevoker) {
         b.mesh.quaternion.setFromUnitVectors(_yUp, b.dir);
         if (b.returning && b.mesh.position.distanceTo(camera.position) < 2.8) {
-          _revokerActive = false;
+          _revokerActive = false; fireCd = Math.max(fireCd, b.catchT);      // a beat to catch it: each throw hits harder, a long fight comes out the same
           _freeMesh(b.mesh); pBullets.splice(i,1); continue;
         }
       }
@@ -16858,6 +16858,7 @@
 
         var hitEnemy = enemies[j];
         var dmg = b.dmg * _dmgScale();
+        if (b.isRevoker && b.returning) { dmg *= b.ret; explode(b.mesh.position, b.col, 16); }      // the one that comes back is the one to fear
         if (b.critTable) { var _cr = Math.random(); dmg *= _cr < b.critTable[1] ? 3 : _cr < b.critTable[1] + b.critTable[0] ? 2 : 1; }
         else if (b.crit && Math.random() * 100 < b.crit) dmg *= (b.critMult || 2);
         if (b.stun && Math.random() < b.stun && !hitEnemy.userData.isBoss) {
