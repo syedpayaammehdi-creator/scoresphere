@@ -21,7 +21,7 @@
   var STYLE_PROJ = {
     'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
     'gatling':1, 'burst-3':3, 'burst-4':4, 'shot-4':4, 'flak-50':50, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
-    'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
+    'spread-8':8, 'pods-4':4, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
 
@@ -284,8 +284,8 @@
       desc:'Six bursting shells in a wide spread. Shreds anything close.',
       wep:{ style:'spread-6',     rate:0.24,  dmg:13,  spd:95,  col:0xffcc55, heat:16, area:3 } },
     { id:'limpet',   name:'LIMPET',  size:'M', cost:13500, rarity:'epic',
-      desc:'Magnetic charges that stick to the hull. The fifth one sets them all off at once. Charges fall off after 6 s without a new one.',
-      wep:{ style:'precision',    rate:0.20,  dmg:28,  spd:150, col:0xff4f9a, heat:7.0, stick:5, stickArea:12 } },
+      desc:'Lobs a cluster of four sticky pods. They clamp onto a ship, or any surface, and blow up one second later.',
+      wep:{ style:'pods-4',       rate:0.70,  dmg:50,  spd:110, col:0xff4f9a, heat:24, stick:1.0, stickArea:11 } },
     { id:'tesla',    name:'TESLA',   size:'M', cost:14000, rarity:'epic',
       desc:'A fan of lightning bolts that each jump to two more enemies.',
       wep:{ style:'quad-fan',     rate:0.18,  dmg:10,  spd:130, col:0x66ccff, heat:10.6, chain:2 } },
@@ -475,7 +475,7 @@
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
-      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1) * (w.stick ? 1.9 : 1);   // stick: the blast repeats every hit's damage
+      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1);
     // short-range guns (ARCLIGHT) only land full damage inside killRange: scored at 40%
     // so their up-close damage can be terrifying without lifting build power / campaign scaling
     return ((STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0)) * (w.killRange ? RANGE_SCORE : 1);
@@ -3201,43 +3201,45 @@
     } catch (e) {}
   }
 
-  // LIMPET: every hit leaves a charge on the hull. The last one sets them all
-  // off for the damage they did going in; none for 6 s and they drop off.
-  var _limps = [], _limpGeo = null, _limpMat = null, _limpV = new THREE.Vector3();
-  function _limpDrop(L) { L.ms.forEach(function(m) { if (m.parent) m.parent.remove(m); }); }
-  function _limpStick(b, e, dmg) {
-    var L = null, i;
-    for (i = 0; i < _limps.length; i++) if (_limps[i].e === e) L = _limps[i];
-    if (!L) _limps.push(L = { e: e, dmg: 0, t: 0, ms: [] });
-    L.dmg += dmg; L.t = 6;
-    if (L.ms.length + 1 < b.stick) {
-      if (!_limpGeo) {
-        _limpGeo = new THREE.SphereGeometry(0.34, 12, 8); _limpGeo._shared = true;
-        _limpMat = new THREE.MeshBasicMaterial({ color: b.col, toneMapped: false }); _limpMat._shared = true;
-      }
-      var m = new THREE.Mesh(_limpGeo, _limpMat);
-      e.worldToLocal(m.position.copy(b.mesh.position));
-      if (!e.userData.isBoss) m.position.multiplyScalar(0.55);       // hits land on a sphere round the ship: bring the charge in to the hull
-      m.userData.k = 1 / (e.scale.x || 1); m.scale.setScalar(m.userData.k); e.add(m); L.ms.push(m);
-      _blip('square', 500 + L.ms.length * 170, 620 + L.ms.length * 170, 0.06, 0.1);
-      return;
+  // LIMPET: pods clamp onto whatever they touch (a hull, a wall, the ground),
+  // blink faster and faster, and each blows up when its fuse runs out.
+  var _pods = [], _podG = null, _podM = null, _podV = new THREE.Vector3(), _podBoomT = 0;
+  function _podGeo() { if (!_podG) { _podG = new THREE.SphereGeometry(0.42, 14, 10); _podG._shared = true; } return _podG; }
+  function _podStick(b, e, dmg) {
+    if (!_podM) { _podM = new THREE.MeshBasicMaterial({ color: b.col, toneMapped: false }); _podM._shared = true; }
+    var m = new THREE.Mesh(_podGeo(), _podM), k = 1; m.position.copy(b.mesh.position);
+    if (e) {
+      e.worldToLocal(m.position); k = 1 / (e.scale.x || 1);
+      if (!e.userData.isBoss) m.position.multiplyScalar(0.55);       // hits land on a sphere round the ship: bring the pod in to the hull
+      e.add(m);
+    } else scene.add(m);
+    m.scale.setScalar(k);
+    _pods.push({ e: e, m: m, k: k, dmg: dmg, t: b.stick + Math.random() * 0.22, area: b.stickArea, col: b.col });      // not all on the same frame: it ripples
+    _blip('square', 700, 950, 0.05, 0.09);
+  }
+  function _podBlow(P) {
+    P.m.getWorldPosition(_podV); var e = P.e, i;
+    // A part of the Aegis that is already gone can't be hurt again
+    if (e && (!e.userData.hitBoxes || _bossHit(e, _podV, 1.5, true))) {
+      e.userData.hp -= P.dmg * 0.9 * _markMul(e); flashShield(e); _juice.hit();
+      if (e.userData.hp <= 0) _pendingKills.push(e);
     }
-    _limps.splice(_limps.indexOf(L), 1); _limpDrop(L);
-    _limpV.copy(e.userData.isBoss ? b.mesh.position : e.position);
-    e.userData.hp -= L.dmg * _markMul(e); flashShield(e);
-    explode(_limpV, b.col, 34); _pulseFx(_limpV, b.stickArea, b.col, 0.35); _sfxExplosion(false);
+    explode(_podV, P.col, 16); _pulseFx(_podV, P.area, P.col, 0.28);
+    if (_podBoomT <= 0) { _sfxExplosion(false); _podBoomT = 0.07; }
     for (i = 0; i < enemies.length; i++) {
-      var o = enemies[i]; if (o === e || o.position.distanceTo(_limpV) > b.stickArea) continue;
-      o.userData.hp -= L.dmg * 0.5 * _markMul(o); flashShield(o);
+      var o = enemies[i]; if (o === e || o.userData.hitBoxes || o.position.distanceTo(_podV) > P.area) continue;
+      o.userData.hp -= P.dmg * 0.45 * _markMul(o); flashShield(o); _juice.hit();
       if (o.userData.hp <= 0) _pendingKills.push(o);
     }
   }
-  function _limpTick(dt) {
-    for (var i = _limps.length - 1; i >= 0; i--) {
-      var L = _limps[i]; L.t -= dt;
-      if (L.t <= 0 || enemies.indexOf(L.e) < 0) { _limpDrop(L); _limps.splice(i, 1); continue; }
-      var k = 0.8 + 0.45 * Math.abs(Math.sin(L.t * (4 + L.ms.length * 3)));       // they pulse faster as they pile up
-      for (var j = 0; j < L.ms.length; j++) L.ms[j].scale.setScalar(k * L.ms[j].userData.k);
+  function _podClear() { _pods.forEach(function(P) { if (P.m.parent) P.m.parent.remove(P.m); }); _pods = []; }
+  function _podTick(dt) {
+    _podBoomT -= dt;
+    for (var i = _pods.length - 1; i >= 0; i--) {
+      var P = _pods[i]; P.t -= dt;
+      if (P.e && enemies.indexOf(P.e) < 0) P.t = -9;                 // its ship is gone: it goes with the wreck
+      if (P.t <= 0) { _pods.splice(i, 1); if (P.t > -9) _podBlow(P); if (P.m.parent) P.m.parent.remove(P.m); continue; }
+      P.m.scale.setScalar(P.k * (Math.sin(8 / (P.t + 0.16)) > 0 ? 1.5 : 0.8));
     }
   }
 
@@ -3395,7 +3397,7 @@
     if (_vortex) { scene.remove(_vortex.g); _vortex = null; }
     if (_skyfall) { if (_skyfall.mark) scene.remove(_skyfall.mark); _skyfall = null; }
     if (_designate) { scene.remove(_designate.mark); _designate = null; }
-    _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
+    _podClear(); _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
     _clearWeird();
     document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-firepower', 'ab-magnetar');
   }
@@ -3699,7 +3701,7 @@
 
   var _WEIRD = { rewind: 1, transpose: 1, upheaval: 1, drones: 1, sacrifice: 1, mines: 1, magnetar: 1 };
   function _newAbilityTick(dt) {
-    _fxTick(dt); _limpTick(dt); _duck.tick(dt);
+    _fxTick(dt); _podTick(dt); _duck.tick(dt);
     _weirdTick(dt);
     var id = ability ? ability.id : '';
     // Ending effects
@@ -5712,7 +5714,7 @@
     if (w.knock < 0)   t.push('TETHER');
     if (w.split)       t.push('SPLITS');
     if (w.grow)        t.push('ACCRETES');
-    if (w.stick)       t.push('STICKY ×' + w.stick);
+    if (w.stick)       t.push('STICKY PODS ×4');
     if (w.seek)        t.push('SEEKING');
     if (w.rear)        t.push('AFT FIRE');
     if (w.rainbow)     t.push('SPECTRAL');
@@ -10867,6 +10869,7 @@
       case 'spread-5':      _fireSpread5();      break;
       case 'spread-6':      _fireSpread6();      break;
       case 'spread-8':      _fireSpread8();      break;
+      case 'pods-4':        _firePods();         break;
       case 'pierce-twin':   _firePierceTwin();   break;
       case 'railgun-heavy': wep.homingHeat ? _fireUltimate() : _fireRailgunHeavy(); break;
       case 'railgun-twin':  _fireRailgunTwin();  break;
@@ -11062,6 +11065,18 @@
       burstQueue.push({ t: i * 0.050, fwd: fS, pos: pS, col: wep.col,
         spd: wep.spd, dmg: wep.dmg, fixedDir: dirs[i], w: wep });
     }
+  }
+
+  // ── LIMPET: a tight cluster of four sticky pods ───────────────────────────
+  function _firePods() {
+    var p0 = camera.position.clone().addScaledVector(_fwd, 2.2);
+    for (var i = 0; i < 4; i++) {
+      var sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, j = function() { return 0.009 + Math.random() * 0.009; };
+      var d = _fwd.clone().addScaledVector(_right, sx * j()).addScaledVector(_upV, sy * j()).normalize();
+      _spawnBolt(_podGeo(), wep.col, p0.clone().addScaledVector(_right, sx * 0.3).addScaledVector(_upV, sy * 0.3), d, wep.spd * (0.95 + Math.random() * 0.1), wep.dmg, BULLET_LIFE * 1.3, false, 0);
+      pBullets[pBullets.length - 1].mesh.scale.y = 1;       // round pods, not streaks
+    }
+    _muzzleFlash(wep.col, 8, 18, 60); _blip('sine', 210, 70, 0.14, 0.35);      // thoomp
   }
 
   // ── BRAWLER: 4 heavy slugs, 90 ms apart, loose spread ────────────────────
@@ -16820,14 +16835,15 @@
           if (hitEnemy.userData.vel) hitEnemy.userData.vel.set(0, 0, 0);   // dead stop
         }
         if (b.stun >= 1 && hitEnemy.userData.isRemote) hitEnemy.userData.pendStun = 1;   // an enemy pilot: the server decides
+        var podDmg = dmg; if (b.stick) dmg *= 0.1;          // a sticky pod barely scratches on impact: the blast does the work
         hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
-        if (b.stick) _limpStick(b, hitEnemy, dmg);
+        if (b.stick) _podStick(b, hitEnemy, podDmg);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
         _juice.hit();
         flashShield(hitEnemy);
 
-        if (!hitEnemy.userData.isBoss) {
+        if (!hitEnemy.userData.isBoss && !b.stick) {
           explode(b.mesh.position, b.isMissile ? b.col : 0xff8800, b.isMissile ? 28 : 10);
         }
 
@@ -16879,6 +16895,7 @@
       if (gameMode === 'explore' && _explore.mine(b)) { _freeMesh(b.mesh); pBullets.splice(i,1); continue; }
       // Stop bullets that hit map obstacles, asteroids, stations
       if (_solidAt(b.mesh.position)) {
+        if (b.stick) _podStick(b, null, b.dmg * _dmgScale()); else
         explode(b.mesh.position, b.col, 6);
         _freeMesh(b.mesh); pBullets.splice(i,1); continue;
       }
@@ -25097,7 +25114,7 @@
     kills: function() { return { kills: kills, team: typeof teamPlayerKills !== 'undefined' ? teamPlayerKills : null }; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
-    hackPz: function() { return _l200._pz(); }, duck: _duck._dbg, limps: function() { return _limps.map(function(L) { return L.ms.length; }); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    hackPz: function() { return _l200._pz(); }, duck: _duck._dbg, pods: function() { return _pods.map(function(P) { return !!P.e; }); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR * 0.97, d: r.length() }; }) : []; },
     taunts: _taunt, rift: _rift,
