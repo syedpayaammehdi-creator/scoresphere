@@ -21,7 +21,7 @@
   var STYLE_PROJ = {
     'cannon-twin':2, 'cannon-cross':2, 'precision':1, 'hyper-twin':2, 'stream-twin':2,
     'gatling':1, 'burst-3':3, 'burst-4':4, 'shot-4':4, 'flak-50':50, 'quad-fan':4, 'spread-5':5, 'spread-6':6,
-    'spread-8':8, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
+    'spread-8':8, 'pods-4':4, 'pierce-twin':2, 'railgun-twin':2, 'plasma-twin':2, 'plasma-heavy':2,
     'plasma-triple':3, 'plasma-mega':1, 'railgun-heavy':1, 'nova-aoe':1, 'zap':1
   };
 
@@ -324,6 +324,9 @@
     { id:'venom',   name:'VENOM',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
       wep:{ style:'venom-burst',  rate:0.5,   dmg:140, dot:22, spd:0, col:0x44ff44, heat:0, area:18 } },
+    { id:'limpet',   name:'LIMPET',  size:'H', cost:24000, rarity:'epic',
+      desc:'Twelve heavy sticky pods, four to a shot. They drift toward the enemy you aim near, no lock needed, clamp on, and blow up 2 seconds later with splash.',
+      wep:{ style:'pods-4',       rate:0.55,  dmg:85,  spd:110, col:0xff4f9a, heat:0, mag:12, reload:2.6, stick:2.0, stickArea:15, drift:2.2 } },
     { id:'celestial', name:'CELESTIAL', size:'H', cost:26000, rarity:'epic',
       desc:'One colossal plasma sphere with a huge blast.',
       wep:{ style:'plasma-mega',  rate:0.30,  dmg:130, spd:130, col:0x00ffff, heat:25.4, area:6.0 } },
@@ -472,7 +475,7 @@
     // chain: each jump hits a nearby enemy for 60% (counted at half, enemies aren't always close);
     // burn: damage over 3s after the hit (refreshes, doesn't stack); slow: a little utility
     var fx = (1 + (w.chain || 0) * 0.3 + (w.slow ? 0.08 : 0)) *
-      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1);
+      (1 + (w.bounce || 0) * 0.3) * Math.pow(1.25, w.split || 0) * (w.rear ? 1.05 : 1) * (w.seek ? 1.4 : 1) * (w.grow ? 1.9 : 1) * (w.drift ? 1.1 : 1);
     // short-range guns (ARCLIGHT) only land full damage inside killRange: scored at 40%
     // so their up-close damage can be terrifying without lifting build power / campaign scaling
     return ((STYLE_PROJ[w.style] || 1) * w.dmg / w.rate * crit * fx + (w.burn ? w.dmg * w.burn / 3 * (STYLE_PROJ[w.style] || 1) : 0)) * (w.killRange ? RANGE_SCORE : 1);
@@ -485,6 +488,7 @@
   }
   // Long-run damage for weapons limited by ammo/charges instead of heat
   function weaponOwnSustain(w) {
+    if (w.mag) { var mt = w.mag / (STYLE_PROJ[w.style] || 1) * w.rate; return weaponBurst(w) * mt / (mt + w.reload); }      // magazine, then reload
     switch (w.style) {
       case 'missile':     return 1.4 * w.dmg;
       case 'revoker':     return weaponBurst(w);
@@ -497,7 +501,7 @@
 
   // Special weapons own single-instance state (beam meshes, lock-on, charges,
   // the missile launcher), so a ship can carry at most one of them.
-  var SPECIAL_STYLES = { 'beam':1, 'beam-twin':1, 'apex-beam':1, 'missile':1, 'revoker':1, 'venom-burst':1, 'plasma-orb':1 };
+  var SPECIAL_STYLES = { 'beam':1, 'beam-twin':1, 'apex-beam':1, 'missile':1, 'revoker':1, 'venom-burst':1, 'plasma-orb':1, 'pods-4':1 };
   function isSpecialWeapon(p) {
     var w = p && (p.wep || p);
     return !!(w && (w.homing || w.useCharges || SPECIAL_STYLES[w.style]));
@@ -3067,7 +3071,7 @@
     if (typeof _acx !== 'undefined') _acx.reset();   // fresh missiles + rails for this ship, every run
     maxHp = _modeMaxHp(); hp = maxHp;
     for (var i = 0; i < mounts.length; i++) mounts[i].cd = 0;
-    _resetAbility();
+    _magFill(); _resetAbility();
   }
 
   // ── Core abilities (Q / touch ABILITY button) ──────────────────────────────
@@ -3188,6 +3192,158 @@
   }
   function _stun(e, s) { var ud = e.userData; if (ud.isBoss || ud.isRemote) return; ud.stunned = true; ud.stunTimer = Math.max(ud.stunTimer || 0, s); }
 
+  // A short synth note (squeaks, clicks): cheap, nothing to load
+  function _blip(type, f0, f1, len, vol) {
+    try {
+      var ac = _getAC(), n = ac.currentTime, o = ac.createOscillator(), g = ac.createGain();
+      o.type = type; o.frequency.setValueAtTime(f0, n); o.frequency.exponentialRampToValueAtTime(f1, n + len);
+      g.gain.setValueAtTime(vol, n); g.gain.exponentialRampToValueAtTime(0.001, n + len);
+      o.connect(g); g.connect(_masterGain); o.start(n); o.stop(n + len + 0.02);
+    } catch (e) {}
+  }
+
+  // LIMPET: pods clamp onto whatever they touch (a hull, a wall, the ground),
+  // blink faster and faster, and each blows up when its fuse runs out.
+  var _pods = [], _podG = null, _podM = null, _podV = new THREE.Vector3(), _podBoomT = 0;
+  function _podGeo() { if (!_podG) { _podG = new THREE.SphereGeometry(0.55, 16, 12); _podG._shared = true; } return _podG; }
+  function _podStick(b, e, dmg) {
+    if (!_podM) { _podM = new THREE.MeshBasicMaterial({ color: b.col, toneMapped: false }); _podM._shared = true; }
+    var m = new THREE.Mesh(_podGeo(), _podM), k = 1; m.position.copy(b.mesh.position);
+    if (e) {
+      e.worldToLocal(m.position); k = 1 / (e.scale.x || 1);
+      if (!e.userData.isBoss) m.position.multiplyScalar(0.55);       // hits land on a sphere round the ship: bring the pod in to the hull
+      e.add(m);
+    } else scene.add(m);
+    m.scale.setScalar(k);
+    _pods.push({ e: e, m: m, k: k, dmg: dmg, t: b.stick + Math.random() * 0.22, area: b.stickArea, col: b.col });      // not all on the same frame: it ripples
+    _blip('square', 700, 950, 0.05, 0.09);
+  }
+  function _podBlow(P) {
+    P.m.getWorldPosition(_podV); var e = P.e, i;
+    // A part of the Aegis that is already gone can't be hurt again
+    if (e && (!e.userData.hitBoxes || _bossHit(e, _podV, 1.5, true))) {
+      e.userData.hp -= P.dmg * 0.9 * _markMul(e); flashShield(e); _juice.hit();
+      if (e.userData.hp <= 0) _pendingKills.push(e);
+    }
+    explode(_podV, P.col, 24); _pulseFx(_podV, P.area, P.col, 0.28);
+    if (_podBoomT <= 0) { _sfxExplosion(false); _podBoomT = 0.07; }
+    for (i = 0; i < enemies.length; i++) {
+      var o = enemies[i]; if (o === e || o.userData.hitBoxes || o.position.distanceTo(_podV) > P.area) continue;
+      o.userData.hp -= P.dmg * 0.45 * _markMul(o); flashShield(o); _juice.hit();
+      if (o.userData.hp <= 0) _pendingKills.push(o);
+    }
+  }
+  function _podClear() { _pods.forEach(function(P) { if (P.m.parent) P.m.parent.remove(P.m); }); _pods = []; }
+  function _podTick(dt) {
+    _podBoomT -= dt;
+    for (var i = _pods.length - 1; i >= 0; i--) {
+      var P = _pods[i]; P.t -= dt;
+      if (P.e && enemies.indexOf(P.e) < 0) P.t = -9;                 // its ship is gone: it goes with the wreck
+      if (P.t <= 0) { _pods.splice(i, 1); if (P.t > -9) _podBlow(P); if (P.m.parent) P.m.parent.remove(P.m); continue; }
+      P.m.scale.setScalar(P.k * (Math.sin(8 / (P.t + 0.16)) > 0 ? 1.5 : 0.8));
+    }
+  }
+
+  // ── The Duck ───────────────────────────────────────────────────────────────
+  // Sometimes a giant rubber duck drifts through a campaign level. Nobody knows
+  // why. Shoot it and it squeaks; keep shooting and it has had enough: one QUACK
+  // that stuns the bandit, and it's gone. It leaves a small one on your dashboard.
+  var _duck = (function() {
+    var KEY = 'aegis_duck', HITS = 10, R = 13, D = null, due = 0, lvl = 0, TOY = [-0.3, -0.33, -0.78], toy = null, sq = 0, seenHurt = 0, v = new THREE.Vector3(), w = new THREE.Vector3();
+    var sv = {}; try { sv = JSON.parse(localStorage.getItem(KEY)) || {}; } catch (e) {}
+    function save() { try { localStorage.setItem(KEY, JSON.stringify(sv)); } catch (e) {} }
+    function model() {                                      // about 2 units long, facing +Z
+      var g = new THREE.Group(), ball = new THREE.SphereGeometry(1, 28, 20), cone = new THREE.ConeGeometry(1, 1, 20);
+      function mat(c) { return new THREE.MeshStandardMaterial({ color: c, roughness: 0.38, metalness: 0 }); }
+      var Y = mat(0xffc814), O = mat(0xff6a10), K = mat(0x0b0b0d), W = new THREE.MeshBasicMaterial({ color: 0xffffff });
+      Y.emissive.setHex(0x1e1400); O.emissive.setHex(0x1c0800);           // space is dark: it glows a little
+      function add(geo, m, x, y, z, sx, sy, sz, rx) { var o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.scale.set(sx, sy, sz); o.rotation.x = rx || 0; g.add(o); return o; }
+      add(ball, Y, 0, 0, 0, 0.72, 0.56, 0.95); add(cone, Y, 0, 0.3, -0.9, 0.34, 0.62, 0.3, -0.75);
+      add(ball, Y, 0, 0.8, 0.45, 0.5, 0.5, 0.5);
+      add(ball, O, 0, 0.76, 0.98, 0.25, 0.07, 0.24, -0.18); add(ball, O, 0, 0.66, 0.94, 0.21, 0.055, 0.19, 0.16);
+      [-1, 1].forEach(function(s) {
+        add(ball, Y, s * 0.68, 0.06, -0.1, 0.16, 0.34, 0.56, 0.18);
+        add(ball, K, s * 0.24, 0.95, 0.84, 0.085, 0.11, 0.07); add(ball, W, s * 0.255, 0.99, 0.9, 0.028, 0.032, 0.02);
+      });
+      g.userData.eye = K; return g;
+    }
+    function gone() { if (D) { scene.remove(D.g); disposeGroup(D.g); D = null; } }
+    function squeak(k, vol) { _blip('triangle', 620 * k, 1350 * k, 0.09, vol); setTimeout(function() { _blip('triangle', 1250 * k, 560 * k, 0.13, vol * 0.8); }, 85); }
+    function quack() { [0, 190].forEach(function(ms) { setTimeout(function() { _blip('sawtooth', 430, 190, 0.2, 0.34); _blip('square', 215, 95, 0.22, 0.2); }, ms); }); }
+    function spawn() {
+      v.set(0, 0, -1).applyQuaternion(camera.quaternion); w.set(1, 0, 0).applyQuaternion(camera.quaternion);
+      var g = model(), p = g.position.copy(camera.position).addScaledVector(v, 150).addScaledVector(w, Math.random() < 0.5 ? -55 : 55); p.y += 18;
+      if (p.length() > ARENA_R * 0.8) p.setLength(ARENA_R * 0.8);
+      if (p.distanceTo(camera.position) < 60) p.y += 70;
+      g.scale.setScalar(R); g.rotation.y = Math.random() * 6; scene.add(g);
+      D = { g: g, n: 0, t: 0, sq: 0, cd: 0, mad: 0, v: new THREE.Vector3(Math.random() - 0.5, 0.1, Math.random() - 0.5).multiplyScalar(5) };
+      _acx.radio('OVERWATCH · MIRA SOL', "Arden, I'm reading something large near you. It's… yellow. I have no explanation.", true);
+    }
+    function hit() {
+      if (!D || D.cd > 0 || D.mad) return;
+      D.cd = 0.07; D.sq = 1; D.n++; squeak(0.85 + D.n * 0.05, 0.3); _juice.hit();
+      if (D.n === 1) _acx.callout('SQUEAK', 'hit');
+      if (D.n === 6) _acx.callout('IT LOOKS ANNOYED', 'miss');
+      if (D.n >= HITS) { D.mad = 0.001; D.g.userData.eye.color.setHex(0xff1a10); D.g.userData.eye.emissive.setHex(0xff1a10); _acx.radio('OVERWATCH · MIRA SOL', 'Arden. What did you do to it?', true); }
+    }
+    function blow() {
+      quack(); _acx.callout('QUACK', 'kill'); _pulseFx(D.g.position, 220, 0xffd640, 0.8); explode(D.g.position, 0xffd640, 34);
+      shakeAmount = Math.max(shakeAmount, 0.8);
+      enemies.forEach(function(e) { _stun(e, 3); });
+      if (!sv.own) { sv.own = 1; save(); mount(); setTimeout(function() { _acx.callout('RUBBER DUCK ABOARD', 'kill'); }, 1600); }
+    }
+    function mount() {                                      // the small one, on the dashboard for good
+      if (toy || !sv.own || !_cockpit) return;
+      toy = model(); toy.scale.setScalar(0.05); toy.position.set(TOY[0], TOY[1], TOY[2]); toy.rotation.y = -0.5; _cockpit.grp.add(toy);
+      toy.traverse(function(o) { if (o.material && o.material.color) o.material.color.multiplyScalar(0.7); });
+    }
+    return {
+      arm: function(l) {                                    // a campaign level starts: is today the day?
+        gone(); due = 0; lvl = l; if (l >= CAMPAIGN_MAX || l < 2) return;
+        sv.miss = (sv.miss || 0) + 1;
+        if (Math.random() < (sv.own ? 0.05 : 0.08 + sv.miss * 0.04)) { due = 7; sv.miss = 0; }
+        save();
+      },
+      tick: function(dt) {
+        if (due > 0 && gameMode === 'campaign' && (due -= dt) <= 0) spawn();
+        if (!D) return;
+        if (gameMode !== 'campaign' || campaignLevel !== lvl) { gone(); return; }
+        var g = D.g, p = g.position; D.t += dt; D.cd -= dt;
+        if (D.mad) {                                        // turns to look at you, then leaves, fast
+          D.mad += dt; if (D.mad < 1.5) { g.lookAt(camera.position); p.x += Math.sin(D.t * 70) * 0.12; }
+          else {
+            if (!D.off) { D.off = new THREE.Vector3().subVectors(p, camera.position).normalize(); D.off.y = Math.abs(D.off.y) + 0.5; D.off.normalize(); blow(); g.lookAt(w.copy(p).add(D.off)); }
+            p.addScaledVector(D.off, (60 + (D.mad - 1.5) * 1400) * dt); if (D.mad > 3.6) gone(); 
+          }
+          if (D) g.scale.setScalar(R); return;
+        }
+        p.addScaledVector(D.v, dt); g.rotation.y += dt * 0.25; g.rotation.z = Math.sin(D.t * 0.7) * 0.14; if (p.length() > ARENA_R * 0.9) D.v.negate();
+        D.sq = Math.max(0, D.sq - dt * 3.2); var s = Math.sin(D.sq * 9) * D.sq * 0.2; g.scale.set(R * (1 + s), R * (1 - s), R * (1 + s));
+        for (var i = pBullets.length - 1; i >= 0; i--) {    // your rounds (tested along their step, so fast ones can't skip it)
+          var b = pBullets[i], st = b.spd * dt; w.subVectors(p, b.mesh.position); var back = Math.max(0, Math.min(st, -w.dot(b.dir)));
+          if (w.addScaledVector(b.dir, back).length() > R * 0.85) continue;
+          hit(); if (!D || D.mad) return;
+          if (!b.isRevoker && !b.isPlasmOrb) { explode(b.mesh.position, 0xffd640, 6); _freeMesh(b.mesh); pBullets.splice(i, 1); }
+        }
+        for (i = 0; i < mounts.length; i++) if (!overheated && !mounts[i].w.spd && mounts[i].w.heat && _trig[mounts[i].slot] && D.cd < -0.15) {      // beams and arcs
+          v.set(0, 0, -1).applyQuaternion(camera.quaternion); w.subVectors(p, camera.position); var al = w.dot(v);
+          if (al > 0 && al < (mounts[i].w.range || mounts[i].w.area || 400) && w.addScaledVector(v, -al).length() < R * 0.85) { hit(); if (D.mad) return; }
+        }
+        w.subVectors(camera.position, p); var d = w.length();     // fly into it and it just bounces you off
+        if (d < R * 1.1 && d > 0.01) { w.divideScalar(d); camera.position.copy(p).addScaledVector(w, R * 1.1); var into = flight.vel.dot(w); if (into < 0) flight.vel.addScaledVector(w, -1.5 * into); if (D.cd < -0.5) hit(); }
+      },
+      toyTick: function(dt) {
+        mount(); if (!toy) return;
+        sq = Math.max(0, sq - dt); seenHurt -= dt;
+        if (vigTimer > 0.28 && seenHurt <= 0) { seenHurt = 5; sq = 0.5; squeak(1.5, 0.07); }     // you got hit: a tiny squeak
+        var a = flight.ang, k = Math.min(1, dt * 7), wob = Math.sin(sq * 40) * sq * 0.5;
+        toy.rotation.x += (Math.max(-0.3, Math.min(0.3, (a.x || 0) * 0.14)) - toy.rotation.x) * k;
+        toy.rotation.z += (Math.max(-0.35, Math.min(0.35, (a.z || 0) * 0.14)) + wob - toy.rotation.z) * k;
+      },
+      _dbg: { spawn: spawn, hit: hit, get: function() { return D; }, toy: function() { return toy; }, sv: sv }
+    };
+  }());
+
   // Bullet side-effects: chill (slow), corrode (burn over 3s), chain lightning
   function _bulletFx(b, hitEnemy, dmg, pos) {
     var hit = [hitEnemy];
@@ -3242,7 +3398,7 @@
     if (_vortex) { scene.remove(_vortex.g); _vortex = null; }
     if (_skyfall) { if (_skyfall.mark) scene.remove(_skyfall.mark); _skyfall = null; }
     if (_designate) { scene.remove(_designate.mark); _designate = null; }
-    _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
+    _podClear(); _mirrorStore = 0; _siphonHit = false; _pendingKills = []; _abWas = '';
     _clearWeird();
     document.body.classList.remove('ab-cloak', 'ab-stasis', 'ab-mirror', 'ab-siphon', 'ab-overclock', 'ab-firepower', 'ab-magnetar');
   }
@@ -3438,6 +3594,7 @@
     switch (id) {
       case 'refuel': flight.boostFuel = 1; _pulseFx(camera.position, 8, 0x5fb4e8, 0.4); break;
       case 'restock': {
+        _magFill();
         missileAmmo = _chActive && _chMods.noMissiles ? 0 : MAX_MISSILES; reloadTimer = 0;
         if (missileAmmo) _acx.restock();
         heat = Math.max(0, heat - 40); if (overheated && heat <= 60) overheated = false;
@@ -3546,7 +3703,7 @@
 
   var _WEIRD = { rewind: 1, transpose: 1, upheaval: 1, drones: 1, sacrifice: 1, mines: 1, magnetar: 1 };
   function _newAbilityTick(dt) {
-    _fxTick(dt);
+    _fxTick(dt); _podTick(dt); _duck.tick(dt);
     _weirdTick(dt);
     var id = ability ? ability.id : '';
     // Ending effects
@@ -5559,6 +5716,9 @@
     if (w.knock < 0)   t.push('TETHER');
     if (w.split)       t.push('SPLITS');
     if (w.grow)        t.push('ACCRETES');
+    if (w.stick)       t.push('STICKY · ' + w.stick + 'S FUSE');
+    if (w.drift)       t.push('SLIGHT HOMING');
+    if (w.mag)         t.push(w.mag + ' AMMO · ' + w.reload + 'S RELOAD');
     if (w.seek)        t.push('SEEKING');
     if (w.rear)        t.push('AFT FIRE');
     if (w.rainbow)     t.push('SPECTRAL');
@@ -8668,7 +8828,7 @@
     return _mat('gg' + col, function() { return new THREE.MeshBasicMaterial({ color: col, toneMapped: false }); });
   }
   function _gunModel(wp, x, y, z, g, body, dark, trim) {
-    var w = wp.wep || {}, fam = w.big ? 'destroyer' : _gunFamily(w.style || ''), k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
+    var w = wp.wep || {}, fam = w.big ? 'destroyer' : w.stick ? 'pod' : _gunFamily(w.style || ''), k = wp.size === 'H' ? 1.3 : wp.size === 'M' ? 1.0 : 0.82;
     var gl = _gunGlow(w.rainbow ? 0xffffff : (w.col || 0xff4433)), steel = _std(0x5d636b, 0.35, 0.85);
     var P = function(geo, mat, px, py, pz, sx, sy, sz, flip) { return _part(geo, mat, x + px * k, y + py * k, z + pz * k, 0, flip ? Math.PI : 0, 0, sx * k, sy * k, sz * k, g); };   // flip: point a cone backwards
     P(G.box(), dark, 0, 0.16, 0.0, 0.08, 0.14, 0.55);                     // pylon up to the wing
@@ -10495,7 +10655,9 @@
     if (w.seek)   o.seek = w.seek;
     if (w.split)  { o.split = w.split; o.splitT = 0.3; }
     if (w.accel)  o.accel = w.accel;
-    o.wx = !!(w.bounce || w.knock || w.grow || w.wobble || w.seek || w.split || w.accel);
+    if (w.stick)  { o.stick = w.stick; o.stickArea = w.stickArea; }
+    if (w.drift)  o.drift = w.drift;
+    o.wx = !!(w.bounce || w.knock || w.grow || w.wobble || w.seek || w.split || w.accel || w.drift);
     return o;
   }
   var _wxV = new THREE.Vector3(), _wxV2 = new THREE.Vector3();
@@ -10509,6 +10671,14 @@
         if (d < bd) { bd = d; best = enemies[k]; }
       }
       if (best) { _wxV.subVectors(best.position, b.mesh.position).normalize(); b.dir.lerp(_wxV, Math.min(1, b.seek * dt)).normalize(); }
+    }
+    if (b.drift) {                                        // a slight pull toward the enemy nearest its path (only ones ahead of it)
+      var dt0 = null, dc = 0.88;
+      for (var q = 0; q < enemies.length; q++) {
+        _wxV.subVectors(_aimPt(enemies[q]), b.mesh.position); var dl = _wxV.length(); if (dl > 200 || dl < 0.1) continue;
+        var cs = _wxV.dot(b.dir) / dl; if (cs > dc) { dc = cs; dt0 = enemies[q]; }
+      }
+      if (dt0) { _wxV.subVectors(_aimPt(dt0), b.mesh.position).normalize(); b.dir.lerp(_wxV, Math.min(1, b.drift * dt)).normalize(); }
     }
     if (b.wobble) {
       b.wPh += dt * 9;
@@ -10659,6 +10829,23 @@
   // The non-primary slot is always a stateless projectile weapon (one special
   // per ship, and the special is always the primary), so it fires on its own
   // trigger and cooldown into the shared heat pool.
+  // Guns with a magazine (LIMPET): no heat, but they run dry and reload
+  function _magTake(m) {
+    var w = m && m.w; if (!w || !w.mag) return true;
+    if (m.rl > 0) return false;
+    if (m.ammo == null) m.ammo = w.mag;
+    m.ammo = Math.max(0, m.ammo - (STYLE_PROJ[w.style] || 1)); m.idle = 0;
+    if (!m.ammo) { m.rl = w.reload; _blip('square', 320, 180, 0.08, 0.1); }
+    return true;
+  }
+  function _magTick(dt) {
+    for (var i = 0; i < mounts.length; i++) {
+      var m = mounts[i], w = m.w; if (!w.mag) continue;
+      if (m.rl > 0) { m.rl -= dt; if (m.rl <= 0) { m.rl = 0; m.ammo = w.mag; _blip('square', 420, 760, 0.07, 0.12); } }
+      else if (m.ammo != null && m.ammo < w.mag && (m.idle += dt) > 2.5) { m.rl = w.reload * (1 - m.ammo / w.mag); }      // topped up when you stop firing
+    }
+  }
+  function _magFill() { for (var i = 0; i < mounts.length; i++) { mounts[i].ammo = null; mounts[i].rl = 0; mounts[i].idle = 0; } }
   function _fireSecondaries() {
     if (overheated) return;
     var prev = wep, fired = false;
@@ -10668,6 +10855,7 @@
       if (m.cd > 0) continue;
       if (m.w.style === 'apex-beam') continue;          // continuous: driven from update()
       if (m.w.style === 'missile') continue;            // Swarm launchers fire from the missile button
+      if (!_magTake(m)) continue;
       if (!fired) { _aimVectors(); fired = true; }
       m.cd = m.w.rate;
       heat = Math.min(100, heat + m.w.heat * 0.45 * _heatGainMult());
@@ -10687,7 +10875,7 @@
 
   // ── Master dispatcher — fires the primary hardpoint ─────────────────────
   function fireCannons() {
-    if (overheated || fireCd > 0) return;
+    if (overheated || fireCd > 0 || !_magTake(mounts[primaryMount])) return;
     fireCd = wep.rate;
     heat   = Math.min(100, heat + wep.heat * 0.45 * _heatGainMult());
     if (gameMode === 'training') _trainingOnShot();
@@ -10712,6 +10900,7 @@
       case 'spread-5':      _fireSpread5();      break;
       case 'spread-6':      _fireSpread6();      break;
       case 'spread-8':      _fireSpread8();      break;
+      case 'pods-4':        _firePods();         break;
       case 'pierce-twin':   _firePierceTwin();   break;
       case 'railgun-heavy': wep.homingHeat ? _fireUltimate() : _fireRailgunHeavy(); break;
       case 'railgun-twin':  _fireRailgunTwin();  break;
@@ -10907,6 +11096,18 @@
       burstQueue.push({ t: i * 0.050, fwd: fS, pos: pS, col: wep.col,
         spd: wep.spd, dmg: wep.dmg, fixedDir: dirs[i], w: wep });
     }
+  }
+
+  // ── LIMPET: a tight cluster of four sticky pods ───────────────────────────
+  function _firePods() {
+    var p0 = camera.position.clone().addScaledVector(_fwd, 2.2);
+    for (var i = 0; i < 4; i++) {
+      var sx = i & 1 ? 1 : -1, sy = i & 2 ? 1 : -1, j = function() { return 0.009 + Math.random() * 0.009; };
+      var d = _fwd.clone().addScaledVector(_right, sx * j()).addScaledVector(_upV, sy * j()).normalize();
+      _spawnBolt(_podGeo(), wep.col, p0.clone().addScaledVector(_right, sx * 0.3).addScaledVector(_upV, sy * 0.3), d, wep.spd * (0.95 + Math.random() * 0.1), wep.dmg, BULLET_LIFE * 1.3, false, 0);
+      pBullets[pBullets.length - 1].mesh.scale.y = 1;       // round pods, not streaks
+    }
+    _muzzleFlash(wep.col, 8, 18, 60); _blip('sine', 210, 70, 0.14, 0.35);      // thoomp
   }
 
   // ── BRAWLER: 4 heavy slugs, 90 ms apart, loose spread ────────────────────
@@ -11890,6 +12091,7 @@
     gameMode         = 'campaign';
     levelChipsEarned = 0;
     wave             = lvl; // wave used in damage formula
+    _duck.arm(lvl);
 
     // Reset scene
     homeEl.style.display      = 'none';
@@ -16664,13 +16866,15 @@
           if (hitEnemy.userData.vel) hitEnemy.userData.vel.set(0, 0, 0);   // dead stop
         }
         if (b.stun >= 1 && hitEnemy.userData.isRemote) hitEnemy.userData.pendStun = 1;   // an enemy pilot: the server decides
+        var podDmg = dmg; if (b.stick) dmg *= 0.1;          // a sticky pod barely scratches on impact: the blast does the work
         hitEnemy.userData.hp -= dmg * _markMul(hitEnemy);
+        if (b.stick) _podStick(b, hitEnemy, podDmg);
         if (b.slow || b.burn || b.chain) _bulletFx(b, hitEnemy, dmg, b.mesh.position);
         if (gameMode === 'training') _trainingOnShotHit();
         _juice.hit();
         flashShield(hitEnemy);
 
-        if (!hitEnemy.userData.isBoss) {
+        if (!hitEnemy.userData.isBoss && !b.stick) {
           explode(b.mesh.position, b.isMissile ? b.col : 0xff8800, b.isMissile ? 28 : 10);
         }
 
@@ -16722,6 +16926,7 @@
       if (gameMode === 'explore' && _explore.mine(b)) { _freeMesh(b.mesh); pBullets.splice(i,1); continue; }
       // Stop bullets that hit map obstacles, asteroids, stations
       if (_solidAt(b.mesh.position)) {
+        if (b.stick) _podStick(b, null, b.dmg * _dmgScale()); else
         explode(b.mesh.position, b.col, 6);
         _freeMesh(b.mesh); pBullets.splice(i,1); continue;
       }
@@ -17028,7 +17233,7 @@
     }
 
     // Secondary hardpoints fire alongside whatever the primary is doing
-    _fireSecondaries();
+    _fireSecondaries(); _magTick(dt);
     if (_secApex) {
       _syncStdLock();
       var _pw = wep; wep = _secApex.w;
@@ -17681,7 +17886,7 @@
     _updateEnemyHealthBars();
     _acx.tick(dt); _pilot.tick(dt); _visor.tick(dt); _pain.tick(dt);
     _updateViewCams(dt);
-    if (gameState === 'playing' && !_isChase()) _cockpitTick(dt);
+    if (gameState === 'playing' && !_isChase()) { _cockpitTick(dt); _duck.toyTick(dt); }
     var rc = _renderCam();
     if (_planet) { _planet.built.update(dt, rc.position, _planetT); _wx.draw(dt, rc); }
     if (_renderPass) _renderPass.camera = rc;
@@ -18389,7 +18594,7 @@
     // Nothing waiting, and no story line on screen: room for you to say something
     function free() { return !radioQ.length && !(radioT > 0 && radioCur && !radioCur.live); }
     return { tick: tick, free: free, fire: fire, cycleTarget: cycleTarget, callout: callout, radio: radio, transmit: transmit, onKill: onKill,
-             restock: function() { st.ammo = capacity(); },
+             restock: function() { st.ammo = capacity(); _magFill(); },
              radioState: function() { return { cur: radioCur ? radioCur.who + ': ' + radioCur.line : null, tx: radioCur ? radioCur.tx || null : null, q: radioQ.map(function(m) { return m.who + ': ' + m.line; }), hist: radioHist.slice() }; },
              radioSkip: function() { for (var n = 0; n < 200 && (radioCur || radioQ.length); n++) nextRadio(); radioT = 0; },
              enemyConsider: enemyConsider, hurt: hurtPlayer, reset: reset, state: st };
@@ -23586,6 +23791,11 @@
       var guns = (build && build.weapons ? build.weapons : []).map(function(id) { return PART_BY_ID[id] ? PART_BY_ID[id].name : id; });
       if (_prologue.disarmed()) text('GUNS  DESTROYED', mx, my + 46 * s, 'left', 10, RED);
       else text('GUN  ' + (guns[0] === guns[1] ? guns[0] + ' x2' : guns.join(' / ')), mx, my + 46 * s, 'left', 10, overheated ? RED : GREEN);
+      for (var gi = 0, gy = 62; gi < mounts.length; gi++) {     // guns with a magazine: what's left, right under the crosshair
+        var gm = mounts[gi]; if (!gm.w.mag || _prologue.disarmed()) continue;
+        var am = gm.ammo == null ? gm.w.mag : gm.ammo;
+        text(gm.rl > 0 ? 'RELOAD ' + gm.rl.toFixed(1) : gm.w.name + ' ' + am + '/' + gm.w.mag, cx, cy + gy * s, 'center', 12, gm.rl > 0 ? AMBER : GREEN); gy += 15;
+      }
       if (ability) {
         var abOn = _abActive(ability.id), abR = abilityCd ? Math.max(0, 1 - _abCd / abilityCd) : 1;
         text('SP   ' + ability.name + '  ' + (abOn ? 'ACTIVE' : _abCd > 0 ? Math.round(abR * 100) + '%' : 'READY'), mx, my + 60 * s, 'left', 10, abOn ? AMBER : _abCd > 0 ? GREEN_DIM : GREEN);
@@ -24940,7 +25150,7 @@
     kills: function() { return { kills: kills, team: typeof teamPlayerKills !== 'undefined' ? teamPlayerKills : null }; },
     killAll: function() { for (var i = enemies.length - 1; i >= 0; i--) if (!enemies[i].userData.isBoss) killEnemy(i); return enemies.length; },
     die: function() { hp = 0; triggerGameOver(); },
-    hackPz: function() { return _l200._pz(); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
+    hackPz: function() { return _l200._pz(); }, duck: _duck._dbg, mags: function() { return mounts.map(function(m) { return [m.ammo, m.rl]; }); }, pods: function() { return _pods.map(function(P) { return !!P.e; }); }, l200State: function() { return { phase: _l200.phase(), brawl: _l200._brawl(), boss: bossRef ? { hp: bossRef.userData.hp, max: bossRef.userData.maxHp, kind: bossRef.userData.dread ? 'dread' : bossRef.userData.big ? 'big' : 'aegis', pos: bossRef.position.toArray(), scale: bossRef.scale.x } : null, arena: ARENA_R }; },
     // test-only: each bow beam's state, and how far you are from its line
     beams: function() { return bossRef ? bossRef.userData.emitters.map(function(em) { var r = camera.position.clone().sub(em.lens.getWorldPosition(new THREE.Vector3())), a = r.dot(em.dir); return { s: em.state, off: a > 0 ? Math.sqrt(Math.max(0, r.lengthSq() - a * a)) : 1e9, r: bossRef.userData.beamR * 0.97, d: r.length() }; }) : []; },
     taunts: _taunt, rift: _rift,
