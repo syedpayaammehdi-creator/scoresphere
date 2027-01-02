@@ -283,9 +283,6 @@
     { id:'flak',     name:'FLAK', size:'M', cost:11000, rarity:'rare',
       desc:'Six bursting shells in a wide spread. Shreds anything close.',
       wep:{ style:'spread-6',     rate:0.24,  dmg:13,  spd:95,  col:0xffcc55, heat:16, area:3 } },
-    { id:'limpet',   name:'LIMPET',  size:'M', cost:13500, rarity:'epic',
-      desc:'Twelve sticky pods, four to a shot. They drift toward the enemy you aim near, no lock needed, clamp on, and blow up 2 seconds later with splash.',
-      wep:{ style:'pods-4',       rate:0.55,  dmg:60,  spd:110, col:0xff4f9a, heat:0, mag:12, reload:2.6, stick:2.0, stickArea:11, drift:2.2 } },
     { id:'tesla',    name:'TESLA',   size:'M', cost:14000, rarity:'epic',
       desc:'A fan of lightning bolts that each jump to two more enemies.',
       wep:{ style:'quad-fan',     rate:0.18,  dmg:10,  spd:130, col:0x66ccff, heat:10.6, chain:2 } },
@@ -327,6 +324,9 @@
     { id:'venom',   name:'VENOM',   size:'H', cost:25000, rarity:'epic',
       desc:'Three charges. Each releases a toxic cloud that poisons everything nearby.',
       wep:{ style:'venom-burst',  rate:0.5,   dmg:140, dot:22, spd:0, col:0x44ff44, heat:0, area:18 } },
+    { id:'limpet',   name:'LIMPET',  size:'H', cost:24000, rarity:'epic',
+      desc:'Twelve heavy sticky pods, four to a shot. They drift toward the enemy you aim near, no lock needed, clamp on, and blow up 2 seconds later with splash.',
+      wep:{ style:'pods-4',       rate:0.55,  dmg:85,  spd:110, col:0xff4f9a, heat:0, mag:12, reload:2.6, stick:2.0, stickArea:15, drift:2.2 } },
     { id:'celestial', name:'CELESTIAL', size:'H', cost:26000, rarity:'epic',
       desc:'One colossal plasma sphere with a huge blast.',
       wep:{ style:'plasma-mega',  rate:0.30,  dmg:130, spd:130, col:0x00ffff, heat:25.4, area:6.0 } },
@@ -501,7 +501,7 @@
 
   // Special weapons own single-instance state (beam meshes, lock-on, charges,
   // the missile launcher), so a ship can carry at most one of them.
-  var SPECIAL_STYLES = { 'beam':1, 'beam-twin':1, 'apex-beam':1, 'missile':1, 'revoker':1, 'venom-burst':1, 'plasma-orb':1 };
+  var SPECIAL_STYLES = { 'beam':1, 'beam-twin':1, 'apex-beam':1, 'missile':1, 'revoker':1, 'venom-burst':1, 'plasma-orb':1, 'pods-4':1 };
   function isSpecialWeapon(p) {
     var w = p && (p.wep || p);
     return !!(w && (w.homing || w.useCharges || SPECIAL_STYLES[w.style]));
@@ -3205,7 +3205,7 @@
   // LIMPET: pods clamp onto whatever they touch (a hull, a wall, the ground),
   // blink faster and faster, and each blows up when its fuse runs out.
   var _pods = [], _podG = null, _podM = null, _podV = new THREE.Vector3(), _podBoomT = 0;
-  function _podGeo() { if (!_podG) { _podG = new THREE.SphereGeometry(0.42, 14, 10); _podG._shared = true; } return _podG; }
+  function _podGeo() { if (!_podG) { _podG = new THREE.SphereGeometry(0.55, 16, 12); _podG._shared = true; } return _podG; }
   function _podStick(b, e, dmg) {
     if (!_podM) { _podM = new THREE.MeshBasicMaterial({ color: b.col, toneMapped: false }); _podM._shared = true; }
     var m = new THREE.Mesh(_podGeo(), _podM), k = 1; m.position.copy(b.mesh.position);
@@ -3225,7 +3225,7 @@
       e.userData.hp -= P.dmg * 0.9 * _markMul(e); flashShield(e); _juice.hit();
       if (e.userData.hp <= 0) _pendingKills.push(e);
     }
-    explode(_podV, P.col, 16); _pulseFx(_podV, P.area, P.col, 0.28);
+    explode(_podV, P.col, 24); _pulseFx(_podV, P.area, P.col, 0.28);
     if (_podBoomT <= 0) { _sfxExplosion(false); _podBoomT = 0.07; }
     for (i = 0; i < enemies.length; i++) {
       var o = enemies[i]; if (o === e || o.userData.hitBoxes || o.position.distanceTo(_podV) > P.area) continue;
